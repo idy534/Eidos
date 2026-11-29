@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "product": "eidos",
+  "model": {
+    "provider": "custom",
+    "modelId": "deepseek-v4-1-flash-261017",
+    "custom": {
+      "providerId": "ArkCodingPlan",
+      "providerName": "Ark Coding Plan",
+      "name": "DeepSeek V4.1 Flash",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/coding/v3",
+      "wireApi": "chat_completions",
+      "contextWindowTokens": 1048576,
+      "maxOutputTokens": 393216,
+      "outputTokenField": "max_tokens",
+      "supportsToolCall": true,
+      "supportsImages": false,
+      "reasoningFormat": "openai",
+      "reasoningControl": "configured",
+      "reasoning": { "selections": ["none", "low", "high", "max"] }
+    }
+  },
+  "apiKeyEnv": "ARK_API_KEY",
+  "reasoningSelection": "high",
+  "approvalMode": "auto_review",
+  "approvalResponsePolicy": "reject_escalations",
+  "shellEnvironmentPolicy": "all"
+}

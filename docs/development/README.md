@@ -93,6 +93,10 @@ pnpm build
 
 ## 专题配置与定向验证
 
+### Eidos 评测
+
+开发者可以按阶段零说明准备并校准任务，再在 macOS 终端运行方舟预检和 Eidos 评测。评测的输出和私有材料使用独立目录。评测自测有自己的 Node 入口。[阶段零运行说明](../../eval/README.md)
+
 ### 目标模式
 
 目标模式的 Runtime、双端协议、Renderer 和隔离 Electron 页面定向命令见[当前目标模式](../current/features/goals.md#当前范围与验证入口)。数据库升级还需验证 `test_storage_schema.py`、`test_persistence_layout.py` 和 `test_data_backup.py`。目标数据使用 Schema v52，普通启动、旧数据分库和备份恢复使用同一目标迁移。v51 的旧预算字段会在升级时移除。隔离页面可通过 `EIDOS_GOAL_SCREENSHOTS` 保存菜单、输入框标签和目标状态截图。
