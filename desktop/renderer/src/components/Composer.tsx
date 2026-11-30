@@ -11,10 +11,9 @@ import {
 } from "../query-clipboard.js";
 import type { ApprovalMode, ContextUsage, ModelId, ModelReasoningSelection, Run, Session } from "../contracts.js";
 import type { ComposerMode } from "../session-state.js";
-import { formatContextUsage } from "../context-usage.js";
 import { ApprovalModeSelector } from "./ApprovalModeSelector.js";
 import { Button } from "./Button.js";
-import { ContextIndicator } from "./ContextIndicator.js";
+import { ContextIndicator, type ContextIndicatorHandle } from "./ContextIndicator.js";
 import type { ContextDetails } from "../../../shared/context-management.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { ModelSelector } from "./ModelSelector.js";
@@ -144,8 +143,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     insertRange?: { start: number; end: number };
   }>();
   const [list, setList] = useState<{ id: string; active: string | undefined }>();
-  const [showStatus, setShowStatus] = useState(false);
   const [pendingCaretOffset, setPendingCaretOffset] = useState<number | null>(null);
+  const contextIndicatorRef = useRef<ContextIndicatorHandle>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const richEditorRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLFormElement>(null);
@@ -183,7 +182,6 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
 
   useEffect(() => {
     setPicker(undefined);
-    setShowStatus(false);
     setAgentCreator(undefined);
     setPendingCaretOffset(null);
     selectionRangeRef.current = { start: 0, end: 0 };
@@ -503,7 +501,6 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           onDismiss={() => context.clearNotice?.()}
         />
       )}
-      {showStatus && <p className="input-reference-hint">{context?.sessionId} · {contextUsage ? formatContextUsage(contextUsage) : "暂无上下文统计"}</p>}
       {picker && <InputPicker mode={picker.mode} query={picker.query} inline={picker.start !== undefined}
         anchor={composerRef}
         commandAvailability={{
@@ -511,6 +508,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           compact: Boolean(onCompactContext),
           fork: Boolean(onForkSession),
           review: Boolean(onOpenReview),
+          status: Boolean(showContextIndicator && contextRunId),
         }}
         onCreateAgent={context ? () => {
           const insertRange = picker.insertRange ?? getEffectiveSelectionRange();
@@ -531,7 +529,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           else if (command === "compact") onCompactContext?.();
           else if (command === "fork") onForkSession?.();
           else if (command === "review") onOpenReview?.();
-          else if (command === "status") setShowStatus((value) => !value);
+          else if (command === "status") contextIndicatorRef.current?.open();
           else if (command === "model") {
             composerRef.current?.querySelector<HTMLButtonElement>(".model-selector > button")?.click();
           } else context?.settings(command);
@@ -732,7 +730,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
         </div>
 
         <div className="composer-options">
-          {showContextIndicator && <ContextIndicator key={contextRunId} usage={contextUsage} details={contextDetails} runId={contextRunId} />}
+          {showContextIndicator && <ContextIndicator key={contextRunId} ref={contextIndicatorRef} usage={contextUsage} details={contextDetails} runId={contextRunId} />}
           {modelList && modelList.models.length > 0 && (
             <ModelSelector
               models={modelList.models}

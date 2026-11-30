@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { InputContextProvider } from "./InputContext.js";
 import { InputPicker } from "./InputPicker.js";
+import { SLASH_COMMANDS } from "./slash-commands.js";
 import type { EidosRuntimeAPI } from "../contracts.js";
 import type { InputReference } from "../../../shared/input-context.js";
 
@@ -325,6 +326,35 @@ describe("InputPicker behavior", () => {
     const reviewOption = screen.getByRole("option", { name: /\/review/ });
     fireEvent.click(reviewOption);
     expect(onCommand).toHaveBeenCalledWith("review");
+  });
+
+  it("renders distinct functional icons for all slash commands and disables /status when unavailable", async () => {
+    setupRuntime();
+    const onCommand = vi.fn();
+
+    render(
+      <InputPicker
+        {...pickerProps}
+        mode="commands"
+        onCommand={onCommand}
+        commandAvailability={{ status: false }}
+      />,
+    );
+
+    const statusOption = await screen.findByRole("option", { name: /\/status/ });
+    expect(statusOption).toHaveTextContent("查看当前上下文用量");
+    expect(statusOption).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(statusOption);
+    expect(onCommand).not.toHaveBeenCalled();
+
+    for (const cmd of SLASH_COMMANDS) {
+      const option = screen.getByRole("option", { name: new RegExp(cmd.label) });
+      const iconWrapper = option.querySelector(`[data-command-icon="${cmd.id}"]`);
+      expect(iconWrapper).not.toBeNull();
+      const svg = iconWrapper?.querySelector("svg");
+      expect(svg).not.toBeNull();
+      expect(svg?.querySelector('path[d="m10.5 4-5 8"]')).toBeNull();
+    }
   });
 
 });

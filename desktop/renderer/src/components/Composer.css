@@ -468,12 +468,6 @@ button.composer-context-project--empty:hover:not(:disabled) {
   font-variant-numeric: tabular-nums;
 }
 
-.context-hero-cache {
-  font-size: var(--font-size-xs, 11px);
-  color: var(--status-success, #246845);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Multi-segmented progress bar */
 .context-progress-bar {
   width: 100%;
@@ -484,6 +478,10 @@ button.composer-context-project--empty:hover:not(:disabled) {
   overflow: hidden;
   margin-bottom: 0.85rem;
   box-sizing: border-box;
+}
+
+.context-progress-bar:last-child {
+  margin-bottom: 0;
 }
 
 .context-progress-segment {
@@ -497,7 +495,6 @@ button.composer-context-project--empty:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  margin-bottom: 0.75rem;
 }
 
 .context-section-item {
@@ -532,13 +529,6 @@ button.composer-context-project--empty:hover:not(:disabled) {
   color: var(--text);
   font-variant-numeric: tabular-nums;
   font-weight: 400;
-}
-
-
-/* Compact button */
-.context-details-compact {
-  width: 100%;
-  margin-top: 0.75rem;
 }
 
 .context-progress-ring {

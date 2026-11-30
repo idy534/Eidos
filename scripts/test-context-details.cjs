@@ -58,10 +58,8 @@ app.whenReady().then(async () => {
         await evaluate("new Promise(resolve => setTimeout(resolve, 100))");
         await writeFile(process.env.EIDOS_CONTEXT_SCREENSHOT, (await window.webContents.capturePage()).toPNG());
       }
-      await evaluate("document.querySelector('.context-details-compact').focus()");
-      key("Return");
-      await wait("document.querySelector('.context-details-compact')?.disabled");
-      assert.equal(await evaluate("window.contextRequestCount()"), 1);
+      assert.equal(await evaluate("document.querySelector('.context-details-compact')"), null);
+      assert.equal(await evaluate("document.querySelector('.context-hero-cache')"), null);
       key("Escape");
       await wait("!document.querySelector('dialog[open]')");
       assert.equal(await evaluate("document.activeElement?.classList.contains('context-indicator-trigger')"), true);

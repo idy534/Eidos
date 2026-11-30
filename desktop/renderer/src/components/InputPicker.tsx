@@ -7,6 +7,8 @@ import { userFacingError } from "../session-state.js";
 import { pathBasename } from "../platform.js";
 import { Tooltip } from "./Tooltip.js";
 import { SLASH_COMMANDS, type SlashCommandId } from "./slash-commands.js";
+import { CompactionIcon } from "./ContextCompactionRow.js";
+import { ForkIcon } from "./ForkIcon.js";
 
 export type InputPickerMode = "all" | "skill" | "commands";
 interface Candidate {
@@ -15,7 +17,7 @@ interface Candidate {
   detail: string;
   keywords?: readonly string[] | undefined;
   request?: InputPrepareRequest;
-  action?: string;
+  action?: SlashCommandId;
   unavailable?: boolean;
   matchedRemotely?: boolean;
 }
@@ -590,7 +592,10 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(candidate)}
                 >
-                  <span className={`input-picker__item-icon input-picker__item-icon--${candidate.action ? "command" : candidate.request?.kind ?? "default"}`}>
+                  <span
+                    className={`input-picker__item-icon input-picker__item-icon--${candidate.action ? "command" : candidate.request?.kind ?? "default"}`}
+                    data-command-icon={candidate.action}
+                  >
                     {renderItemIcon(candidate)}
                   </span>
                   <span className="input-picker__item-label">{candidate.label}</span>
@@ -657,7 +662,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
 }
 
 function renderItemIcon(candidate: Candidate) {
-  if (candidate.action) return <CommandIcon />;
+  if (candidate.action) return renderCommandIcon(candidate.action);
   switch (candidate.request?.kind) {
     case "file":
       return <FileIcon />;
@@ -888,10 +893,76 @@ export function ChatHistoryIcon() {
   );
 }
 
-function CommandIcon() {
+function renderCommandIcon(command: SlashCommandId) {
+  switch (command) {
+    case "plan":
+      return <LightbulbIcon />;
+    case "goal":
+      return <TargetGoalIcon />;
+    case "team":
+      return <TeamIcon />;
+    case "compact":
+      return <CompactionIcon />;
+    case "fork":
+      return <ForkIcon size={13} />;
+    case "review":
+      return <ReviewDiffIcon />;
+    case "status":
+      return <ContextStatusIcon />;
+    case "model":
+      return <ModelCommandIcon />;
+    case "mcp":
+      return <McpCommandIcon />;
+    case "plugins":
+      return <PuzzleIcon />;
+  }
+}
+
+function ReviewDiffIcon() {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-      <path d="m10.5 4-5 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 2h5.5L12.5 5v9H4z" />
+      <path d="M9.5 2v3h3" />
+      <path d="M6.5 8.2h3.5M8.25 6.45v3.5M6.5 11.5h3.5" />
+    </svg>
+  );
+}
+
+function ContextStatusIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeOpacity="0.28" strokeWidth="1.8" />
+      <circle
+        cx="8"
+        cy="8"
+        r="5.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeDasharray="34.56"
+        strokeDashoffset="12"
+        strokeLinecap="round"
+        transform="rotate(-90 8 8)"
+      />
+    </svg>
+  );
+}
+
+function ModelCommandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 20v2M12 2v2M17 20v2M17 2v2M2 12h2M2 17h2M2 7h2M20 12h2M20 17h2M20 7h2M7 20v2M7 2v2" />
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <rect x="8" y="8" width="8" height="8" rx="1" />
+    </svg>
+  );
+}
+
+function McpCommandIcon() {
+  return (
+    <svg viewBox="0 0 180 180" width="13" height="13" fill="none" stroke="currentColor" strokeWidth={14} strokeLinecap="round" aria-hidden="true">
+      <path d="M18 84.8528L85.8822 16.9706C95.2548 7.59798 110.451 7.59798 119.823 16.9706V16.9706C129.196 26.3431 129.196 41.5391 119.823 50.9117L68.5581 102.177" />
+      <path d="M69.2652 101.47L119.823 50.9117C129.196 41.5391 144.392 41.5391 153.765 50.9117L154.118 51.2652C163.491 60.6378 163.491 75.8338 154.118 85.2063L92.7248 146.6C89.6006 149.724 89.6006 154.789 92.7248 157.913L105.331 170.52" />
+      <path d="M102.853 33.9411L52.6482 84.1457C43.2756 93.5183 43.2756 108.714 52.6482 118.087V118.087C62.0208 127.459 77.2167 127.459 86.5893 118.087L136.794 67.8822" />
     </svg>
   );
 }

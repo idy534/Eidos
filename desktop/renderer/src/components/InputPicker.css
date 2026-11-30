@@ -436,8 +436,12 @@
   background: #edf2f7;
 }
 .input-picker__item-icon--command {
-  color: #9e352b;
-  background: #fbeae8;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+}
+.input-picker__item-icon--command svg {
+  width: 13px;
+  height: 13px;
 }
 .input-picker__item-label {
   flex: none;

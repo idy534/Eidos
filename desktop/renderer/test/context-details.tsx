@@ -5,17 +5,16 @@ import { useContextUsageController } from "../src/app/useContextUsageController.
 import { ContextIndicator } from "../src/components/ContextIndicator.js";
 import "../src/styles.css";
 
-let requests = 0;
 let notify: ((notice: RuntimeNotification) => void) | undefined;
 let details: ContextDetails = {
   runId: "fixture-run", measurement: "provider", activeTokens: 12000,
   projectedTokens: 11800, contextWindowTokens: 128000,
   sections: [{ name: "instructions", tokens: 2000 }, { name: "skills", tokens: 1000 }, { name: "memory", tokens: 2000 }, { name: "tool_results", tokens: 4000 }, { name: "conversation", tokens: 2000 }, { name: "overhead", tokens: 1000 }],
   clearedToolResults: 3, calibrationSamples: 4, lastEstimationErrorPercent: -1.7,
+  cacheReadTokens: 6400, cacheHitRatePercent: 53.3,
   compaction: { requestId: "previous", stage: "finished", trigger: "soft_target", status: "succeeded", strategy: "model", durationMs: 1500, beforeTokens: 100000, afterTokens: 16000, inputTokens: 20000, outputTokens: 1200 },
 };
 Object.assign(window, {
-  contextRequestCount: () => requests,
   contextSetScenario: (scenario: "overflow" | "compacted") => {
     const values = scenario === "overflow" ? [6000, 13000, 4000, 3000, 78000, 65000, 7000, 5376] : [1000, 2000, 1000, 2000, 4000, 6000, 1000, 1000];
     details = { ...details, activeTokens: scenario === "overflow" ? 181376 : 18000,
@@ -27,7 +26,6 @@ Object.assign(window, {
   eidosRuntime: {
     readContextDetails: async () => details,
     onNotification: (callback: typeof notify) => { notify = callback; return () => { notify = undefined; }; },
-    requestContextCompaction: async () => { requests++; return { requestId: "manual", stage: "requested", trigger: "manual", status: "queued" }; },
   },
 });
 function Fixture() {
