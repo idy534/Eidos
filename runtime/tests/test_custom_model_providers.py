@@ -74,23 +74,33 @@ def test_custom_reasoning_overrides_catalog_and_builtin_keys_stay_required(tmp_p
     assert MODEL_CATALOG.reasoning_selection(custom.id, None, config=configs.get(custom.id)) is None
 
 
-def test_custom_automatic_reasoning_preserves_supported_levels_after_restart(tmp_path):
+def test_custom_explicit_reasoning_and_legacy_null_default_normalization(tmp_path):
     fixture = json.loads((Path(__file__).parents[2] / "protocol/fixtures/custom-models-v1.json").read_text())
     configs = store(tmp_path)
     created = configs.create(provider_id="custom", model_id="reasoner", api_key="", custom=settings(
-        reasoningControl="configured", reasoning=fixture["automaticReasoning"],
+        reasoningControl="configured", reasoning=fixture["explicitReasoning"],
     ))
     reloaded = store(tmp_path).get(created.id)
-    assert reloaded.reasoning.default_selection is None
+    assert reloaded.reasoning.default_selection == "high"
     assert reloaded.reasoning.selections == ("low", "high", "max")
-    assert MODEL_CATALOG.reasoning_selection(created.id, None, config=reloaded) is None
+    assert MODEL_CATALOG.reasoning_selection(created.id, None, config=reloaded) == "high"
     assert MODEL_CATALOG.reasoning_selection(created.id, "max", config=reloaded) == "max"
-    with pytest.raises(ValueError, match="unsupported"):
-        MODEL_CATALOG.reasoning_selection(created.id, "medium", config=reloaded)
+    for unsupported in ("none", "medium"):
+        with pytest.raises(ValueError, match="unsupported"):
+            MODEL_CATALOG.reasoning_selection(created.id, unsupported, config=reloaded)
     public = ModelOptionDto.model_validate(store(tmp_path).public_list()[0].model_dump(mode="json", by_alias=True))
-    assert public.reasoning.default_selection is None
+    assert public.reasoning.default_selection == "high"
     assert public.custom.reasoning.selections == ("low", "high", "max")
-    for invalid in ({"defaultSelection": "medium", "selections": ["high"]}, {"defaultSelection": None, "selections": []}):
+    # Legacy models.json configs with null or omitted defaultSelection load cleanly.
+    legacy_path = tmp_path / "models.json"
+    saved = json.loads(legacy_path.read_text(encoding="utf-8"))
+    saved.append({**saved[0], "id": "legacy-null-default", "reasoning": {"defaultSelection": None, "selections": ["low", "high", "max"]}})
+    saved.append({**saved[0], "id": "legacy-omitted-default", "reasoning": {"selections": ["none", "low", "high"]}})
+    legacy_path.write_text(json.dumps(saved, ensure_ascii=False), encoding="utf-8")
+    migrated = store(tmp_path)
+    assert migrated.get("legacy-null-default").reasoning.default_selection == "high"
+    assert migrated.get("legacy-omitted-default").reasoning.default_selection == "high"
+    for invalid in ({"defaultSelection": "medium", "selections": ["high"]}, {"defaultSelection": None, "selections": []}, {"defaultSelection": None, "selections": ["invalid"]}):
         with pytest.raises(ValidationError):
             ModelReasoningConfig.model_validate(invalid)
 
@@ -233,8 +243,8 @@ def test_stored_credentials_are_only_reused_for_the_same_custom_address(tmp_path
     assert app.discovery_credentials(request.model_copy(update={"api_key": ""}))[1] == ""
 
 
-@pytest.mark.parametrize("automatic", [False, True])
-def test_custom_model_rpc_roundtrip_and_fixture(tmp_path, automatic):
+@pytest.mark.parametrize("explicit_without_none", [False, True])
+def test_custom_model_rpc_roundtrip_and_fixture(tmp_path, explicit_without_none):
     fixture = json.loads((Path(__file__).parents[2] / "protocol/fixtures/custom-models-v1.json").read_text())
     ModelCreateRequestDto.model_validate(fixture["create"])
     assert ModelOptionDto.model_validate(fixture["modelOption"]).api_key == "fixture-local-api-key"
@@ -247,8 +257,8 @@ def test_custom_model_rpc_roundtrip_and_fixture(tmp_path, automatic):
     server.initialized = True
     try:
         create = fixture["create"]
-        if automatic:
-            create = {**create, "custom": {**create["custom"], "reasoning": fixture["automaticReasoning"]}}
+        if explicit_without_none:
+            create = {**create, "custom": {**create["custom"], "reasoning": fixture["explicitReasoning"]}}
         server.handle({"jsonrpc": "2.0", "id": "client-custom-create", "method": "model/create", "params": create})
         response = json.loads(output.getvalue().splitlines()[-1])
         result = ModelOptionDto.model_validate(response["result"])
@@ -263,12 +273,12 @@ def test_custom_model_rpc_roundtrip_and_fixture(tmp_path, automatic):
         workspace.mkdir()
         session = server.store.create_session(str(workspace))
         server.handle({"jsonrpc": "2.0", "id": "client-custom-run", "method": "run/start", "params": {
-            "sessionId": session["id"], "modelId": result.id, "userInput": "fixture", **({} if automatic else {"reasoningSelection": "xhigh"}),
+            "sessionId": session["id"], "modelId": result.id, "userInput": "fixture", **({} if explicit_without_none else {"reasoningSelection": "xhigh"}),
         }})
         run = next(json.loads(line)["result"] for line in output.getvalue().splitlines() if json.loads(line).get("id") == "client-custom-run")
         profile = server.store.read_model_profile(run["id"])
         assert profile.model_id == result.id and profile.remote_model_id == "company/model"
-        assert profile.reasoning_selection == (None if automatic else "xhigh")
+        assert profile.reasoning_selection == ("high" if explicit_without_none else "xhigh")
         assert profile.supports_reasoning and profile.max_output_tokens == 8192
         server.model_config.update(result.id, provider_id="custom", model_id="changed-model", api_key="", custom=settings())
         assert server._frozen_model_configs[run["id"]].model_id == "company/model"
@@ -280,19 +290,18 @@ def test_custom_model_rpc_roundtrip_and_fixture(tmp_path, automatic):
         server.close()
 
 
-@pytest.mark.parametrize(("protocol", "format_name", "selection", "expected", "declared_auto"), [
-    ("chat_completions", "openai", "xhigh", {"reasoning_effort": "xhigh"}, False),
-    ("chat_completions", "openai", "none", {"reasoning_effort": "none"}, False),
-    ("chat_completions", "deepseek", "none", {"thinking": {"type": "disabled"}}, False),
-    ("chat_completions", "deepseek", "high", {"thinking": {"type": "enabled"}, "reasoning_effort": "high"}, False),
-    ("chat_completions", "minimax", "thinking", {"thinking": {"type": "adaptive"}}, False),
-    ("chat_completions", "openai", None, {}, False),
+@pytest.mark.parametrize(("protocol", "format_name", "selection", "expected"), [
+    ("chat_completions", "openai", "xhigh", {"reasoning_effort": "xhigh"}),
+    ("chat_completions", "openai", "none", {"reasoning_effort": "none"}),
+    ("chat_completions", "deepseek", "none", {"thinking": {"type": "disabled"}}),
+    ("chat_completions", "deepseek", "high", {"thinking": {"type": "enabled"}, "reasoning_effort": "high"}),
+    ("chat_completions", "minimax", "thinking", {"thinking": {"type": "adaptive"}}),
+    ("chat_completions", "openai", None, {}),
     # Responses requests with an effort also ask for the live-only summary.
-    ("openai_responses", "openai", "high", {"reasoning": {"effort": "high", "summary": "auto"}}, False),
-    ("chat_completions", "openai", None, {}, True),
-    ("openai_responses", "openai", None, {}, True),
+    ("openai_responses", "openai", "high", {"reasoning": {"effort": "high", "summary": "auto"}}),
+    ("openai_responses", "openai", None, {}),
 ])
-def test_custom_gateway_sends_remote_id_limits_and_real_reasoning_parameters(tmp_path, monkeypatch, protocol, format_name, selection, expected, declared_auto):
+def test_custom_gateway_sends_remote_id_limits_and_real_reasoning_parameters(tmp_path, monkeypatch, protocol, format_name, selection, expected):
     from eidos_runtime.model import pydantic_factory
     from eidos_runtime.model.gateway import ModelGateway
     from eidos_runtime.model.retry_transport import build_retrying_http_client
@@ -312,8 +321,8 @@ def test_custom_gateway_sends_remote_id_limits_and_real_reasoning_parameters(tmp
     configs = store(tmp_path)
     model = configs.create(provider_id="custom", model_id="raw/model", api_key="", custom=settings(
         wireApi=protocol, reasoningFormat=format_name,
-        reasoningControl="configured" if selection is not None or declared_auto else "provider_default",
-        reasoning={"defaultSelection": selection, "selections": [selection] if selection is not None else ["low", "high", "max"]} if selection is not None or declared_auto else None,
+        reasoningControl="configured" if selection is not None else "provider_default",
+        reasoning={"defaultSelection": selection, "selections": [selection]} if selection is not None else None,
     ))
     kernel = RuntimeAsyncKernel()
     kernel.start()

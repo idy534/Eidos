@@ -4,7 +4,7 @@ export type Supportstoolcall = boolean;
 export type Supportsimages = boolean;
 export type Contextwindowlimit = number | null;
 export type Outputtokenlimit = number | null;
-export type Defaultselection = ("none" | "thinking" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+export type Defaultselection = "none" | "thinking" | "low" | "medium" | "high" | "xhigh" | "max";
 export type Selections = ("none" | "thinking" | "low" | "medium" | "high" | "xhigh" | "max")[];
 export type Accountref = "default";
 export type Contextwindowtokens = number;
@@ -43,7 +43,7 @@ export interface QoderModelSettings {
   maxOutputTokens?: Maxoutputtokens;
 }
 export interface ModelReasoningConfig {
-  defaultSelection?: Defaultselection;
+  defaultSelection: Defaultselection;
   selections: Selections;
 }
 export interface QoderConnectionRequest {

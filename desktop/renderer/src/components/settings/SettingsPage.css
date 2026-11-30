@@ -909,7 +909,8 @@
 .custom-model-reasoning { display: flex; flex-direction: column; gap: 12px; }
 .custom-model-reasoning fieldset { flex: none; margin: 0; padding: 0; border: 0; min-width: 0; }
 .custom-model-reasoning legend { color: var(--text); font-size: 12.5px; font-weight: 600; margin-bottom: 12px; }
-.custom-model-efforts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.custom-model-efforts { display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(5, minmax(0, 1fr)); gap: 12px; }
+.custom-model-efforts .custom-model-check { white-space: nowrap; }
 .custom-model-token-field { position: relative; min-width: 0; }
 .custom-model-token-field > label small { color: var(--muted); font-size: 11px; font-weight: 400; }
 .custom-model-token-control { position: relative; }
@@ -954,7 +955,7 @@
   .custom-model-secret { gap: 0; }
   .custom-model-secret button { padding-inline: 6px; }
   .custom-model-capabilities > div { gap: 12px; }
-  .custom-model-efforts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .custom-model-efforts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
   .custom-model-section-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .custom-model-check small { flex-basis: 100%; }
   .model-dialog-fields .custom-model-check { flex-wrap: wrap; }

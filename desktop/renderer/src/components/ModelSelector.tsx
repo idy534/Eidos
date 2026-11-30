@@ -6,29 +6,12 @@ import type {
   ModelOption,
   ModelReasoningSelection,
 } from "../contracts.js";
+import {
+  pickDefaultReasoningSelection,
+  REASONING_SELECTION_LABELS,
+  sortReasoningSelections,
+} from "../model-reasoning.js";
 import { getProviderName, ProviderLogo } from "./ProviderLogo.js";
-
-const SELECTION_ORDER: readonly ModelReasoningSelection[] = [
-  "none",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-  "thinking",
-];
-
-type ReasoningChoice = ModelReasoningSelection | "auto";
-const SELECTION_LABELS: Record<ReasoningChoice, string> = {
-  auto: "自动",
-  none: "关闭思考",
-  thinking: "启用思考",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "超高",
-  max: "最高",
-};
 
 type PickerView = "reasoning" | "models";
 
@@ -104,9 +87,12 @@ export function ModelSelector({
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const selections = getSelections(selectedModel?.reasoning);
   const canAdjustReasoning = selections.length > 1;
+  const fallbackSelection = selectedModel?.reasoning?.defaultSelection && selections.includes(selectedModel.reasoning.defaultSelection)
+    ? selectedModel.reasoning.defaultSelection
+    : selections[0];
   const selectedSelection = selection && selections.includes(selection)
     ? selection
-    : selectedModel?.reasoning?.defaultSelection ?? (selections.includes("auto") ? "auto" : selections[0]);
+    : fallbackSelection;
   const selectedIndex = Math.max(0, selections.indexOf(selectedSelection ?? "none"));
   const maxSliderIndex = Math.max(0, selections.length - 1);
   const [sliderPosition, setSliderPosition] = useState(selectedIndex);
@@ -126,8 +112,8 @@ export function ModelSelector({
   const sliderFillWidth = `calc(${sliderProgress}% ${sliderRatio <= 0.5 ? "+" : "-"} ${sliderInset}rem)`;
   const sliderPreviewIndex = Math.min(maxSliderIndex, Math.max(0, Math.round(sliderPositionValue)));
   const invalidSelection = Boolean(selectedModel && selection && !selections.includes(selection));
-  const currentLabel = invalidSelection ? "思考配置已变更" : SELECTION_LABELS[selectedSelection ?? "none"];
-  const sliderLabel = SELECTION_LABELS[selections[sliderPreviewIndex] ?? selectedSelection ?? "none"];
+  const currentLabel = invalidSelection ? "思考配置已变更" : REASONING_SELECTION_LABELS[selectedSelection ?? "none"];
+  const sliderLabel = REASONING_SELECTION_LABELS[selections[sliderPreviewIndex] ?? selectedSelection ?? "none"];
   const firstSelection = selections[0] ?? selectedSelection ?? "none";
   const lastSelection = selections.at(-1) ?? selectedSelection ?? "none";
   const modelName = selectedModel?.name ?? (selectedModelId ? "已保存的模型不可用" : "选择模型");
@@ -278,7 +264,7 @@ export function ModelSelector({
     const nextSelection = selections[index];
 
     if (nextSelection && (index !== selectedIndex || invalidSelection)) {
-      onChange(nextSelection === "auto" ? undefined : nextSelection);
+      onChange(nextSelection);
     }
 
     const startPos = sliderPositionRef.current;
@@ -525,8 +511,8 @@ export function ModelSelector({
                 />
               </div>
               <div className="model-selector__scale-labels" aria-hidden="true">
-                <span>{SELECTION_LABELS[firstSelection]}</span>
-                <span>{SELECTION_LABELS[lastSelection]}</span>
+                <span>{REASONING_SELECTION_LABELS[firstSelection]}</span>
+                <span>{REASONING_SELECTION_LABELS[lastSelection]}</span>
               </div>
             </>
           )}
@@ -536,10 +522,8 @@ export function ModelSelector({
   );
 }
 
-function getSelections(reasoning: ModelOption["reasoning"]): ReasoningChoice[] {
-  const available = new Set(reasoning?.selections ?? []);
-  const selections: ReasoningChoice[] = SELECTION_ORDER.filter((value) => available.has(value));
-  return reasoning && reasoning.defaultSelection == null && selections.length ? ["auto", ...selections] : selections;
+function getSelections(reasoning: ModelOption["reasoning"]): ModelReasoningSelection[] {
+  return sortReasoningSelections(reasoning?.selections ?? []);
 }
 
 function ChevronIcon() {

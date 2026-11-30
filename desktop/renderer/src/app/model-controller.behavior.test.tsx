@@ -51,15 +51,29 @@ describe("useModelController", () => {
     expect(result.current[0].selectedModelId).toBe("deepseek-v4-flash");
   });
 
-  it.each([null, undefined])("preserves automatic reasoning and clears only the explicit override (default=%s)", defaultSelection => {
-    const automatic = { ...list, models: [{ ...list.models[0]!, reasoning: { ...(defaultSelection === null ? { defaultSelection } : {}), selections: ["low", "high", "max"] as const } }] };
-    const { result } = renderHook(() => useModelController());
-    act(() => result.current[1].initialize({ ...automatic, models: automatic.models.map(model => ({ ...model, reasoning: { ...model.reasoning, selections: [...model.reasoning.selections] } })) }));
-    expect(result.current[0].reasoningSelection).toBeUndefined();
-    act(() => result.current[1].setReasoningSelection("deepseek-v4-flash", "max"));
-    expect(result.current[0].reasoningSelection).toBe("max");
-    act(() => result.current[1].setReasoningSelection("deepseek-v4-flash", undefined));
-    expect(result.current[0].reasoningSelection).toBeUndefined();
+  it("persists xhigh reasoning overrides across reloads and falls back to explicit default when cleared", async () => {
+    const withXhigh: ModelListResult = {
+      ...list,
+      models: [{ ...list.models[0]!, reasoning: { defaultSelection: "high", selections: ["low", "high", "xhigh", "max"] } }],
+    };
+    (window as unknown as { eidosRuntime: EidosRuntimeAPI }).eidosRuntime = {
+      listModels: vi.fn().mockResolvedValue(withXhigh),
+    } as unknown as EidosRuntimeAPI;
+
+    const first = renderHook(() => useModelController());
+    await act(async () => first.result.current[1].load());
+    expect(first.result.current[0].reasoningSelection).toBe("high");
+    act(() => first.result.current[1].setReasoningSelection("deepseek-v4-flash", "xhigh"));
+    expect(first.result.current[0].reasoningSelection).toBe("xhigh");
+    expect(JSON.parse(window.localStorage.getItem(REASONING_OVERRIDES_KEY) ?? "{}"))
+      .toEqual({ "deepseek-v4-flash": "xhigh" });
+    first.unmount();
+
+    const restored = renderHook(() => useModelController());
+    await act(async () => restored.result.current[1].load());
+    expect(restored.result.current[0].reasoningSelection).toBe("xhigh");
+    act(() => restored.result.current[1].setReasoningSelection("deepseek-v4-flash", undefined));
+    expect(restored.result.current[0].reasoningSelection).toBe("high");
     expect(JSON.parse(window.localStorage.getItem(REASONING_OVERRIDES_KEY) ?? "{}")).toEqual({});
   });
 

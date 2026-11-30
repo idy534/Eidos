@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelId, ModelListResult, ModelReasoningSelection } from "../contracts.js";
+import { pickDefaultReasoningSelection } from "../model-reasoning.js";
 import { userFacingError } from "../session-state.js";
 
 const REASONING_OVERRIDES_KEY = "eidos.modelReasoningOverrides.v1";
@@ -9,6 +10,7 @@ const REASONING_SELECTIONS = new Set<ModelReasoningSelection>([
   "low",
   "medium",
   "high",
+  "xhigh",
   "max",
 ]);
 
@@ -146,7 +148,9 @@ export function useModelController(): [ModelControllerState, ModelControllerActi
   const reasoningSelection = selectedModel?.reasoning
     ? (savedSelection && selectedModel.reasoning.selections.includes(savedSelection)
       ? savedSelection
-      : selectedModel.reasoning.defaultSelection ?? undefined)
+      : (selectedModel.reasoning.defaultSelection && selectedModel.reasoning.selections.includes(selectedModel.reasoning.defaultSelection)
+        ? selectedModel.reasoning.defaultSelection
+        : pickDefaultReasoningSelection(selectedModel.reasoning.selections)))
     : undefined;
 
   return [
