@@ -4,24 +4,33 @@ import path from "node:path";
 import Ajv from "ajv";
 import { checked, evalRoot, git, id, isolatedEnvironment, readJson, repo, writeJson } from "./system.mjs";
 
-const taskIds = ["eidos-revoked-snapshots", "swe-pytest"];
+const stageZeroTasks = ["eidos-revoked-snapshots", "swe-pytest"];
 const nonempty = { type: "string", minLength: 1 };
 const positive = { type: "integer", minimum: 1 };
 const object = properties => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const validTask = new Ajv().compile(object({
-  schemaVersion: { const: 1 }, taskId: nonempty, taskVersion: nonempty, kind: { const: "code_change" },
-  source: { enum: ["eidos_history", "swe_bench_verified"] }, comparability: { enum: ["native_internal", "macos_adapted"] },
+  schemaVersion: { const: 1 }, taskId: nonempty, taskVersion: nonempty, kind: { enum: ["code_change", "qa", "reliability"] },
+  source: { enum: ["eidos_history", "swe_bench_verified", "swe_atlas_qna", "local_reliability"] },
+  comparability: { enum: ["native_internal", "macos_adapted"] },
   split: { const: "development" }, promptFile: { const: "prompt.md" },
-  fixture: object({ kind: { const: "git_archive" }, repository: nonempty, baseCommit: { type: "string", pattern: "^[0-9a-f]{40}$" }, python: nonempty }),
+  fixture: { oneOf: [
+    object({ kind: { const: "git_archive" }, repository: nonempty, baseCommit: { type: "string", pattern: "^[0-9a-f]{40}$" }, python: nonempty }),
+    object({ kind: { const: "scratch" } }),
+  ] },
   environment: { const: "macos_native" }, networkPolicy: { const: "none" }, memoryMode: { const: "off" },
-  expectedRunStatus: { const: ["succeeded"] }, interactionPolicy: { const: "fixed_inputs_only" },
+  expectedRunStatus: { enum: [["succeeded"], ["canceled"]] }, interactionPolicy: { const: "fixed_inputs_only" },
   budget: object({ agentSeconds: positive, maxModelCalls: positive, diskMiB: positive }), graderId: nonempty, canary: nonempty,
 }));
 
 export function selectTasks(value) {
-  if (value === undefined) return taskIds;
-  if (!taskIds.includes(value)) throw new Error("未知的阶段零任务");
-  return [value];
+  return value === undefined ? stageZeroTasks : [id(value)];
+}
+
+export async function readSuite(name) {
+  const suite = await readJson(path.join(evalRoot, "suites", `${id(name)}.json`));
+  if (suite.schemaVersion !== 1 || !Array.isArray(suite.taskIds) || !suite.taskIds.length
+    || new Set(suite.taskIds).size !== suite.taskIds.length) throw new Error("评测任务集无效");
+  return suite.taskIds.map(id);
 }
 
 export async function readTask(taskId) {
@@ -34,10 +43,12 @@ export async function readTask(taskId) {
 }
 
 export function fixturePaths(roots, taskId) {
-  const root = path.join(roots.runs, "fixtures", id(taskId));
-  return { root, archive: path.join(root, "source.tar"), venv: path.join(root, "venv"), ready: path.join(root, "ready.json"),
-    calibration: path.join(root, "calibration.json"), material: path.join(roots.privateRoot, taskId),
-    generatedVersion: taskId === "swe-pytest" ? path.join(root, "pytest-version.py") : null };
+  const name = id(taskId);
+  const root = path.join(roots.fixtures ?? path.join(roots.runs, "fixtures"), name);
+  const environment = roots.taskDependencies ? path.join(roots.taskDependencies, name) : root;
+  return { root, archive: path.join(root, "source.tar"), venv: path.join(environment, "venv"), ready: path.join(root, "ready.json"),
+    calibration: path.join(root, "calibration.json"), material: roots.privateRoot ? path.join(roots.privateRoot, taskId) : null,
+    generatedVersion: taskId.startsWith("swe-pytest") ? path.join(root, "pytest-version.py") : null };
 }
 
 export async function requireCalibration(fixture, task) {
@@ -79,7 +90,8 @@ async function extractFixture(fixture, workspace, env) {
 export async function baseRepository(workspace, env) {
   await checked(git, ["init", "--initial-branch=main", "--template=", "--quiet"], { cwd: workspace, env });
   await checked(git, ["add", "--force", "--all", "--", "."], { cwd: workspace, env });
-  await checked(git, ["-c", "user.name=Eidos Eval", "-c", "user.email=eval@example.invalid", "-c", "commit.gpgSign=false",
+  await checked(git, ["-c", "gc.auto=0", "-c", "maintenance.auto=false",
+    "-c", "user.name=Eidos Eval", "-c", "user.email=eval@example.invalid", "-c", "commit.gpgSign=false",
     "commit", "--no-verify", "--quiet", "-m", "Initial task snapshot"], { cwd: workspace, env });
   return (await checked(git, ["rev-parse", "HEAD"], { cwd: workspace, env })).toString().trim();
 }
@@ -128,7 +140,7 @@ export const offlineHooks = {
 
 export async function createTrial(trial, goldenHome, fixture, { fake = false, runtimePython = path.join(repo, ".venv", "bin", "python") } = {}) {
   const [workspace, data, projectless, home, temp] = ["workspace", "data", "projectless", "home", "tmp"].map(name => path.join(trial, name));
-  const python = fixture && path.join(fixture.venv, "bin", "python");
+  const python = fixture?.venv && path.join(fixture.venv, "bin", "python");
   const env = isolatedEnvironment(home, temp, {
     EIDOS_DATA_DIR: data,
     EIDOS_PROJECTLESS_ROOT: projectless,
@@ -157,7 +169,7 @@ export async function removeModelFiles(data) {
 }
 
 export async function workingCopy(roots, fixture, execute) {
-  const parent = path.join(roots.runs, "grading");
+  const parent = roots.gradeScratch ?? path.join(roots.runs, "grading");
   await mkdir(parent, { mode: 0o700, recursive: true });
   const root = await mkdtemp(path.join(parent, "work-"));
   const workspace = path.join(root, "workspace");
@@ -170,7 +182,7 @@ export async function workingCopy(roots, fixture, execute) {
     await baseRepository(workspace, env);
     return await execute({ root, workspace, home, temp, env });
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 }
 

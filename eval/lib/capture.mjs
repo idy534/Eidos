@@ -2,6 +2,7 @@ import { lstat, mkdir, opendir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { readRegular } from "./evidence.mjs";
+import { consecutiveConnectionFailures } from "./service.mjs";
 import { checked, git } from "./system.mjs";
 
 const sqlite = "/usr/bin/sqlite3";
@@ -12,8 +13,27 @@ async function query(file, sql, env, maxBytes) {
   return output.length ? JSON.parse(output) : [];
 }
 
-export async function liveModelCalls(data, env) {
-  return (await query(path.join(data, "state.sqlite"), "SELECT count(*) AS total FROM model_attempts", env))[0].total;
+export async function liveModelState(data, env) {
+  const [{ attempts, ...state }] = await query(path.join(data, "state.sqlite"), `SELECT count(*) AS total,
+    max(CASE WHEN status='failed' AND (http_status=402 OR json_extract(protocol_diagnostics_json, '$.code')='insufficient_quota') THEN 1 ELSE 0 END) AS quota,
+    max(CASE WHEN status='failed' AND (http_status=429 OR error_code='rate_limited') THEN 1 ELSE 0 END) AS limited,
+    (SELECT json_group_array(json_object('status', status, 'error_code', error_code, 'http_status', http_status,
+      'transport_diagnostic', json_extract(protocol_diagnostics_json, '$.code')))
+      FROM (SELECT status, error_code, http_status, protocol_diagnostics_json FROM model_attempts
+        WHERE status <> 'running' ORDER BY creation_seq)) AS attempts
+    FROM model_attempts`, env);
+  return { ...state, connectionFailures: consecutiveConnectionFailures(JSON.parse(attempts)) };
+}
+
+export async function liveToolCalls(data, env, after) {
+  if (!Number.isSafeInteger(after) || after < 0) throw new Error("工具调用游标无效");
+  return query(path.join(data, "state.sqlite"), `SELECT creation_seq, id, tool_name, arguments_json
+    FROM tool_calls WHERE creation_seq > ${after} ORDER BY creation_seq LIMIT 64`, env);
+}
+
+export async function probeToolResults(data, env) {
+  return query(immutable(path.join(data, "state.sqlite")),
+    "SELECT tool_name, status, arguments_json, result_json FROM tool_calls ORDER BY creation_seq", env);
 }
 
 const tokenFields = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"];
@@ -28,8 +48,9 @@ export function tokenTotals(usages) {
 
 async function trajectory(state, env) {
   const attempts = await query(state, `SELECT id, step_id, model_id, configured_provider_id, resolved_model_name, wire_api,
-    phase, provider_response_id, status, finish_reason, error_code, http_status, started_at, duration_ms, ttft_ms,
-    retry_index, retry_decision_json, usage_json, tool_call_count FROM model_attempts ORDER BY creation_seq`, env);
+    phase, provider_response_id, status, finish_reason, error_code, http_status, started_at, completed_at, duration_ms, ttft_ms,
+    retry_index, retry_decision_json, usage_json, tool_call_count,
+    json_extract(protocol_diagnostics_json, '$.code') AS transport_diagnostic FROM model_attempts ORDER BY creation_seq`, env);
   const approvals = await query(state, `SELECT id, run_id, item_id, tool_call_id, status, decision, created_at, decided_at,
     request_json, review_json FROM approvals ORDER BY creation_seq`, env);
   const tools = await query(state, `SELECT tool_calls.id, items.run_id, tool_name, tool_calls.status, arguments_json,

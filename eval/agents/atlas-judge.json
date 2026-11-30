@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "modelId": "doubao-seed-2.1-pro",
+  "family": "Doubao",
+  "baseUrl": "https://ark.cn-beijing.volces.com/api/coding/v3",
+  "apiKeyEnv": "ARK_API_KEY",
+  "votesPerCriterion": 5,
+  "maxAttemptsPerCriterion": 7,
+  "maxOutputTokens": 2048,
+  "rubricFormat": "atlas-criterion-text-v1"
+}

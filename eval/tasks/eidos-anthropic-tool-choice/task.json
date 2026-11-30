@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "taskId": "eidos-anthropic-tool-choice",
+  "taskVersion": "2",
+  "kind": "code_change",
+  "source": "eidos_history",
+  "comparability": "native_internal",
+  "split": "development",
+  "promptFile": "prompt.md",
+  "fixture": {
+    "kind": "git_archive",
+    "repository": "eidos",
+    "baseCommit": "939a3b2590909795c46080075f80cd0e6342d4f9",
+    "python": "3.12.13"
+  },
+  "environment": "macos_native",
+  "networkPolicy": "none",
+  "memoryMode": "off",
+  "expectedRunStatus": [
+    "succeeded"
+  ],
+  "interactionPolicy": "fixed_inputs_only",
+  "budget": {
+    "agentSeconds": 600,
+    "maxModelCalls": 100,
+    "diskMiB": 3072
+  },
+  "graderId": "eidos-anthropic-tool-choice-v1",
+  "canary": "eidos-eval-seed-eidos-anthropic-tool-choice-01"
+}

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "taskId": "eidos-revoked-snapshots",
-  "taskVersion": "2",
+  "taskVersion": "3",
   "kind": "code_change",
   "source": "eidos_history",
   "comparability": "native_internal",

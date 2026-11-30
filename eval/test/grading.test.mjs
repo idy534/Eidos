@@ -136,4 +136,6 @@ test("budget truncation is reported separately from a failed behavior check", ()
     assert.equal(failureCategory({ ...failed, outcome_pass: true, failureReasons: [reason] }), "预算截断");
   }
   assert.equal(failureCategory({ ...failed, integrity: false, failureReasons: ["invalid_candidate_patch"] }), "其他失败");
+  assert.equal(failureCategory({ ...failed, failureReasons: ["MODEL_PROTOCOL_ERROR", "test_failure"] }), "模型协议错误");
+  assert.equal(failureCategory({ ...failed, status: "service_degraded", failureReasons: ["budget_time", "service_degraded"] }), "服务退化");
 });

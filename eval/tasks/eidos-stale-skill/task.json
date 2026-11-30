@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "taskId": "eidos-stale-skill",
+  "taskVersion": "2",
+  "kind": "code_change",
+  "source": "eidos_history",
+  "comparability": "native_internal",
+  "split": "development",
+  "promptFile": "prompt.md",
+  "fixture": {
+    "kind": "git_archive",
+    "repository": "eidos",
+    "baseCommit": "8cd0cc09199affd5f96730b7b5e9d05ed64f3450",
+    "python": "3.12.13"
+  },
+  "environment": "macos_native",
+  "networkPolicy": "none",
+  "memoryMode": "off",
+  "expectedRunStatus": [
+    "succeeded"
+  ],
+  "interactionPolicy": "fixed_inputs_only",
+  "budget": {
+    "agentSeconds": 900,
+    "maxModelCalls": 150,
+    "diskMiB": 3072
+  },
+  "graderId": "eidos-stale-skill-v1",
+  "canary": "eidos-eval-seed-eidos-stale-skill-01"
+}

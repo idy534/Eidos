@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "taskId": "swe-pytest-mro",
+  "taskVersion": "1@c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+  "kind": "code_change",
+  "source": "swe_bench_verified",
+  "comparability": "macos_adapted",
+  "split": "development",
+  "promptFile": "prompt.md",
+  "fixture": {
+    "kind": "git_archive",
+    "repository": "https://github.com/pytest-dev/pytest.git",
+    "baseCommit": "3c1534944cbd34e8a41bc9e76818018fadefc9a1",
+    "python": "3.12.13"
+  },
+  "environment": "macos_native",
+  "networkPolicy": "none",
+  "memoryMode": "off",
+  "expectedRunStatus": [
+    "succeeded"
+  ],
+  "interactionPolicy": "fixed_inputs_only",
+  "budget": {
+    "agentSeconds": 600,
+    "maxModelCalls": 100,
+    "diskMiB": 3072
+  },
+  "graderId": "swe-pytest-mro-macos-v1",
+  "canary": "eidos-eval-seed-swe-pytest-mro"
+}

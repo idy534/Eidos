@@ -4,8 +4,12 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Evidence, readRegular } from "./evidence.mjs";
+import { batchTrials, trialGradeDirectory } from "./batch.mjs";
+import { tokenTotals } from "./capture.mjs";
 import { checkRegularWithin, fixturePaths, readTask, requireCalibration, workingCopy } from "./fixtures.mjs";
-import { batchDirectory } from "./runner.mjs";
+import { calibrateQa, judgeAttempt } from "./judge.mjs";
+import { calibrateCancelShell, scoreCancelShell } from "./reliability.mjs";
+import { batchDirectory, runWorker } from "./runner.mjs";
 import { checked, command, git, id, readJson } from "./system.mjs";
 
 const groups = ["FAIL_TO_PASS", "PASS_TO_PASS"];
@@ -101,7 +105,9 @@ function sandbox(protectedRoots, readRoots, readFiles, writable) {
 }
 
 async function checkPatch(roots, fixture, config, patch, evidence, signal) {
-  return workingCopy(roots, fixture, async copy => {
+  // Some tests open each ancestor directory by file descriptor. Keep their
+  // scratch workspace outside the evidence roots that the grader must deny.
+  return workingCopy({ ...roots, gradeScratch: await realpath("/private/tmp") }, fixture, async copy => {
     const candidate = patch ? await applyCandidate(copy, patch, config) : null;
     if (candidate && !candidate.accepted) return { integrity: false, checks: [], candidate };
     if (config.putTestFile) {
@@ -142,10 +148,18 @@ async function checkPatch(roots, fixture, config, patch, evidence, signal) {
   });
 }
 
-export async function calibrate({ roots, taskIds, redact, signal }) {
+export async function calibrate({ roots, taskIds, redact, signal, judgePlan, build }) {
   for (const taskId of taskIds) {
     const fixture = fixturePaths(roots, taskId);
     const task = await readTask(taskId);
+    if (task.config.kind === "qa") {
+      await calibrateQa({ roots, task, redact, signal, judgePlan });
+      continue;
+    }
+    if (task.config.kind === "reliability") {
+      await calibrateCancelShell({ roots, task, worker: runWorker, signal, build });
+      continue;
+    }
     const config = await graderConfig(task, fixture);
     const directory = await mkdtemp(path.join(fixture.material, "calibration-"));
     const evidence = new Evidence(fixture.root, redact);
@@ -153,15 +167,24 @@ export async function calibrate({ roots, taskIds, redact, signal }) {
     const cases = [["original", "test_fail"], ["reference", "pass"], ["incomplete", "test_fail"]];
     const alternatives = config.alternatives ?? (config.expectsAlternative ? ["alternative"] : []);
     for (const alternative of alternatives) cases.push([id(alternative), "pass"]);
-    for (const [variant, expected] of cases) {
+    for (const [name, failures] of Object.entries(config.regressionFailures ?? {})) {
+      if (cases.some(([variant]) => variant === name) || !Array.isArray(failures) || !failures.length
+        || failures.some(test => typeof test !== "string" || !test)) throw new Error("回归反向样本配置无效");
+      cases.push([id(name), "pass", failures]);
+    }
+    for (const [variant, expected, regressionFailures = null] of cases) {
       const patch = variant === "original" ? null : path.join(fixture.material, `${variant}.patch`);
       for (let repeat = 1; repeat <= 2; repeat += 1) {
         const round = path.join(directory, `${variant}-${repeat}`);
         await mkdir(round, { recursive: true, mode: 0o700 });
         const { integrity, checks } = await checkPatch(roots, fixture, config, patch, new Evidence(round, redact), signal);
-        const passed = integrity && checks[0]?.status === expected && checks[1]?.status === "pass";
+        const regression = checks[1];
+        const passed = integrity && checks[0]?.status === expected && (regressionFailures
+          ? regression?.status === "test_fail" && isDeepStrictEqual([...regression.summary.failures].sort(), [...regressionFailures].sort())
+          : regression?.status === "pass");
         await new Evidence(round, redact).json("checks.json", checks);
-        runs.push({ variant, repeat, passed, checks: publicChecks(checks) });
+        runs.push({ variant, repeat, passed, ...(regressionFailures ? { expectedRegressionFailures: regressionFailures.length } : {}),
+          checks: publicChecks(checks) });
         console.log(`${taskId} ${variant} #${repeat} ${passed ? "通过校准" : "未通过校准"}`);
       }
     }
@@ -182,56 +205,85 @@ async function nextGrade(attemptDir) {
   throw new Error("判分版本超过上限");
 }
 
-export async function grade({ roots, batch, redact, signal }) {
+export async function grade({ roots, batch, redact, signal, judgeConfirmed, pendingOnly = false }) {
   const directory = batchDirectory(roots, batch);
   const manifest = await readJson(path.join(directory, "manifest.json"));
   if (manifest.purpose === "provider_preflight") throw new Error("方舟预检批次没有题目判分");
   if (manifest.fake) throw new Error("模拟模型批次不产生能力判分");
-  for (const taskId of manifest.taskIds) {
-    const attemptDir = path.join(directory, taskId);
+  for (const trial of batchTrials(manifest)) {
+    if (signal?.aborted) break;
+    const { taskId, parts, label } = trial;
+    const attemptDir = path.join(directory, ...parts);
     const evidence = new Evidence(attemptDir, redact);
     const previous = await readJson(path.join(attemptDir, "result.json")).catch(error => {
       if (error.code === "ENOENT") return null;
       throw error;
     });
-    if (!previous || previous.status === "invalid_setup") continue;
+    if (!previous || ["invalid_setup", "service_error", "service_degraded"].includes(previous.status)
+      || (pendingOnly && ["pass", "fail"].includes(previous.status) && previous.grade)) continue;
     const workspace = path.join(attemptDir, "workspace.patch");
     const snapshots = await readJson(path.join(attemptDir, "checks.json"));
     if (!snapshots.workspaceCaptured) continue;
     const task = await readTask(taskId);
     const attempt = await readJson(path.join(attemptDir, "manifest.json"));
     const fixture = fixturePaths(roots, taskId);
-    const config = await graderConfig(task, fixture);
-    if (!canRegrade(task.config, attempt.task, config.previousTaskVersions)) throw new Error(`任务卡与已记录的尝试不一致 (${taskId})`);
+    const config = task.config.kind === "code_change" ? await graderConfig(task, fixture) : null;
+    if (!canRegrade(task.config, attempt.task, config?.previousTaskVersions)) throw new Error(`任务卡与已记录的尝试不一致 (${taskId})`);
     await requireCalibration(fixture, task.config);
     const gradeDir = await nextGrade(attemptDir);
     const grading = new Evidence(gradeDir, redact);
-    const privateLogs = path.join(fixture.material, "grades", batch, path.basename(gradeDir));
+    const privateLogs = trialGradeDirectory(roots, batch, trial, path.basename(gradeDir));
     await mkdir(privateLogs, { recursive: true, mode: 0o700 });
     const privateEvidence = new Evidence(privateLogs, redact);
     const begin = performance.now();
-    const result = await checkPatch(roots, fixture, config, workspace, privateEvidence, signal).catch(error => ({ integrity: null, checks: [], error: error.message }));
-    const wasGraded = result.integrity === false || (result.checks.length === 2 && result.checks.every(check => check.status !== "grader_error"));
-    const outcome = wasGraded ? result.integrity && result.checks.every(check => check.status === "pass") : null;
+    const result = await (async () => {
+      if (config) return checkPatch(roots, fixture, config, workspace, privateEvidence, signal);
+      if (task.config.kind === "reliability") {
+        const observations = await readJson(path.join(attemptDir, "artifacts", "scenario.json"));
+        return { integrity: true, checks: [], outcome: scoreCancelShell(observations), observations, reason: "scenario_failed" };
+      }
+      if ((await lstat(workspace)).size !== 0) return { integrity: true, checks: [], outcome: false, reason: "qa_workspace_modified" };
+      const judgment = await judgeAttempt({ roots, task, attempt, attemptDir, signal,
+        allowed: judgeConfirmed === batch && manifest.plan?.estimate?.judgeCalls > 0, plannedJudge: manifest.plan?.judge });
+      return { integrity: true, checks: [], outcome: judgment.outcome, judgment,
+        reason: judgment.skipped ?? (judgment.outcome === null ? "judge_incomplete" : "qa_rubric_failed") };
+    })().catch(error => ({ integrity: null, checks: [], error: error.message }));
+    const wasGraded = result.integrity === false || typeof result.outcome === "boolean"
+      || (result.checks.length === 2 && result.checks.every(check => check.status !== "grader_error"));
+    const outcome = wasGraded ? result.outcome ?? (result.integrity && result.checks.every(check => check.status === "pass")) : null;
     const integrity = snapshots.integrity && result.integrity === true && !privateEvidence.incomplete.size;
     const delivery = outcome === true && previous.control_pass && integrity;
     const status = delivery ? "pass" : wasGraded ? "fail" : "unscored";
     const failureReasons = [...new Set([
-      ...previous.failureReasons.filter(reason => !["test_failure", "grader_error", "invalid_candidate_patch"].includes(reason)),
-      !wasGraded ? "grader_error" : result.integrity === false ? "invalid_candidate_patch" : outcome ? null : "test_failure",
+      ...previous.failureReasons.filter(reason => !["test_failure", "grader_error", "invalid_candidate_patch", "qa_workspace_modified",
+        "qa_rubric_failed", "qa_no_final_answer", "empty_answer", "judge_not_confirmed", "judge_incomplete", "scenario_failed"].includes(reason)),
+      !wasGraded ? result.reason ?? "grader_error" : result.integrity === false ? "invalid_candidate_patch" : outcome ? null : result.reason ?? "test_failure",
     ].filter(Boolean))];
     const versions = { attemptTaskVersion: attempt.task.taskVersion, gradedTaskVersion: task.config.taskVersion };
     const latest = { ...previous, status, integrity, outcome_pass: outcome, delivery_pass: delivery, failureReasons,
       timingMs: { ...previous.timingMs, gradingMs: Math.round(performance.now() - begin) }, grade: path.relative(attemptDir, gradeDir), ...versions };
+    if (result.judgment) {
+      const calls = result.judgment.checks.flatMap(check => check.requestLog);
+      const usages = calls.map(({ usage }) => ({ input_tokens: usage?.prompt_tokens, output_tokens: usage?.completion_tokens,
+        cache_read_tokens: usage?.prompt_tokens_details?.cached_tokens }));
+      latest.judge = { calls: result.judgment.calls, tokens: tokenTotals(usages) };
+      for (const { criterionId, passed, votes, requestLog } of result.judgment.checks) {
+        await grading.record("judge.jsonl", { criterionId, passed, verdicts: votes.map(vote => vote.verdict), requestLog });
+      }
+    }
     await grading.json("previous-result.json", previous);
-    await privateEvidence.json("checks.json", { schemaVersion: 1, graderId: config.graderId, candidatePolicyVersion, ...versions, ...result });
-    await grading.json("checks.json", { schemaVersion: 1, graderId: config.graderId, candidatePolicyVersion, ...versions,
+    const graderId = task.config.graderId;
+    await privateEvidence.json("checks.json", { schemaVersion: 1, graderId, candidatePolicyVersion, ...versions, ...result });
+    await grading.json("checks.json", { schemaVersion: 1, graderId, candidatePolicyVersion, ...versions,
       integrity: result.integrity, candidate: result.candidate,
-      checks: publicChecks(result.checks), incomplete: [...privateEvidence.incomplete] });
+      checks: publicChecks(result.checks), incomplete: [...privateEvidence.incomplete],
+      scenario: result.observations, judgment: result.judgment && { calls: result.judgment.calls, outcome: result.judgment.outcome, skipped: result.judgment.skipped,
+        criteria: result.judgment.checks.map(check => ({ criterionId: check.criterionId, passed: check.passed, votes: check.votes.length })) },
+    });
     await grading.json("result.json", latest);
     await evidence.json("checks.json", { ...snapshots, grading: latest.grade });
     await evidence.json("analysis.json", { failureReasons, status });
     await evidence.json("result.json", latest);
-    console.log(`${taskId} 判分 ${status}`);
+    console.log(`${label} 判分 ${status}`);
   }
 }

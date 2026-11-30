@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dataset": "ArtificialAnalysis/SWE-Atlas-QnA-AA",
+  "split": "test",
+  "revision": "1f28d51b6e191e9f2bfdc22b09d92eecdab6654e",
+  "instanceId": "6905333b74f22949d97ba9ee",
+  "python": "3.12.13",
+  "comparability": "macos_adapted"
+}

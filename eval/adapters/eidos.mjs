@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { liveModelCalls } from "../lib/capture.mjs";
+import { findBuildAccess } from "../lib/build-access.mjs";
+import { liveModelState, liveToolCalls } from "../lib/capture.mjs";
+import path from "node:path";
+import { readRegular } from "../lib/evidence.mjs";
+import { serviceFailurePolicy } from "../lib/service.mjs";
 import { command } from "../lib/system.mjs";
 
 const terminal = new Set(["succeeded", "failed", "canceled", "interrupted", "stopped"]);
@@ -56,7 +60,8 @@ async function deadline(promise, milliseconds, message) {
   }
 }
 
-export async function attempt({ trial, task, agent, python, runtimeRoot, apiKey, fake, signal, evidence, budgetMs }) {
+export async function attempt({ trial, task, agent, python, runtimeRoot, apiKey, fake, signal, evidence, budgetMs, scenario,
+  sessionBinding = "project", liveBuildAccessRoots }) {
   const { RuntimeClient } = await import(new URL("../../dist/main/runtime-client.js", import.meta.url));
   await import(new URL("../../dist/main/response-runtime-client.js", import.meta.url));
   const { shutdownRuntime } = await import(new URL("../../dist/main/runtime-shutdown.js", import.meta.url));
@@ -155,8 +160,9 @@ export async function attempt({ trial, task, agent, python, runtimeRoot, apiKey,
     }
     const projectParams = { name: task.config.taskId, workspaceRoot: trial.workspace, operationId: randomUUID() };
     const project = await rpc("project/create", projectParams, () => client.createProject(projectParams.name, projectParams.workspaceRoot, projectParams.operationId));
-    const sessionParams = { projectId: project.id, executionMode: "local", operationId: randomUUID() };
-    const session = await rpc("session/create", { workspaceRoot: null, ...sessionParams }, () => client.createSession(null, sessionParams));
+    const workspaceRoot = sessionBinding === "workspace" ? trial.workspace : null;
+    const sessionParams = { ...(workspaceRoot ? {} : { projectId: project.id }), executionMode: "local", operationId: randomUUID() };
+    const session = await rpc("session/create", { workspaceRoot, ...sessionParams }, () => client.createSession(workspaceRoot, sessionParams));
     if (session.workspaceRoot !== trial.workspace) throw new Error("Session 工作区与 trial 不一致");
     runInfo.sessionId = session.id;
     runInfo.projectId = project.id;
@@ -196,15 +202,44 @@ export async function attempt({ trial, task, agent, python, runtimeRoot, apiKey,
 
     let reason;
     let iterations = 0;
+    let toolCursor = 0;
     while (!terminal.has(run.status) && !finished.has(run.id) && !exited) {
       if (signal?.aborted) reason = "operator_stop";
-      else if (performance.now() >= until) reason = "budget_time";
-      // The time budget governs normal attempts. This backstop also counts retries.
-      else if (await liveModelCalls(trial.data, trial.env) >= task.config.budget.maxModelCalls) reason = "budget_model_calls";
-      else if (iterations % 10 === 0) {
+      else if (liveBuildAccessRoots) {
+        const recent = await liveToolCalls(trial.data, trial.env, toolCursor);
+        toolCursor = recent.at(-1)?.creation_seq ?? toolCursor;
+        const buildAccess = findBuildAccess(recent, liveBuildAccessRoots);
+        if (buildAccess.length) {
+          reason = "build_access";
+          await lifecycle("observation", "trial/build_access", { buildAccess });
+        }
+      }
+      if (!reason) {
+        const model = await liveModelState(trial.data, trial.env);
+        if (model.quota) reason = "provider_quota";
+        else if (model.limited) reason = "provider_rate_limit";
+        else if (model.connectionFailures >= serviceFailurePolicy.connectionFailures) reason = "provider_connection_failures";
+        else if (performance.now() >= until) reason = "budget_time";
+        // The time budget governs normal attempts. This backstop also counts retries.
+        else if (model.total >= task.config.budget.maxModelCalls) reason = "budget_model_calls";
+      }
+      if (!reason && iterations % 10 === 0) {
         const usage = await command("/usr/bin/du", ["-sk", trial.trial], { env: trial.env, timeoutMs: 5000 });
         if (usage.code !== 0) throw new Error("无法读取 trial 磁盘用量");
         if (parseInt(usage.stdout.toString(), 10) > task.config.budget.diskMiB * 1024) reason = "budget_disk";
+      }
+      if (!reason && scenario === "before") reason = "scenario_cancel";
+      if (!reason && scenario === "observed") {
+        const marker = await readRegular(path.join(trial.workspace, "eval-started.pid"), 32).catch(error => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        });
+        const pid = Number(marker?.toString().trim());
+        if (Number.isSafeInteger(pid) && pid > 1) {
+          runInfo.observedChildPid = pid;
+          reason = "scenario_cancel";
+          await lifecycle("observation", "scenario/shellStarted", { pid });
+        }
       }
       if (reason) {
         runInfo.cancelReason = reason;

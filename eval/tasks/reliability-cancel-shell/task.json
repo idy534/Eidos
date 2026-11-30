@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "taskId": "reliability-cancel-shell",
+  "taskVersion": "1",
+  "kind": "reliability",
+  "source": "local_reliability",
+  "comparability": "native_internal",
+  "split": "development",
+  "promptFile": "prompt.md",
+  "fixture": { "kind": "scratch" },
+  "environment": "macos_native",
+  "networkPolicy": "none",
+  "memoryMode": "off",
+  "expectedRunStatus": ["canceled"],
+  "budget": { "agentSeconds": 60, "maxModelCalls": 10, "diskMiB": 256 },
+  "interactionPolicy": "fixed_inputs_only",
+  "graderId": "cancel-shell-v1",
+  "canary": "eidos-eval-seed-reliability-cancel-shell"
+}
