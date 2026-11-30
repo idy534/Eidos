@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createRef } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ContextIndicator } from "./ContextIndicator.js";
+import { ContextIndicator, type ContextIndicatorHandle } from "./ContextIndicator.js";
 import type { ContextDetails } from "../../../shared/context-management.js";
 
 const usage = { activeTokens: 12000, windowTokens: 128000, percentUsed: 9.4, source: "provider" as const };
@@ -18,19 +19,15 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-it("shows context shares and queues manual compaction once", async () => {
-  const readContextDetails = vi.fn().mockResolvedValue(details);
-  const requestContextCompaction = vi.fn().mockResolvedValue({ requestId: "request-1", stage: "requested", trigger: "manual", status: "queued" });
-  Object.defineProperty(window, "eidosRuntime", { configurable: true, value: { readContextDetails, requestContextCompaction } });
-  render(<ContextIndicator usage={usage} details={details} runId="run-1" />);
+it("shows context usage shares without cache hit rate or compact button", async () => {
+  render(<ContextIndicator usage={usage} details={{ ...details, cacheReadTokens: 6400, cacheHitRatePercent: 53.3 }} runId="run-1" />);
   fireEvent.click(screen.getByRole("button", { name: "查看上下文详情" }));
   expect(await screen.findByRole("dialog", { name: "上下文详情" })).toBeInTheDocument();
   expect(await screen.findByText(/已使用 12K\/ 128K/)).toBeInTheDocument();
   expect(screen.queryByText(/Provider 实测/)).toBeNull();
   expect(screen.getByText("工具结果")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "压缩上下文" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "准备开始压缩" })).toBeDisabled());
-  expect(requestContextCompaction).toHaveBeenCalledExactlyOnceWith("run-1");
+  expect(screen.queryByText(/缓存命中/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "压缩上下文" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "关闭上下文详情" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
@@ -44,17 +41,6 @@ it("uses the same controlled snapshot as the ring and clears it when switching r
   expect(readContextDetails).not.toHaveBeenCalled();
   view.rerender(<ContextIndicator usage={undefined} details={undefined} runId="run-2" />);
   await waitFor(() => expect(screen.queryByText(/已使用 12K\/ 128K/)).toBeNull());
-});
-
-it("keeps the manual action available after a request failure", async () => {
-  Object.defineProperty(window, "eidosRuntime", { configurable: true, value: {
-    readContextDetails: vi.fn().mockResolvedValue(details), requestContextCompaction: vi.fn().mockRejectedValue(new Error("busy")),
-  } });
-  render(<ContextIndicator usage={usage} details={details} runId="run-1" />);
-  fireEvent.click(screen.getByRole("button", { name: "查看上下文详情" }));
-  fireEvent.click(await screen.findByRole("button", { name: "压缩上下文" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("系统未能安排压缩");
-  expect(screen.getByRole("button", { name: "压缩上下文" })).toBeEnabled();
 });
 
 it("shows memory and skills as separate context categories", async () => {
@@ -82,17 +68,19 @@ it("keeps the detail panel readable while context statistics are loading", async
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("renders prompt cache hit rate when cacheReadTokens is positive and omits it otherwise", async () => {
-  const view = render(
-    <ContextIndicator
-      usage={usage}
-      runId="run-1"
-      details={{ ...details, cacheReadTokens: 6400, cacheHitRatePercent: 53.3 }}
-    />,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "查看上下文详情" }));
-  expect(await screen.findByText(/缓存命中 6\.4K \(53\.3%\)/)).toBeInTheDocument();
+it("opens the detail dialog imperatively when runId is present and ignores open() without a runId", async () => {
+  const ref = createRef<ContextIndicatorHandle>();
+  const view = render(<ContextIndicator ref={ref} usage={usage} details={details} />);
+  act(() => {
+    ref.current?.open();
+  });
+  expect(screen.queryByRole("dialog", { name: "上下文详情" })).toBeNull();
 
-  view.rerender(<ContextIndicator usage={usage} runId="run-2" details={{ ...details, runId: "run-2" }} />);
-  expect(screen.queryByText(/缓存命中/)).toBeNull();
+  view.rerender(<ContextIndicator ref={ref} usage={usage} details={details} runId="run-1" />);
+  act(() => {
+    ref.current?.open();
+  });
+  expect(await screen.findByRole("dialog", { name: "上下文详情" })).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "上下文详情" })).toBeNull());
 });

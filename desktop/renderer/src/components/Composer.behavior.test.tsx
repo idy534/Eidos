@@ -1081,6 +1081,74 @@ it("exposes and dispatches /compact, /fork, and /review slash commands through t
   expect(onOpenReview).toHaveBeenCalledTimes(1);
 });
 
+it("opens the context details dialog on /status without rendering an inline status line, and disables /status when unavailable", async () => {
+  const api = {
+    listSkills: vi.fn().mockResolvedValue({ skills: [] }),
+    listPlugins: vi.fn().mockResolvedValue({ plugins: [] }),
+    listMcpServers: vi.fn().mockResolvedValue({ servers: [] }),
+    listSessions: vi.fn().mockResolvedValue({ items: [] }),
+    listWorkspaceDirectory: vi.fn().mockResolvedValue({ path: ".", entries: [], truncated: false }),
+    onInputQuote: vi.fn().mockReturnValue(vi.fn()),
+  };
+  Object.defineProperty(window, "eidosRuntime", { configurable: true, writable: true, value: api });
+
+  function StatusHarness({
+    contextRunId,
+    showContextIndicator = true,
+  }: {
+    contextRunId: string | undefined;
+    showContextIndicator?: boolean;
+  }) {
+    const [input, setInput] = useState("");
+    return (
+      <InputContextProvider sessionId="session-1" workspaceRoot="/workspace" ready onAdd={vi.fn()} onSettings={vi.fn()}>
+        <Composer
+          {...defaultProps}
+          input={input}
+          onInputChange={setInput}
+          showContextIndicator={showContextIndicator}
+          contextRunId={contextRunId}
+          contextUsage={{ activeTokens: 52_300, windowTokens: 1_000_000, percentUsed: 5.2, source: "provider" }}
+          contextDetails={{
+            runId: contextRunId ?? "run-1",
+            measurement: "provider",
+            activeTokens: 52_300,
+            contextWindowTokens: 1_000_000,
+            sections: [{ name: "conversation", tokens: 52_300 }],
+            cacheReadTokens: 12_500,
+            cacheHitRatePercent: 8.9,
+          }}
+        />
+      </InputContextProvider>
+    );
+  }
+
+  const view = render(<StatusHarness contextRunId="run-1" />);
+  const textbox = screen.getByRole("textbox");
+
+  fireEvent.change(textbox, { target: { value: "/status" } });
+  fireEvent.click(await screen.findByRole("option", { name: /\/status/ }));
+
+  const dialog = await screen.findByRole("dialog", { name: "上下文详情" });
+  expect(dialog).toBeInTheDocument();
+  expect(within(dialog).getByText(/已使用 52\.3K\/ 1M/)).toBeInTheDocument();
+  expect(within(dialog).queryByText(/缓存命中/)).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "压缩上下文" })).toBeNull();
+  expect(screen.queryByText(/session-1 ·/)).toBeNull();
+  expect(screen.queryByText(/暂无上下文统计/)).toBeNull();
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "上下文详情" })).toBeNull());
+
+  view.rerender(<StatusHarness contextRunId={undefined} showContextIndicator={false} />);
+  fireEvent.change(textbox, { target: { value: "/status" } });
+  const disabledOption = await screen.findByRole("option", { name: /\/status/ });
+  expect(disabledOption).toHaveAttribute("aria-disabled", "true");
+  fireEvent.click(disabledOption);
+  expect(screen.queryByRole("dialog", { name: "上下文详情" })).toBeNull();
+  expect(screen.queryByText(/session-1 ·/)).toBeNull();
+});
+
 describe("Composer structured query copy and paste", () => {
   const runtimeDescriptor = Object.getOwnPropertyDescriptor(window, "eidosRuntime");
   const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");

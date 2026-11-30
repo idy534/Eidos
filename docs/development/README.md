@@ -182,7 +182,7 @@ pnpm exec vitest run --config vitest.renderer.config.ts desktop/renderer/src/com
 pnpm exec electron scripts/test-context-details.cjs
 ```
 
-Electron 验证使用隔离 userData，检查 320、768、1024、1440 四种宽度、键盘打开、焦点返回和手动请求。测试还检查 100K 设置上限下的 181.4% 用量、压缩后 18% 用量，以及圆环、详情与分项同步更新。`EIDOS_CONTEXT_SCREENSHOT` 可以指定截图路径。
+Electron 验证使用隔离 userData，检查 320、768、1024、1440 四种宽度、键盘打开、焦点返回，以及详情弹窗不渲染缓存命中行和压缩按钮。测试还检查 100K 设置上限下的 181.4% 用量、压缩后 18% 用量，以及圆环、详情与分项同步更新。`EIDOS_CONTEXT_SCREENSHOT` 可以指定截图路径。
 
 处理过程中的压缩静态行使用以下定向验证。Runtime 测试覆盖持久事件、开始事件及时交付、重启、取消、分页与原子提交后的中断。
 
