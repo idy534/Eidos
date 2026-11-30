@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ContextCompactionRecord, ContextDetails } from "../../../shared/context-management.js";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import type { ContextDetails } from "../../../shared/context-management.js";
 import type { ContextUsage } from "../contracts.js";
 import { contextSectionPercentages, contextUsageFromDetails, formatTokenCount } from "../context-usage.js";
-import { Button } from "./Button.js";
 
 const SECTION_CONFIG: Record<string, { label: string; color: string }> = {
   instructions: { label: "系统提示词", color: "#5260f8" },
@@ -29,7 +28,6 @@ const SECTION_ORDER: readonly string[] = [
 ];
 
 export interface ContextDetailsPanelProps {
-  runId: string;
   usage: ContextUsage | undefined;
   details?: ContextDetails | undefined;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
@@ -37,25 +35,16 @@ export interface ContextDetailsPanelProps {
 }
 
 export function ContextDetailsPanel({
-  runId,
   usage,
   details,
   triggerRef,
   onClose,
 }: ContextDetailsPanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [requested, setRequested] = useState<ContextCompactionRecord>();
   const loading = !details;
-  const [requesting, setRequesting] = useState(false);
-  const [error, setError] = useState("");
-  const alive = useRef(true);
 
   useEffect(() => {
-    alive.current = true;
     dialog.current?.focus();
-    return () => {
-      alive.current = false;
-    };
   }, []);
 
   useLayoutEffect(() => {
@@ -95,25 +84,6 @@ export function ContextDetailsPanel({
       document.removeEventListener("pointerdown", handlePointerDown, true);
     };
   }, [onClose, triggerRef]);
-
-  useEffect(() => { setRequested(undefined); }, [details?.compaction]);
-
-  async function compact() {
-    setRequesting(true);
-    setError("");
-    try {
-      const record = await window.eidosRuntime.requestContextCompaction(runId);
-      if (alive.current) {
-        setRequested(record);
-      }
-    } catch {
-      if (alive.current) setError("系统未能安排压缩，请稍后重试。");
-    } finally {
-      if (alive.current) setRequesting(false);
-    }
-  }
-
-  const record = requested ?? details?.compaction;
 
   const currentUsage = details ? contextUsageFromDetails(details) : usage;
   const percentUsed = currentUsage?.percentUsed ?? 0;
@@ -164,7 +134,6 @@ export function ContextDetailsPanel({
         </div>
 
         {loading && !details && <p role="status">系统正在读取统计…</p>}
-        {error && <p role="alert">{error}</p>}
 
         {details && (
           <>
@@ -175,14 +144,6 @@ export function ContextDetailsPanel({
                   已使用 {activeTokensDisplay}/ {windowTokensDisplay}
                 </span>
               </div>
-              {details.cacheReadTokens != null && details.cacheReadTokens > 0 && (
-                <div className="context-hero-cache">
-                  缓存命中 {formatTokenCount(details.cacheReadTokens)}
-                  {details.cacheHitRatePercent != null
-                    ? ` (${details.cacheHitRatePercent.toFixed(1).replace(/\.0$/, "")}%)`
-                    : ""}
-                </div>
-              )}
             </div>
 
             <div
@@ -251,16 +212,6 @@ export function ContextDetailsPanel({
                 })}
               </div>
             )}
-
-            <Button
-              className="context-details-compact"
-              variant="primary"
-              size="medium"
-              disabled={loading || requesting || !!requested || details.manualPending || record?.status === "running"}
-              onClick={() => void compact()}
-            >
-              {requesting ? "系统正在安排…" : requested || details.manualPending ? "准备开始压缩" : "压缩上下文"}
-            </Button>
           </>
         )}
       </div>

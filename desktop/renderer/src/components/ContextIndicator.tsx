@@ -1,8 +1,12 @@
 import type { ContextUsage } from "../contracts.js";
 import type { ContextDetails } from "../../../shared/context-management.js";
 import { formatContextUsage } from "../context-usage.js";
-import { useRef, useState } from "react";
+import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { ContextDetailsPanel } from "./ContextDetailsPanel.js";
+
+export interface ContextIndicatorHandle {
+  open(): void;
+}
 
 export interface ContextIndicatorProps {
   usage: ContextUsage | undefined;
@@ -11,9 +15,18 @@ export interface ContextIndicatorProps {
   details?: ContextDetails | undefined;
 }
 
-export function ContextIndicator({ usage, details, className, runId }: ContextIndicatorProps) {
+export const ContextIndicator = forwardRef<ContextIndicatorHandle, ContextIndicatorProps>(function ContextIndicator(
+  { usage, details, className, runId },
+  ref,
+) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useImperativeHandle(ref, () => ({
+    open: () => {
+      if (runId) setOpen(true);
+    },
+  }), [runId]);
   const percent = usage ? Math.min(100, Math.max(0, usage.percentUsed)) : 0;
   const size = 18;
   const strokeWidth = 2.5;
@@ -91,7 +104,6 @@ export function ContextIndicator({ usage, details, className, runId }: ContextIn
       {open && runId && (
         <ContextDetailsPanel
           key={runId}
-          runId={runId}
           usage={usage}
           details={details}
           triggerRef={triggerRef}
@@ -100,4 +112,4 @@ export function ContextIndicator({ usage, details, className, runId }: ContextIn
       )}
     </div>
   );
-}
+});

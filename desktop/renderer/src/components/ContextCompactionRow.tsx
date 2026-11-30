@@ -12,6 +12,7 @@ export function CompactionIcon() {
       strokeWidth="1.3"
       strokeLinecap="round"
       strokeLinejoin="round"
+      aria-hidden="true"
     >
       <path d="M8 1.5v3.5M5.75 3.5L8 5.25l2.25-1.75" />
       <path d="M2.5 8h2M6.25 8h3.5M11.5 8h2" />
