@@ -10,15 +10,12 @@ import {
   getChangeKey,
   parseDiff,
   type ChangeData,
-  type FileData,
-  type HunkData,
 } from "react-diff-view";
-import { buildSingleHunkPatch, tokenizeDiffHunks } from "./diff-syntax.js";
+import { tokenizeDiffHunks } from "./diff-syntax.js";
 
 import type {
   GitDiffScope,
   SessionGitDiff,
-  SessionGitMutationResult,
   SessionGitStatus,
   SessionGitSuggestCommitMessageResult,
   ReviewComment,
@@ -28,13 +25,13 @@ import { userFacingError } from "../session-state.js";
 import { pathBasename } from "../platform.js";
 import { useArtifacts } from "./ArtifactContext.js";
 import { Button } from "./Button.js";
-import { WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
 import { DropdownMenu, type DropdownMenuItem } from "./DropdownMenu.js";
 import { FieldError } from "./FieldError.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { FileDiffIcon, HistoryIcon, TaskScopeIcon, GitBranchIcon, SendIcon } from "./MenuIcons.js";
 import { LastTurnChanges, type ItemReviewStats } from "./LastTurnChanges.js";
 import { GitWorkflowControls } from "./GitWorkflowControls.js";
+import { ReviewFileHeader } from "./ReviewFileHeader.js";
 import { Tooltip } from "./Tooltip.js";
 
 
@@ -101,27 +98,6 @@ interface GitChangesPanelProps {
     commentId: string,
     operationId: string,
   ) => Promise<string>;
-  stage?: (
-    sessionId: string,
-    paths: string[],
-    operationId: string,
-  ) => Promise<SessionGitMutationResult>;
-  unstage?: (
-    sessionId: string,
-    paths: string[],
-    operationId: string,
-  ) => Promise<SessionGitMutationResult>;
-  discard?: (
-    sessionId: string,
-    paths: string[],
-    operationId: string,
-  ) => Promise<SessionGitMutationResult>;
-  stageHunk?: (
-    sessionId: string,
-    patch: string,
-    reverse: boolean,
-    operationId: string,
-  ) => Promise<SessionGitMutationResult>;
   suggestCommitMessage?: (
     sessionId: string,
     includeUnstaged?: boolean,
@@ -197,33 +173,12 @@ function RefreshIcon() {
   );
 }
 
-function FileDisclosureIcon({ expanded }: { expanded: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      className="git-file-disclosure-icon"
-      data-state={expanded ? "open" : "closed"}
-      aria-hidden="true"
-    >
-      <path d="m7 4 5 6-5 6" />
-    </svg>
-  );
-}
-
 function MoreHorizontalIcon() {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
       <circle cx="5" cy="10" r="1.5" fill="currentColor" />
       <circle cx="10" cy="10" r="1.5" fill="currentColor" />
       <circle cx="15" cy="10" r="1.5" fill="currentColor" />
-    </svg>
-  );
-}
-
-function OpenInEditorIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5V14A1.5 1.5 0 0 0 5.5 15.5H14.5A1.5 1.5 0 0 0 16 14V11.5M11.5 4H16V8.5M16 4 10 10" />
     </svg>
   );
 }
@@ -290,8 +245,6 @@ function GitChangesContent(props: GitChangesPanelProps) {
       return "unified";
     }
   });
-  const [mutatingKey, setMutatingKey] = useState<string>();
-  const [confirmDiscardKey, setConfirmDiscardKey] = useState<string>();
   useEffect(() => {
     try {
       localStorage.setItem("eidos.gitDiffViewType", diffViewType);
@@ -335,14 +288,6 @@ function GitChangesContent(props: GitChangesPanelProps) {
   } = props;
   const runtimeApi: Partial<EidosRuntimeAPI> | undefined =
     typeof window !== "undefined" ? (window.eidosRuntime as Partial<EidosRuntimeAPI> | undefined) : undefined;
-  const stage: GitChangesPanelProps["stage"] =
-    props.stage ?? gitClient?.stageSessionGit ?? runtimeApi?.stageSessionGit?.bind(runtimeApi);
-  const unstage: GitChangesPanelProps["unstage"] =
-    props.unstage ?? gitClient?.unstageSessionGit ?? runtimeApi?.unstageSessionGit?.bind(runtimeApi);
-  const discard: GitChangesPanelProps["discard"] =
-    props.discard ?? gitClient?.discardSessionGit ?? runtimeApi?.discardSessionGit?.bind(runtimeApi);
-  const stageHunk: GitChangesPanelProps["stageHunk"] =
-    props.stageHunk ?? gitClient?.stageSessionGitHunk ?? runtimeApi?.stageSessionGitHunk?.bind(runtimeApi);
   const suggestCommitMessage: GitChangesPanelProps["suggestCommitMessage"] =
     props.suggestCommitMessage
     ?? gitClient?.suggestSessionGitCommitMessage
@@ -526,43 +471,6 @@ function GitChangesContent(props: GitChangesPanelProps) {
     }
   };
 
-  const runFileMutation = async (
-    key: string,
-    action: () => Promise<SessionGitMutationResult>,
-  ): Promise<void> => {
-    setMutatingKey(key);
-    setLocalError(undefined);
-    setConfirmDiscardKey(undefined);
-    try {
-      await action();
-      setFileStates((current) => {
-        const next = { ...current };
-        delete next[key];
-        return next;
-      });
-      onRefresh();
-    } catch (cause: unknown) {
-      setLocalError(userFacingError(cause));
-    } finally {
-      setMutatingKey(undefined);
-    }
-  };
-
-  const runHunkMutation = async (
-    key: string,
-    file: FileData,
-    hunk: HunkData,
-    reverse: boolean,
-  ): Promise<void> => {
-    if (!stageHunk) return;
-    await runFileMutation(key, () => stageHunk(
-      sessionId,
-      buildSingleHunkPatch(file, hunk),
-      reverse,
-      operationId(),
-    ));
-  };
-
   const sendReviewFeedback = async (): Promise<void> => {
     if (!onSendReviewFeedback) return;
     setCommentLoading(true);
@@ -704,7 +612,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
               <span className="git-review-stat git-review-stat--deletion">-{toolbarStats.deletions}</span>
             </>}
           </div>
-          {!isItemTab && (
+          {!isItemTab && expanded && (
             <div className="git-diff-view-toggle" role="group" aria-label="Diff 视图模式">
               <button
                 type="button"
@@ -777,6 +685,9 @@ function GitChangesContent(props: GitChangesPanelProps) {
               <span className="sr-only">刷新 Git 变更</span>
             </Button>
           </Tooltip>
+          {((expanded && onSendReviewFeedback) || (status && !isDraft)) && (
+            <span className="git-toolbar-divider" aria-hidden="true" />
+          )}
           {expanded && onSendReviewFeedback && (
             <Button
               variant="secondary"
@@ -841,6 +752,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
           onFeedback={onSendReviewFeedback}
           disabled={reviewFeedbackDisabled}
           entireTask={reviewTab === "entireTask"}
+          expanded={expanded}
           onStats={handleItemStats}
           expandSignal={itemExpandSignal}
         />
@@ -852,7 +764,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
             {group.paths.map((path) => {
               const selection = { group: group.id, path } satisfies FileSelection;
               const key = selectionKey(selection);
-              const expanded = expandedKeys.has(key);
+              const fileExpanded = expandedKeys.has(key);
               const state = fileStates[key];
               const summaryFileStats = effectiveSummary?.fileStats?.find((item) => item.path === path);
               const fileStats = summaryFileStats ?? diffStats(state?.diff);
@@ -865,110 +777,57 @@ function GitChangesContent(props: GitChangesPanelProps) {
                 comment.status === "stale"
               ));
               const draftAnchor = draft?.key === key ? draft.anchor : undefined;
-              const editorPathAllowed = !editorRoots || Boolean(gitFileTarget(path, workspaceRoot, editorRoots));
+              const workspaceTarget = editorRoots
+                ? gitFileTarget(path, workspaceRoot, editorRoots)
+                : { path, ...(selectedRepositoryId ? { rootId: selectedRepositoryId } : {}) };
+              const editorPathAllowed = !editorRoots || Boolean(workspaceTarget);
+              const workspacePathAllowed = editorPathAllowed;
               return (
-                <article className="git-review-file" key={key}>
-                  <header className="git-review-file-header">
-                    <button
-                      type="button"
-                      className="git-file-button"
-                      aria-expanded={expanded}
-                      aria-controls={`git-review-diff-${encodeURIComponent(key)}`}
-                      aria-label={path}
-                      onClick={() => toggleFile(selection)}
-                    >
-                      <span className="git-file-disclosure"><FileDisclosureIcon expanded={expanded} /></span>
-                      <code>{path}</code>
-                      {hasFileStats && (
-                        <span className="git-file-stats">
-                          <span>+{fileStats.additions}</span>
-                          <span>-{fileStats.deletions}</span>
-                        </span>
-                      )}
-                    </button>
-                    {!isDraft && !isItemTab && !workspaceMutationDisabled && group.id !== "conflicts" && (
-                      <div className="git-file-actions">
-                        {(group.id === "changes" || group.id === "untracked") && stage && (
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            aria-label={`暂存 ${path}`}
-                            disabled={mutatingKey === key}
-                            onClick={() => void runFileMutation(key, () => stage(sessionId, [path], operationId()))}
-                          >
-                            暂存
-                          </Button>
-                        )}
-                        {group.id === "staged" && unstage && (
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            aria-label={`取消暂存 ${path}`}
-                            disabled={mutatingKey === key}
-                            onClick={() => void runFileMutation(key, () => unstage(sessionId, [path], operationId()))}
-                          >
-                            取消暂存
-                          </Button>
-                        )}
-                        {(group.id === "changes" || group.id === "untracked") && discard && (
-                          <Button
-                            size="small"
-                            variant={confirmDiscardKey === key ? "danger" : "ghost"}
-                            aria-label={`丢弃 ${path}`}
-                            disabled={mutatingKey === key}
-                            onClick={() => {
-                              if (confirmDiscardKey !== key) {
-                                setConfirmDiscardKey(key);
-                                return;
-                              }
-                              void runFileMutation(key, () => discard(sessionId, [path], operationId()));
-                            }}
-                          >
-                            {confirmDiscardKey === key ? "确认丢弃" : "丢弃"}
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                    <Tooltip content={isDraft
+                <article
+                  className={`git-review-file${fileExpanded ? " git-review-file--expanded" : ""}`}
+                  key={key}
+                >
+                  <ReviewFileHeader
+                    path={path}
+                    expanded={fileExpanded}
+                    controlsId={`git-review-diff-${encodeURIComponent(key)}`}
+                    onToggle={() => toggleFile(selection)}
+                    additions={hasFileStats ? fileStats.additions : undefined}
+                    deletions={hasFileStats ? fileStats.deletions : undefined}
+                    showEditorAction={true}
+                    editorDisabled={isDraft || !editorPathAllowed}
+                    editorTooltip={isDraft
                       ? "创建聊天后可在编辑器中打开文件"
                       : editorPathAllowed
                         ? `在编辑器中打开 ${path}`
-                        : "文件位于项目添加的文件夹之外，无法从编辑器中打开"}>
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        className="git-icon-button"
-                        icon={<OpenInEditorIcon />}
-                        aria-label={`在编辑器中打开 ${path}`}
-                        disabled={isDraft || !editorPathAllowed}
-                        title={editorPathAllowed
-                          ? `在编辑器中打开 ${path}`
-                          : "文件位于项目添加的文件夹之外"}
-                        onClick={() => {
-                          setLocalError(undefined);
-                          void openInEditor(sessionId, path).catch((cause: unknown) => {
-                            setLocalError(userFacingError(cause));
-                          });
-                        }}
-                      >
-                        <span className="sr-only">{`在编辑器中打开 ${path}`}</span>
-                      </Button>
-                    </Tooltip>
-                    <Tooltip content={`在工作区打开 ${path}`}>
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        className="git-icon-button"
-                        icon={<WorkspaceFolderIcon />}
-                        aria-label={`在工作区打开 ${path}`}
-                        title={`在工作区打开 ${path}`}
-                        onClick={() => actions?.openFile(path)}
-                      >
-                        <span className="sr-only">{`在工作区打开 ${path}`}</span>
-                      </Button>
-                    </Tooltip>
-                  </header>
-                  {expanded && (
+                        : "文件位于项目添加的文件夹之外，无法从编辑器中打开"}
+                    editorTitle={editorPathAllowed
+                      ? `在编辑器中打开 ${path}`
+                      : "文件位于项目添加的文件夹之外"}
+                    onOpenInEditor={() => {
+                      setLocalError(undefined);
+                      void openInEditor(sessionId, path).catch((cause: unknown) => {
+                        setLocalError(userFacingError(cause));
+                      });
+                    }}
+                    showWorkspaceAction={true}
+                    workspaceDisabled={!workspacePathAllowed || !actions?.openFile}
+                    workspaceTooltip={workspacePathAllowed
+                      ? `在工作区打开 ${path}`
+                      : "文件位于项目添加的文件夹之外，无法在工作区打开"}
+                    workspaceTitle={workspacePathAllowed
+                      ? `在工作区打开 ${path}`
+                      : "文件位于项目添加的文件夹之外"}
+                    onOpenInWorkspace={() => {
+                      if (!workspaceTarget || !actions?.openFile) return;
+                      if (workspaceTarget.rootId) {
+                        actions.openFile(workspaceTarget.path, { rootId: workspaceTarget.rootId });
+                      } else {
+                        actions.openFile(workspaceTarget.path);
+                      }
+                    }}
+                  />
+                  {fileExpanded && (
                     <div
                       id={`git-review-diff-${encodeURIComponent(key)}`}
                       className="git-file-diff-scroll"
@@ -977,17 +836,25 @@ function GitChangesContent(props: GitChangesPanelProps) {
                       {state?.diff?.truncated && (
                         <p className="git-diff-truncated" role="status">Diff 已截断</p>
                       )}
-                      {parsedFiles.map((file) => (
+                      {parsedFiles.map((file) => {
+                        const effectiveViewType = expanded ? diffViewType : "unified";
+                        return (
                         <Diff
                           key={`${file.oldPath}:${file.newPath}`}
-                          className={diffViewType === "split" ? "git-diff-split" : "git-diff-unified"}
-                          viewType={diffViewType}
+                          className={
+                            effectiveViewType === "split"
+                              ? "git-diff-split"
+                              : expanded
+                                ? "git-diff-unified git-diff-unified--dual"
+                                : "git-diff-unified"
+                          }
+                          viewType={effectiveViewType}
                           diffType={file.type}
                           hunks={file.hunks}
                           tokens={tokenizeDiffHunks(file.hunks, path)}
                           gutterClassName="git-diff-line-numbers"
                           renderGutter={({ change, side, renderDefault }) => {
-                            if (diffViewType === "split") return renderDefault();
+                            if (effectiveViewType === "split" || expanded) return renderDefault();
                             if (side === "new") return null;
                             return change.type === "insert" ? change.lineNumber : renderDefault();
                           }}
@@ -1030,27 +897,16 @@ function GitChangesContent(props: GitChangesPanelProps) {
                           )}
                         >
                           {(hunks) => hunks.flatMap((hunk) => [
-                            ...((!isDraft && !isItemTab && !workspaceMutationDisabled && (group.id === "changes" || group.id === "staged") && stageHunk)
-                              ? [
-                                  <Decoration key={`dec:${hunk.content}`}>
-                                    <div className="git-hunk-decoration">
-                                      <code>{hunk.content}</code>
-                                      <Button
-                                        size="small"
-                                        variant="ghost"
-                                        disabled={mutatingKey === key}
-                                        onClick={() => void runHunkMutation(key, file, hunk, group.id === "staged")}
-                                      >
-                                        {group.id === "staged" ? "取消暂存块" : "暂存块"}
-                                      </Button>
-                                    </div>
-                                  </Decoration>,
-                                ]
-                              : []),
+                            <Decoration key={`dec:${hunk.content}`}>
+                              <div className="git-hunk-decoration">
+                                <code>{hunk.content}</code>
+                              </div>
+                            </Decoration>,
                             <Hunk key={`hunk:${hunk.content}`} hunk={hunk} />,
                           ])}
                         </Diff>
-                      ))}
+                        );
+                      })}
                       {staleComments.length > 0 && (
                         <aside className="review-stale-comments" aria-label="过期审阅评论">
                           <strong>过期评论</strong>

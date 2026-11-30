@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { EidosRuntimeAPI, ReviewComment, SessionGitDiff, SessionGitStatus } from "../contracts.js";
+import { ArtifactProvider } from "./ArtifactContext.js";
 import { GitChangesPanel } from "./GitChangesPanel.js";
 
 
@@ -418,7 +419,7 @@ describe("GitChangesPanel", () => {
     expect(screen.getByRole("button", { name: "在工作区打开 README.md" })).toBeInTheDocument();
   });
 
-  it("disables editor opening for repository files outside the mounted project folder", async () => {
+  it("disables editor and workspace opening for repository files outside the mounted project folder and maps target root", async () => {
     const repositoryStatus = {
       ...status,
       stagedFiles: ["README.md", "packages/app/src/index.ts"],
@@ -439,19 +440,37 @@ describe("GitChangesPanel", () => {
       throw new Error(`Unexpected repository request: ${request.method}`);
     });
     const openWorkspacePathInEditor = vi.fn().mockResolvedValue(undefined);
+    const openFile = vi.fn();
     vi.stubGlobal("eidosRuntime", { repositoryGit, openWorkspacePathInEditor });
-    renderPanel({
-      workspaceRoot: "/repo",
-      roots: [{ id: "repo", path: "/repo/packages/app", repositoryRoot: "/repo" }],
-    });
+    render(
+      <ArtifactProvider value={{ sessionId: "session-a", executionRoot: "/repo", openFile, openBrowser: vi.fn() }}>
+        <GitChangesPanel
+          sessionId="session-a"
+          workspaceRoot="/repo"
+          roots={[{ id: "repo", path: "/repo/packages/app", repositoryRoot: "/repo" }]}
+          scope="head"
+          status={status}
+          loading={false}
+          error={undefined}
+          onScopeChange={vi.fn()}
+          onRefresh={vi.fn()}
+        />
+      </ArtifactProvider>,
+    );
 
     const outsideButton = await screen.findByRole("button", { name: "在编辑器中打开 README.md" });
+    const outsideWorkspaceButton = screen.getByRole("button", { name: "在工作区打开 README.md" });
     const insideButton = screen.getByRole("button", {
       name: "在编辑器中打开 packages/app/src/index.ts",
     });
+    const insideWorkspaceButton = screen.getByRole("button", {
+      name: "在工作区打开 packages/app/src/index.ts",
+    });
     expect(outsideButton).toBeDisabled();
     expect(outsideButton).toHaveAttribute("title", "文件位于项目添加的文件夹之外");
+    expect(outsideWorkspaceButton).toBeDisabled();
     expect(insideButton).toBeEnabled();
+    expect(insideWorkspaceButton).toBeEnabled();
 
     fireEvent.click(insideButton);
     await waitFor(() => expect(openWorkspacePathInEditor).toHaveBeenCalledWith(
@@ -459,9 +478,11 @@ describe("GitChangesPanel", () => {
       "src/index.ts",
       "repo",
     ));
+    fireEvent.click(insideWorkspaceButton);
+    expect(openFile).toHaveBeenCalledWith("src/index.ts", { rootId: "repo" });
   });
 
-  it("opens files through every mounted folder of the selected checkout", async () => {
+  it("opens files in editor and workspace through every mounted folder of the selected checkout", async () => {
     const paths = ["src/main.ts", "tests/main.ts", "README.md"];
     const repositoryStatus = { ...status, stagedFiles: paths, unstagedFiles: [], untrackedFiles: [], conflictFiles: [] };
     const repositoryGit = vi.fn<EidosRuntimeAPI["repositoryGit"]>(async (request) => {
@@ -471,24 +492,44 @@ describe("GitChangesPanel", () => {
       throw new Error(`Unexpected repository request: ${request.method}`);
     });
     const openWorkspacePathInEditor = vi.fn().mockResolvedValue(undefined);
+    const openFile = vi.fn();
     vi.stubGlobal("eidosRuntime", { repositoryGit, openWorkspacePathInEditor });
-    renderPanel({ workspaceRoot: "/repo", roots: [
-      { id: "src", path: "/repo/src", repositoryRoot: "/repo" },
-      { id: "tests", path: "/repo/tests", repositoryRoot: "/repo" },
-      { id: "other", path: "/another-checkout", repositoryRoot: "/another-checkout" },
-    ] });
+    render(
+      <ArtifactProvider value={{ sessionId: "session-a", executionRoot: "/repo", openFile, openBrowser: vi.fn() }}>
+        <GitChangesPanel
+          sessionId="session-a"
+          workspaceRoot="/repo"
+          roots={[
+            { id: "src", path: "/repo/src", repositoryRoot: "/repo" },
+            { id: "tests", path: "/repo/tests", repositoryRoot: "/repo" },
+            { id: "other", path: "/another-checkout", repositoryRoot: "/another-checkout" },
+          ]}
+          scope="head"
+          status={status}
+          loading={false}
+          error={undefined}
+          onScopeChange={vi.fn()}
+          onRefresh={vi.fn()}
+        />
+      </ArtifactProvider>,
+    );
 
     const sourceButton = await screen.findByRole("button", { name: "在编辑器中打开 src/main.ts" });
     const testButton = screen.getByRole("button", { name: "在编辑器中打开 tests/main.ts" });
     expect(sourceButton).toBeEnabled();
     expect(testButton).toBeEnabled();
     expect(screen.getByRole("button", { name: "在编辑器中打开 README.md" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "在工作区打开 README.md" })).toBeDisabled();
     fireEvent.click(sourceButton);
     fireEvent.click(testButton);
     await waitFor(() => {
       expect(openWorkspacePathInEditor).toHaveBeenCalledWith("session-a", "main.ts", "src");
       expect(openWorkspacePathInEditor).toHaveBeenCalledWith("session-a", "main.ts", "tests");
     });
+    fireEvent.click(screen.getByRole("button", { name: "在工作区打开 src/main.ts" }));
+    fireEvent.click(screen.getByRole("button", { name: "在工作区打开 tests/main.ts" }));
+    expect(openFile).toHaveBeenCalledWith("main.ts", { rootId: "src" });
+    expect(openFile).toHaveBeenCalledWith("main.ts", { rootId: "tests" });
   });
 
   it("does not offer index or discard actions for a conflict", async () => {
@@ -642,20 +683,13 @@ describe("GitChangesPanel", () => {
     multi.result.unmount();
   });
 
-  it("supports split diff toggle, syntax token highlighting, file stage/unstage/discard, hunk staging, and commit message generation", async () => {
-    const stage = vi.fn().mockResolvedValue({ head: status.head, branch: status.branch, status });
-    const unstage = vi.fn().mockResolvedValue({ head: status.head, branch: status.branch, status });
-    const discard = vi.fn().mockResolvedValue({ head: status.head, branch: status.branch, status });
-    const stageHunk = vi.fn().mockResolvedValue({ head: status.head, branch: status.branch, status });
+  it("supports split diff toggle, syntax token highlighting, permanent open icons, dual gutter in expanded mode, and commit message generation without stage/discard actions", async () => {
     const suggestCommitMessage = vi.fn().mockResolvedValue({ message: "feat(src): update index.ts", source: "heuristic" as const });
 
-    const { result, onRefresh } = renderPanel({
-      stage,
-      unstage,
-      discard,
-      stageHunk,
+    const { result } = renderPanel({
       suggestCommitMessage,
       workflowOpenRequest: 1,
+      expanded: true,
       readDiff: vi.fn().mockResolvedValue({
         ...fileDiff("src/index.ts"),
         unifiedDiff: [
@@ -670,33 +704,32 @@ describe("GitChangesPanel", () => {
       }),
     });
 
-    // Switch to Split Diff view and expand file
-    fireEvent.click(screen.getByRole("button", { name: "分栏" }));
-    fireEvent.click(screen.getByRole("button", { name: "src/index.ts" }));
+    // File row exposes split directory/filename typography, file icon, and always-visible open buttons
+    const indexButton = screen.getByRole("button", { name: "src/index.ts" });
+    expect(indexButton.querySelector(".git-file-icon")).toBeInTheDocument();
+    expect(indexButton.querySelector(".git-file-dir")).toHaveTextContent("src/");
+    expect(indexButton.querySelector(".git-file-name")).toHaveTextContent("index.ts");
+    expect(screen.getByRole("button", { name: "在编辑器中打开 src/index.ts" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "在工作区打开 src/index.ts" })).toBeInTheDocument();
+
+    // Expanded unified view uses dual line-number columns
+    fireEvent.click(indexButton);
     await waitFor(() => {
-      expect(document.querySelector(".git-diff-split")).toBeInTheDocument();
+      expect(document.querySelector(".git-diff-unified--dual")).toBeInTheDocument();
       expect(document.querySelector(".diff-token--keyword")).toBeInTheDocument();
       expect(document.querySelector(".diff-token--string")).toBeInTheDocument();
     });
 
-    // Per-hunk stage
-    fireEvent.click(screen.getByRole("button", { name: "暂存块" }));
-    await waitFor(() => expect(stageHunk).toHaveBeenCalledTimes(1));
-    expect(stageHunk.mock.calls[0]?.[2]).toBe(false);
+    // No per-file or per-hunk stage/unstage/discard controls
+    expect(screen.queryByRole("button", { name: /^暂存/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^取消暂存/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^丢弃/ })).not.toBeInTheDocument();
 
-    // Per-file stage / unstage / two-click discard
-    fireEvent.click(screen.getByRole("button", { name: "暂存 src/index.ts" }));
-    await waitFor(() => expect(stage).toHaveBeenCalledWith("session-a", ["src/index.ts"], expect.any(String)));
-
-    fireEvent.click(screen.getByRole("button", { name: "取消暂存 README.md" }));
-    await waitFor(() => expect(unstage).toHaveBeenCalledWith("session-a", ["README.md"], expect.any(String)));
-
-    const discardButton = screen.getByRole("button", { name: "丢弃 src/index.ts" });
-    fireEvent.click(discardButton);
-    expect(discardButton).toHaveTextContent("确认丢弃");
-    fireEvent.click(discardButton);
-    await waitFor(() => expect(discard).toHaveBeenCalledWith("session-a", ["src/index.ts"], expect.any(String)));
-    expect(onRefresh).toHaveBeenCalled();
+    // Switch to Split Diff view
+    fireEvent.click(screen.getByRole("button", { name: "分栏" }));
+    await waitFor(() => {
+      expect(document.querySelector(".git-diff-split")).toBeInTheDocument();
+    });
 
     // Commit message suggestion (dialog opened via workflowOpenRequest)
     fireEvent.click(await screen.findByRole("button", { name: "生成提交信息" }));
@@ -706,5 +739,24 @@ describe("GitChangesPanel", () => {
 
     localStorage.removeItem("eidos.gitDiffViewType");
     result.unmount();
+  });
+
+  it("uses compact single-column gutter and hides split toggle when not expanded", async () => {
+    renderPanel({ expanded: false });
+    expect(screen.queryByRole("button", { name: "分栏" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "src/index.ts" }));
+    await waitFor(() => {
+      expect(document.querySelector(".git-diff-unified")).toBeInTheDocument();
+      expect(document.querySelector(".git-diff-unified--dual")).not.toBeInTheDocument();
+    });
+  });
+
+  it("places LastTurnChanges empty state inside .git-review-files container", () => {
+    renderPanel({ items: [], latestRunId: "run-empty" });
+    fireEvent.click(screen.getByRole("button", { name: "Diff 范围" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "最近一轮" }));
+    const filesContainer = document.querySelector(".last-turn-changes .git-review-files");
+    expect(filesContainer).toBeInTheDocument();
+    expect(filesContainer?.querySelector(".text-review-empty")).toBeInTheDocument();
   });
 });

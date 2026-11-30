@@ -193,33 +193,3 @@ export function tokenizeDiffHunks(
   }
   return { old: oldLines, new: newLines };
 }
-
-export function buildSingleHunkPatch(
-  file: { oldPath?: string; newPath?: string; type: string },
-  hunk: HunkData,
-): string {
-  const oldPath =
-    file.type === "add" || !file.oldPath || file.oldPath === "/dev/null"
-      ? "/dev/null"
-      : file.oldPath.startsWith("a/")
-        ? file.oldPath
-        : `a/${file.oldPath}`;
-  const newPath =
-    file.type === "delete" || !file.newPath || file.newPath === "/dev/null"
-      ? "/dev/null"
-      : file.newPath.startsWith("b/")
-        ? file.newPath
-        : `b/${file.newPath}`;
-
-  const lines = [
-    `--- ${oldPath}`,
-    `+++ ${newPath}`,
-    hunk.content,
-    ...hunk.changes.map((change) => {
-      const prefix =
-        change.type === "insert" ? "+" : change.type === "delete" ? "-" : " ";
-      return `${prefix}${change.content}`;
-    }),
-  ];
-  return `${lines.join("\n")}\n`;
-}
