@@ -449,4 +449,120 @@ describe("TextReviewPanel", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("修改记录尚未完整读取：Network timeout");
   });
+
+  it("renders file icon, split directory/filename typography, and syntax-highlighted expanded diff", () => {
+    const item = makeChangeItem({
+      id: "item-syntax",
+      runId: "run-2",
+      path: "src/utils/helper.ts",
+      diffContent: [
+        "diff --git a/src/utils/helper.ts b/src/utils/helper.ts",
+        "--- a/src/utils/helper.ts",
+        "+++ b/src/utils/helper.ts",
+        "@@ -1 +1 @@",
+        "-const count = 1;",
+        "+const count = 2;",
+        "",
+      ].join("\n"),
+    });
+
+    render(
+      <ArtifactProvider value={artifactValue()}>
+        <TextReviewPanel
+          sessionId="session-a"
+          runId="run-2"
+          items={[item]}
+          loading={false}
+          expanded={true}
+          onFeedback={vi.fn().mockResolvedValue(undefined)}
+          disabled={false}
+        />
+      </ArtifactProvider>,
+    );
+
+    const fileBtn = screen.getByRole("button", { name: "src/utils/helper.ts" });
+    expect(fileBtn.querySelector(".git-file-icon")).toBeInTheDocument();
+    expect(fileBtn.querySelector(".git-file-dir")).toHaveTextContent("src/utils/");
+    expect(fileBtn.querySelector(".git-file-name")).toHaveTextContent("helper.ts");
+    expect(document.querySelector(".git-diff-unified--dual")).toBeInTheDocument();
+    expect(document.querySelector(".diff-token--keyword")).toBeInTheDocument();
+    expect(document.querySelector(".git-hunk-decoration")).toHaveTextContent("@@ -1 +1 @@");
+  });
+
+  it("hides open actions for synthetic patch titles and delegates real paths through openExternal", () => {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const rawItem = makeChangeItem({
+      id: "item-raw-fallback",
+      runId: "run-2",
+      diffContent: "not a valid unified diff\n@@ broken @@\n",
+    });
+    const hashOnlyItem: Item = {
+      id: "item-hash-only",
+      sessionId: "session-a",
+      runId: "run-2",
+      ordinal: 2,
+      kind: "file_change",
+      status: "completed",
+      createdAt: 2,
+      toolCall: {
+        id: "tool-hash1234",
+        itemId: "item-hash-only",
+        modelStepIndex: 1,
+        batchOrder: 0,
+        providerCallId: "provider-hash",
+        toolName: "apply_patch",
+        status: "completed",
+        startedAt: 1,
+        completedAt: 2,
+        changeDiffHash: "a".repeat(64),
+        changeDiffBytes: 120,
+      },
+    };
+    const hashWithPathItem: Item = {
+      id: "item-hash-path",
+      sessionId: "session-a",
+      runId: "run-2",
+      ordinal: 3,
+      kind: "file_change",
+      status: "completed",
+      createdAt: 3,
+      toolCall: {
+        id: "tool-hash5678",
+        itemId: "item-hash-path",
+        modelStepIndex: 1,
+        batchOrder: 1,
+        providerCallId: "provider-hash-path",
+        toolName: "apply_patch",
+        status: "completed",
+        startedAt: 1,
+        completedAt: 2,
+        changeDiffHash: "c".repeat(64),
+        changeDiffBytes: 256,
+        resultJson: JSON.stringify({ data: { path: "/secondary-root/src/feature.ts" } }),
+      },
+    };
+
+    render(
+      <ArtifactProvider value={{ ...artifactValue(), openExternal }}>
+        <TextReviewPanel
+          sessionId="session-a"
+          runId="run-2"
+          items={[rawItem, hashOnlyItem, hashWithPathItem]}
+          loading={false}
+          onFeedback={vi.fn().mockResolvedValue(undefined)}
+          disabled={false}
+        />
+      </ArtifactProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: /^在编辑器中打开 未格式化变更/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^在工作区打开 未格式化变更/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^在编辑器中打开 补丁/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^在工作区打开 补丁/ })).not.toBeInTheDocument();
+
+    const editorBtn = screen.getByRole("button", { name: "在编辑器中打开 /secondary-root/src/feature.ts" });
+    expect(screen.getByRole("button", { name: "在工作区打开 /secondary-root/src/feature.ts" })).toBeInTheDocument();
+    fireEvent.click(editorBtn);
+    expect(openExternal).toHaveBeenCalledWith("/secondary-root/src/feature.ts");
+  });
 });
