@@ -534,7 +534,7 @@ export type ModelReasoningSelection =
   | "max";
 
 export interface ModelReasoning {
-  defaultSelection?: ModelReasoningSelection | null;
+  defaultSelection: ModelReasoningSelection;
   selections: ModelReasoningSelection[];
 }
 

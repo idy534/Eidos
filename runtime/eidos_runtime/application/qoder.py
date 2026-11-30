@@ -8,7 +8,7 @@ from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.infrastructure.managed_resources import ManagedResourceManager, ResourceError
 from eidos_runtime.infrastructure.qoder_model_driver import QoderModelDriver, QoderWorkerBinding, has_saved_qoder_login
 from eidos_runtime.model.client import ModelRequestError
-from eidos_runtime.model.config import ModelReasoningConfig
+from eidos_runtime.model.config import ModelReasoningConfig, pick_default_reasoning_selection
 from eidos_runtime.model.qoder_protocol import PACK_ID, WorkerCatalog, WorkerLogin, WorkerRequest
 from eidos_runtime.models.qoder import QoderCatalogEntry, QoderConnectionRequest, QoderConnectionState
 from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel
@@ -72,7 +72,11 @@ class QoderApplication:
                     models = tuple(QoderCatalogEntry(id=m.id, name=m.name, enabled=m.enabled, context_windows=m.context_windows,
                         default_context_window=m.default_context_window, max_output_tokens=m.max_output_tokens,
                         supports_images=m.supports_images, reasoning=ModelReasoningConfig(selections=m.reasoning_selections,
-                        default_selection=m.default_reasoning) if m.reasoning_selections else None) for m in result.payload.models)
+                        default_selection=(
+                            m.default_reasoning
+                            if m.default_reasoning in m.reasoning_selections
+                            else pick_default_reasoning_selection(m.reasoning_selections)
+                        )) if m.reasoning_selections else None) for m in result.payload.models)
                     self._on_catalog({model.id: model.name for model in models})
                     state = QoderConnectionState(resource_ready=True, phase="ready", models=models)
                 except (ModelRequestError, ResourceError) as error:

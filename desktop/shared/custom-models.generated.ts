@@ -9,7 +9,7 @@ export type Contextwindowtokens = number;
 export type Maxoutputtokens = number;
 export type Supportstoolcall = boolean;
 export type Supportsimages = boolean;
-export type Defaultselection = ("none" | "thinking" | "low" | "medium" | "high" | "xhigh" | "max") | null;
+export type Defaultselection = "none" | "thinking" | "low" | "medium" | "high" | "xhigh" | "max";
 export type Selections = ("none" | "thinking" | "low" | "medium" | "high" | "xhigh" | "max")[];
 export type Reasoningformat = "openai" | "deepseek" | "minimax";
 export type Reasoningcontrol = "provider_default" | "unsupported" | "configured";
@@ -54,7 +54,7 @@ export interface CustomModelSettings {
   outputTokenField?: Outputtokenfield;
 }
 export interface ModelReasoningConfig {
-  defaultSelection?: Defaultselection;
+  defaultSelection: Defaultselection;
   selections: Selections;
 }
 export interface CustomProviderRequest {

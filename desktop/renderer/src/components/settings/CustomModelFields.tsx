@@ -2,6 +2,7 @@ import { customModelAddressError } from "./custom-model-address.js";
 import { useEffect, useRef, useState } from "react";
 import type { CustomModelSettings, CustomProviderResult, DiscoveredModel } from "../../../../shared/custom-models.js";
 import type { ModelDraft } from "./ModelDialog.js";
+import { pickDefaultReasoningSelection, sortReasoningSelections } from "../../model-reasoning.js";
 import { Button } from "../Button.js";
 import { Select } from "../Select.js";
 import { Tooltip } from "../Tooltip.js";
@@ -39,8 +40,17 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
     onChange({ ...draft, custom: { ...custom, [key]: value } });
   };
   const select = (model: DiscoveredModel) => {
-    const selections = model.reasoning?.selections ?? model.reasoningSelections;
-    const reasoning = selections?.length ? { selections, defaultSelection: null } : null;
+    const selections = sortReasoningSelections(model.reasoning?.selections ?? model.reasoningSelections ?? []);
+    const reasoning = selections.length
+      ? {
+          selections,
+          defaultSelection: (
+            model.reasoning?.defaultSelection && selections.includes(model.reasoning.defaultSelection)
+              ? model.reasoning.defaultSelection
+              : pickDefaultReasoningSelection(selections)
+          ),
+        }
+      : null;
     const values: Partial<CustomModelSettings> = {
       name: model.name?.trim() || model.id, contextWindowTokens: model.contextWindowTokens ?? 0,
       maxOutputTokens: model.maxOutputTokens ?? 0, supportsImages: model.supportsImages ?? false,

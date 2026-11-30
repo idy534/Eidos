@@ -71,13 +71,14 @@ describe("Custom provider settings", () => {
     expect(screen.getByLabelText("上下文窗口")).toHaveValue("64000");
     expect(screen.getByLabelText("最大输出")).toHaveValue("4096");
     expect(screen.getByRole("checkbox", { name: "图像" })).toBeChecked();
-    expect(screen.getByLabelText("默认思考强度")).toHaveValue("auto");
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
+    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "超高" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "低", exact: true })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "高", exact: true })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "中", exact: true })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "保存" }));
-    expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ provider: "custom", modelId: "company/reasoner", apiKey: "", custom: expect.objectContaining({ name: "公司推理模型", contextWindowTokens: 64000, reasoningControl: "configured", reasoning: { defaultSelection: null, selections: ["low", "high", "xhigh"] } }) }));
+    expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ provider: "custom", modelId: "company/reasoner", apiKey: "", custom: expect.objectContaining({ name: "公司推理模型", contextWindowTokens: 64000, reasoningControl: "configured", reasoning: { defaultSelection: "high", selections: ["low", "high", "xhigh"] } }) }));
   });
 
   it.each([false, true])("fills image input for a discovered model and preserves manual overrides (editing=%s)", async editing => {
@@ -138,23 +139,24 @@ describe("Custom provider settings", () => {
     await user.click(screen.getByLabelText("模型 ID"));
     await user.click(screen.getByRole("option", { name: /First Model/ }));
     expect(screen.getByLabelText("上下文窗口")).toHaveValue("127001");
+    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "超高" })).toBeChecked();
-    expect(screen.getByLabelText("默认思考强度")).toHaveValue("auto");
-    expect(screen.queryByText(/当前使用首个档位/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
+    expect(screen.queryByRole("option", { name: /自动/ })).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText("展示名"));
     await user.type(screen.getByLabelText("展示名"), "我的名称");
-    await user.selectOptions(screen.getByLabelText("默认思考强度"), "high");
+    await user.selectOptions(screen.getByLabelText("默认思考强度"), "xhigh");
     await user.click(screen.getByRole("button", { name: "测试连接" }));
     await screen.findByText("已获取 2 个模型");
     await user.click(screen.getByLabelText("模型 ID"));
     await user.click(screen.getByRole("option", { name: /First Model/ }));
     expect(screen.getByLabelText("展示名")).toHaveValue("我的名称");
-    expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("xhigh");
     await user.click(screen.getByLabelText("模型 ID"));
     await user.click(screen.getByRole("option", { name: /Second Model/ }));
     expect(screen.getByLabelText("展示名")).toHaveValue("Second Model");
     expect(screen.getByLabelText("上下文窗口")).toHaveValue("262144");
-    expect(screen.getByLabelText("默认思考强度")).toHaveValue("auto");
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("max");
     expect(screen.getByRole("checkbox", { name: "中", exact: true })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "最高" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "超高" })).not.toBeChecked();
@@ -195,7 +197,8 @@ describe("Custom provider settings", () => {
     await user.type(screen.getByLabelText("展示名"), "本地模型");
     await user.type(screen.getByLabelText("上下文窗口"), "32");
     await user.type(screen.getByLabelText("最大输出"), "2");
-    await user.selectOptions(screen.getByLabelText("默认思考强度"), "none");
+    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("none");
     await user.click(screen.getByRole("button", { name: "保存" }));
     expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ modelId: "private-model", apiKey: "", custom: expect.objectContaining({ contextWindowTokens: 32, maxOutputTokens: 2, reasoning: { selections: ["none"], defaultSelection: "none" } }) }));
   });
@@ -367,37 +370,64 @@ describe("Custom provider settings", () => {
     expect(button.querySelector("svg")).not.toBeInTheDocument();
   });
 
-  it("keeps a valid default when reasoning strengths are checked or removed", async () => {
+  it("toggles supported strengths including 关闭思考 and falls back cleanly without auto", async () => {
     const user = userEvent.setup(); const api = setup(); await customForm(user);
+    expect(screen.queryByLabelText("默认思考强度")).not.toBeInTheDocument();
     await user.click(screen.getByRole("checkbox", { name: "最高" }));
-    expect(screen.getByLabelText("默认思考强度")).toHaveValue("auto");
-    await user.selectOptions(screen.getByLabelText("默认思考强度"), "high");
-    expect(screen.getByRole("checkbox", { name: "高", exact: true })).toBeChecked();
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("max");
     await user.click(screen.getByRole("checkbox", { name: "高", exact: true }));
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("max");
+    await user.click(screen.getByRole("checkbox", { name: "最高" }));
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
+    await user.click(screen.getByRole("checkbox", { name: "高", exact: true }));
+    expect(screen.queryByLabelText("默认思考强度")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
     expect(screen.getByLabelText("默认思考强度")).toHaveValue("none");
+    await user.click(screen.getByRole("checkbox", { name: "最高" }));
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("none");
+    await user.selectOptions(screen.getByLabelText("默认思考强度"), "max");
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("max");
+    await user.selectOptions(screen.getByLabelText("默认思考强度"), "none");
     await user.type(screen.getByLabelText("模型 ID"), "manual");
     await user.type(screen.getByLabelText("展示名"), "我的模型");
     await user.type(screen.getByLabelText("上下文窗口"), "256K");
     await user.type(screen.getByLabelText("最大输出"), "32K");
     await user.click(screen.getByRole("button", { name: "保存" }));
-    expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ custom: expect.objectContaining({ reasoning: { selections: ["none", "max"], defaultSelection: "none" }, reasoningFormat: "openai" }) }));
+    expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ custom: expect.objectContaining({ reasoning: { selections: ["none", "max"], defaultSelection: "none" }, reasoningFormat: "openai", reasoningControl: "configured" }) }));
   });
 
-  it("keeps supported strengths when returning to automatic and editing a saved model", async () => {
+  it("resets to provider_default when all reasoning checkboxes are unchecked", async () => {
+    const user = userEvent.setup(); const api = setup(); await customForm(user);
+    await user.click(screen.getByRole("checkbox", { name: "中", exact: true }));
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("medium");
+    await user.click(screen.getByRole("checkbox", { name: "中", exact: true }));
+    expect(screen.queryByLabelText("默认思考强度")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("模型 ID"), "manual-provider-default");
+    await user.type(screen.getByLabelText("展示名"), "默认模型");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({
+      custom: expect.objectContaining({ reasoning: null, reasoningControl: "provider_default" }),
+    }));
+  });
+
+  it("never injects 关闭思考 when editing a saved model and allows configuring it explicitly", async () => {
     const custom = { providerId: "company-gateway", providerName: "公司网关", baseUrl: "https://gateway.invalid/v1", name: "已保存模型", contextWindowTokens: 64000, maxOutputTokens: 4096,
-      reasoningControl: "configured", reasoning: { selections: ["low", "high", "max"] } } as const;
-    const model = { id: "custom-auto", modelId: "reasoner", name: custom.name, provider: "custom", vendor: custom.providerName, url: custom.baseUrl + "/chat/completions", custom: { ...custom, reasoning: { ...custom.reasoning, selections: [...custom.reasoning.selections] } }, supportsToolCall: true, supportsImages: false, supportsReasoning: true } satisfies ModelOption;
+      reasoningControl: "configured", reasoning: { defaultSelection: "high", selections: ["low", "high", "max"] } } as const;
+    const model = { id: "custom-explicit", modelId: "reasoner", name: custom.name, provider: "custom", vendor: custom.providerName, url: custom.baseUrl + "/chat/completions", custom: { ...custom, reasoning: { ...custom.reasoning, selections: [...custom.reasoning.selections] } }, supportsToolCall: true, supportsImages: false, supportsReasoning: true } satisfies ModelOption;
     const user = userEvent.setup(); const api = setup({}, [model]);
     await user.click(await screen.findByRole("button", { name: "编辑 已保存模型" }));
-    expect(screen.getByLabelText("默认思考强度")).toHaveValue("auto");
+    expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
+    expect(screen.queryByRole("option", { name: /自动/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "最高" })).toBeChecked();
-    await user.selectOptions(screen.getByLabelText("默认思考强度"), "high");
-    await user.selectOptions(screen.getByLabelText("默认思考强度"), "auto");
-    for (const name of ["低", "高", "最高"]) expect(screen.getByRole("checkbox", { name, exact: true })).toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: "中", exact: true }));
-    expect(screen.getByLabelText("默认思考强度")).toHaveValue("auto");
+    for (const name of ["低", "中", "高", "最高"]) expect(screen.getByRole("checkbox", { name, exact: true })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
+    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
     await user.click(screen.getByRole("button", { name: "保存" }));
-    expect(api.updateModel).toHaveBeenCalledWith(expect.objectContaining({ id: "custom-auto", custom: expect.objectContaining({ reasoning: { defaultSelection: null, selections: ["none", "low", "high", "max", "medium"] } }) }));
+    expect(api.updateModel).toHaveBeenCalledWith(expect.objectContaining({ id: "custom-explicit", custom: expect.objectContaining({ reasoning: { defaultSelection: "high", selections: ["low", "medium", "high", "max"] } }) }));
   });
 
   it("uses default values for context window and max output when left empty", async () => {
