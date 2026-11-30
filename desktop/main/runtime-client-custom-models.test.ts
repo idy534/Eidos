@@ -42,8 +42,8 @@ test("custom provider discovery and configuration roundtrip through the real Run
     assert.deepEqual(discovered.models?.[0]?.reasoningSelections, ["low", "high", "xhigh"]);
     assert.deepEqual(received[0], { path: "/v1/models", method: "GET", authorization: undefined });
     const custom = { providerId: "company-gateway", providerName: "公司接口", baseUrl, name: "模型甲", contextWindowTokens: 64000, maxOutputTokens: 4096, supportsImages: true };
-    const automaticReasoning = { defaultSelection: null, selections: discovered.models![0]!.reasoningSelections! };
-    const first = await client.createModel({ provider: "custom", modelId: "same-model", apiKey: "", custom: { ...custom, reasoningControl: "configured", reasoning: automaticReasoning } });
+    const explicitReasoning = { defaultSelection: "high" as const, selections: discovered.models![0]!.reasoningSelections! };
+    const first = await client.createModel({ provider: "custom", modelId: "same-model", apiKey: "", custom: { ...custom, reasoningControl: "configured", reasoning: explicitReasoning } });
     const second = await client.createModel({ provider: "custom", modelId: "same-model", apiKey: "explicit-fixture-key", custom: { ...custom, name: "模型乙" } });
     assert.notEqual(first.id, second.id);
     assert.equal(first.provider, "custom");
@@ -51,8 +51,7 @@ test("custom provider discovery and configuration roundtrip through the real Run
     assert.equal(first.contextWindowTokens, 64000);
     assert.equal(first.custom?.providerId, "company-gateway");
     assert.equal(first.supportsImages, true);
-    const wireReasoning = { selections: automaticReasoning.selections };
-    assert.deepEqual(first.reasoning, wireReasoning);
+    assert.deepEqual(first.reasoning, explicitReasoning);
     assert.equal(first.apiKey, "");
     assert.equal(second.apiKey, "explicit-fixture-key");
     const edited = await client.updateModel({ provider: "custom", id: second.id, modelId: "same-model", custom: { ...custom, name: "模型乙已编辑" } });
@@ -71,8 +70,8 @@ test("custom provider discovery and configuration roundtrip through the real Run
     await client.initialize();
     const models = await client.listModels();
     assert.deepEqual(models.models.map(model => model.id), [first.id, second.id]);
-    assert.deepEqual(models.models[0]?.custom?.reasoning, wireReasoning);
-    assert.deepEqual(models.models[0]?.reasoning, wireReasoning);
+    assert.deepEqual(models.models[0]?.custom?.reasoning, explicitReasoning);
+    assert.deepEqual(models.models[0]?.reasoning, explicitReasoning);
     assert.equal(models.models[0]?.supportsImages, true);
     assert.equal(models.models[1]?.custom?.supportsImages, true);
     assert.equal(models.models[1]?.name, "模型乙已编辑");

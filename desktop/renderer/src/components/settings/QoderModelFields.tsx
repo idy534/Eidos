@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { QoderConnectionState, QoderCatalogEntry } from "../../../../shared/qoder.js";
+import type { ModelReasoningSelection } from "../../contracts.js";
+import { pickDefaultReasoningSelection, REASONING_SELECTION_LABELS } from "../../model-reasoning.js";
 import { Button } from "../Button.js";
 import { Select } from "../Select.js";
 import { Tooltip } from "../Tooltip.js";
@@ -39,12 +41,22 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
   onCatalogUpdatedRef.current = onCatalogUpdated;
 
   const selectModel = (model: QoderCatalogEntry, current: ModelDraft = draftRef.current) => {
+    const reasoning = model.reasoning?.selections.length
+      ? {
+          selections: model.reasoning.selections,
+          defaultSelection: (
+            model.reasoning.defaultSelection && model.reasoning.selections.includes(model.reasoning.defaultSelection)
+              ? model.reasoning.defaultSelection
+              : pickDefaultReasoningSelection(model.reasoning.selections)
+          ),
+        }
+      : null;
     onChangeRef.current({ ...current, modelId: model.id, qoder: {
       accountRef: "default", contextWindowTokens: model.defaultContextWindow ?? 128000,
       maxOutputTokens: model.maxOutputTokens ?? 8192,
       contextWindowLimit: model.contextWindows?.length ? Math.max(...model.contextWindows) : null,
       outputTokenLimit: model.maxOutputTokens ?? null,
-      supportsImages: model.supportsImages ?? false, supportsToolCall: true, reasoning: model.reasoning ?? null,
+      supportsImages: model.supportsImages ?? false, supportsToolCall: true, reasoning,
     } });
   };
   const apply = (next: QoderConnectionState) => {
@@ -294,10 +306,31 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
       </label>
 
       <label><span>思考强度</span><div className="model-select-control"><Select aria-label="思考强度" disabled={busy || !draft.qoder?.reasoning?.selections.length}
-        value={draft.qoder?.reasoning?.defaultSelection ?? ""}
-        onChange={event => { if (draft.qoder?.reasoning) onChange({ ...draft, qoder: { ...draft.qoder, reasoning: { ...draft.qoder.reasoning, defaultSelection: event.target.value ? event.target.value as NonNullable<typeof draft.qoder.reasoning.defaultSelection> : null } } }); }}>
-        <option value="">模型默认</option>
-        {draft.qoder?.reasoning?.selections.map(effort => <option key={effort} value={effort}>{{ none: "关闭", thinking: "开启", low: "低", medium: "中", high: "高", xhigh: "超高", max: "最高" }[effort]}</option>)}
+        value={draft.qoder?.reasoning?.selections.length
+          ? (draft.qoder.reasoning.defaultSelection && draft.qoder.reasoning.selections.includes(draft.qoder.reasoning.defaultSelection)
+            ? draft.qoder.reasoning.defaultSelection
+            : pickDefaultReasoningSelection(draft.qoder.reasoning.selections))
+          : ""}
+        onChange={(event) => {
+          if (!draft.qoder?.reasoning) return;
+          onChange({
+            ...draft,
+            qoder: {
+              ...draft.qoder,
+              reasoning: {
+                ...draft.qoder.reasoning,
+                defaultSelection: event.target.value as ModelReasoningSelection,
+              },
+            },
+          });
+        }}>
+        {!draft.qoder?.reasoning?.selections.length
+          ? <option value="">不支持</option>
+          : draft.qoder.reasoning.selections.map((effort) => (
+            <option key={effort} value={effort}>
+              {effort === "thinking" ? "开启" : REASONING_SELECTION_LABELS[effort]}
+            </option>
+          ))}
       </Select><span className="model-select-control__chevron" aria-hidden="true">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="m6 9 6 6 6-6" />

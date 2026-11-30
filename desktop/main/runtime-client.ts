@@ -2022,13 +2022,14 @@ function isModelReasoning(value: unknown): boolean {
   const validSelections = ["none", "thinking", "low", "medium", "high", "xhigh", "max"];
   return isRecord(value)
     && hasOnlyKeys(value, ["defaultSelection", "selections"])
-    && (defaultSelection == null || (typeof defaultSelection === "string" && validSelections.includes(defaultSelection)))
+    && typeof defaultSelection === "string"
+    && validSelections.includes(defaultSelection)
     && Array.isArray(selections)
     && selections.length > 0
     && selections.every((selection) => (
       typeof selection === "string" && validSelections.includes(selection)
     ))
-    && (defaultSelection == null || selections.includes(defaultSelection))
+    && selections.includes(defaultSelection)
     && new Set(selections).size === selections.length;
 }
 

@@ -221,11 +221,14 @@ it("reloads saved labels after catalog refresh without replacing the edit draft"
   expect(screen.queryByRole("button", { name: "编辑 dfmodel" })).not.toBeInTheDocument();
 });
 
-it("saves provider-default reasoning as null instead of an invalid empty effort", async () => {
-  const user = userEvent.setup(); const api = setup({ ...ready, models: [{ ...ready.models[0]!, reasoning: { selections: ["low", "high"], defaultSelection: "high" } }] });
+it("omits 模型默认 and saves explicit reasoning including 关闭思考", async () => {
+  const user = userEvent.setup(); const api = setup({ ...ready, models: [{ ...ready.models[0]!, reasoning: { selections: ["none", "low", "high"], defaultSelection: "high" } }] });
   await open(user);
-  await waitFor(() => expect(screen.getByLabelText("思考强度")).toHaveValue("high"));
-  await user.selectOptions(screen.getByLabelText("思考强度"), "");
+  const select = screen.getByLabelText("思考强度");
+  await waitFor(() => expect(select).toHaveValue("high"));
+  expect(screen.queryByRole("option", { name: "模型默认" })).not.toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "关闭思考" })).toBeInTheDocument();
+  await user.selectOptions(select, "none");
   await user.click(screen.getByRole("button", { name: "保存" }));
-  expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ qoder: expect.objectContaining({ reasoning: { selections: ["low", "high"], defaultSelection: null } }) }));
+  expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ qoder: expect.objectContaining({ reasoning: { selections: ["none", "low", "high"], defaultSelection: "none" } }) }));
 });

@@ -5,25 +5,17 @@ export const qoderSchema = {
       "additionalProperties": false,
       "properties": {
         "defaultSelection": {
-          "anyOf": [
-            {
-              "enum": [
-                "none",
-                "thinking",
-                "low",
-                "medium",
-                "high",
-                "xhigh",
-                "max"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
+          "enum": [
+            "none",
+            "thinking",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
           ],
-          "default": null,
-          "title": "Defaultselection"
+          "title": "Defaultselection",
+          "type": "string"
         },
         "selections": {
           "items": {
@@ -43,6 +35,7 @@ export const qoderSchema = {
         }
       },
       "required": [
+        "defaultSelection",
         "selections"
       ],
       "title": "ModelReasoningConfig",

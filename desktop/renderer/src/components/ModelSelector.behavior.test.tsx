@@ -111,20 +111,51 @@ describe("ModelSelector", () => {
     expect(onChange).toHaveBeenCalledWith("none");
   });
 
-  it.each([null, undefined])("shows automatic independently of supported strengths and allows returning to it (default=%s)", defaultSelection => {
-    const model: ModelOption = { ...models[0]!, reasoning: { ...(defaultSelection === null ? { defaultSelection } : {}), selections: ["low", "high", "max"] } };
+  it("renders only declared reasoning stops without auto and preserves 关闭思考 only when configured", () => {
+    const withoutNone: ModelOption = { ...models[0]!, reasoning: { defaultSelection: "high", selections: ["low", "high", "max"] } };
     const onChange = vi.fn();
-    const { rerender } = render(<ModelSelector models={[model]} selectedModelId={model.id} selection={undefined} disabled={false} onModelChange={vi.fn()} onChange={onChange} />);
+    const { rerender } = render(<ModelSelector models={[withoutNone]} selectedModelId={withoutNone.id} selection={undefined} disabled={false} onModelChange={vi.fn()} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
     const slider = screen.getByRole("slider");
-    expect(slider).toHaveValue("0");
-    expect(slider).toHaveAttribute("aria-valuetext", "自动");
-    expect(onChange).not.toHaveBeenCalled();
-    fireEvent.change(slider, { target: { value: "2" } });
-    expect(onChange).toHaveBeenLastCalledWith("high");
-    rerender(<ModelSelector models={[model]} selectedModelId={model.id} selection="high" disabled={false} onModelChange={vi.fn()} onChange={onChange} />);
+    expect(slider).toHaveAttribute("max", "2");
+    expect(slider).toHaveValue("1");
+    expect(slider).toHaveAttribute("aria-valuetext", "高");
+    expect(screen.queryByText("自动")).not.toBeInTheDocument();
+    expect(screen.queryByText("关闭思考")).not.toBeInTheDocument();
     fireEvent.change(slider, { target: { value: "0" } });
-    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    expect(onChange).toHaveBeenLastCalledWith("low");
+
+    const withNone: ModelOption = { ...models[0]!, reasoning: { defaultSelection: "high", selections: ["none", "low", "high"] } };
+    rerender(<ModelSelector models={[withNone]} selectedModelId={withNone.id} selection="high" disabled={false} onModelChange={vi.fn()} onChange={onChange} />);
+    expect(slider).toHaveAttribute("max", "2");
+    expect(screen.getByText("关闭思考")).toBeInTheDocument();
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(onChange).toHaveBeenLastCalledWith("none");
+  });
+
+  it("hides the slider and shows 已关闭思考 in the info card for none-only custom models", () => {
+    const noneOnly: ModelOption = {
+      ...models[0]!,
+      id: "custom-none-only",
+      name: "仅关闭思考",
+      vendor: "公司网关",
+      provider: "custom",
+      supportsReasoning: true,
+      reasoning: { defaultSelection: "none", selections: ["none"] },
+      custom: {
+        providerName: "公司网关",
+        baseUrl: "https://gateway.invalid/v1",
+        name: "仅关闭思考",
+        contextWindowTokens: 64000,
+        maxOutputTokens: 4096,
+        reasoningControl: "configured",
+      },
+    };
+    render(<ModelSelector models={[noneOnly]} selectedModelId={noneOnly.id} selection="none" disabled={false} onModelChange={vi.fn()} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "仅关闭思考，公司网关，选择模型" }));
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    fireEvent.mouseEnter(screen.getByRole("radio", { name: "仅关闭思考，公司网关" }).closest("label")!);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("已关闭思考");
   });
 
   it("keeps the slider continuous while dragging and snaps on release", () => {

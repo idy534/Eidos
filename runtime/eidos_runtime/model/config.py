@@ -9,9 +9,9 @@ from pathlib import Path
 import stat
 import tempfile
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import uuid
-from typing import Literal
+from typing import Literal, get_args
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import Field, field_validator, model_validator
@@ -29,10 +29,27 @@ DEFAULT_REQUEST_TIMEOUT_SECONDS = 120.0
 ModelReasoningSelection = Literal[
     "none", "thinking", "low", "medium", "high", "xhigh", "max"
 ]
+DEFAULT_REASONING_SELECTION_PRIORITY: tuple[ModelReasoningSelection, ...] = (
+    "medium", "high", "low", "thinking", "xhigh", "max", "none",
+)
+_REASONING_SELECTION_VALUES = frozenset(get_args(ModelReasoningSelection))
+
+
+def pick_default_reasoning_selection(
+    selections: Sequence[ModelReasoningSelection],
+) -> ModelReasoningSelection:
+    """Return a deterministic fallback default selection from non-empty selections."""
+    if not selections:
+        raise ValueError("reasoning selections must not be empty")
+    available = set(selections)
+    for candidate in DEFAULT_REASONING_SELECTION_PRIORITY:
+        if candidate in available:
+            return candidate
+    return selections[0]
 
 
 class ModelReasoningConfig(EidosFrozenStrictModel):
-    default_selection: ModelReasoningSelection | None = None
+    default_selection: ModelReasoningSelection
     selections: tuple[ModelReasoningSelection, ...]
 
     @field_validator("selections", mode="before")
@@ -61,11 +78,29 @@ class ModelReasoningConfig(EidosFrozenStrictModel):
         if "selections" not in normalized:
             if old_selections is not None:
                 normalized["selections"] = old_selections
+        has_explicit_default = (
+            normalized.get("defaultSelection") is not None
+            or normalized.get("default_selection") is not None
+        )
+        if not has_explicit_default:
+            selections = normalized.get("selections")
+            if (
+                isinstance(selections, (list, tuple))
+                and selections
+                and all(
+                    isinstance(item, str) and item in _REASONING_SELECTION_VALUES
+                    for item in selections
+                )
+            ):
+                normalized.pop("default_selection", None)
+                normalized["defaultSelection"] = pick_default_reasoning_selection(
+                    selections  # type: ignore[arg-type]
+                )
         return normalized
 
     @model_validator(mode="after")
     def validate_default_selection(self) -> "ModelReasoningConfig":
-        if not self.selections or (self.default_selection is not None and self.default_selection not in self.selections):
+        if not self.selections or self.default_selection not in self.selections:
             raise ValueError("default reasoning selection must be supported")
         if len(set(self.selections)) != len(self.selections):
             raise ValueError("reasoning selections must be unique")
