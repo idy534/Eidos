@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Diff, Hunk, getChangeKey, parseDiff } from "react-diff-view";
+import { Decoration, Diff, Hunk, getChangeKey, parseDiff } from "react-diff-view";
 import type { Item } from "../contracts.js";
 import { committedFileDiff, projectNetFileDiff } from "../persisted-file-diff.js";
 import { useArtifacts } from "./ArtifactContext.js";
 import { userFacingError } from "../session-state.js";
 import { ToolTextView } from "./ToolTextView.js";
 import { Button } from "./Button.js";
-import { Tooltip } from "./Tooltip.js";
-import { WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
+import { tokenizeDiffHunks } from "./diff-syntax.js";
+import { ReviewFileHeader } from "./ReviewFileHeader.js";
 
 function cleanFilePath(file: { oldPath: string; newPath: string }): string {
   const raw = file.newPath && file.newPath !== "/dev/null" ? file.newPath : file.oldPath;
@@ -54,27 +54,6 @@ function fallbackItemPath(item: Item): string | undefined {
   return undefined;
 }
 
-function FileDisclosureIcon({ expanded }: { expanded: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      className="git-file-disclosure-icon"
-      data-state={expanded ? "open" : "closed"}
-      aria-hidden="true"
-    >
-      <path d="m7 4 5 6-5 6" />
-    </svg>
-  );
-}
-
-function OpenInEditorIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5V14A1.5 1.5 0 0 0 5.5 15.5H14.5A1.5 1.5 0 0 0 16 14V11.5M11.5 4H16V8.5M16 4 10 10" />
-    </svg>
-  );
-}
-
 export interface ItemReviewStats {
   additions: number;
   deletions: number;
@@ -100,8 +79,9 @@ interface FileReviewSummary {
   openPath?: string;
 }
 
-export function LastTurnChanges({ sessionId, previousItemId, items, runId, focusPath, onFeedback, disabled, entireTask = false, onStats, expandSignal }: {
+export function LastTurnChanges({ sessionId, previousItemId, items, runId, focusPath, onFeedback, disabled, entireTask = false, expanded = false, onStats, expandSignal }: {
   entireTask?: boolean;
+  expanded?: boolean | undefined;
   sessionId: string;
   previousItemId?: string | undefined;
   items: Item[];
@@ -127,13 +107,16 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
       const call = item.toolCall;
       if (!call) continue;
       if (call.changeDiffHash) {
-        const pathKey = fallbackItemPath(item) ?? `patch-${call.id}`;
+        const fallbackPath = fallbackItemPath(item);
+        const pathKey = fallbackPath ?? `patch-${call.id}`;
         const existing = map.get(pathKey) ?? {
-          path: fallbackItemPath(item) ?? `补丁 ${call.id.slice(0, 8)}`,
+          path: fallbackPath ?? `补丁 ${call.id.slice(0, 8)}`,
           additions: 0,
           deletions: 0,
           changes: [],
+          ...(fallbackPath ? { openPath: fallbackPath } : {}),
         };
+        if (fallbackPath && !existing.openPath) existing.openPath = fallbackPath;
         existing.changes.push({
           item,
           toolCallId: call.id,
@@ -371,63 +354,36 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
             {fileSummaries.map((file) => {
           const isFileExpanded = expandedKeys.has(file.path);
           return (
-            <article className="git-review-file" key={file.path}>
-              <header className="git-review-file-header">
-                <button
-                  type="button"
-                  className="git-file-button"
-                  aria-expanded={isFileExpanded}
-                  aria-controls={`last-turn-diff-${encodeURIComponent(file.path)}`}
-                  aria-label={file.path}
-                  onClick={() => toggleFile(file.path)}
-                >
-                  <span className="git-file-disclosure">
-                    <FileDisclosureIcon expanded={isFileExpanded} />
-                  </span>
-                  <code>{file.path}</code>
-                  <span className="git-file-stats">
-                    {file.additions !== undefined && file.deletions !== undefined ? <>
-                      <span className="git-review-stat--addition">+{file.additions}</span>
-                      <span className="git-review-stat--deletion">-{file.deletions}</span>
-                    </> : <span>行数未完整统计</span>}
-                  </span>
-                </button>
-                {file.openPath && (
-                  <>
-                    <Tooltip content={`在编辑器中打开 ${file.openPath}`}>
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        className="git-icon-button"
-                        icon={<OpenInEditorIcon />}
-                        aria-label={`在编辑器中打开 ${file.openPath}`}
-                        title={`在编辑器中打开 ${file.openPath}`}
-                        onClick={() => {
-                          setError("");
-                          void window.eidosRuntime.openWorkspacePathInEditor(sessionId, file.openPath!).catch((cause: unknown) => {
-                            setError(userFacingError(cause));
-                          });
-                        }}
-                      >
-                        <span className="sr-only">{`在编辑器中打开 ${file.openPath}`}</span>
-                      </Button>
-                    </Tooltip>
-                    <Tooltip content={`在工作区打开 ${file.openPath}`}>
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        className="git-icon-button"
-                        icon={<WorkspaceFolderIcon />}
-                        aria-label={`在工作区打开 ${file.openPath}`}
-                        title={`在工作区打开 ${file.openPath}`}
-                        onClick={() => actions?.openFile(file.openPath!)}
-                      >
-                        <span className="sr-only">{`在工作区打开 ${file.openPath}`}</span>
-                      </Button>
-                    </Tooltip>
-                  </>
-                )}
-              </header>
+            <article
+              className={`git-review-file${isFileExpanded ? " git-review-file--expanded" : ""}`}
+              key={file.path}
+            >
+              <ReviewFileHeader
+                path={file.path}
+                expanded={isFileExpanded}
+                controlsId={`last-turn-diff-${encodeURIComponent(file.path)}`}
+                onToggle={() => toggleFile(file.path)}
+                additions={file.additions}
+                deletions={file.deletions}
+                statsUnknownLabel="行数未完整统计"
+                showEditorAction={Boolean(file.openPath)}
+                onOpenInEditor={() => {
+                  if (!file.openPath) return;
+                  setError("");
+                  const request = actions?.openExternal
+                    ? Promise.resolve(actions.openExternal(file.openPath))
+                    : window.eidosRuntime.openWorkspacePathInEditor(sessionId, file.openPath);
+                  void request.catch((cause: unknown) => {
+                    setError(userFacingError(cause));
+                  });
+                }}
+                showWorkspaceAction={Boolean(file.openPath)}
+                workspaceDisabled={!actions?.openFile}
+                onOpenInWorkspace={() => {
+                  if (!file.openPath || !actions?.openFile) return;
+                  actions.openFile(file.openPath);
+                }}
+              />
 
               {isFileExpanded && (
                 <div
@@ -454,12 +410,14 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                       return (
                         <Diff
                           key={`${change.item.id}:${idx}`}
-                          className="git-diff-unified"
+                          className={expanded ? "git-diff-unified git-diff-unified--dual" : "git-diff-unified"}
                           viewType="unified"
                           diffType={change.parsedFile.type}
                           hunks={change.parsedFile.hunks}
+                          tokens={tokenizeDiffHunks(change.parsedFile.hunks, file.openPath ?? file.path)}
                           gutterClassName="git-diff-line-numbers"
                           renderGutter={({ change: lineChange, side, renderDefault }) => {
+                            if (expanded) return renderDefault();
                             if (side === "new") return null;
                             return lineChange.type === "insert" ? lineChange.lineNumber : renderDefault();
                           }}
@@ -482,7 +440,14 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                           }}
                           widgets={draftWidgets(file.path, change.toolCallId)}
                         >
-                          {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
+                          {(hunks) => hunks.flatMap((hunk) => [
+                            <Decoration key={`dec:${hunk.content}`}>
+                              <div className="git-hunk-decoration">
+                                <code>{hunk.content}</code>
+                              </div>
+                            </Decoration>,
+                            <Hunk key={`hunk:${hunk.content}`} hunk={hunk} />,
+                          ])}
                         </Diff>
                       );
                     }
@@ -502,17 +467,17 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
         })}
           </section>
         )}
+        {!fileSummaries.length && (
+          <div className="text-review-empty">
+            <p>{entireTask ? "整个任务尚无可展示的文本补丁。" : "本轮还没有已记录的文件补丁。"}</p>
+          </div>
+        )}
+        {focusPath && fileSummaries.length > 0 && !hasFocusedChange && (
+          <div className="text-review-empty">
+            <p>未找到该文件的历史 Diff。</p>
+          </div>
+        )}
       </div>
-      {!fileSummaries.length && (
-        <div className="text-review-empty">
-          <p>{entireTask ? "整个任务尚无可展示的文本补丁。" : "本轮还没有已记录的文件补丁。"}</p>
-        </div>
-      )}
-      {focusPath && fileSummaries.length > 0 && !hasFocusedChange && (
-        <div className="text-review-empty">
-          <p>未找到该文件的历史 Diff。</p>
-        </div>
-      )}
     </section>
   );
 }

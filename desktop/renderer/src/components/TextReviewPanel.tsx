@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Diff, Hunk, getChangeKey, parseDiff } from "react-diff-view";
+import { Decoration, Diff, Hunk, getChangeKey, parseDiff } from "react-diff-view";
 import type { Item } from "../contracts.js";
 import { committedFileDiff, projectNetFileDiff } from "../persisted-file-diff.js";
 import { userFacingError } from "../session-state.js";
 import { useArtifacts } from "./ArtifactContext.js";
 import { Button } from "./Button.js";
+import { tokenizeDiffHunks } from "./diff-syntax.js";
+import { ReviewFileHeader } from "./ReviewFileHeader.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { Tooltip } from "./Tooltip.js";
 import { ToolTextView } from "./ToolTextView.js";
-import { WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
 
 function cleanFilePath(file: { oldPath: string; newPath: string }): string {
   const raw = file.newPath && file.newPath !== "/dev/null" ? file.newPath : file.oldPath;
@@ -68,27 +69,6 @@ function RefreshIcon() {
   );
 }
 
-function OpenInEditorIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M8 4H5.5A1.5 1.5 0 0 0 4 5.5V14A1.5 1.5 0 0 0 5.5 15.5H14.5A1.5 1.5 0 0 0 16 14V11.5M11.5 4H16V8.5M16 4 10 10" />
-    </svg>
-  );
-}
-
-function FileDisclosureIcon({ expanded }: { expanded: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 20 20"
-      className="text-review-disclosure-icon git-file-disclosure-icon"
-      data-state={expanded ? "open" : "closed"}
-      aria-hidden="true"
-    >
-      <path d="m7 4 5 6-5 6" />
-    </svg>
-  );
-}
-
 interface FileChangeEntry {
   item: Item;
   toolCallId: string;
@@ -103,6 +83,7 @@ interface FileReviewSummary {
   additions: number | undefined;
   deletions: number | undefined;
   changes: FileChangeEntry[];
+  openPath?: string;
 }
 
 export interface TextReviewPanelProps {
@@ -160,13 +141,16 @@ export function TextReviewPanel({
       if (!call) continue;
 
       if (call.changeDiffHash) {
-        const pathKey = fallbackItemPath(item) ?? `patch-${call.id}`;
+        const fallbackPath = fallbackItemPath(item);
+        const pathKey = fallbackPath ?? `patch-${call.id}`;
         const existing = map.get(pathKey) ?? {
-          path: fallbackItemPath(item) ?? `补丁 ${call.id.slice(0, 8)}`,
+          path: fallbackPath ?? `补丁 ${call.id.slice(0, 8)}`,
           additions: 0,
           deletions: 0,
           changes: [],
+          ...(fallbackPath ? { openPath: fallbackPath } : {}),
         };
+        if (fallbackPath && !existing.openPath) existing.openPath = fallbackPath;
         existing.changes.push({
           item,
           toolCallId: call.id,
@@ -181,7 +165,13 @@ export function TextReviewPanel({
         if (item.kind === "file_change" || ["apply_patch", "write_file", "delete_file"].includes(call.toolName)) {
           const missingPath = fallbackItemPath(item);
           if (missingPath) {
-            const summary = map.get(missingPath) ?? { path: missingPath, additions: undefined, deletions: undefined, changes: [] };
+            const summary = map.get(missingPath) ?? {
+              path: missingPath,
+              additions: undefined,
+              deletions: undefined,
+              changes: [],
+              openPath: missingPath,
+            };
             summary.changes.push({ item, toolCallId: call.id });
             map.set(missingPath, summary);
           }
@@ -198,6 +188,7 @@ export function TextReviewPanel({
             const previous = map.get(file.oldPath)!;
             map.delete(file.oldPath);
             previous.path = cleanPath;
+            previous.openPath = cleanPath;
             map.set(cleanPath, previous);
           }
           const existing = map.get(cleanPath) ?? {
@@ -205,6 +196,7 @@ export function TextReviewPanel({
             additions: 0,
             deletions: 0,
             changes: [],
+            openPath: cleanPath,
           };
           existing.changes.push({
             item,
@@ -234,7 +226,7 @@ export function TextReviewPanel({
       const net = projectNetFileDiff(summary.changes.map((change) => committedFileDiff(change.item, change.parsedFile)));
       const last = summary.changes.at(-1);
       return {
-        path: summary.path,
+        ...summary,
         additions: net?.additions,
         deletions: net?.deletions,
         changes: net && last ? [{ ...last, parsedFile: net.file }] : summary.changes,
@@ -453,63 +445,38 @@ export function TextReviewPanel({
             <h2>修改 <span>{fileSummaries.length}</span></h2>
             {fileSummaries.map((file) => {
               const isFileExpanded = expandedKeys.has(file.path);
-              const hasRealPath = file.changes.some((change) => change.parsedFile !== undefined || change.rawDiff !== undefined);
+              const openPath = file.openPath;
               return (
-                <article className="git-review-file" key={file.path}>
-                  <header className="git-review-file-header">
-                    <button
-                      type="button"
-                      className="git-file-button"
-                      aria-expanded={isFileExpanded}
-                      aria-controls={`text-review-diff-${encodeURIComponent(file.path)}`}
-                      aria-label={file.path}
-                      onClick={() => toggleFile(file.path)}
-                    >
-                      <span className="git-file-disclosure">
-                        <FileDisclosureIcon expanded={isFileExpanded} />
-                      </span>
-                      <code>{file.path}</code>
-                      <span className="git-file-stats">
-                        {file.additions !== undefined && file.deletions !== undefined ? <>
-                          <span>+{file.additions}</span>
-                          <span>-{file.deletions}</span>
-                        </> : <span>行数未完整统计</span>}
-                      </span>
-                    </button>
-                    {hasRealPath && (
-                      <Tooltip content={`在编辑器中打开 ${file.path}`}>
-                        <Button
-                          size="small"
-                          variant="ghost"
-                          className="git-icon-button"
-                          icon={<OpenInEditorIcon />}
-                          aria-label={`在编辑器中打开 ${file.path}`}
-                          title={`在编辑器中打开 ${file.path}`}
-                          onClick={() => {
-                            setOpenError("");
-                            void window.eidosRuntime.openWorkspacePathInEditor(sessionId, file.path).catch((cause: unknown) => {
-                              setOpenError(userFacingError(cause));
-                            });
-                          }}
-                        >
-                          <span className="sr-only">{`在编辑器中打开 ${file.path}`}</span>
-                        </Button>
-                      </Tooltip>
-                    )}
-                    <Tooltip content={`在工作区打开 ${file.path}`}>
-                      <Button
-                        size="small"
-                        variant="ghost"
-                        className="git-icon-button"
-                        icon={<WorkspaceFolderIcon />}
-                        aria-label={`在工作区打开 ${file.path}`}
-                        title={`在工作区打开 ${file.path}`}
-                        onClick={() => actions?.openFile(file.path)}
-                      >
-                        <span className="sr-only">{`在工作区打开 ${file.path}`}</span>
-                      </Button>
-                    </Tooltip>
-                  </header>
+                <article
+                  className={`git-review-file${isFileExpanded ? " git-review-file--expanded" : ""}`}
+                  key={file.path}
+                >
+                  <ReviewFileHeader
+                    path={file.path}
+                    expanded={isFileExpanded}
+                    controlsId={`text-review-diff-${encodeURIComponent(file.path)}`}
+                    onToggle={() => toggleFile(file.path)}
+                    additions={file.additions}
+                    deletions={file.deletions}
+                    statsUnknownLabel="行数未完整统计"
+                    showEditorAction={Boolean(openPath)}
+                    onOpenInEditor={() => {
+                      if (!openPath) return;
+                      setOpenError("");
+                      const request = actions?.openExternal
+                        ? Promise.resolve(actions.openExternal(openPath))
+                        : window.eidosRuntime.openWorkspacePathInEditor(sessionId, openPath);
+                      void request.catch((cause: unknown) => {
+                        setOpenError(userFacingError(cause));
+                      });
+                    }}
+                    showWorkspaceAction={Boolean(openPath)}
+                    workspaceDisabled={!actions?.openFile}
+                    onOpenInWorkspace={() => {
+                      if (!openPath || !actions?.openFile) return;
+                      actions.openFile(openPath);
+                    }}
+                  />
 
                   {isFileExpanded && (
                     <div
@@ -533,12 +500,14 @@ export function TextReviewPanel({
                           return (
                             <Diff
                               key={`${change.item.id}:${idx}`}
-                              className="git-diff-unified"
+                              className={expanded ? "git-diff-unified git-diff-unified--dual" : "git-diff-unified"}
                               viewType="unified"
                               diffType={change.parsedFile.type}
                               hunks={change.parsedFile.hunks}
+                              tokens={tokenizeDiffHunks(change.parsedFile.hunks, file.path)}
                               gutterClassName="git-diff-line-numbers"
                               renderGutter={({ change: lineChange, side, renderDefault }) => {
+                                if (expanded) return renderDefault();
                                 if (side === "new") return null;
                                 return lineChange.type === "insert" ? lineChange.lineNumber : renderDefault();
                               }}
@@ -561,7 +530,14 @@ export function TextReviewPanel({
                               }}
                               widgets={draftWidgets(file.path, change.toolCallId)}
                             >
-                              {(hunks) => hunks.map((hunk) => <Hunk key={hunk.content} hunk={hunk} />)}
+                              {(hunks) => hunks.flatMap((hunk) => [
+                                <Decoration key={`dec:${hunk.content}`}>
+                                  <div className="git-hunk-decoration">
+                                    <code>{hunk.content}</code>
+                                  </div>
+                                </Decoration>,
+                                <Hunk key={`hunk:${hunk.content}`} hunk={hunk} />,
+                              ])}
                             </Diff>
                           );
                         }

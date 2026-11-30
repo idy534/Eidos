@@ -120,16 +120,18 @@ describe("interactive color tokens", () => {
     expect(dockStyles).toMatch(/\.workspace-dock--expanded\s+\.workspace-dock__empty-list--single[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
   });
 
-  it("renders compact single-column diff colors", () => {
-    expect(styles).toMatch(/\.git-diff-unified col\.diff-gutter-col:nth-of-type\(2\)/);
-    expect(styles).toMatch(/\.git-diff-unified \.diff-code-insert\s*\{[^}]*color: var\(--status-success\);/s);
-    expect(styles).toMatch(/\.git-diff-unified \.diff-code-delete\s*\{[^}]*color: var\(--status-danger\);/s);
+  it("renders compact single-column and organic diff colors", () => {
+    expect(styles).toMatch(/\.git-diff-unified:not\(\.git-diff-unified--dual\) col\.diff-gutter-col:nth-of-type\(2\)/);
+    expect(styles).toMatch(/--diff-code-insert-background-color:\s*rgba\(46,\s*98,\s*76,\s*0\.065\);/);
+    expect(styles).toMatch(/--diff-code-insert-text-color:\s*var\(--text\);/);
+    expect(styles).toMatch(/--diff-code-delete-background-color:\s*rgba\(158,\s*53,\s*43,\s*0\.06\);/);
+    expect(styles).toMatch(/--diff-code-delete-text-color:\s*var\(--text\);/);
   });
 
   it("adapts Git review controls to the dock width instead of the window width", () => {
     expect(styles).toMatch(/\.git-changes-panel\s*\{[^}]*container-type: inline-size;[^}]*container-name: git-review;/s);
     expect(styles).toMatch(/@container git-review \(max-width: 30rem\)\s*\{[\s\S]*\.git-changes-toolbar\s*\{[^}]*display: flex;/s);
-    expect(styles).toMatch(/@container git-review \(max-width: 30rem\)\s*\{[\s\S]*\.git-scope-tabs\s*\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/s);
+    expect(styles).toMatch(/\.git-changes-panel \.git-changes-toolbar \.git-scope-tabs,\s*\.git-diff-view-toggle\s*\{[^}]*display:\s*inline-flex;/s);
     expect(styles).toMatch(/\.git-scope-tab\s*\{[^}]*white-space: nowrap;/s);
     expect(styles).toMatch(/\.git-scope-dropdown-label\s*\{[^}]*text-overflow:\s*ellipsis;/s);
     expect(styles).toMatch(/\.git-scope-dropdown-label\s*\{[^}]*max-width:\s*clamp\(/s);
@@ -199,12 +201,13 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/\.shell-command\s*\{[^}]*padding:\s*0\.5rem 2\.25rem 0\.5rem 0\.65rem;/s);
   });
 
-  it("centers git review toolbar icon buttons and avoids dual hover backgrounds", () => {
-    expect(styles).toMatch(/\.git-more-dropdown \.dropdown-trigger\s*\{[^}]*width:\s*1\.85rem;[^}]*height:\s*1\.85rem;[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s);
+  it("centers git review toolbar icon buttons and keeps file row open icons permanently visible", () => {
+    expect(styles).toMatch(/\.git-more-dropdown \.dropdown-trigger\s*\{[^}]*width:\s*1\.75rem;[^}]*height:\s*1\.75rem;[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s);
     expect(styles).toMatch(/\.git-more-dropdown \.dropdown-trigger:hover:not\(:disabled\)[^}]*background:\s*var\(--surface-hover\);/s);
-    expect(styles).toMatch(/\.git-changes-toolbar-right \.git-icon-button\s*\{[^}]*width:\s*1\.85rem;[^}]*height:\s*1\.85rem;[^}]*gap:\s*0;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s);
+    expect(styles).toMatch(/\.git-changes-toolbar-right \.git-icon-button\s*\{[^}]*width:\s*1\.75rem;[^}]*height:\s*1\.75rem;[^}]*gap:\s*0;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;/s);
     expect(styles).toMatch(/\.git-changes-toolbar-right \.git-icon-button \.btn-label\s*\{[^}]*display:\s*contents;/s);
     expect(styles).toMatch(/\.btn-label:has\(>\s*\.sr-only:only-child\)\s*\{[^}]*display:\s*contents;/s);
+    expect(styles).toMatch(/\.git-review-file-header \.git-icon-button\s*\{[^}]*opacity:\s*1;[^}]*pointer-events:\s*auto;/s);
   });
 
   it("isolates single diff scrolling and provides group scrolling for multi-file patches", () => {
