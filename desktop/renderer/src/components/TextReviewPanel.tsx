@@ -5,7 +5,7 @@ import { committedFileDiff, projectNetFileDiff } from "../persisted-file-diff.js
 import { userFacingError } from "../session-state.js";
 import { useArtifacts } from "./ArtifactContext.js";
 import { Button } from "./Button.js";
-import { tokenizeDiffHunks } from "./diff-syntax.js";
+import { isCodeDiffLanguage, tokenizeDiffHunks } from "./diff-syntax.js";
 import { ReviewFileHeader } from "./ReviewFileHeader.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { Tooltip } from "./Tooltip.js";
@@ -497,14 +497,15 @@ export function TextReviewPanel({
                           );
                         }
                         if (change.parsedFile) {
+                          const tokenTargetPath = openPath ?? file.path;
                           return (
                             <Diff
                               key={`${change.item.id}:${idx}`}
-                              className={expanded ? "git-diff-unified git-diff-unified--dual" : "git-diff-unified"}
+                              className={`${expanded ? "git-diff-unified git-diff-unified--dual" : "git-diff-unified"}${isCodeDiffLanguage(tokenTargetPath) ? " git-diff--code" : ""}`}
                               viewType="unified"
                               diffType={change.parsedFile.type}
                               hunks={change.parsedFile.hunks}
-                              tokens={tokenizeDiffHunks(change.parsedFile.hunks, file.path)}
+                              tokens={tokenizeDiffHunks(change.parsedFile.hunks, tokenTargetPath)}
                               gutterClassName="git-diff-line-numbers"
                               renderGutter={({ change: lineChange, side, renderDefault }) => {
                                 if (expanded) return renderDefault();

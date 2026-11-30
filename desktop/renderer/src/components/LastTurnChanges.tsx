@@ -6,7 +6,7 @@ import { useArtifacts } from "./ArtifactContext.js";
 import { userFacingError } from "../session-state.js";
 import { ToolTextView } from "./ToolTextView.js";
 import { Button } from "./Button.js";
-import { tokenizeDiffHunks } from "./diff-syntax.js";
+import { isCodeDiffLanguage, tokenizeDiffHunks } from "./diff-syntax.js";
 import { ReviewFileHeader } from "./ReviewFileHeader.js";
 
 function cleanFilePath(file: { oldPath: string; newPath: string }): string {
@@ -407,14 +407,15 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                       );
                     }
                     if (change.parsedFile) {
+                      const tokenTargetPath = file.openPath ?? file.path;
                       return (
                         <Diff
                           key={`${change.item.id}:${idx}`}
-                          className={expanded ? "git-diff-unified git-diff-unified--dual" : "git-diff-unified"}
+                          className={`${expanded ? "git-diff-unified git-diff-unified--dual" : "git-diff-unified"}${isCodeDiffLanguage(tokenTargetPath) ? " git-diff--code" : ""}`}
                           viewType="unified"
                           diffType={change.parsedFile.type}
                           hunks={change.parsedFile.hunks}
-                          tokens={tokenizeDiffHunks(change.parsedFile.hunks, file.openPath ?? file.path)}
+                          tokens={tokenizeDiffHunks(change.parsedFile.hunks, tokenTargetPath)}
                           gutterClassName="git-diff-line-numbers"
                           renderGutter={({ change: lineChange, side, renderDefault }) => {
                             if (expanded) return renderDefault();

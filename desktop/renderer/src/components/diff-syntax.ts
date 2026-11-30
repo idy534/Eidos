@@ -1,12 +1,16 @@
 import {
   computeNewLineNumber,
   computeOldLineNumber,
+  markEdits,
+  tokenize,
   type HunkData,
   type HunkTokens,
   type TokenNode,
 } from "react-diff-view";
 
 const MAX_TOKENIZE_LINE_LENGTH = 2000;
+const MAX_WORD_DIFF_CHANGES = 2000;
+const MAX_WORD_DIFF_LINE_NUMBER = 20000;
 
 type SyntaxLanguage =
   | "ts"
@@ -56,7 +60,7 @@ const KEYWORDS_BY_LANGUAGE: Record<SyntaxLanguage, ReadonlySet<string>> = {
     "package", "import", "func", "var", "const", "type", "struct",
     "interface", "map", "chan", "go", "defer", "return", "if", "else",
     "for", "range", "switch", "case", "default", "select", "break",
-    "continue", "true", "false", "nil", "iota",
+    "continue", "true", "false", "iota",
   ]),
   sql: new Set([
     "SELECT", "FROM", "WHERE", "INSERT", "INTO", "VALUES", "UPDATE", "SET",
@@ -110,6 +114,14 @@ export function detectDiffLanguage(filePath: string): SyntaxLanguage {
   return LANGUAGE_BY_EXT[ext] ?? "plain";
 }
 
+/**
+ * Return true when the file extension maps to a source code language rather than prose or plain text.
+ */
+export function isCodeDiffLanguage(filePath: string): boolean {
+  const language = detectDiffLanguage(filePath);
+  return language !== "plain" && language !== "markdown";
+}
+
 function makeSpan(kind: string, value: string): TokenNode {
   return {
     type: "span",
@@ -122,28 +134,70 @@ function makeText(value: string): TokenNode {
   return { type: "text", value };
 }
 
+function buildLanguagePattern(language: SyntaxLanguage): RegExp {
+  const parts: string[] = [];
+  if (language === "ts" || language === "rust" || language === "go") {
+    parts.push("\\/\\/.*$", "\\/\\*.*?\\*\\/");
+  } else if (language === "css") {
+    parts.push("\\/\\*.*?\\*\\/");
+  } else if (language === "python" || language === "shell" || language === "yaml") {
+    parts.push("#(?!!).*$");
+  } else if (language === "sql") {
+    parts.push("--.*$", "\\/\\*.*?\\*\\/");
+  }
+  parts.push(
+    '"(?:\\\\.|[^"\\\\])*"',
+    "'(?:\\\\.|[^'\\\\])*'",
+    "`(?:\\\\.|[^`\\\\])*`",
+    "\\b\\d+(?:\\.\\d+)?\\b",
+    "@[A-Za-z_][A-Za-z0-9_-]*",
+    "\\b[A-Za-z_][A-Za-z0-9_-]*\\b",
+  );
+  return new RegExp(`(${parts.join("|")})`, "g");
+}
+
+const PATTERN_BY_LANGUAGE: Record<SyntaxLanguage, RegExp> = {
+  ts: buildLanguagePattern("ts"),
+  python: buildLanguagePattern("python"),
+  json: buildLanguagePattern("json"),
+  css: buildLanguagePattern("css"),
+  html: buildLanguagePattern("html"),
+  markdown: buildLanguagePattern("markdown"),
+  shell: buildLanguagePattern("shell"),
+  rust: buildLanguagePattern("rust"),
+  go: buildLanguagePattern("go"),
+  sql: buildLanguagePattern("sql"),
+  yaml: buildLanguagePattern("yaml"),
+  plain: /(?!)/g,
+};
+
+const HUNK_TOKENS_CACHE = new WeakMap<readonly HunkData[], Map<SyntaxLanguage, HunkTokens>>();
+
 export function tokenizeLine(
   line: string,
   language: SyntaxLanguage,
 ): TokenNode[] {
   if (!line) return [makeText("")];
-  if (language === "plain" || line.length > MAX_TOKENIZE_LINE_LENGTH) {
+  if (language === "plain" || language === "markdown" || line.length > MAX_TOKENIZE_LINE_LENGTH) {
     return [makeText(line)];
   }
   const keywords = KEYWORDS_BY_LANGUAGE[language];
-  const tokenPattern =
-    /(\/\/.*$|#(?!!).*$|--.*$|\/\*.*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Z][A-Za-z0-9_]*\b|\b[@A-Za-z_][A-Za-z0-9_-]*\b)/g;
+  const basePattern = PATTERN_BY_LANGUAGE[language];
+  const tokenPattern = new RegExp(basePattern.source, "g");
 
   const nodes: TokenNode[] = [];
   let lastIndex = 0;
   for (const match of line.matchAll(tokenPattern)) {
     const start = match.index ?? 0;
     const raw = match[0]!;
+    const end = start + raw.length;
+    const prevChar = start > 0 ? line[start - 1] : "";
+    const nextChar = line[end] ?? "";
     if (start > lastIndex) {
       nodes.push(makeText(line.slice(lastIndex, start)));
     }
     if (
-      (raw.startsWith("//") && language !== "python" && language !== "shell" && language !== "yaml")
+      (raw.startsWith("//") && (language === "ts" || language === "rust" || language === "go"))
       || raw.startsWith("/*")
       || (raw.startsWith("#") && (language === "python" || language === "shell" || language === "yaml"))
       || (raw.startsWith("--") && language === "sql")
@@ -157,12 +211,18 @@ export function tokenizeLine(
       nodes.push(makeSpan("number", raw));
     } else if (keywords.has(raw)) {
       nodes.push(makeSpan("keyword", raw));
-    } else if (/^[A-Z][A-Za-z0-9_]*$/.test(raw)) {
+    } else if (nextChar === "(") {
+      nodes.push(makeSpan("function", raw));
+    } else if (nextChar === ":" && line[end + 1] !== "=" && prevChar !== ".") {
+      nodes.push(makeSpan("property", raw));
+    } else if (prevChar !== "." && /^[A-Z][A-Za-z0-9_]*$/.test(raw)) {
       nodes.push(makeSpan("type", raw));
+    } else if (prevChar !== ".") {
+      nodes.push(makeSpan("identifier", raw));
     } else {
       nodes.push(makeText(raw));
     }
-    lastIndex = start + raw.length;
+    lastIndex = end;
   }
   if (lastIndex < line.length) {
     nodes.push(makeText(line.slice(lastIndex)));
@@ -170,26 +230,92 @@ export function tokenizeLine(
   return nodes.length ? nodes : [makeText(line)];
 }
 
+function highlightSourceLines(source: string, language: SyntaxLanguage): TokenNode[] {
+  const lines = source.split("\n");
+  const nodes: TokenNode[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0) nodes.push(makeText("\n"));
+    const line = lines[i] ?? "";
+    if (line) nodes.push(...tokenizeLine(line, language));
+  }
+  return nodes;
+}
+
+function withinWordDiffBudget(hunks: readonly HunkData[]): boolean {
+  let changeCount = 0;
+  for (const hunk of hunks) {
+    changeCount += hunk.changes.length;
+    if (changeCount > MAX_WORD_DIFF_CHANGES) return false;
+    for (const change of hunk.changes) {
+      if (change.type === "delete" || change.type === "normal") {
+        if (computeOldLineNumber(change) > MAX_WORD_DIFF_LINE_NUMBER) return false;
+      }
+      if (change.type === "insert" || change.type === "normal") {
+        if (computeNewLineNumber(change) > MAX_WORD_DIFF_LINE_NUMBER) return false;
+      }
+    }
+  }
+  return changeCount > 0;
+}
+
 export function tokenizeDiffHunks(
   hunks: readonly HunkData[],
   filePath: string,
 ): HunkTokens {
   const language = detectDiffLanguage(filePath);
-  const oldLines: TokenNode[][] = [];
-  const newLines: TokenNode[][] = [];
+  let langMap = HUNK_TOKENS_CACHE.get(hunks);
+  const cached = langMap?.get(language);
+  if (cached) return cached;
 
-  for (const hunk of hunks) {
-    for (const change of hunk.changes) {
-      const rendered = tokenizeLine(change.content, language);
-      if (change.type === "delete" || change.type === "normal") {
-        const oldLine = computeOldLineNumber(change);
-        if (oldLine > 0) oldLines[oldLine - 1] = rendered;
+  let result: HunkTokens | undefined;
+  if (withinWordDiffBudget(hunks)) {
+    try {
+      const mutableHunks = hunks as HunkData[];
+      const enhancers = [markEdits(mutableHunks, { type: "block" })];
+      if (language !== "plain" && language !== "markdown") {
+        result = tokenize(mutableHunks, {
+          highlight: true,
+          language,
+          refractor: {
+            highlight: (source: string) => highlightSourceLines(source, language),
+          },
+          enhancers,
+        });
+      } else {
+        result = tokenize(mutableHunks, {
+          highlight: false,
+          enhancers,
+        });
       }
-      if (change.type === "insert" || change.type === "normal") {
-        const newLine = computeNewLineNumber(change);
-        if (newLine > 0) newLines[newLine - 1] = rendered;
-      }
+    } catch {
+      // Fall back to per-line syntax tokenization without word-diff enhancement.
     }
   }
-  return { old: oldLines, new: newLines };
+
+  if (!result) {
+    const oldLines: TokenNode[][] = [];
+    const newLines: TokenNode[][] = [];
+
+    for (const hunk of hunks) {
+      for (const change of hunk.changes) {
+        const rendered = tokenizeLine(change.content, language);
+        if (change.type === "delete" || change.type === "normal") {
+          const oldLine = computeOldLineNumber(change);
+          if (oldLine > 0) oldLines[oldLine - 1] = rendered;
+        }
+        if (change.type === "insert" || change.type === "normal") {
+          const newLine = computeNewLineNumber(change);
+          if (newLine > 0) newLines[newLine - 1] = rendered;
+        }
+      }
+    }
+    result = { old: oldLines, new: newLines };
+  }
+
+  if (!langMap) {
+    langMap = new Map();
+    HUNK_TOKENS_CACHE.set(hunks, langMap);
+  }
+  langMap.set(language, result);
+  return result;
 }

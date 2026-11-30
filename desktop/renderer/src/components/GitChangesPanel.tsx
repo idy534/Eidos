@@ -11,7 +11,7 @@ import {
   parseDiff,
   type ChangeData,
 } from "react-diff-view";
-import { tokenizeDiffHunks } from "./diff-syntax.js";
+import { isCodeDiffLanguage, tokenizeDiffHunks } from "./diff-syntax.js";
 
 import type {
   GitDiffScope,
@@ -149,6 +149,22 @@ export function formatReviewFeedback(comments: readonly ReviewComment[]): string
 
 function selectionKey(selection: FileSelection): string {
   return `${selection.group}:${selection.path}`;
+}
+
+const PARSED_DIFF_CACHE = new WeakMap<SessionGitDiff, ReturnType<typeof parseDiff>>();
+
+function parsedFilesForDiff(diff: SessionGitDiff | undefined): ReturnType<typeof parseDiff> {
+  if (!diff?.unifiedDiff) return [];
+  const cached = PARSED_DIFF_CACHE.get(diff);
+  if (cached) return cached;
+  let parsed: ReturnType<typeof parseDiff>;
+  try {
+    parsed = parseDiff(diff.unifiedDiff);
+  } catch {
+    parsed = [];
+  }
+  PARSED_DIFF_CACHE.set(diff, parsed);
+  return parsed;
 }
 
 function diffStats(diff: SessionGitDiff | undefined): { additions: number; deletions: number } {
@@ -769,10 +785,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
               const summaryFileStats = effectiveSummary?.fileStats?.find((item) => item.path === path);
               const fileStats = summaryFileStats ?? diffStats(state?.diff);
               const hasFileStats = summaryFileStats !== undefined || state?.diff !== undefined;
-              const parsedFiles = (() => {
-                if (!state?.diff?.unifiedDiff) return [];
-                try { return parseDiff(state.diff.unifiedDiff); } catch { return []; }
-              })();
+              const parsedFiles = parsedFilesForDiff(state?.diff);
               const staleComments = (state?.comments ?? []).filter((comment) => (
                 comment.status === "stale"
               ));
@@ -838,16 +851,16 @@ function GitChangesContent(props: GitChangesPanelProps) {
                       )}
                       {parsedFiles.map((file) => {
                         const effectiveViewType = expanded ? diffViewType : "unified";
+                        const viewClassName = effectiveViewType === "split"
+                          ? "git-diff-split"
+                          : expanded
+                            ? "git-diff-unified git-diff-unified--dual"
+                            : "git-diff-unified";
+                        const codeClassName = isCodeDiffLanguage(path) ? " git-diff--code" : "";
                         return (
                         <Diff
                           key={`${file.oldPath}:${file.newPath}`}
-                          className={
-                            effectiveViewType === "split"
-                              ? "git-diff-split"
-                              : expanded
-                                ? "git-diff-unified git-diff-unified--dual"
-                                : "git-diff-unified"
-                          }
+                          className={`${viewClassName}${codeClassName}`}
                           viewType={effectiveViewType}
                           diffType={file.type}
                           hunks={file.hunks}

@@ -5,11 +5,11 @@
   margin: 0;
   overflow: auto;
   padding: 0.75rem var(--review-pad-x, 14px);
-  color: var(--text);
+  color: var(--review-text, var(--text));
   background: var(--surface-raised);
-  font-family: var(--font-code);
-  font-size: var(--font-size-code);
-  line-height: 21px;
+  font-family: var(--review-font-code, var(--font-code));
+  font-size: 13px;
+  line-height: 24px;
   tab-size: 2;
   white-space: pre;
 }

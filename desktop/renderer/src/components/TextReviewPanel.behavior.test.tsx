@@ -2,8 +2,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { parseDiff } from "react-diff-view";
 import type { Item } from "../contracts.js";
 import { ArtifactProvider } from "./ArtifactContext.js";
+import { tokenizeDiffHunks, tokenizeLine } from "./diff-syntax.js";
 import { TextReviewPanel } from "./TextReviewPanel.js";
 
 const diffFixtures = JSON.parse(readFileSync(
@@ -485,7 +487,11 @@ describe("TextReviewPanel", () => {
     expect(fileBtn.querySelector(".git-file-dir")).toHaveTextContent("src/utils/");
     expect(fileBtn.querySelector(".git-file-name")).toHaveTextContent("helper.ts");
     expect(document.querySelector(".git-diff-unified--dual")).toBeInTheDocument();
+    expect(document.querySelector(".git-diff--code")).toBeInTheDocument();
+    expect(document.querySelector(".diff-code-edit")).toBeInTheDocument();
     expect(document.querySelector(".diff-token--keyword")).toBeInTheDocument();
+    expect(document.querySelector(".diff-token--identifier")).toBeInTheDocument();
+    expect(document.querySelector(".diff-token--number")).toBeInTheDocument();
     expect(document.querySelector(".git-hunk-decoration")).toHaveTextContent("@@ -1 +1 @@");
   });
 
@@ -564,5 +570,32 @@ describe("TextReviewPanel", () => {
     expect(screen.getByRole("button", { name: "在工作区打开 /secondary-root/src/feature.ts" })).toBeInTheDocument();
     fireEvent.click(editorBtn);
     expect(openExternal).toHaveBeenCalledWith("/secondary-root/src/feature.ts");
+  });
+
+  it("scopes comment prefixes per language and caches HunkTokens per hunk array", () => {
+    const cssTokens = tokenizeLine("@media (min-width: 1px) { --review-surface: #fafafa; }", "css");
+    expect(cssTokens.some((n) => n.type === "span" && n.className === "diff-token diff-token--keyword" && n.children?.[0]?.value === "@media")).toBe(true);
+    expect(cssTokens.some((n) => n.type === "span" && n.className === "diff-token diff-token--identifier" && String(n.children?.[0]?.value).includes("#fafafa"))).toBe(false);
+
+    const tsTokens = tokenizeLine("i--; // decrement", "ts");
+    expect(tsTokens.some((n) => n.type === "span" && n.className === "diff-token diff-token--identifier" && n.children?.[0]?.value === "i")).toBe(true);
+    expect(tsTokens.some((n) => n.type === "span" && n.className === "diff-token diff-token--comment" && n.children?.[0]?.value === "// decrement")).toBe(true);
+
+    const pyTokens = tokenizeLine("x = a // b", "python");
+    expect(pyTokens.some((n) => n.type === "span" && n.className === "diff-token diff-token--comment")).toBe(false);
+    expect(pyTokens.filter((n) => n.type === "span" && n.className === "diff-token diff-token--identifier").map((n) => n.children?.[0]?.value)).toEqual(["x", "a", "b"]);
+
+    const [parsed] = parseDiff([
+      "diff --git a/src/a.ts b/src/a.ts",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -1 +1 @@",
+      "-const count = 1;",
+      "+const count = 2;",
+      "",
+    ].join("\n"));
+    const first = tokenizeDiffHunks(parsed!.hunks, "src/a.ts");
+    const second = tokenizeDiffHunks(parsed!.hunks, "src/b.ts");
+    expect(second).toBe(first);
   });
 });

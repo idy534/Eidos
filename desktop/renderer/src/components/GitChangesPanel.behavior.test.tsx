@@ -712,11 +712,15 @@ describe("GitChangesPanel", () => {
     expect(screen.getByRole("button", { name: "在编辑器中打开 src/index.ts" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "在工作区打开 src/index.ts" })).toBeInTheDocument();
 
-    // Expanded unified view uses dual line-number columns
+    // Expanded unified view uses dual line-number columns, code class, word-diff highlight, and semantic syntax tokens
     fireEvent.click(indexButton);
     await waitFor(() => {
       expect(document.querySelector(".git-diff-unified--dual")).toBeInTheDocument();
+      expect(document.querySelector(".git-diff--code")).toBeInTheDocument();
+      expect(document.querySelector(".diff-code-edit")).toBeInTheDocument();
       expect(document.querySelector(".diff-token--keyword")).toBeInTheDocument();
+      expect(document.querySelector(".diff-token--identifier")).toBeInTheDocument();
+      expect(document.querySelector(".diff-token--number")).toBeInTheDocument();
       expect(document.querySelector(".diff-token--string")).toBeInTheDocument();
     });
 
@@ -758,5 +762,60 @@ describe("GitChangesPanel", () => {
     const filesContainer = document.querySelector(".last-turn-changes .git-review-files");
     expect(filesContainer).toBeInTheDocument();
     expect(filesContainer?.querySelector(".text-review-empty")).toBeInTheDocument();
+  });
+
+  it("renders Go semantic tokens and word-diff edits on code files while omitting .git-diff--code on markdown prose", async () => {
+    renderPanel({
+      expanded: true,
+      readDiff: vi.fn((_id, _scope, filePath) => {
+        if (filePath === "README.md") {
+          return Promise.resolve({
+            ...fileDiff("README.md"),
+            unifiedDiff: [
+              "diff --git a/README.md b/README.md",
+              "--- a/README.md",
+              "+++ b/README.md",
+              "@@ -1 +1 @@",
+              "-包含 6 个用例",
+              "+包含 5 个用例",
+              "",
+            ].join("\n"),
+          });
+        }
+        return Promise.resolve({
+          ...fileDiff("worker_test.go"),
+          unifiedDiff: [
+            "diff --git a/worker_test.go b/worker_test.go",
+            "--- a/worker_test.go",
+            "+++ b/worker_test.go",
+            "@@ -132,2 +132,2 @@",
+            "-ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)",
+            "+ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)",
+            "+base := table.AgentBaseData{ProjectID: \"project\"}",
+            "",
+          ].join("\n"),
+        });
+      }),
+      status: { ...status, stagedFiles: ["README.md"], unstagedFiles: ["worker_test.go"], untrackedFiles: [], conflictFiles: [] },
+      summary: summaryDiff({ changedFiles: ["README.md", "worker_test.go"] }),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "README.md" }));
+    await waitFor(() => {
+      const mdDiff = document.getElementById("git-review-diff-staged%3AREADME.md")?.querySelector(".diff");
+      expect(mdDiff).toBeInTheDocument();
+      expect(mdDiff).not.toHaveClass("git-diff--code");
+      expect(mdDiff?.querySelector(".diff-code-edit")).toHaveTextContent("6");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "worker_test.go" }));
+    await waitFor(() => {
+      const goDiff = document.getElementById("git-review-diff-changes%3Aworker_test.go")?.querySelector(".diff");
+      expect(goDiff).toHaveClass("git-diff--code");
+      expect(goDiff?.querySelector(".diff-token--function")).toHaveTextContent("WithTimeout");
+      expect(goDiff?.querySelector(".diff-token--property")).toHaveTextContent("ProjectID");
+      expect(goDiff?.querySelector(".diff-token--identifier")).toHaveTextContent("ctx");
+      expect(goDiff?.querySelector(".diff-code-edit")).toBeInTheDocument();
+    });
   });
 });

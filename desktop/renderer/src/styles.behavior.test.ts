@@ -120,12 +120,16 @@ describe("interactive color tokens", () => {
     expect(dockStyles).toMatch(/\.workspace-dock--expanded\s+\.workspace-dock__empty-list--single[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
   });
 
-  it("renders compact single-column and organic diff colors", () => {
+  it("renders compact single-column and crisp v3 diff colors", () => {
     expect(styles).toMatch(/\.git-diff-unified:not\(\.git-diff-unified--dual\) col\.diff-gutter-col:nth-of-type\(2\)/);
-    expect(styles).toMatch(/--diff-code-insert-background-color:\s*rgba\(46,\s*98,\s*76,\s*0\.065\);/);
-    expect(styles).toMatch(/--diff-code-insert-text-color:\s*var\(--text\);/);
-    expect(styles).toMatch(/--diff-code-delete-background-color:\s*rgba\(158,\s*53,\s*43,\s*0\.06\);/);
-    expect(styles).toMatch(/--diff-code-delete-text-color:\s*var\(--text\);/);
+    expect(styles).toMatch(/--diff-code-insert-background-color:\s*#e7f4e7;/);
+    expect(styles).toMatch(/--diff-code-insert-text-color:\s*var\(--diff-text-color\);/);
+    expect(styles).toMatch(/--diff-code-delete-background-color:\s*#fce6e2;/);
+    expect(styles).toMatch(/--diff-code-delete-text-color:\s*var\(--diff-text-color\);/);
+    expect(styles).toMatch(/--diff-code-insert-edit-background-color:\s*#cde8d0;/);
+    expect(styles).toMatch(/--diff-code-delete-edit-background-color:\s*#f3cdc8;/);
+    expect(styles).toMatch(/--review-diff-add-bar:\s*#03a240;/);
+    expect(styles).toMatch(/--review-diff-del-bar:\s*#ba2523;/);
   });
 
   it("adapts Git review controls to the dock width instead of the window width", () => {
