@@ -11,6 +11,7 @@ Eidos 在现有 Run 之上持久保存计划、用户输入请求和子任务依
 | 对象 | 它表达什么 | 状态怎样继续 |
 | --- | --- | --- |
 | Plan | 模型当前的步骤、进度与任务结构 | 系统保存更新，但计划文字不能证明操作已完成。 |
+| 步骤清单 | 执行 Run 中模型用 `update_todos` 声明的步骤与状态 | 只保存在 ToolCall 结果里，托盘与上下文从中投影；打勾是模型声明，不证明操作完成。见 [步骤清单](../current/features/todos.md)。 |
 | 用户输入请求 | 当前 Run 需要的用户选择或信息 | 回答到达后，原 Run 沿持久请求继续。 |
 | Agent Delegation | 父 Run、Child Session、角色、模型和完成依赖 | Supervisor 调度 Child Run。 |
 | Agent Message | 双方明确发送的消息与交付状态 | 后续请求按持久记录接收未读消息。 |

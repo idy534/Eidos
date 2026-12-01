@@ -49,6 +49,7 @@ from eidos_runtime.persistence.collaboration import CollaborationRepository
 from eidos_runtime.tools.read_tool_output import read_tool_output_entry
 from eidos_runtime.tools.search_history import search_history_entry
 from eidos_runtime.tools.declare_outputs import declare_outputs_entry
+from eidos_runtime.tools.todos import todo_entry, todo_tool_enabled
 from eidos_runtime.tools.runtime_workspace import ToolExecutor
 from eidos_runtime.tools.view_image import ViewImageRootAuthority, view_image_entry
 
@@ -325,6 +326,11 @@ class RunResources:
                 read_tool_output_entry(self.store, self.run_id, self.shell_process_manager),
                 search_history_entry(self.store.database, self.run_id),
                 declare_outputs_entry(self.tool_executor.workspace),
+                # Only a top-level execution Run watched in Desktop has a step list; channel
+                # senders never see the tray.
+                *((todo_entry(),) if todo_tool_enabled() and not self.is_child and not team_member
+                  and channel_origin is None
+                  and self.store.read_run(self.run_id).get("workMode", "execute") == "execute" else ()),
                 *((request_permissions_entry(),) if not self.tool_executor.full_access else ()),
                 *memory_entries(
                     child=self.is_child,

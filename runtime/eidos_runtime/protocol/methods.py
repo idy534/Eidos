@@ -18,6 +18,7 @@ from typing import ClassVar, Literal
 from eidos_runtime.domain.input_reference import InputReferenceId
 from eidos_runtime.domain.context_management import ContextCompactionActivity
 from eidos_runtime.domain.model_retry import ModelRetryActivity
+from eidos_runtime.domain.todos import TodoListSnapshot
 from eidos_runtime.model.config import CustomModelSettings, QoderModelSettings
 
 from pydantic import Field, JsonValue, StrictInt, StrictStr
@@ -826,6 +827,7 @@ class SessionReadResponseDto(MethodResultDto):
     context_compactions: list[ContextCompactionActivity] = Field(default_factory=list, alias="contextCompactions")
     model_retries: list[ModelRetryActivity] = Field(default_factory=list, alias="modelRetries")
     declared_outputs: list[DeclaredOutputSummaryDto] | None = Field(default=None, alias="declaredOutputs")
+    current_todo_list: TodoListSnapshot | None = Field(default=None, alias="currentTodoList")
 
     def to_json_value(self) -> dict[str, JsonValue]:
         value = super().to_json_value()

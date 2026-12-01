@@ -6,6 +6,7 @@ import { isPersonalizationResponse, type PersonalizationReadRequest, type Person
 import { isHookActivity, isHookActivityPage, isHookSourceList, isPluginHookReview, isPluginCompatibility } from "../shared/hooks.js";
 import type { HookActivityPage, HookConfigurationRequest, HookHistoryRequest, HookSourceList } from "../shared/hooks.js";
 import { isPluginPresentation } from "../shared/plugins.js";
+import { isTodoListSnapshot } from "../shared/todos.js";
 import { isWebSearchResponse, type WebSearchReadRequest, type WebSearchSaveRequest, type WebSearchResponse } from "../shared/web-search.js";
 import { isSearchResponse, isFileFindResponse, type SearchRequest, type SearchResponse, type ReadAroundRequest, type FileFindRequest } from "../shared/search.js";
 import { isCustomModelSettings, isCustomProviderResult } from "../shared/custom-models.js";
@@ -2516,6 +2517,7 @@ function isSessionSnapshot(value: unknown): value is SessionSnapshot {
     && hasOnlyKeys(value, [
       "session", "runs", "items", "stepResolutions",
       "previousItemId", "throughEventId", "inheritedHistory", "contextCompactions", "modelRetries", "declaredOutputs",
+      "currentTodoList",
     ])
     && isSession(value.session)
     && (value.contextCompactions === undefined || Array.isArray(value.contextCompactions)
@@ -2525,6 +2527,7 @@ function isSessionSnapshot(value: unknown): value is SessionSnapshot {
     && (value.inheritedHistory === undefined || Array.isArray(value.inheritedHistory) && value.inheritedHistory.every((entry) => isInheritedHistoryEntry(entry)))
     && (value.declaredOutputs === undefined || Array.isArray(value.declaredOutputs)
       && value.declaredOutputs.every(isDeclaredOutputSummary))
+    && (value.currentTodoList === undefined || isTodoListSnapshot(value.currentTodoList))
     && Array.isArray(value.runs)
     && value.runs.every(isRun)
     && Array.isArray(value.items)

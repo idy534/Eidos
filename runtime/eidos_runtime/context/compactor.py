@@ -21,6 +21,8 @@ from eidos_runtime.context.working_set import recent_item_ids
 from eidos_runtime.context.summary_evidence import continuity_context, model_source_text
 from eidos_runtime.context.input_references import project_input_mentions
 from eidos_runtime.persistence.input_context import InputContextRepository
+from eidos_runtime.persistence.todos import TodoRepository
+from eidos_runtime.domain.todos import TodoListSnapshot
 from eidos_runtime.context.policy import CONTINUITY_CONTEXT_MAX_BYTES
 from eidos_runtime.model.context_projection import text_preview
 
@@ -218,7 +220,10 @@ class ContextCompactor:
         )
         # Next actions describe where the work stands now. Each round replaces
         # them, so plans that later steps carried out or dropped do not stay.
-        next_actions = tuple(
+        # A step list written by this Run says it directly, including that
+        # nothing is left; the guesses below apply only when it has none.
+        todos = TodoRepository(self.store.database).latest_for_run(run_id)
+        next_actions = todo_next_actions(todos) if todos is not None else tuple(
             _bounded(f"Assistant plan, unverified, item={item.item_id}: {item.content or ''}", NEXT_ACTION_MAX_BYTES)
             for item in assistant_items
             if _contains_marker(item.content or "", _NEXT_ACTION_MARKERS)
@@ -336,6 +341,15 @@ class ContextCompactor:
                 "compaction proposal was not verified"
             ) from error
         return verified.summary
+
+
+def todo_next_actions(todos: TodoListSnapshot | None) -> tuple[str, ...]:
+    """The first unfinished steps of the Run's own list, marked as unverified."""
+    unfinished = todos.unfinished if todos is not None else ()
+    return tuple(
+        _bounded(f"Model-declared step, unverified ({item.status}): {item.content}", NEXT_ACTION_MAX_BYTES)
+        for item in unfinished[:NEXT_ACTION_MAX_ITEMS]
+    )
 
 
 def _recent_groups(items: tuple[ContextItemFact, ...], token_budget: int) -> set[str]:

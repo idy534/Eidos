@@ -91,6 +91,7 @@ import {
   teamToolSummary,
 } from "./teams/TeamToolFeed.js";
 import { GoalMarkIcon } from "./goals/GoalIcons.js";
+import { isTodoToolItem } from "../todo-progress.js";
 import {
   buildSearchTextResults,
   initialVisibleFileCount,
@@ -287,7 +288,9 @@ export const ExecutionFeed = memo(function ExecutionFeed({
 
   const runsById = useMemo(() => new Map(runs.map((run) => [run.id, run])), [runs]);
   const itemGroups = useMemo(
-    () => groupItemsByRun(items).filter(({ runId }) => (
+    // Step progress lives only in the tray above the Composer; update_todos calls
+    // never appear in the Feed, successful or not.
+    () => groupItemsByRun(items.filter((item) => !isTodoToolItem(item))).filter(({ runId }) => (
       !supersededRunIds.has(runId)
       || items.some((item) => item.runId === runId && item.id === searchTarget?.itemId)
     )),

@@ -38,6 +38,8 @@ import { Composer, type ComposerWorkMode } from "../components/Composer.js";
 import { SessionCanvas } from "../components/SessionCanvas.js";
 import { QueuedMessages } from "../components/QueuedMessages.js";
 import { GoalPanel } from "../components/goals/GoalPanel.js";
+import { TodoTray } from "../components/todos/TodoTray.js";
+import { todoTrayModel } from "../todo-progress.js";
 import { useGoal } from "../components/goals/useGoal.js";
 import { useTeam } from "../components/teams/useTeam.js";
 import { TeamPanel } from "../components/teams/TeamPanel.js";
@@ -1451,6 +1453,10 @@ export function AppShell({ runtime }: AppShellProps) {
     if (queuedRunIds.size === 0) return currentSnapshot.items;
     return currentSnapshot.items.filter((item) => !queuedRunIds.has(item.runId));
   }, [currentSnapshot?.items, currentSnapshot?.runs]);
+  const todoModel = useMemo(
+    () => todoTrayModel(currentSnapshot),
+    [currentSnapshot?.runs, currentSnapshot?.items, currentSnapshot?.currentTodoList],
+  );
   const handleFeedLoadOlder = useCallback(() => {
     void sessionActions.loadOlderSession();
   }, [sessionActions.loadOlderSession]);
@@ -2421,6 +2427,8 @@ export function AppShell({ runtime }: AppShellProps) {
                 {!isDraft && <GoalPanel key={`goal-${currentSnapshot.session.id}`} view={goals.view}
                   ready={isStorageReady && runtimeStatus.state === "ready"} busy={goals.busy} error={goals.error}
                   activeRun={activeRun} onAction={(action) => void changeGoal(action)} onRefresh={() => void goals.refresh(true)} />}
+                {!isDraft && <TodoTray key={`todos-${currentSnapshot.session.id}`} sessionId={currentSnapshot.session.id}
+                  model={todoModel} />}
                 <ComposerSlot
                   run={activeRun}
                   approval={approvals.find((a) => a.runId === activeRun?.id)}

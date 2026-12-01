@@ -35,6 +35,7 @@ from eidos_runtime.file_limits import (
     MAX_SKILL_FILE_BYTES,
 )
 from eidos_runtime.domain.browser_result import BUNDLED_BROWSER_TOOL_PREFIX, browser_view, clean_browser_text
+from eidos_runtime.domain.todos import TODO_TOOL_NAME
 from eidos_runtime.extensions.skill_manifest import skill_document
 from eidos_runtime.model.context_projection import without_verification_metadata
 from eidos_runtime.memory.tool_projection import MEMORY_TOOL_NAMES, project_memory_tool_result
@@ -1259,6 +1260,10 @@ def _project_tool_result(
         ui_data = {**safe_data, "browser": view} if view is not None else safe_data
     model_data = without_verification_metadata(safe_data)
     assert isinstance(model_data, dict)
+    if tool_name == TODO_TOOL_NAME:
+        # The user already sees the list and the model wrote it; the one-line
+        # summary is enough. The UI result keeps the full list for the tray.
+        model_data = {}
     if tool_name in MEMORY_TOOL_NAMES:
         model_result = project_memory_tool_result(tool_name, canonical_result, max_bytes=_MODEL_TOTAL_BYTES)
     elif tool_name in {"run_shell", "write_stdin", "control_shell"}:
