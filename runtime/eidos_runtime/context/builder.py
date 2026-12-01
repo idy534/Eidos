@@ -386,7 +386,12 @@ class ContextBuilder:
                     snapshot = input_repository.read(identifier)
                     reference = snapshot.reference
                     mention = inline_reference_mention(reference)
-                    body = ("Selected subagent type: " + (snapshot.selection_id or reference.label) + ". The parent delegates through spawn_agent; the definition body applies only inside the child.") if reference.kind == "agent" else snapshot.text
+                    if reference.kind == "agent":
+                        body = "Selected subagent type: " + (snapshot.selection_id or reference.label) + ". The parent delegates through spawn_agent; the definition body applies only inside the child."
+                    elif reference.kind == "excerpt" and snapshot.comment:
+                        body = f"Selected text:\n{snapshot.text}\n\nUser comment on this selection:\n{snapshot.comment}"
+                    else:
+                        body = snapshot.text
                     if item.run_id != run_id and reference_characters + len(body) > 256 * 1024:
                         body = "[Historical reference text exceeds this request's budget; the original snapshot is kept.]"
                     reference_characters += len(body)

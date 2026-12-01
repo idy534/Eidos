@@ -318,3 +318,71 @@ def test_missing_file_logs_errno_without_the_path(
         assert "gone-name" not in caplog.text
     finally:
         store.close()
+
+
+def test_excerpt_comment_round_trip_and_model_context_projection(tmp_path: Path) -> None:
+    store, application, session_id, workspace = _application(tmp_path)
+    try:
+        plain = application.prepare(InputPrepareRequest(
+            sessionId=session_id,
+            kind="excerpt",
+            source=f"session:{session_id}:item:m1:0-10",
+            label="Selected text",
+            text="Selected text",
+        ))
+        annotated = application.prepare(InputPrepareRequest(
+            sessionId=session_id,
+            kind="excerpt",
+            source=f"session:{session_id}:item:m1:0-10",
+            label="Selected text",
+            text="Selected text",
+            comment="Focus on this branch only",
+        ))
+        whitespace_only = application.prepare(InputPrepareRequest(
+            sessionId=session_id,
+            kind="excerpt",
+            source=f"session:{session_id}:item:m1:0-10",
+            label="Selected text",
+            text="Selected text",
+            comment="   \n  ",
+        ))
+
+        assert plain.reference.id != annotated.reference.id
+        assert whitespace_only.reference.id == plain.reference.id
+        assert application.read(InputReadRequest(id=plain.reference.id)).comment is None
+
+        preview = application.read(InputReadRequest(id=annotated.reference.id))
+        assert preview.text == "Selected text"
+        assert preview.comment == "Focus on this branch only"
+
+        application.write_draft(DraftWriteRequest(
+            key=session_id,
+            text="Please explain",
+            references=[annotated.reference.id],
+        ))
+        restored = application.read_draft(DraftReadRequest(key=session_id))
+        assert [ref.id for ref in restored.references] == [annotated.reference.id]
+
+        run, _item = store.create_run(
+            session_id,
+            "Please explain",
+            references=[annotated.reference],
+        )
+        context = ContextBuilder(store).build(run["id"])
+        reference_items = [
+            item for item in context.model_context
+            if item.get("sectionId") == f"input-reference:{annotated.reference.id}"
+        ]
+        assert len(reference_items) == 1
+        assert "Selected text:\nSelected text" in reference_items[0]["content"]
+        assert "User comment on this selection:\nFocus on this branch only" in reference_items[0]["content"]
+
+        with pytest.raises(ValueError, match="only excerpts accept comment"):
+            InputPrepareRequest(
+                sessionId=session_id,
+                kind="file",
+                source=str(workspace / "a.txt"),
+                comment="not allowed",
+            )
+    finally:
+        store.close()

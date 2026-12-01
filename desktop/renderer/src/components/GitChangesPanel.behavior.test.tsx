@@ -758,7 +758,8 @@ describe("GitChangesPanel", () => {
     expect(screen.queryByRole("button", { name: "生成提交信息" })).not.toBeInTheDocument();
     expect(dialog.querySelector(".git-workflow-diff-stats")).toHaveTextContent("+4-4");
     fireEvent.click(screen.getByRole("button", { name: "提交", exact: true }));
-    await waitFor(() => expect(suggestCommitMessage).toHaveBeenCalledWith("session-a", true, "model-current"));
+    expect(screen.queryByRole("dialog", { name: "提交和推送" })).not.toBeInTheDocument();
+    await waitFor(() => expect(suggestCommitMessage).toHaveBeenCalledWith("session-a", false, "model-current"));
     await waitFor(() => expect(commitSessionGit).toHaveBeenCalledWith(
       "session-a", "feat(src): update index.ts", expect.any(String),
     ));

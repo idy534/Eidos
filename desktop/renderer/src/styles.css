@@ -27,6 +27,7 @@
 @import "./components/Composer.css";
 @import "./components/QueuedMessages.css";
 @import "./components/InputContext.css";
+@import "./components/ExcerptAnnotations.css";
 @import "./components/InputPicker.css";
 @import "./components/WorkspaceDock.css";
 @import "./components/SessionCanvas.css";

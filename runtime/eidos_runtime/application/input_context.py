@@ -71,7 +71,7 @@ class InputContextApplication:
     def _prepare(self, request: InputPrepareRequest) -> InputSnapshot:
         kind, source = request.kind, request.source
         label = request.label or source
-        text, image, mime, selection_id, plugin_id = '', None, None, None, request.plugin_id
+        text, comment, image, mime, selection_id, plugin_id = '', None, None, None, None, request.plugin_id
         image_tokens = 0
         status = 'content'
         raw = b''
@@ -161,7 +161,10 @@ class InputContextApplication:
             text = request.text or ''
             if not text.strip():
                 raise ValueError('empty_excerpt')
-            raw = text.encode()
+            if request.comment is not None:
+                trimmed_comment = request.comment.strip()
+                comment = trimmed_comment or None
+            raw = text.encode() if comment is None else json.dumps([text, comment], ensure_ascii=False).encode()
         else:
             status, selection_id = 'selection', source
             if kind == 'agent':
@@ -195,12 +198,17 @@ class InputContextApplication:
                 text = '用户选择此 MCP；工具调用仍需遵循当前权限与审批。'
                 raw = selected.model_dump_json().encode()
         text = self.scan_text(text)
+        if comment is not None:
+            comment = self.scan_text(comment).strip() or None
         source = self.scan_text(source)
         label = self.scan_text(label)[:512]
         digest = hashlib.sha256(raw).hexdigest()
-        identifier = hashlib.sha256(json.dumps([kind, source, label, text, digest, plugin_id], ensure_ascii=False).encode()).hexdigest()
+        id_parts: list[object] = [kind, source, label, text, digest, plugin_id]
+        if comment is not None:
+            id_parts.append(comment)
+        identifier = hashlib.sha256(json.dumps(id_parts, ensure_ascii=False).encode()).hexdigest()
         reference = InputReference(id=identifier, kind=kind, label=label, source=source, sha256=digest, status=status, size=len(raw))
-        return InputSnapshot(reference=reference, text=text, image=image, mime=mime, image_token_estimate=image_tokens, selection_id=selection_id, plugin_id=plugin_id, agent_definition=agent_definition)
+        return InputSnapshot(reference=reference, text=text, comment=comment, image=image, mime=mime, image_token_estimate=image_tokens, selection_id=selection_id, plugin_id=plugin_id, agent_definition=agent_definition)
 
     def read(self, request: InputReadRequest) -> InputPreviewResponse:
         try:
@@ -214,7 +222,7 @@ class InputContextApplication:
                 buffer = io.BytesIO()
                 picture.convert('RGB').save(buffer, format='JPEG', quality=75)
                 thumbnail = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
-        return InputPreviewResponse(reference=snapshot.reference, text=snapshot.text, thumbnail=thumbnail)
+        return InputPreviewResponse(reference=snapshot.reference, text=snapshot.text, comment=snapshot.comment, thumbnail=thumbnail)
 
     def read_asset(self, request: InputReadAssetRequest) -> InputReadAssetResponse:
         try:

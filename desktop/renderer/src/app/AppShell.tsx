@@ -63,6 +63,7 @@ import {
 import type { RuntimeLifecycleState } from "./useRuntimeLifecycle.js";
 import { useSessionController } from "./useSessionController.js";
 import { useSidebarPins } from "./useSidebarPins.js";
+import { GitCommitJobsContext, useGitCommitJobs } from "./useGitCommitJobs.js";
 import { useStableHandlers } from "./useStableHandlers.js";
 import { useRunController } from "./useRunController.js";
 import { useApprovalController } from "./useApprovalController.js";
@@ -501,6 +502,7 @@ export function AppShell({ runtime }: AppShellProps) {
       },
     ]);
   }, []);
+  const gitCommitJobs = useGitCommitJobs(showToast);
 
   const previousTopErrorRef = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -1953,6 +1955,7 @@ export function AppShell({ runtime }: AppShellProps) {
       models={feedModels}
       onOpenAgent={openAgent}
       hasGit={sessionHasGit}
+      gitWorkflowBusy={gitCommitJobs.active(currentSnapshot.session.id) !== undefined}
       isLocal={sessionIsLocal}
       branch={sessionBranch}
       head={gitReviewState.status?.head}
@@ -2076,6 +2079,7 @@ export function AppShell({ runtime }: AppShellProps) {
   }, [settingsOpen, navHistoryActions, handleNavigateToSession]);
 
   return (
+    <GitCommitJobsContext.Provider value={gitCommitJobs}>
     <McpPluginNamesContext.Provider value={mcpPluginNames}>
     <ArtifactProvider value={artifactValue}>
     <InputContextProvider ready={runState.draftReady && isStorageReady} sessionId={currentSnapshot?.session.id} workspaceRoot={currentSnapshot?.session.roots?.[0]?.path ?? currentSnapshot?.session.worktree?.worktreeRoot ?? currentSnapshot?.session.workspaceRoot}
@@ -2084,7 +2088,7 @@ export function AppShell({ runtime }: AppShellProps) {
       projectId={sessionProject?.id}
       currentText={runState.input}
       currentReferences={runState.references}
-      onAdd={runActions.addReference} onInsert={runActions.insertReference} onPasteQuery={runActions.pasteDraftContent} onSettings={handleInputSettings}
+      onAdd={runActions.addReference} onReplace={runActions.replaceReference} onInsert={runActions.insertReference} onPasteQuery={runActions.pasteDraftContent} onSettings={handleInputSettings}
       onNavigateToSession={handleInputNavigateToSession}>
     <main className={`workbench${sidebarOpen && !settingsOpen && !automationsOpen ? "" : " workbench--sidebar-collapsed"}${settingsOpen ? " workbench--settings" : ""}${automationsOpen ? " workbench--settings workbench--automations" : ""}`}>
       <ToastContainer toasts={toasts} onDismiss={dismissToast} portal={false} />
@@ -2405,6 +2409,9 @@ export function AppShell({ runtime }: AppShellProps) {
                   input={input}
                   references={runState.references}
                   onRemoveReference={runActions.removeReference}
+                  onReplaceReference={(oldId, nextReference) => {
+                    runActions.replaceReference(currentSnapshot.session.id, oldId, nextReference);
+                  }}
                   draftReady={runState.draftReady}
                   modelList={modelState.list}
                   selectedModelId={modelState.selectedModelId}
@@ -2856,5 +2863,6 @@ export function AppShell({ runtime }: AppShellProps) {
     </InputContextProvider>
     </ArtifactProvider>
     </McpPluginNamesContext.Provider>
+    </GitCommitJobsContext.Provider>
   );
 }

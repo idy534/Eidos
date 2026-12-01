@@ -1,5 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
+
+import { GitCommitJobsContext, useGitCommitJobs, type GitCommitJobNotify } from "../app/useGitCommitJobs.js";
 
 import type {
   GitMergeResult,
@@ -160,7 +163,7 @@ describe("GitWorkflowControls", () => {
     expect(screen.getByRole("button", { name: "合并" })).toBeInTheDocument();
   });
 
-  it("auto-generates a commit message with the current model when the message is empty", async () => {
+  it("closes at once, stages first and commits with a message from the current model", async () => {
     const { suggestCommitMessage, stage, commit, push } = renderControls({
       openRequest: 1, modelId: "model-current",
     });
@@ -168,29 +171,165 @@ describe("GitWorkflowControls", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "提交并推送" }));
 
-    await waitFor(() => expect(suggestCommitMessage).toHaveBeenCalledWith(
-      "session-a", true, "model-current",
-    ));
-    await waitFor(() => expect(stage).toHaveBeenCalledWith(
-      "session-a", ["src/index.ts"], expect.any(String),
-    ));
-    await waitFor(() => expect(commit).toHaveBeenCalledWith(
+    expect(screen.queryByRole("dialog", { name: "提交和推送" })).not.toBeInTheDocument();
+    expect(await screen.findByText(
+      "已提交并推送到 origin/feature/review：feat: auto generated commit",
+    )).toBeInTheDocument();
+    expect(stage).toHaveBeenCalledWith("session-a", ["src/index.ts"], expect.any(String));
+    expect(suggestCommitMessage).toHaveBeenCalledWith("session-a", false, "model-current");
+    expect(commit).toHaveBeenCalledWith(
       "session-a", "feat: auto generated commit", expect.any(String),
-    ));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("session-a", expect.any(String)));
+    );
+    expect(push).toHaveBeenCalledWith("session-a", expect.any(String));
+    // Staging before the model call freezes the commit at the moment of the click.
+    expect(stage.mock.invocationCallOrder[0]!)
+      .toBeLessThan(suggestCommitMessage.mock.invocationCallOrder[0]!);
   });
 
-  it("shows an error and skips commit if auto-generating an empty message fails", async () => {
-    const suggestCommitMessage = vi.fn().mockRejectedValue(new Error("suggest failed"));
-    const { stage, commit } = renderControls({ openRequest: 1, suggestCommitMessage });
+  it("reports a failed commit and restores the draft and error when reopened", async () => {
+    const commit = vi.fn()
+      .mockRejectedValueOnce(new Error("EIDOS_RUNTIME_ERROR:GIT_IDENTITY_UNAVAILABLE"))
+      .mockResolvedValueOnce({ head: "c".repeat(40) } as SessionGitCommitResult);
+    renderControls({ openRequest: 1, commit });
+    await screen.findByRole("dialog", { name: "提交和推送" });
+    fireEvent.change(screen.getByRole("textbox", { name: "提交信息" }), {
+      target: { value: "Keep this draft" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "提交", exact: true }));
+
+    expect(screen.queryByRole("dialog", { name: "提交和推送" })).not.toBeInTheDocument();
+    const reason = "提交失败：Git commit identity 不可用。请配置 user.name 和 user.email。";
+    expect(await screen.findByText(reason)).toBeInTheDocument();
+
+    openWorkflow();
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(within(dialog).getByRole("textbox", { name: "提交信息" })).toHaveValue("Keep this draft");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(reason);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "提交", exact: true }));
+    expect(await screen.findByText("已提交到 feature/review")).toBeInTheDocument();
+    // A definite failure starts a new operation.
+    expect(commit.mock.calls[1]![2]).not.toBe(commit.mock.calls[0]![2]);
+  });
+
+  it("restores the generated message and replays the commit after an unknown outcome", async () => {
+    const commit = vi.fn()
+      .mockRejectedValueOnce(new Error("Runtime request timed out: session/gitCommit"))
+      .mockResolvedValueOnce({ head: "c".repeat(40) } as SessionGitCommitResult);
+    const { suggestCommitMessage } = renderControls({ openRequest: 1, commit });
     await screen.findByRole("dialog", { name: "提交和推送" });
 
-    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    fireEvent.click(screen.getByRole("button", { name: "提交", exact: true }));
+    expect(await screen.findByText("提交结果未知：操作失败，请查看 Runtime 日志。")).toBeInTheDocument();
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(stage).not.toHaveBeenCalled();
-    expect(commit).not.toHaveBeenCalled();
+    openWorkflow();
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(within(dialog).getByRole("textbox", { name: "提交信息" }))
+      .toHaveValue("feat: auto generated commit");
+    fireEvent.click(within(dialog).getByRole("button", { name: "提交", exact: true }));
+
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(2));
+    expect(commit.mock.calls[1]![2]).toBe(commit.mock.calls[0]![2]);
+    expect(suggestCommitMessage).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the commit and reports when only the push fails", async () => {
+    const push = vi.fn().mockRejectedValue(new Error("EIDOS_RUNTIME_ERROR:GIT_REMOTE_BEHIND"));
+    renderControls({ openRequest: 1, push });
+    await screen.findByRole("dialog", { name: "提交和推送" });
+    fireEvent.change(screen.getByRole("textbox", { name: "提交信息" }), {
+      target: { value: "Ship it" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "提交并推送" }));
+
+    expect(await screen.findByText("已提交，推送失败：本地分支落后于 Remote。请先 Pull。"))
+      .toBeInTheDocument();
+    openWorkflow();
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(within(dialog).getByRole("textbox", { name: "提交信息" })).toHaveValue("");
+  });
+
+  it("shows progress and blocks a second submission while a job runs", async () => {
+    let finishCommit!: (result: SessionGitCommitResult) => void;
+    const commit = vi.fn(() => new Promise<SessionGitCommitResult>((resolve) => { finishCommit = resolve; }));
+    renderControls({ openRequest: 1, commit });
+    await screen.findByRole("dialog", { name: "提交和推送" });
+    fireEvent.change(screen.getByRole("textbox", { name: "提交信息" }), {
+      target: { value: "Slow commit" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "提交", exact: true }));
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
+    const trigger = screen.getByRole("button", { name: "提交或推送" });
+    expect(trigger).toHaveAttribute("aria-busy", "true");
+
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(within(dialog).getByRole("button", { name: "提交", exact: true })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "提交并推送" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "关闭提交和推送" })).toBeEnabled();
+
+    await act(async () => finishCommit({ head: "c".repeat(40) } as SessionGitCommitResult));
+    expect(await screen.findByText("已提交到 feature/review")).toBeInTheDocument();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(trigger).not.toHaveAttribute("aria-busy");
+  });
+
+  it("pushes from 更多 in the background", async () => {
+    const { push } = renderControls({ openRequest: 1 });
+    await screen.findByRole("dialog", { name: "提交和推送" });
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "推送" }));
+
+    expect(screen.queryByRole("dialog", { name: "提交和推送" })).not.toBeInTheDocument();
+    expect(await screen.findByText("已推送到 origin/feature/review")).toBeInTheDocument();
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a shared job running after the dialog that started it unmounts", async () => {
+    let finishCommit!: (result: SessionGitCommitResult) => void;
+    const commit = vi.fn(() => new Promise<SessionGitCommitResult>((resolve) => { finishCommit = resolve; }));
+    const notify = vi.fn<GitCommitJobNotify>();
+    const props: ComponentProps<typeof GitWorkflowControls> = {
+      sessionId: "session-a",
+      workspaceRoot: "/workspace",
+      status,
+      disabled: false,
+      onRefresh: vi.fn(),
+      readRemoteStatus: vi.fn().mockResolvedValue(remote),
+      readProjectGitContext: vi.fn().mockResolvedValue(branches),
+      commit,
+      stage: vi.fn().mockResolvedValue(undefined),
+    };
+    function Harness({ showDialog }: { showDialog: boolean }) {
+      const jobs = useGitCommitJobs(notify);
+      return (
+        <GitCommitJobsContext.Provider value={jobs}>
+          {showDialog && <GitWorkflowControls {...props} dialogOnly openRequest={1} />}
+          <GitWorkflowControls {...props} compact />
+        </GitCommitJobsContext.Provider>
+      );
+    }
+    const { rerender } = render(<Harness showDialog />);
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "提交信息" }), {
+      target: { value: "Outlive the dialog" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "提交", exact: true }));
+    await waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
+
+    const pill = screen.getByRole("button", { name: "提交或推送" });
+    expect(pill).toHaveAttribute("aria-busy", "true");
+    rerender(<Harness showDialog={false} />);
+    await act(async () => finishCommit({ head: "c".repeat(40) } as SessionGitCommitResult));
+
+    expect(notify).toHaveBeenCalledWith("已提交到 feature/review", "success");
+    expect(pill).not.toHaveAttribute("aria-busy");
+  });
+
   it("opens the workflow without a navigation arrow", () => {
     renderControls();
 

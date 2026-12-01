@@ -13,6 +13,7 @@ class InputPrepareRequest(ClosedModel):
     source: StrictStr = Field(min_length=1, max_length=4096)
     label: StrictStr | None = Field(default=None, max_length=512)
     text: StrictStr | None = Field(default=None, max_length=65536)
+    comment: StrictStr | None = Field(default=None, max_length=16384)
     item_ids: list[StrictStr] = Field(default_factory=list, alias='itemIds', max_length=20)
     plugin_id: StrictStr | None = Field(default=None, alias='pluginId', max_length=256)
     start_line: StrictInt | None = Field(default=None, alias='startLine', ge=1)
@@ -26,6 +27,8 @@ class InputPrepareRequest(ClosedModel):
             raise ValueError('invalid line range')
         if self.text is not None and self.kind != 'excerpt':
             raise ValueError('only excerpts accept text')
+        if self.comment is not None and self.kind != 'excerpt':
+            raise ValueError('only excerpts accept comment')
         return self
 
 
@@ -45,6 +48,7 @@ class InputReferenceResponse(ClosedModel):
 class InputPreviewResponse(ClosedModel):
     reference: InputReference
     text: StrictStr
+    comment: StrictStr | None = None
     thumbnail: StrictStr | None = None
 
 

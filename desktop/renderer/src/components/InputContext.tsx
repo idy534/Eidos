@@ -2,11 +2,14 @@ import { revealFileLabel } from "../platform.js";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import type { InputPrepareRequest, InputPreview, InputReference } from "../../../shared/input-context.js";
+import { buildExcerptLabel, formatAnchoredExcerptSource } from "../../../shared/excerpt-annotations.js";
 import { isInlineReference, isShelfReference, parseInlineSegments } from "../../../shared/inline-references.js";
 import { formatDegradationNotice, type QueryClipboardPayload } from "../../../shared/query-clipboard.js";
+import { readSelectionAnchorFromDocument } from "../excerpt-dom.js";
 import { resolvePastedQueryReferences } from "../query-clipboard.js";
 import type { McpServerRecord } from "../contracts.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
+import { ExcerptReferenceStrip, SentExcerptCards } from "./ExcerptAnnotations.js";
 import { ImageLightbox } from "./ImageLightbox.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { FileIcon, FolderIcon, AgentIcon, SkillIcon, ServerIcon, PuzzleIcon, ChatHistoryIcon } from "./InputPicker.js";
@@ -21,6 +24,11 @@ export interface InputEditorSelectionBridge {
   onInsertedCaret(offset: number): void;
 }
 
+export interface ExcerptPreviewEntry {
+  text: string;
+  comment?: string | undefined;
+}
+
 interface InputContextValue {
   sessionId: string;
   workspaceRoot: string;
@@ -33,6 +41,23 @@ interface InputContextValue {
   clearError?: () => void;
   clearNotice?: () => void;
   add(request: InputPrepareRequest, range?: { start: number; end: number }): Promise<void>;
+  addExcerpt(request: InputPrepareRequest, options?: { openComment?: boolean }): Promise<InputReference | null>;
+  updateExcerptComment(
+    reference: InputReference,
+    nextComment: string,
+    onReplaceOverride?: (oldId: string, nextReference: InputReference) => void,
+  ): Promise<InputReference | null>;
+  ensureExcerptPreview(id: string): Promise<ExcerptPreviewEntry | undefined>;
+  excerptPreviews: Readonly<Record<string, ExcerptPreviewEntry>>;
+  currentReferences: readonly InputReference[];
+  activeCommentReferenceId: string | undefined;
+  setActiveCommentReferenceId: (id: string | undefined) => void;
+  inspectedReferenceId: string | undefined;
+  setInspectedReferenceId: (id: string | undefined) => void;
+  hoveredReferenceId: string | undefined;
+  setHoveredReferenceId: (id: string | undefined) => void;
+  recalledReference: InputReference | undefined;
+  setRecalledReference: (reference: InputReference | undefined) => void;
   paths(paths: string[]): Promise<void>;
   /** Like `paths`, for pasted files: a rejected image file is retried as a clipboard image. */
   pastePaths(paths: string[]): Promise<void>;
@@ -55,6 +80,7 @@ export function InputContextProvider({
   projectId,
   ready,
   onAdd,
+  onReplace,
   onInsert,
   onPasteQuery,
   currentText,
@@ -70,6 +96,7 @@ export function InputContextProvider({
   projectId?: string | undefined;
   ready: boolean;
   onAdd(id: string, reference: InputReference): void;
+  onReplace?: ((id: string, oldReferenceId: string, nextReference: InputReference) => void) | undefined;
   onInsert?: ((id: string, reference: InputReference, range?: { start: number; end: number }) => number | undefined) | undefined;
   onPasteQuery?: ((
     id: string,
@@ -85,8 +112,18 @@ export function InputContextProvider({
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [notices, setNotices] = useState<Record<string, string | undefined>>({});
+  const [excerptPreviews, setExcerptPreviews] = useState<Record<string, ExcerptPreviewEntry>>({});
+  const [activeCommentReferenceId, setActiveCommentReferenceId] = useState<string | undefined>(undefined);
+  const [inspectedReferenceId, setInspectedReferenceId] = useState<string | undefined>(undefined);
+  const [hoveredReferenceId, setHoveredReferenceId] = useState<string | undefined>(undefined);
+  const [recalledReference, setRecalledReference] = useState<InputReference | undefined>(undefined);
+  const excerptPreviewRef = useRef(excerptPreviews);
+  excerptPreviewRef.current = excerptPreviews;
+  const excerptInFlightRef = useRef(new Map<string, Promise<ExcerptPreviewEntry | undefined>>());
   const addRef = useRef(onAdd);
   addRef.current = onAdd;
+  const replaceRef = useRef(onReplace);
+  replaceRef.current = onReplace;
   const insertRef = useRef(onInsert);
   insertRef.current = onInsert;
   const pasteQueryRef = useRef(onPasteQuery);
@@ -105,6 +142,10 @@ export function InputContextProvider({
   useEffect(() => {
     pasteGenerationRef.current += 1;
     lastPasteCaretRef.current = null;
+    setActiveCommentReferenceId(undefined);
+    setInspectedReferenceId(undefined);
+    setHoveredReferenceId(undefined);
+    setRecalledReference(undefined);
   }, [sessionId]);
 
   useEffect(() => {
@@ -155,6 +196,115 @@ export function InputContextProvider({
     range,
   ), [work, sessionId]);
 
+  const ensureExcerptPreview = useCallback(async (id: string): Promise<ExcerptPreviewEntry | undefined> => {
+    const cached = excerptPreviewRef.current[id];
+    if (cached) return cached;
+    const inflight = excerptInFlightRef.current.get(id);
+    if (inflight) return inflight;
+    if (typeof window.eidosRuntime?.readInput !== "function") return undefined;
+
+    const promise = window.eidosRuntime.readInput(id).then(
+      (preview) => {
+        const entry: ExcerptPreviewEntry = {
+          text: preview.text,
+          ...(preview.comment ? { comment: preview.comment } : {}),
+        };
+        setExcerptPreviews((previous) => ({ ...previous, [id]: entry }));
+        return entry;
+      },
+      () => undefined,
+    ).finally(() => {
+      excerptInFlightRef.current.delete(id);
+    });
+    excerptInFlightRef.current.set(id, promise);
+    return promise;
+  }, []);
+
+  const addExcerpt = useCallback(async (
+    request: InputPrepareRequest,
+    options?: { openComment?: boolean },
+  ): Promise<InputReference | null> => {
+    if (!sessionId) return null;
+    if (!ready) {
+      setErrors((previous) => ({ ...previous, [sessionId]: "草稿尚未恢复，请稍后再添加引用。" }));
+      return null;
+    }
+    const owner = sessionId;
+    setCounts((previous) => ({ ...previous, [owner]: (previous[owner] ?? 0) + 1 }));
+    setErrors((previous) => ({ ...previous, [owner]: undefined }));
+    try {
+      const reference = await window.eidosRuntime.prepareInput({
+        ...request,
+        kind: "excerpt",
+        ...(sessionId && !sessionId.startsWith("draft-") ? { sessionId } : {}),
+      });
+      const entry: ExcerptPreviewEntry = {
+        text: request.text ?? reference.label,
+        ...(request.comment?.trim() ? { comment: request.comment.trim() } : {}),
+      };
+      setExcerptPreviews((previous) => ({ ...previous, [reference.id]: entry }));
+      commitReference(owner, reference);
+      if (options?.openComment && owner === sessionIdRef.current) {
+        setActiveCommentReferenceId(reference.id);
+      }
+      return reference;
+    } catch (error) {
+      setErrors((previous) => ({ ...previous, [owner]: userFacingError(error) }));
+      return null;
+    } finally {
+      setCounts((previous) => ({ ...previous, [owner]: Math.max(0, (previous[owner] ?? 1) - 1) }));
+    }
+  }, [sessionId, ready, commitReference]);
+
+  const updateExcerptComment = useCallback(async (
+    reference: InputReference,
+    nextComment: string,
+    onReplaceOverride?: (oldId: string, nextReference: InputReference) => void,
+  ): Promise<InputReference | null> => {
+    if (!sessionId) return null;
+    if (!ready) {
+      setErrors((previous) => ({ ...previous, [sessionId]: "草稿尚未恢复，请稍后再编辑评论。" }));
+      return null;
+    }
+    const owner = sessionId;
+    const trimmedComment = nextComment.trim();
+    const cached = excerptPreviewRef.current[reference.id] ?? await ensureExcerptPreview(reference.id);
+    const text = cached?.text ?? reference.label;
+    setCounts((previous) => ({ ...previous, [owner]: (previous[owner] ?? 0) + 1 }));
+    setErrors((previous) => ({ ...previous, [owner]: undefined }));
+    try {
+      const nextReference = await window.eidosRuntime.prepareInput({
+        kind: "excerpt",
+        source: reference.source,
+        label: reference.label,
+        text,
+        ...(trimmedComment ? { comment: trimmedComment } : {}),
+        ...(sessionId && !sessionId.startsWith("draft-") ? { sessionId } : {}),
+      });
+      setExcerptPreviews((previous) => ({
+        ...previous,
+        [nextReference.id]: {
+          text,
+          ...(trimmedComment ? { comment: trimmedComment } : {}),
+        },
+      }));
+      if (onReplaceOverride) {
+        onReplaceOverride(reference.id, nextReference);
+      } else if (replaceRef.current) {
+        replaceRef.current(owner, reference.id, nextReference);
+      } else {
+        addRef.current(owner, nextReference);
+      }
+      setActiveCommentReferenceId((current) => (current === reference.id ? nextReference.id : current));
+      return nextReference;
+    } catch (error) {
+      setErrors((previous) => ({ ...previous, [owner]: userFacingError(error) }));
+      return null;
+    } finally {
+      setCounts((previous) => ({ ...previous, [owner]: Math.max(0, (previous[owner] ?? 1) - 1) }));
+    }
+  }, [sessionId, ready, ensureExcerptPreview]);
+
   const preparePaths = useCallback(async (paths: string[], pasted: boolean) => {
     if (paths.length > 20) {
       if (sessionId) setErrors((previous) => ({ ...previous, [sessionId]: "一次最多添加 20 个引用。" }));
@@ -189,8 +339,30 @@ export function InputContextProvider({
   }, []);
 
   useEffect(() => window.eidosRuntime?.onInputQuote?.((text) => {
-    void add({ kind: "excerpt", source: `session:${sessionId ?? ""}:selection`, label: "选中内容", text });
-  }), [sessionId, add]);
+    const anchor = readSelectionAnchorFromDocument();
+    if (anchor) {
+      window.getSelection()?.removeAllRanges();
+      void addExcerpt(
+        {
+          kind: "excerpt",
+          source: formatAnchoredExcerptSource(sessionId ?? "", anchor.itemId, anchor.startOffset, anchor.endOffset),
+          label: buildExcerptLabel(anchor.text),
+          text: anchor.text,
+        },
+        { openComment: true },
+      );
+      return;
+    }
+    void addExcerpt(
+      {
+        kind: "excerpt",
+        source: `session:${sessionId ?? ""}:selection`,
+        label: buildExcerptLabel(text),
+        text,
+      },
+      { openComment: false },
+    );
+  }), [sessionId, addExcerpt]);
 
   const clearError = useCallback(() => {
     if (sessionId) {
@@ -269,7 +441,7 @@ export function InputContextProvider({
   }, [sessionId, ready, applyResolvedQuery]);
 
   return <Context.Provider value={sessionId ? {
-    sessionId, workspaceRoot: workspaceRoot ?? "", workspaceRoots: workspaceRoots ?? (workspaceRoot ? [workspaceRoot] : []), workspaceRevision, projectId, busy: Boolean(counts[sessionId]), error: errors[sessionId], notice: notices[sessionId], clearError, clearNotice, add, paths, pastePaths,
+    sessionId, workspaceRoot: workspaceRoot ?? "", workspaceRoots: workspaceRoots ?? (workspaceRoot ? [workspaceRoot] : []), workspaceRevision, projectId, busy: Boolean(counts[sessionId]), error: errors[sessionId], notice: notices[sessionId], clearError, clearNotice, add, addExcerpt, updateExcerptComment, ensureExcerptPreview, excerptPreviews, currentReferences: currentReferences ?? [], activeCommentReferenceId, setActiveCommentReferenceId, inspectedReferenceId, setInspectedReferenceId, hoveredReferenceId, setHoveredReferenceId, recalledReference, setRecalledReference, paths, pastePaths,
     paste: () => work(() => window.eidosRuntime.pasteInputImage()),
     pasteQuery: onPasteQuery ? pasteQuery : undefined,
     settings: onSettings,
@@ -483,11 +655,13 @@ export function InlineReferenceProse({
 export function InputReferenceCards({
   references,
   onRemove,
+  onReplace,
   variant = "composer",
   placement = "all",
 }: {
   references: InputReference[];
   onRemove?: (id: string) => void;
+  onReplace?: (oldId: string, nextReference: InputReference) => void;
   variant?: "composer" | "bubble";
   placement?: "all" | "shelf" | "inline";
 }) {
@@ -502,15 +676,19 @@ export function InputReferenceCards({
 
   if (visibleReferences.length === 0) return null;
 
+  const excerptReferences = visibleReferences.filter((reference) => reference.kind === "excerpt");
+  const otherReferences = visibleReferences.filter((reference) => reference.kind !== "excerpt");
+
   return (
     <>
+      {otherReferences.length > 0 && (
       <div
         className={`input-reference-list input-reference-list--${variant} input-reference-list--${placement}`}
         data-variant={variant}
         data-placement={placement}
         aria-label={placement === "inline" ? "内联输入引用" : "输入引用"}
       >
-        {visibleReferences.map((reference) => {
+        {otherReferences.map((reference) => {
           const cat = getReferenceCategory(reference);
           const shelf = isShelfReference(reference);
           const zoneClass = shelf ? "input-reference--shelf-card" : "input-reference--inline-token";
@@ -603,6 +781,18 @@ export function InputReferenceCards({
           );
         })}
       </div>
+      )}
+      {excerptReferences.length > 0 && (
+        variant === "bubble" ? (
+          <SentExcerptCards references={excerptReferences} />
+        ) : (
+          <ExcerptReferenceStrip
+            references={excerptReferences}
+            onRemove={onRemove}
+            onReplace={onReplace}
+          />
+        )
+      )}
       {error && (
         <ToastContainer
           toasts={[{

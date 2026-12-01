@@ -6,6 +6,12 @@ import {
   isInputPreview,
   isInputReference,
 } from "../../shared/input-context.js";
+import {
+  buildExcerptLabel,
+  formatAnchoredExcerptSource,
+  parseAnchoredExcerptSource,
+  rangesOverlap,
+} from "../../shared/excerpt-annotations.js";
 
 const reference = {
   id: "a".repeat(64),
@@ -37,4 +43,33 @@ void test("input contracts reject unknown fields and invalid bounds", () => {
   assert.equal(isInputDraft({ text: "draft", references: [{ ...reference, size: 10 * 1024 * 1024 + 1 }] }), false);
   assert.equal(isInputPrepareRequest({ kind: "file", source: reference.source, startLine: 3, endLine: 2 }), false);
   assert.equal(isInputPrepareRequest({ kind: "file", source: reference.source, text: "not an excerpt" }), false);
+  assert.equal(isInputPrepareRequest({ kind: "file", source: reference.source, comment: "not an excerpt" }), false);
+  assert.equal(isInputPrepareRequest({
+    kind: "excerpt",
+    source: formatAnchoredExcerptSource("s1", "item-1", 4, 18),
+    text: "selected text",
+    comment: "note",
+  }), true);
+  assert.equal(isInputPreview({
+    reference: { ...reference, kind: "excerpt", source: "session:s1:item:item-1:4-18", status: "selection" },
+    text: "selected text",
+    comment: "note",
+  }), true);
+});
+
+void test("excerpt anchor helpers encode, parse, normalize labels, and detect overlaps", () => {
+  const source = formatAnchoredExcerptSource("sess-1", "item_42", 12, 34);
+  assert.equal(source, "session:sess-1:item:item_42:12-34");
+  assert.deepEqual(parseAnchoredExcerptSource(source), {
+    sessionId: "sess-1",
+    itemId: "item_42",
+    startOffset: 12,
+    endOffset: 34,
+  });
+  assert.equal(parseAnchoredExcerptSource("session:sess-1:selection"), undefined);
+  assert.equal(parseAnchoredExcerptSource("session:sess-1:item:item_42:20-10"), undefined);
+  assert.equal(buildExcerptLabel("  多行\n\t文本   选中  "), "多行 文本 选中");
+  assert.equal(buildExcerptLabel("   "), "选中内容");
+  assert.equal(rangesOverlap(0, 5, 5, 10), false);
+  assert.equal(rangesOverlap(0, 6, 5, 10), true);
 });
