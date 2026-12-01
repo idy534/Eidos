@@ -15,6 +15,7 @@ import {
   resolvePastedQueryReferences,
   writeQueryToClipboard,
 } from "../query-clipboard.js";
+import { AssistantAnnotationOverlay } from "./ExcerptAnnotations.js";
 import {
   InlineReferenceProse,
   InputReferenceCards,
@@ -1285,6 +1286,21 @@ function UserMessage({
       return next;
     });
   };
+  const replaceDraftReference = (oldId: string, nextReference: InputReference) => {
+    lastEditPasteCaretRef.current = null;
+    setDraftReferences((previous) => {
+      const idx = previous.findIndex((reference) => reference.id === oldId);
+      const next = idx === -1
+        ? [...previous.filter((reference) => reference.id !== nextReference.id), nextReference]
+        : previous.reduce<InputReference[]>((acc, reference, i) => {
+          if (i === idx) acc.push(nextReference);
+          else if (reference.id !== nextReference.id) acc.push(reference);
+          return acc;
+        }, []);
+      draftReferencesRef.current = next;
+      return next;
+    });
+  };
 
   const applyEditMergedQuery = (
     text: string,
@@ -1371,7 +1387,7 @@ function UserMessage({
             references={shelfReferences}
             variant={editing ? "composer" : "bubble"}
             placement="shelf"
-            {...(editing ? { onRemove: removeDraftReference } : {})}
+            {...(editing ? { onRemove: removeDraftReference, onReplace: replaceDraftReference } : {})}
           />
         ) : null}
         {editing ? (
@@ -1605,7 +1621,9 @@ function AssistantMessage({
 
   return (
     <article id={`item-${item.id}`} className="feed-item feed-item--assistant" ref={contentRef}>
-      <MarkdownContent className="eidos-chat-prose" content={item.content || ""} isStreaming={isStreaming} />
+      <AssistantAnnotationOverlay itemId={item.id} enabled={!isStreaming && item.status === "completed"}>
+        <MarkdownContent className="eidos-chat-prose" content={item.content || ""} isStreaming={isStreaming} />
+      </AssistantAnnotationOverlay>
       {reviewFindings.length > 0 && (onAdoptReviewFinding || onAddReviewFindingComment) && (
         <div className="review-findings-list" aria-label="结构化代码审阅发现">
           {reviewFindings.map((finding) => (

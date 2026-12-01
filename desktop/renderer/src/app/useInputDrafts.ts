@@ -75,6 +75,29 @@ export function useInputDrafts(sessionId: string | undefined, storageReady: bool
     references: [...draft.references.filter((value) => !isSameReferenceTarget(value, reference)), reference],
   })), [update]);
 
+  const replace = useCallback((id: string, oldReferenceId: string, nextReference: InputReference) => update(id, (draft) => {
+    const oldIndex = draft.references.findIndex((value) => value.id === oldReferenceId);
+    if (oldIndex === -1) {
+      return {
+        ...draft,
+        references: [...draft.references.filter((value) => value.id !== nextReference.id), nextReference],
+      };
+    }
+    const nextReferences: InputReference[] = [];
+    for (let index = 0; index < draft.references.length; index++) {
+      const entry = draft.references[index]!;
+      if (index === oldIndex) {
+        nextReferences.push(nextReference);
+      } else if (entry.id !== nextReference.id) {
+        nextReferences.push(entry);
+      }
+    }
+    return {
+      ...draft,
+      references: nextReferences,
+    };
+  }), [update]);
+
   const insert = useCallback((
     id: string,
     reference: InputReference,
@@ -142,5 +165,5 @@ export function useInputDrafts(sessionId: string | undefined, storageReady: bool
     }
   }, []);
 
-  return { drafts, values, update, add, insert, paste, flush, clearError, error: sessionId ? errors[sessionId] : undefined, ready: !sessionId || loaded[sessionId] === true };
+  return { drafts, values, update, add, replace, insert, paste, flush, clearError, error: sessionId ? errors[sessionId] : undefined, ready: !sessionId || loaded[sessionId] === true };
 }

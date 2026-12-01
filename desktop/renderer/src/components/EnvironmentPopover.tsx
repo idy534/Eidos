@@ -4,7 +4,7 @@ import type { AgentSummary } from "../../../shared/collaboration.generated.js";
 import type { PlanDocument } from "../../../shared/planning.generated.js";
 import type { ModelOption } from "../contracts.js";
 import { AgentList } from "./AgentPanel.js";
-import { Button } from "./Button.js";
+import { Button, Spinner } from "./Button.js";
 import { LocalIcon, WorktreeIcon } from "./ExecutionModeIcons.js";
 import { OutputContent, type TurnArtifact } from "./TurnResults.js";
 
@@ -36,6 +36,8 @@ export interface EnvironmentPopoverProps {
   onHandoff: () => void;
   onOpenReview: () => void;
   onOpenGitWorkflow: () => void;
+  /** A commit or push job is running in the background for this Session. */
+  gitWorkflowBusy?: boolean | undefined;
 }
 
 /** Header trigger and floating summary panel for session outputs, plans, agents, and Git state. */
@@ -67,6 +69,7 @@ export function EnvironmentPopover({
   onHandoff,
   onOpenReview,
   onOpenGitWorkflow,
+  gitWorkflowBusy = false,
 }: EnvironmentPopoverProps) {
   const showOutputs = outputArtifacts.length > 0 || outputLoading || Boolean(outputError);
   const showPlan = plans.length > 0;
@@ -247,9 +250,10 @@ export function EnvironmentPopover({
               <button
                 type="button"
                 className="environment-popover__footer-btn"
+                aria-busy={gitWorkflowBusy || undefined}
                 onClick={onOpenGitWorkflow}
               >
-                <GitCommitIcon />
+                {gitWorkflowBusy ? <Spinner /> : <GitCommitIcon />}
                 <span>提交或推送</span>
               </button>
             </footer>

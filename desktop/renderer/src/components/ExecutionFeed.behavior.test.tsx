@@ -398,7 +398,7 @@ describe("ExecutionFeed chat typography scope", () => {
     await expandDetails(container, "details.process-group");
     expect(container.querySelector(".user-message-bubble p.eidos-chat-prose")?.textContent).toBe("第一行\n第二行");
     expect(container.querySelector(".process-text > .markdown-body.eidos-chat-prose")).not.toBeNull();
-    expect(container.querySelector(".feed-item--assistant > .markdown-body.eidos-chat-prose strong")).toHaveTextContent("结论");
+    expect(container.querySelector(".feed-item--assistant .assistant-prose-host > .markdown-body.eidos-chat-prose strong")).toHaveTextContent("结论");
     expect(container.querySelectorAll(".eidos-chat-prose")).toHaveLength(3);
     expect(container.querySelector(".eidos-chat-prose .tool-item, .eidos-chat-prose .feed-item-footer")).toBeNull();
   });

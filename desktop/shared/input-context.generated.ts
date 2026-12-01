@@ -13,6 +13,7 @@ export type Kind1 = "file" | "directory" | "image" | "skill" | "mcp" | "plugin" 
 export type Source1 = string;
 export type Label1 = string | null;
 export type Text = string | null;
+export type Comment = string | null;
 /**
  * @maxItems 20
  */
@@ -21,6 +22,7 @@ export type Pluginid = string | null;
 export type Startline = number | null;
 export type Endline = number | null;
 export type Text1 = string;
+export type Comment1 = string | null;
 export type Thumbnail = string | null;
 export type Text2 = string;
 export type References = InputReference[];
@@ -57,6 +59,7 @@ export interface InputPrepareRequest {
   source: Source1;
   label?: Label1;
   text?: Text;
+  comment?: Comment;
   itemIds?: Itemids;
   pluginId?: Pluginid;
   startLine?: Startline;
@@ -65,6 +68,7 @@ export interface InputPrepareRequest {
 export interface InputPreviewResponse {
   reference: InputReference;
   text: Text1;
+  comment?: Comment1;
   thumbnail?: Thumbnail;
 }
 export interface DraftResponse {

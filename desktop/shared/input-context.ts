@@ -38,20 +38,22 @@ export function isInputDraft(value: unknown): value is InputDraft {
 export function isInputPreview(value: unknown): value is InputPreview {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
-  return Object.keys(v).every((key) => ["reference", "text", "thumbnail"].includes(key))
+  return Object.keys(v).every((key) => ["reference", "text", "comment", "thumbnail"].includes(key))
     && isInputReference(v.reference) && typeof v.text === "string" && v.text.length <= 65536
+    && (v.comment === undefined || (typeof v.comment === "string" && v.comment.length <= 16384))
     && (v.thumbnail === undefined || (typeof v.thumbnail === "string" && v.thumbnail.startsWith("data:image/jpeg;base64,") && v.thumbnail.length <= 512 * 1024));
 }
 export function isInputPrepareRequest(value: unknown): value is InputPrepareRequest {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
-  return Object.keys(v).every((key) => ["kind", "source", "label", "text", "itemIds", "pluginId", "startLine", "endLine", "sessionId", "origin"].includes(key))
+  return Object.keys(v).every((key) => ["kind", "source", "label", "text", "comment", "itemIds", "pluginId", "startLine", "endLine", "sessionId", "origin"].includes(key))
     && typeof v.kind === "string" && INPUT_KINDS.includes(v.kind)
     && typeof v.source === "string" && v.source.length > 0 && v.source.length <= 4096
     && (v.sessionId === undefined || (typeof v.sessionId === "string" && v.sessionId.length <= 128))
     && (v.origin === undefined || v.origin === "selected" || v.origin === "clipboard")
     && (v.label === undefined || (typeof v.label === "string" && v.label.length <= 512))
     && (v.text === undefined || (v.kind === "excerpt" && typeof v.text === "string" && v.text.length <= 65536))
+    && (v.comment === undefined || (v.kind === "excerpt" && typeof v.comment === "string" && v.comment.length <= 16384))
     && (v.pluginId === undefined || (typeof v.pluginId === "string" && v.pluginId.length <= 256))
     && (v.itemIds === undefined || (Array.isArray(v.itemIds) && v.itemIds.length <= 20 && v.itemIds.every((id) => typeof id === "string" && id.length <= 64)))
     && (v.startLine === undefined || (Number.isSafeInteger(v.startLine) && Number(v.startLine) >= 1))

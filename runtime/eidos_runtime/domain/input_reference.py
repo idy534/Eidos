@@ -23,6 +23,7 @@ class InputReference(EidosFrozenStrictModel):
 class InputSnapshot(EidosFrozenStrictModel):
     reference: InputReference
     text: str = Field(default='', max_length=65536)
+    comment: str | None = Field(default=None, max_length=16384)
     image: str | None = Field(default=None, max_length=14 * 1024 * 1024)
     mime: Literal['image/png', 'image/jpeg'] | None = None
     image_token_estimate: int = Field(default=0, ge=0, le=1000000)

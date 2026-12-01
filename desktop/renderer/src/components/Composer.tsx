@@ -35,6 +35,7 @@ export interface ComposerProps {
   input: string;
   references?: InputReference[];
   onRemoveReference?: (id: string) => void;
+  onReplaceReference?: (oldId: string, nextReference: InputReference) => void;
   draftReady?: boolean;
   modelList: import("../contracts.js").ModelListResult | undefined;
   selectedModelId: ModelId | undefined;
@@ -83,6 +84,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   input,
   references = [],
   onRemoveReference,
+  onReplaceReference,
   draftReady = true,
   modelList,
   selectedModelId,
@@ -463,6 +465,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           variant="composer"
           placement="shelf"
           {...(onRemoveReference ? { onRemove: onRemoveReference } : {})}
+          {...(onReplaceReference ? { onReplace: onReplaceReference } : {})}
         />
       )}
       {unsupportedImage && (

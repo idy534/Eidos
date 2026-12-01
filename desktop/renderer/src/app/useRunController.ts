@@ -38,6 +38,7 @@ export interface RunControllerState {
 
 export interface RunControllerActions {
   addReference: (sessionId: string, reference: InputReference) => void;
+  replaceReference: (sessionId: string, oldId: string, nextReference: InputReference) => void;
   insertReference: (sessionId: string, reference: InputReference, range?: { start: number; end: number }) => number | undefined;
   pasteDraftContent: (
     sessionId: string,
@@ -348,6 +349,7 @@ export function useRunController(
 
   const actions: RunControllerActions = {
     addReference: draftStore.add,
+    replaceReference: draftStore.replace,
     insertReference: draftStore.insert,
     pasteDraftContent: draftStore.paste,
     removeReference: (id) => {

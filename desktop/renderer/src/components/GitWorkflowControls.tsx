@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type {
@@ -15,12 +15,14 @@ import type {
   SessionGitStatus,
   SessionGitSuggestCommitMessageResult,
 } from "../contracts.js";
+import { GitCommitJobsContext, useGitCommitJobs } from "../app/useGitCommitJobs.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
-import { Button } from "./Button.js";
+import { Button, Spinner } from "./Button.js";
+import { FieldError } from "./FieldError.js";
 import { Toggle } from "./Toggle.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
 import { DropdownMenu } from "./DropdownMenu.js";
-import { ToastContainer } from "./ToastContainer.js";
+import { ToastContainer, type ToastItem } from "./ToastContainer.js";
 import { Select } from "./Select.js";
 import { GitBranchIcon, PlusIcon } from "./MenuIcons.js";
 
@@ -148,8 +150,9 @@ export function GitWorkflowControls({
   const [message, setMessage] = useState("");
   const [includeUnstaged, setIncludeUnstaged] = useState(true);
   const [busy, setBusy] = useState<string>();
-  const [commitFlow, setCommitFlow] = useState<"commit" | "commit-push">();
   const [error, setError] = useState<string>();
+  const [jobError, setJobError] = useState<string>();
+  const [notice, setNotice] = useState<ToastItem>();
   const [operation, setOperation] = useState<GitMergeResult>();
   const [observedDiff, setObservedDiff] = useState<SessionGitDiff>();
   const [workflowOpen, setWorkflowOpen] = useState(false);
@@ -158,11 +161,22 @@ export function GitWorkflowControls({
   const dialogRef = useRef<HTMLDivElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const handledOpenRequestRef = useRef<number | undefined>(undefined);
-  const isBusy = busy !== undefined || commitFlow !== undefined;
+  const isBusy = busy !== undefined;
+  // AppShell owns commit jobs so they outlive this dialog; a standalone
+  // instance (tests, isolated previews) falls back to its own controller.
+  const sharedJobs = useContext(GitCommitJobsContext);
+  const localJobs = useGitCommitJobs(useCallback((text: string, type: ToastItem["type"]) => {
+    setNotice({ id: `git-workflow-${type}-${Date.now()}`, message: text, type });
+  }, []));
+  const jobs = sharedJobs ?? localJobs;
+  const job = jobs.active(sessionId);
+  const jobRunning = job !== undefined;
+  const jobFailure = jobs.failure(sessionId);
 
   const closeWorkflow = useCallback(() => {
     setMoreOpen(false);
     setWorkflowOpen(false);
+    setJobError(undefined);
     onClose?.();
   }, [onClose]);
 
@@ -246,8 +260,25 @@ export function GitWorkflowControls({
     setObservedDiff(undefined);
     setMoreOpen(false);
     setError(undefined);
+    setJobError(undefined);
     void loadObservations();
   }, [loadObservations]);
+
+  // A failed job hands its draft and error back the next time the dialog opens.
+  useEffect(() => {
+    if (!workflowOpen || !jobFailure) return;
+    const draft = jobFailure.message;
+    if (draft !== undefined) setMessage((current) => (current.trim() ? current : draft));
+    setIncludeUnstaged(jobFailure.includeUnstaged);
+    setJobError(jobFailure.error);
+    jobs.clearFailure(sessionId);
+  }, [jobFailure, jobs, sessionId, workflowOpen]);
+
+  const jobWasRunningRef = useRef(false);
+  useEffect(() => {
+    if (jobWasRunningRef.current && !jobRunning) void loadObservations();
+    jobWasRunningRef.current = jobRunning;
+  }, [jobRunning, loadObservations]);
 
   useEffect(() => {
     if (!workflowOpen || diffSummary !== undefined) return;
@@ -350,7 +381,7 @@ export function GitWorkflowControls({
     action: (operationId: string) => Promise<GitMergeResult>,
   ): Promise<GitMergeResult | null> => run(name, requestKey, action, setOperation);
 
-  const controlsDisabled = disabled || isBusy;
+  const controlsDisabled = disabled || isBusy || jobRunning;
   const treeChangesDisabled = controlsDisabled || workspaceMutationDisabled;
   const upstream = remote?.upstream;
   const localSession = status.worktreeId === null;
@@ -358,55 +389,43 @@ export function GitWorkflowControls({
   const unstagedPaths = [...status.unstagedFiles, ...status.untrackedFiles];
   const canCommit = status.stagedCount > 0 || (includeUnstaged && unstagedPaths.length > 0);
 
-  const commitChanges = async (pushAfterCommit: boolean): Promise<void> => {
-    if (status.branch === null || !canCommit || isBusy) return;
-    setCommitFlow(pushAfterCommit ? "commit-push" : "commit");
-    try {
-      let commitMessage = message.trim();
-      if (!commitMessage) {
-        setBusy("suggest-commit");
-        setError(undefined);
-        try {
-          const suggested = await suggestCommitMessage(sessionId, includeUnstaged, modelId);
-          commitMessage = suggested.message.trim();
-        } catch (cause: unknown) {
-          setError(userFacingError(cause));
-          return;
-        } finally {
-          setBusy(undefined);
-        }
-        if (!commitMessage) {
-          setError("未能自动生成提交信息，请手动输入。");
-          messageRef.current?.focus();
-          return;
-        }
-        setMessage(commitMessage);
-      }
-      if (includeUnstaged && unstagedPaths.length > 0) {
-        const staged = await run(
-          "stage",
-          `stage:${unstagedPaths.join("\u0000")}:${status.head}`,
-          (operationId) => stage(sessionId, unstagedPaths, operationId),
-        );
-        if (staged === null) return;
-      }
-      const result = await run(
-        "commit",
-        `commit:${commitMessage}:${status.head}`,
-        (operationId) => commit(sessionId, commitMessage, operationId),
-      );
-      if (!result) return;
-      setMessage("");
-      if (pushAfterCommit) {
-        await runRemote(
-          "push",
-          `push:${status.branch}:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${result.head}`,
-          (operationId) => push(sessionId, operationId),
-        );
-      }
-    } finally {
-      setCommitFlow(undefined);
-    }
+  const jobApi = { stage, suggestCommitMessage, commit, push };
+
+  const commitChanges = (pushAfterCommit: boolean): void => {
+    if (disabled || status.branch === null || !canCommit || isBusy || jobRunning) return;
+    const started = jobs.start({
+      sessionId,
+      kind: pushAfterCommit ? "commit-push" : "commit",
+      branch: status.branch,
+      head: status.head,
+      message,
+      includeUnstaged,
+      stagePaths: includeUnstaged ? unstagedPaths : [],
+      upstream: remote?.upstream ?? null,
+      modelId,
+      api: jobApi,
+      onSettled: onRefresh,
+    });
+    if (!started) return;
+    setMessage("");
+    closeWorkflow();
+  };
+
+  const pushChanges = (): void => {
+    if (disabled || status.branch === null || isBusy || jobRunning) return;
+    const started = jobs.start({
+      sessionId,
+      kind: "push",
+      branch: status.branch,
+      head: status.head,
+      message: "",
+      includeUnstaged,
+      stagePaths: [],
+      upstream: remote?.upstream ?? null,
+      api: jobApi,
+      onSettled: onRefresh,
+    });
+    if (started) closeWorkflow();
   };
 
   const branchMenuItems = [
@@ -481,7 +500,7 @@ export function GitWorkflowControls({
             className="git-commit-form"
             onSubmit={(event) => {
               event.preventDefault();
-              void commitChanges(false);
+              commitChanges(false);
             }}
           >
             <textarea
@@ -495,7 +514,7 @@ export function GitWorkflowControls({
                 if ((event.metaKey || event.ctrlKey) && event.key === "Enter"
                   && !controlsDisabled && status.branch !== null && canCommit) {
                   event.preventDefault();
-                  void commitChanges(false);
+                  commitChanges(false);
                 }
               }}
               placeholder="提交信息（留空将自动生成）"
@@ -517,7 +536,7 @@ export function GitWorkflowControls({
                 type="submit"
                 size="medium"
                 variant="secondary"
-                loading={commitFlow === "commit"}
+                loading={job?.kind === "commit"}
                 disabled={controlsDisabled || status.branch === null || !canCommit}
               >
                 提交
@@ -526,9 +545,9 @@ export function GitWorkflowControls({
                 type="button"
                 size="medium"
                 variant="primary"
-                loading={commitFlow === "commit-push"}
+                loading={job?.kind === "commit-push"}
                 disabled={controlsDisabled || status.branch === null || !canCommit}
-                onClick={() => void commitChanges(true)}
+                onClick={() => commitChanges(true)}
               >
                 提交并推送
               </Button>
@@ -546,6 +565,7 @@ export function GitWorkflowControls({
               </Button>
             </div>
           </form>
+          <FieldError error={jobError} />
 
           <div
             id="git-workflow-more-panel"
@@ -568,11 +588,8 @@ export function GitWorkflowControls({
                       (id) => pull(sessionId, id),
                     )}>拉取</Button>
                   <Button size="small" className="git-remote-seg-btn" disabled={controlsDisabled || status.branch === null}
-                    loading={busy === "push"}
-                    onClick={() => void runRemote(
-                      "push", `push:${status.branch ?? ""}:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${status.head}`,
-                      (id) => push(sessionId, id),
-                    )}>推送</Button>
+                    loading={job?.kind === "push"}
+                    onClick={pushChanges}>推送</Button>
                 </div>
 
                 <div className="git-advanced-controls">
@@ -647,21 +664,26 @@ export function GitWorkflowControls({
     ? createPortal(dialogNode, document.body)
     : dialogNode;
 
+  const errorToast: ToastItem | undefined = error
+    ? { id: `git-workflow-error-${error}`, message: error, type: "error", duration: 4000 }
+    : undefined;
+  const toastItems = [errorToast, notice].filter((toast): toast is ToastItem => toast !== undefined);
+  const toastNode = toastItems.length > 0 && (
+    <ToastContainer
+      toasts={toastItems}
+      onDismiss={(id) => {
+        if (id === errorToast?.id) setError(undefined);
+        if (id === notice?.id) setNotice(undefined);
+      }}
+    />
+  );
+  const progressTitle = job?.phase === "pushing" ? "正在推送" : "正在提交";
+
   if (dialogOnly) {
     return (
       <div className="git-workflow-controls git-workflow-controls--dialog-only" aria-label="Git workflow">
         {dialogContent}
-        {error && (
-          <ToastContainer
-            toasts={[{
-              id: `git-workflow-error-${error}`,
-              message: error,
-              type: "error",
-              duration: 4000,
-            }]}
-            onDismiss={() => setError(undefined)}
-          />
-        )}
+        {toastNode}
       </div>
     );
   }
@@ -676,11 +698,14 @@ export function GitWorkflowControls({
             aria-label="提交或推送"
             aria-haspopup="dialog"
             aria-expanded={workflowOpen}
-            disabled={controlsDisabled}
+            aria-busy={jobRunning || undefined}
+            disabled={disabled || isBusy}
             onClick={() => setWorkflowOpen(true)}
-            title="提交或推送"
+            title={jobRunning ? progressTitle : "提交或推送"}
           >
-            <span className="git-workflow-commit-glyph" aria-hidden="true" />
+            {jobRunning
+              ? <Spinner size={13} />
+              : <span className="git-workflow-commit-glyph" aria-hidden="true" />}
             {expanded && <span className="git-workflow-pill-label">提交或推送</span>}
           </button>
           <DropdownMenu
@@ -702,17 +727,7 @@ export function GitWorkflowControls({
           />
         </div>
         {dialogContent}
-        {error && (
-          <ToastContainer
-            toasts={[{
-              id: `git-workflow-error-${error}`,
-              message: error,
-              type: "error",
-              duration: 4000,
-            }]}
-            onDismiss={() => setError(undefined)}
-          />
-        )}
+        {toastNode}
       </div>
     );
   }
@@ -768,23 +783,16 @@ export function GitWorkflowControls({
         className="git-workflow-trigger"
         aria-haspopup="dialog"
         aria-expanded={workflowOpen}
+        aria-busy={jobRunning || undefined}
+        title={jobRunning ? progressTitle : undefined}
         onClick={() => setWorkflowOpen(true)}
       >
+        {jobRunning && <Spinner size={13} />}
         <span>提交或推送</span>
       </button>
       {dialogContent}
 
-      {error && (
-        <ToastContainer
-          toasts={[{
-            id: `git-workflow-error-${error}`,
-            message: error,
-            type: "error",
-            duration: 4000,
-          }]}
-          onDismiss={() => setError(undefined)}
-        />
-      )}
+      {toastNode}
     </section>
   );
 }

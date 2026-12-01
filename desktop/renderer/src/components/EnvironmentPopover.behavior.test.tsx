@@ -151,6 +151,19 @@ describe("EnvironmentPopover", () => {
 
     const commitBtn = within(panel).getByRole("button", { name: "提交或推送" });
     expect(commitBtn).toHaveClass("environment-popover__footer-btn");
+    expect(commitBtn).not.toHaveAttribute("aria-busy");
+    fireEvent.click(commitBtn);
+    expect(onOpenGitWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a running commit job on the Git entry and still opens the dialog", () => {
+    const onOpenGitWorkflow = vi.fn();
+    renderPopover({ hasGit: true, gitWorkflowBusy: true, onOpenGitWorkflow });
+
+    const panel = screen.getByRole("region", { name: "环境信息预览" });
+    const commitBtn = within(panel).getByRole("button", { name: "提交或推送" });
+    expect(commitBtn).toHaveAttribute("aria-busy", "true");
+    expect(commitBtn.querySelector(".btn-spinner")).toBeInTheDocument();
     fireEvent.click(commitBtn);
     expect(onOpenGitWorkflow).toHaveBeenCalledTimes(1);
   });

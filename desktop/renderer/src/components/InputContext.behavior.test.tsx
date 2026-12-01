@@ -376,12 +376,61 @@ describe("InputContext behavior", () => {
       expect(container.querySelector(".input-reference__mini-doc")?.textContent).toContain("# AGENTS.md");
     });
 
-    // Clicking excerpt opens full text preview dialog
-    fireEvent.click(screen.getByRole("button", { name: /选中内容/ }));
+    // Clicking excerpt opens the Fig 2 quote inspector popover (not modal)
+    const excerptBtn = screen.getByRole("button", { name: /选中内容/ });
+    expect(container.querySelector(".excerpt-soft-num")?.textContent).toBe("1");
+    fireEvent.click(excerptBtn);
     const dialog = await screen.findByRole("dialog", { name: "选中内容" });
+    expect(dialog).toHaveTextContent("所选文本：");
     expect(dialog).toHaveTextContent("引用的一段完整代码与说明文字");
-    fireEvent.click(screen.getByRole("button", { name: "关闭引用文本详情" }));
+    fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("renders sent excerpt cards with visible comments and read-only inspector", async () => {
+    const commentedExcerpt: InputReference = {
+      ...fileReference,
+      id: "e".repeat(64),
+      kind: "excerpt",
+      label: "release-v2.0.0，再沿着 Claw",
+      source: "session:session-1:item:msg-1:0-24",
+      status: "selection",
+    };
+
+    setupRuntime({
+      readInput: vi.fn().mockResolvedValue({
+        reference: commentedExcerpt,
+        text: "release-v2.0.0，再沿着 Claw 和多智能体",
+        comment: "这里只看主线版本",
+      }),
+    });
+
+    const { container } = render(
+      <InputContextProvider
+        sessionId="session-1"
+        workspaceRoot="/workspace"
+        ready
+        onAdd={vi.fn()}
+        onSettings={vi.fn()}
+      >
+        <InputReferenceCards
+          references={[commentedExcerpt]}
+          variant="bubble"
+          placement="shelf"
+        />
+      </InputContextProvider>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector(".sent-quote-card__comment")?.textContent).toBe("这里只看主线版本");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /release-v2.0.0/ }));
+    const dialog = await screen.findByRole("dialog", { name: /release-v2.0.0/ });
+    expect(dialog).toHaveTextContent("release-v2.0.0，再沿着 Claw 和多智能体");
+    expect(dialog).toHaveTextContent("这里只看主线版本");
+    expect(screen.queryByRole("button", { name: "编辑评论" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "删除引用" })).not.toBeInTheDocument();
   });
 
   it("renders inline tokens and opens preview dialogs for skill, mcp, and plugin references", async () => {

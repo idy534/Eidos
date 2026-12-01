@@ -13,6 +13,23 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   className?: string;
 }
 
+/** The Button loading spinner, also used by compact triggers that are not Buttons. */
+export function Spinner({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      className="btn-spinner"
+      viewBox="0 0 16 16"
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.8" />
+      <path d="M8 2.5C11.0376 2.5 13.5 4.96243 13.5 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /**
  * Unified Button component.
  *
@@ -53,19 +70,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading ? true : undefined}
       {...rest}
     >
-      {loading && (
-        <svg
-          className="btn-spinner"
-          viewBox="0 0 16 16"
-          width="14"
-          height="14"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.8" />
-          <path d="M8 2.5C11.0376 2.5 13.5 4.96243 13.5 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        </svg>
-      )}
+      {loading && <Spinner />}
       {!loading && icon && (
         <span className="btn-icon" aria-hidden="true">{icon}</span>
       )}
