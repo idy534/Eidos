@@ -45,6 +45,7 @@
 ## 执行流
 
 - [实时活动行](live-activity-line-design.md)：Run 末尾的一行实时状态与思考摘要，取代“正在思考”，含 [交互设计稿](live-activity-line-mockup.html)；P1、P2 已实施。
+- [步骤清单](todo-progress-design.md)：`update_todos` 工具、上下文投影、按模型开关，以及输入框上方唯一的进度托盘，含 [交互设计稿](todo-progress-mockup.html)；P0 已实施。
 
 ## 文档资源
 
