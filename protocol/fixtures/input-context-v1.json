@@ -1,0 +1,24 @@
+{
+  "validRequests": [
+    {"kind": "file", "source": "/workspace/notes.txt", "startLine": 2, "endLine": 3},
+    {"kind": "excerpt", "source": "session:example:selection", "text": "摘录内容", "comment": "备注"},
+    {"kind": "text", "origin": "clipboard", "source": "clipboard:text", "text": "第一行\nSecond line"}
+  ],
+  "invalidRequests": [
+    {"kind": "text", "source": "clipboard:text"},
+    {"kind": "text", "source": "clipboard:text", "text": "pasted text", "comment": "only excerpts have comments"},
+    {"kind": "file", "source": "/workspace/notes.txt", "text": "only excerpts and pasted text accept text"}
+  ],
+  "pastedPreview": {
+    "reference": {
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "text",
+      "label": "粘贴文本 1.txt",
+      "source": "clipboard:text",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "status": "content",
+      "size": 21
+    },
+    "text": "第一行\nSecond line"
+  }
+}

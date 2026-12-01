@@ -2,17 +2,19 @@ from typing import Literal
 
 from pydantic import Field, StrictInt, StrictStr, model_validator
 
-from eidos_runtime.domain.input_reference import InputReference, InputReferenceId
+from eidos_runtime.domain.input_reference import (
+    MAX_PASTED_TEXT_BYTES, MAX_REFERENCE_TEXT_CHARS, InputReference, InputReferenceId, InputReferenceKind,
+)
 from eidos_runtime.protocol.schemas import ClosedModel
 
 
 class InputPrepareRequest(ClosedModel):
     session_id: StrictStr | None = Field(default=None, alias="sessionId", max_length=128)
     origin: Literal["selected", "clipboard"] = "selected"
-    kind: Literal['file', 'directory', 'image', 'skill', 'mcp', 'plugin', 'history', 'excerpt', 'agent']
+    kind: InputReferenceKind
     source: StrictStr = Field(min_length=1, max_length=4096)
     label: StrictStr | None = Field(default=None, max_length=512)
-    text: StrictStr | None = Field(default=None, max_length=65536)
+    text: StrictStr | None = Field(default=None, max_length=MAX_PASTED_TEXT_BYTES)
     comment: StrictStr | None = Field(default=None, max_length=16384)
     item_ids: list[StrictStr] = Field(default_factory=list, alias='itemIds', max_length=20)
     plugin_id: StrictStr | None = Field(default=None, alias='pluginId', max_length=256)
@@ -25,8 +27,12 @@ class InputPrepareRequest(ClosedModel):
             raise ValueError('both line bounds are required')
         if self.start_line is not None and self.end_line < self.start_line:
             raise ValueError('invalid line range')
-        if self.text is not None and self.kind != 'excerpt':
-            raise ValueError('only excerpts accept text')
+        if self.text is not None and self.kind not in {'excerpt', 'text'}:
+            raise ValueError('only excerpts and pasted text accept text')
+        if self.kind == 'excerpt' and self.text is not None and len(self.text) > MAX_REFERENCE_TEXT_CHARS:
+            raise ValueError('excerpt text is too long')
+        if self.kind == 'text' and (self.text is None or len(self.text.encode('utf-8')) > MAX_PASTED_TEXT_BYTES):
+            raise ValueError('pasted text requires text within the size limit')
         if self.comment is not None and self.kind != 'excerpt':
             raise ValueError('only excerpts accept comment')
         return self
@@ -47,7 +53,7 @@ class InputReferenceResponse(ClosedModel):
 
 class InputPreviewResponse(ClosedModel):
     reference: InputReference
-    text: StrictStr
+    text: StrictStr = Field(max_length=MAX_REFERENCE_TEXT_CHARS)
     comment: StrictStr | None = None
     thumbnail: StrictStr | None = None
 

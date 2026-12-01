@@ -1,7 +1,7 @@
 import { revealFileLabel } from "../platform.js";
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type DragEvent } from "react";
 import { createPortal } from "react-dom";
-import type { InputPrepareRequest, InputPreview, InputReference } from "../../../shared/input-context.js";
+import { pastedTextFitsReference, type InputPrepareRequest, type InputPreview, type InputReference } from "../../../shared/input-context.js";
 import { buildExcerptLabel, formatAnchoredExcerptSource } from "../../../shared/excerpt-annotations.js";
 import { isInlineReference, isShelfReference, parseInlineSegments } from "../../../shared/inline-references.js";
 import { formatDegradationNotice, type QueryClipboardPayload } from "../../../shared/query-clipboard.js";
@@ -63,6 +63,8 @@ interface InputContextValue {
   pastePaths(paths: string[]): Promise<void>;
   paste(): Promise<void>;
   pasteQuery?: ((payload: QueryClipboardPayload, range?: { start: number; end: number }) => Promise<void>) | undefined;
+  /** Keeps a long pasted text as a session reference instead of message text. */
+  pasteText(text: string): Promise<void>;
   settings(section?: string): void;
   reuse(reference: InputReference): void;
   navigateToSession?: ((sessionId: string) => void) | undefined;
@@ -327,6 +329,22 @@ export function InputContextProvider({
     }, false);
   }, [work, sessionId]);
   const paths = useCallback((paths: string[]) => preparePaths(paths, false), [preparePaths]);
+  const pasteText = useCallback(async (text: string) => {
+    if (!sessionId) return;
+    if (!pastedTextFitsReference(text)) {
+      setErrors((previous) => ({ ...previous, [sessionId]: "粘贴的文本太长，请保存为文件后再添加。" }));
+      return;
+    }
+    const existing = (currentReferencesRef.current ?? []).filter((reference) => reference.kind === "text").length;
+    await work(() => window.eidosRuntime.prepareInput({
+      kind: "text",
+      source: "clipboard:text",
+      origin: "clipboard",
+      label: `粘贴文本 ${existing + 1}.txt`,
+      text,
+      ...(!sessionId.startsWith("draft-") ? { sessionId } : {}),
+    }));
+  }, [work, sessionId]);
   const pastePaths = useCallback((paths: string[]) => preparePaths(paths, true), [preparePaths]);
 
   const registerEditor = useCallback((bridge: InputEditorSelectionBridge) => {
@@ -444,6 +462,7 @@ export function InputContextProvider({
     sessionId, workspaceRoot: workspaceRoot ?? "", workspaceRoots: workspaceRoots ?? (workspaceRoot ? [workspaceRoot] : []), workspaceRevision, projectId, busy: Boolean(counts[sessionId]), error: errors[sessionId], notice: notices[sessionId], clearError, clearNotice, add, addExcerpt, updateExcerptComment, ensureExcerptPreview, excerptPreviews, currentReferences: currentReferences ?? [], activeCommentReferenceId, setActiveCommentReferenceId, inspectedReferenceId, setInspectedReferenceId, hoveredReferenceId, setHoveredReferenceId, recalledReference, setRecalledReference, paths, pastePaths,
     paste: () => work(() => window.eidosRuntime.pasteInputImage()),
     pasteQuery: onPasteQuery ? pasteQuery : undefined,
+    pasteText,
     settings: onSettings,
     reuse: (reference) => { if (ready) commitReference(sessionId, reference); },
     navigateToSession: onNavigateToSession,
@@ -488,6 +507,8 @@ export function getReferenceButtonTitle(reference: InputReference): string {
       return `查看插件详情：${reference.label}`;
     case "excerpt":
       return `查看引用文本：${reference.label}`;
+    case "text":
+      return `查看粘贴文本：${reference.label}`;
     default:
       return reference.source;
   }
@@ -723,7 +744,7 @@ export function InputReferenceCards({
                     </span>
                     <span className="input-reference__label sr-only">{reference.label}</span>
                   </>
-                ) : reference.kind === "file" || reference.kind === "excerpt" ? (
+                ) : reference.kind === "file" || reference.kind === "excerpt" || reference.kind === "text" ? (
                   <>
                     <InputTextSnippet
                       id={reference.id}
@@ -833,7 +854,9 @@ function ReferenceTextPreviewDialog({
         ? "插件"
         : preview.reference.kind === "excerpt"
           ? "引用文本"
-          : "引用详情";
+          : preview.reference.kind === "text"
+            ? "粘贴文本"
+            : "引用详情";
   const closeLabel = `关闭${kindLabel}详情`;
   return createPortal(
     <div className="modal-backdrop skill-detail-backdrop" onClick={onClose}>
@@ -970,6 +993,8 @@ function renderReferenceIcon(reference: InputReference, cat: string) {
     }
     case "excerpt":
       return <ExcerptIcon />;
+    case "text":
+      return <DocFileIcon />;
     case "directory":
       return <FolderIcon />;
     case "agent":

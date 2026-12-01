@@ -12,6 +12,7 @@ export function isShelfReferenceKind(kind: InputReferenceKind): boolean {
     || kind === "file"
     || kind === "directory"
     || kind === "excerpt"
+    || kind === "text"
   );
 }
 

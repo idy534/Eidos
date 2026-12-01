@@ -70,7 +70,7 @@
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
-/* Zone A: Top Attachment Shelf Cards (image, file, directory, excerpt) */
+/* Zone A: Top Attachment Shelf Cards (image, file, directory, excerpt, text) */
 .input-reference--shelf-card {
   border-radius: 12px;
   background: var(--surface-raised, #ffffff);
@@ -95,12 +95,14 @@
   height: 76px;
 }
 .input-reference--shelf-card.input-reference--kind-file,
-.input-reference--shelf-card.input-reference--kind-excerpt {
+.input-reference--shelf-card.input-reference--kind-excerpt,
+.input-reference--shelf-card.input-reference--kind-text {
   width: 104px;
   height: 88px;
 }
 .input-reference--bubble.input-reference--shelf-card.input-reference--kind-file,
-.input-reference--bubble.input-reference--shelf-card.input-reference--kind-excerpt {
+.input-reference--bubble.input-reference--shelf-card.input-reference--kind-excerpt,
+.input-reference--bubble.input-reference--shelf-card.input-reference--kind-text {
   width: 96px;
   height: 80px;
 }
@@ -177,7 +179,8 @@
   padding: 0;
 }
 .input-reference--shelf-card.input-reference--kind-file .input-reference__btn,
-.input-reference--shelf-card.input-reference--kind-excerpt .input-reference__btn {
+.input-reference--shelf-card.input-reference--kind-excerpt .input-reference__btn,
+.input-reference--shelf-card.input-reference--kind-text .input-reference__btn {
   display: flex;
   flex-direction: column;
   justify-content: space-between;

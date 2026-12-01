@@ -432,6 +432,7 @@ export async function resolvePastedQueryReferences(
       case "directory":
       case "image":
       case "excerpt":
+      case "text":
         return true;
 
       case "history": {

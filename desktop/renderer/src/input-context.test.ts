@@ -1,10 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   isInputDraft,
   isInputPrepareRequest,
   isInputPreview,
   isInputReference,
+  isLongPastedText,
+  LONG_PASTE_MIN_CHARS,
+  LONG_PASTE_MIN_LINES,
+  MAX_PASTED_TEXT_BYTES,
+  pastedTextFitsReference,
 } from "../../shared/input-context.js";
 import {
   buildExcerptLabel,
@@ -55,6 +61,33 @@ void test("input contracts reject unknown fields and invalid bounds", () => {
     text: "selected text",
     comment: "note",
   }), true);
+});
+
+void test("long pasted text thresholds and size bounds", () => {
+  assert.equal(isLongPastedText("x".repeat(LONG_PASTE_MIN_CHARS)), false);
+  assert.equal(isLongPastedText("x".repeat(LONG_PASTE_MIN_CHARS + 1)), true);
+  assert.equal(isLongPastedText("a\n".repeat(LONG_PASTE_MIN_LINES - 1) + "a"), false);
+  assert.equal(isLongPastedText("a\n".repeat(LONG_PASTE_MIN_LINES) + "a"), true);
+  assert.equal(pastedTextFitsReference("界".repeat(MAX_PASTED_TEXT_BYTES / 4)), true);
+  assert.equal(pastedTextFitsReference("界".repeat(MAX_PASTED_TEXT_BYTES / 3 + 1)), false);
+  // Newlines double in JSON; the request must still fit the 1 MiB protocol line.
+  const escapedText = "x" + "\n".repeat(MAX_PASTED_TEXT_BYTES - 1);
+  assert.equal(pastedTextFitsReference(escapedText), false);
+  assert.equal(isInputPrepareRequest({ kind: "text", source: "clipboard:text", text: escapedText }), false);
+  assert.equal(isInputPrepareRequest({ kind: "text", source: "clipboard:text", text: "界".repeat(MAX_PASTED_TEXT_BYTES / 3 + 1) }), false);
+  assert.equal(isInputPrepareRequest({ kind: "excerpt", source: "s", text: "x".repeat(65537) }), false);
+});
+
+void test("input contracts agree with the shared Runtime fixture", () => {
+  const fixture = JSON.parse(readFileSync("protocol/fixtures/input-context-v1.json", "utf8")) as {
+    validRequests: unknown[]; invalidRequests: unknown[]; pastedPreview: { reference: unknown; text: string };
+  };
+  for (const request of fixture.validRequests) assert.equal(isInputPrepareRequest(request), true);
+  for (const request of fixture.invalidRequests) assert.equal(isInputPrepareRequest(request), false);
+  assert.equal(isInputPreview(fixture.pastedPreview), true);
+  const unicode = "🙂".repeat(65_536);
+  assert.equal(isInputPreview({ ...fixture.pastedPreview, text: unicode }), true);
+  assert.equal(isInputPreview({ ...fixture.pastedPreview, text: `${unicode}x` }), false);
 });
 
 void test("excerpt anchor helpers encode, parse, normalize labels, and detect overlaps", () => {
