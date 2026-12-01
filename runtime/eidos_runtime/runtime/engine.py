@@ -1034,6 +1034,9 @@ class RuntimeEngine:
                         )
                         context_recovered = True
                         break
+                    # A failure that lands after the user canceled, such as the
+                    # recovery deadline of a hung request, must not replace it.
+                    self._check_cancel(run.run_id, cancel)
                     self._handle_sampling_failure(run.run_id, error, step=step)
                     return
 

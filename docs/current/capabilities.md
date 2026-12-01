@@ -123,7 +123,7 @@ Runtime 按实际执行事实记录结果。准备失败和未启动命令不会
 - Model 配置保存在 `models.json`。默认位置是 `~/.eidos/models.json`。本地文件使用 owner-only 权限。
 - API Key 通过本地 Model 配置写请求链路传到 Runtime：Renderer typed IPC → Electron Main → `model/create` / `model/update` JSON-RPC request → ModelConfigStore。Runtime 在模型列表、创建和编辑响应中返回本机保存的 Key，供设置表单回显。Python 响应 DTO 与 Main 严格校验均接受字符串 `apiKey`。Key 不进入 SQLite、Event/Feed 或正常日志，配置对象的文本表示隐藏 Key。
 - Runtime 支持 OpenAI-compatible Chat Completions、OpenAI Responses 和 Anthropic Messages 三种 wire API，Qoder 模型另走 Qoder SDK。内置 OpenAI 模型使用 Responses，内置 Anthropic 模型使用 Messages，其余内置 Provider 使用 Chat Completions。Chat Completions 是兼容路径，不是废弃路径。Responses profile 只有在同时声明 `supports_custom_tools=true` 和 `supports_tool_grammar=true` 时才使用 native Custom `apply_patch`；其他 Responses profile 和所有 Chat Completions profile 使用 Function Tool。
-- Runtime 使用 Pydantic AI Model API 处理 Chat Completions 的 Provider 构造、流式 Model Response、Usage 和 ToolCall 归一化。Responses adapter 只有在收到 `response.completed` 后才返回可执行 response。`response.failed`、`response.incomplete`、`error` 和意外 EOF 都会失败。Runtime 的模型取消会关闭 Responses stream，取消等待中的 `anext` task，并把结果映射为 `sampling_canceled`。
+- Runtime 使用 Pydantic AI Model API 处理 Chat Completions 的 Provider 构造、流式 Model Response、Usage 和 ToolCall 归一化。Responses adapter 只有在收到 `response.completed` 后才返回可执行 response。`response.failed`、`response.incomplete`、`error` 和意外 EOF 都会失败。Runtime 的模型取消会中断仍在等待响应头的 Responses 请求，关闭 Responses stream，取消等待中的 `anext` task，并把结果映射为 `sampling_canceled`。
 - 每个 Run 固化 Model Profile、Model capability declaration 和 Extension Snapshot。活动 Run 不会被后续 Model 配置编辑或删除改变。
 - 回复中的模型优先显示当前配置的名称。配置不存在时，界面显示 Run 的 Model Profile 中保存的远端模型 ID；旧快照没有远端 ID 时仍显示内部模型 ID。新分叉会保留远端模型 ID。旧分叉在来源 Run 仍存在时可以读取该 ID；来源 Run 已删除且旧分叉没有保存 ID 时，界面继续显示内部 ID。现有 Run 快照不保存自定义展示名。
 - Runtime 记录 Model Attempt、usage、response metadata、transport retry 诊断和稳定错误码。
@@ -466,7 +466,7 @@ Non-Git Project 不提供 Git status、Git diff、Managed Worktree 或 Git-based
 ## Run 收尾与 Shell 执行期限
 
 - 模型提交最终答复时，Runtime 在同一事务提交答复和 Run 终态。未清除的 reconciliation 会使 Run 进入 `interrupted`，不会再强制模型继续只读核验，也不会清除未知 Durable Intent 或放行新副作用。
-- 取消后 Worker 已退出时，RPC 返回 `canceled` 或 `interrupted`。系统记录取消完成时间；副作用未知不再作为取消失败。无 Worker 的 queued Run 如果已带有未确认副作用，也进入 `interrupted`。重复取消已中断 Run 返回原终态。Worker 仍存活时继续报告 `RUN_CANCEL_TIMEOUT`。
+- 取消后 Worker 已退出时，RPC 返回 `canceled` 或 `interrupted`。系统记录取消完成时间；副作用未知不再作为取消失败。无 Worker 的 queued Run 如果已带有未确认副作用，也进入 `interrupted`。重复取消已中断 Run 返回原终态。Worker 仍存活时继续报告 `RUN_CANCEL_TIMEOUT`。取消请求后才返回的模型失败（例如卡住的请求到达恢复窗口截止）不会把 Run 改为 `failed`，Run 仍以 `canceled` 结束，ModelAttempt 保留实际错误码。
 - 新 Run 的 Shell 不再设置默认进程总期限。`run_shell` 首次等待默认 10 秒，范围 250 毫秒至 30 秒；模型随后使用 `write_stdin` 等待，默认 30 秒，范围 250 毫秒至 60 秒。等待窗口到期只返回 `shell_running` 和 `sessionId`，不会结束进程或触发 reconciliation。ToolSpec 的 600 秒 watchdog 只限制单次启动、审批重试或跟进调用，审批等待不计入预算。历史 3600 秒 ToolSpec 仍可读取，但新工具不会用它限制进程寿命。
 - 控制器把已有 Shell 结果转成超时或取消结果时，会保留已有输出和终止信息，并继续执行结果校验、输出限额和敏感扫描。进程清理和未知副作用仍按原规则处理。此修改不恢复旧结果中已经缺失的 stdout/stderr。
 - Runtime context 使用 `recentToolErrorFingerprints` 表示最近工具错误。空列表不代表对账完成。LoopGuard 不把 assistant 文本变化或最近错误列表中的错误消失单独当作新进展。

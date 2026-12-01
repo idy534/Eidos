@@ -320,6 +320,50 @@ def test_cancel_during_backoff_prevents_second_request(runtime, monkeypatch):
         worker.join(5)
 
 
+def test_failure_after_cancel_request_ends_run_canceled(runtime):
+    store, session, _ = runtime
+    run, _ = store.create_run(session, "late failure")
+    entered = threading.Event()
+
+    class FailsAfterCancel:
+        calls = 0
+
+        def complete(self, context, cancel, on_text_delta, **options):
+            self.calls += 1
+            entered.set()
+            assert cancel.wait(5)
+            # The recovery deadline closes the hung request after the cancel.
+            raise ModelRequestError(
+                ModelRequestFailure(
+                    code="provider_timeout",
+                    reason="retry_window_exhausted",
+                    retryable=True,
+                )
+            )
+
+    cancel = threading.Event()
+    model = FailsAfterCancel()
+    worker = threading.Thread(
+        target=RuntimeEngine(store, model, lambda _: None).run, args=(run["id"], cancel)
+    )
+    worker.start()
+    try:
+        assert entered.wait(5)
+        cancel.set()
+        worker.join(5)
+        assert not worker.is_alive()
+        assert model.calls == 1
+        current = store.read_run(run["id"])
+        assert current["status"] == "canceled"
+        assert current.get("errorCode") is None
+        attempt = store.read_model_attempts(run["id"])[-1]
+        assert attempt["errorCode"] == "provider_timeout"
+        assert attempt["retryDecision"]["reason"] == "retry_window_exhausted"
+    finally:
+        cancel.set()
+        worker.join(5)
+
+
 def test_foreground_disables_transport_retries_but_auxiliary_keeps_policy():
     calls = 0
 

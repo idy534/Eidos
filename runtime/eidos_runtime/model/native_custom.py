@@ -532,11 +532,12 @@ class OpenAIResponsesModelClient:
             if self._retry_transport is not None else nullcontext()
         )
         with retry_scope:
-            response = getattr(self._openai_client, "responses").create(
-                **request_kwargs
+            response = await _open_response(
+                lambda: getattr(self._openai_client, "responses").create(
+                    **request_kwargs
+                ),
+                cancel,
             )
-            if inspect.isawaitable(response):
-                response = await response
             custom_inputs: dict[str, str] = {}
             if hasattr(response, "__aiter__"):
                 response, custom_inputs = await self._consume_stream(
@@ -578,15 +579,11 @@ class OpenAIResponsesModelClient:
                 if not suppress_errors:
                     raise
 
-        async def wait_for_cancel() -> None:
-            while not cancel.is_set():
-                await asyncio.sleep(0.005)
-
         async def next_event() -> object:
             if cancel.is_set():
                 raise ModelRequestError(_cancelled_failure())
             next_task = asyncio.create_task(iterator.__anext__())
-            cancel_task = asyncio.create_task(wait_for_cancel())
+            cancel_task = asyncio.create_task(_wait_for_cancel(cancel, 0.005))
             try:
                 done, _pending = await asyncio.wait(
                     (next_task, cancel_task),
@@ -744,6 +741,49 @@ async def _close_stream(stream: object) -> None:
         result = close()
         if inspect.isawaitable(result):
             await result
+
+
+async def _wait_for_cancel(cancel: threading.Event, interval: float) -> None:
+    while not cancel.is_set():
+        await asyncio.sleep(interval)
+
+
+async def _open_response(
+    open_request: Callable[[], object], cancel: threading.Event
+) -> object:
+    """Wait for the response headers unless the Run is canceled first.
+
+    A provider that never answers would otherwise hold the Run past the cancel
+    join window, until the request timeout or the recovery deadline.
+    """
+    opened = open_request()
+    if not inspect.isawaitable(opened):
+        return opened
+    request_task = asyncio.ensure_future(opened)
+    cancel_task = asyncio.create_task(_wait_for_cancel(cancel, 0.025))
+    try:
+        await asyncio.wait(
+            (request_task, cancel_task), return_when=asyncio.FIRST_COMPLETED
+        )
+        if not cancel.is_set():
+            return request_task.result()
+        if (
+            request_task.done()
+            and not request_task.cancelled()
+            and request_task.exception() is None
+        ):
+            # The headers arrived together with the cancel; release the stream.
+            with suppress(Exception):
+                await _close_stream(request_task.result())
+        raise ModelRequestError(_cancelled_failure())
+    finally:
+        if not request_task.done():
+            request_task.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await request_task
+        cancel_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await cancel_task
 
 
 def _context_feedback(item_type: object, item: ModelContextItem) -> str:
