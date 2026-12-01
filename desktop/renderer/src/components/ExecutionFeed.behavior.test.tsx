@@ -376,7 +376,7 @@ describe("Run failure presentation", () => {
 });
 
 describe("ExecutionFeed chat typography scope", () => {
-  it("scopes user, progress and final prose without including tool controls", () => {
+  it("scopes user, progress and final prose without including tool controls", async () => {
     const message = (id: string, ordinal: number, kind: Item["kind"], content: string): Item => ({
       id, ordinal, kind, content, sessionId: baseRun.sessionId, runId: baseRun.id,
       status: "completed", createdAt: 1_000,
@@ -389,11 +389,13 @@ describe("ExecutionFeed chat typography scope", () => {
           shellItem({ ordinal: 2 }),
           message("answer", 3, "assistant_message", "**结论**\n\n- 第一项\n- 第二项"),
         ]}
-        runs={[baseRun]}
+        // A finished answer only exists once its Run has finished.
+        runs={[{ ...baseRun, status: "succeeded", completedAt: 2_000 }]}
         approvals={[]}
       />,
     );
 
+    await expandDetails(container, "details.process-group");
     expect(container.querySelector(".user-message-bubble p.eidos-chat-prose")?.textContent).toBe("第一行\n第二行");
     expect(container.querySelector(".process-text > .markdown-body.eidos-chat-prose")).not.toBeNull();
     expect(container.querySelector(".feed-item--assistant > .markdown-body.eidos-chat-prose strong")).toHaveTextContent("结论");
@@ -3694,5 +3696,61 @@ describe("Targeted tool feed improvements", () => {
       if (runtimeDesc) Object.defineProperty(window, "eidosRuntime", runtimeDesc);
       else delete (window as Partial<Window>).eidosRuntime;
     }
+  });
+});
+
+describe("ExecutionFeed progress notes in a running Run", () => {
+  const userItem: Item = {
+    id: "progress-user", sessionId: baseRun.sessionId, runId: baseRun.id, ordinal: 1,
+    kind: "user_message", status: "completed", createdAt: 1_000, completedAt: 1_000, content: "继续",
+  };
+  const note = (id: string, ordinal: number, content: string, status: Item["status"] = "completed"): Item => ({
+    id, sessionId: baseRun.sessionId, runId: baseRun.id, ordinal, kind: "assistant_message", status,
+    createdAt: 1_000 + ordinal, ...(status === "completed" ? { completedAt: 1_000 + ordinal } : {}), content,
+  });
+  const inProcess = (text: string) => screen.getByText(text).closest("details.process-group") !== null;
+  const asReply = (text: string) => screen.getByText(text).closest(".feed-item--assistant") !== null;
+
+  it("keeps a finished note in the process group until the Run itself ends", () => {
+    const first = note("note-1", 2, "我会接着核对调用链。");
+    const { rerender } = render(<ExecutionFeed items={[userItem, first]} runs={[baseRun]} approvals={[]} />);
+    // The Run is still working: the note is progress, so the header and live line stay.
+    expect(screen.getByText(/^正在处理/)).toBeInTheDocument();
+    expect(inProcess("我会接着核对调用链。")).toBe(true);
+    expect(asReply("我会接着核对调用链。")).toBe(false);
+    expect(screen.getByText("正在思考")).toBeInTheDocument();
+
+    const tool = shellItem({
+      id: "progress-shell", ordinal: 3, status: "completed", completedAt: 1_004,
+      toolCall: { ...shellItem().toolCall!, itemId: "progress-shell", status: "completed", completedAt: 1_004 },
+    });
+    const second = note("note-2", 4, "我确认了现有的投影。");
+    rerender(<ExecutionFeed items={[userItem, first, tool, second]} runs={[baseRun]} approvals={[]} />);
+    expect(inProcess("我会接着核对调用链。")).toBe(true);
+    expect(inProcess("我确认了现有的投影。")).toBe(true);
+    expect(screen.getByText("正在思考")).toBeInTheDocument();
+
+    // A streamed reply may be the final answer, so it stays outside while it streams.
+    const streaming = note("note-3", 5, "结论正在生成", "in_progress");
+    rerender(<ExecutionFeed items={[userItem, first, tool, second, streaming]} runs={[baseRun]} approvals={[]} />);
+    const streamed = document.querySelector("#item-note-3")!;
+    expect(streamed).toHaveClass("feed-item--assistant");
+    expect(streamed.closest("details.process-group")).toBeNull();
+    expect(inProcess("我确认了现有的投影。")).toBe(true);
+
+    // The final reply completes in the same event as the Run.
+    const final = note("note-3", 5, "这是最终结论。");
+    const done: Run = { ...baseRun, status: "succeeded", completedAt: 2_000, updatedAt: 2_000 };
+    rerender(<ExecutionFeed items={[userItem, first, tool, second, final]} runs={[done]} approvals={[]} />);
+    expect(asReply("这是最终结论。")).toBe(true);
+    expect(inProcess("我确认了现有的投影。")).toBe(true);
+  });
+
+  it("shows the last note as the reply once a stopped Run ends", () => {
+    const first = note("note-stop", 2, "我先看一下配置。");
+    const { rerender } = render(<ExecutionFeed items={[userItem, first]} runs={[baseRun]} approvals={[]} />);
+    expect(inProcess("我先看一下配置。")).toBe(true);
+    rerender(<ExecutionFeed items={[userItem, first]} runs={[{ ...baseRun, status: "stopped", completedAt: 2_000 }]} approvals={[]} />);
+    expect(asReply("我先看一下配置。")).toBe(true);
   });
 });

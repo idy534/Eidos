@@ -340,7 +340,7 @@ export const ExecutionFeed = memo(function ExecutionFeed({
     return grouped;
   }, [goalActivities]);
   const segmentCacheRef = useRef(
-    new Map<string, { items: Item[]; compactions: readonly ContextCompactionActivity[]; retries: readonly ModelRetryActivity[]; segments: Segment[] }>(),
+    new Map<string, { items: Item[]; compactions: readonly ContextCompactionActivity[]; retries: readonly ModelRetryActivity[]; working: boolean; segments: Segment[] }>(),
   );
   const resultItemsCacheRef = useRef(new Map<string, Item[]>());
 
@@ -426,17 +426,19 @@ export const ExecutionFeed = memo(function ExecutionFeed({
             const runRetries = retriesByRunId.get(runId) ?? EMPTY_RETRIES;
             const runGoalActivities = goalActivitiesByRunId.get(runId) ?? EMPTY_GOAL_ACTIVITIES;
             const cachedSegmentEntry = segmentCacheRef.current.get(runId);
+            const working = !TERMINAL_RUN_STATUSES.has(run.status);
             let segments: Segment[];
             if (
               cachedSegmentEntry
+              && cachedSegmentEntry.working === working
               && shallowEqualArray(cachedSegmentEntry.items, runItems)
               && shallowEqualArray(cachedSegmentEntry.compactions, runCompactions)
               && shallowEqualArray(cachedSegmentEntry.retries, runRetries)
             ) {
               segments = cachedSegmentEntry.segments;
             } else {
-              segments = splitRunIntoSegments(runItems, runCompactions, runRetries);
-              segmentCacheRef.current.set(runId, { items: runItems, compactions: runCompactions, retries: runRetries, segments });
+              segments = splitRunIntoSegments(runItems, runCompactions, runRetries, working);
+              segmentCacheRef.current.set(runId, { items: runItems, compactions: runCompactions, retries: runRetries, working, segments });
             }
             const runResultItems = resultItemsByRunId.get(runId) ?? EMPTY_ITEMS;
             const canReviseRun = !run.inherited && latestVisibleRun?.id === run.id
@@ -3897,6 +3899,8 @@ export function splitRunIntoSegments(
   items: Item[],
   activities: readonly ContextCompactionActivity[] = [],
   retries: readonly ModelRetryActivity[] = EMPTY_RETRIES,
+  /** The Run has not reached a terminal status. */
+  working = false,
 ): Segment[] {
   const sourceSegments: Item[][] = [];
   for (const item of [...items].sort((a, b) => a.ordinal - b.ordinal)) {
@@ -3922,7 +3926,18 @@ export function splitRunIntoSegments(
     const supersededDraft = (item: Item) => item.kind === "assistant_message"
       && item.status === "failed" && item.incomplete === true && item.ordinal < lastBodyOrdinal;
     const hasSupersededDrafts = body.some(supersededDraft);
-    if (processTools.length === 0 && compactions.length === 0 && segmentRetries.length === 0 && !hasSupersededDrafts) {
+    // A Run has one answer: its last message. The Runtime completes that answer in
+    // the same transaction as the Run, so a finished message is a progress note
+    // when a later message follows it or while the Run is still working. Only a
+    // message still streaming may become the answer before the Run ends.
+    const lastSegment = index === sourceSegments.length - 1;
+    const lastMessageOrdinal = Math.max(-Infinity, ...body
+      .filter((item) => item.kind === "assistant_message").map((item) => item.ordinal));
+    const progressNote = (item: Item) => item.kind === "assistant_message" && item.status !== "in_progress"
+      && (item.ordinal < lastMessageOrdinal || (working && lastSegment));
+    const hasProgressNotes = body.some(progressNote);
+    if (processTools.length === 0 && compactions.length === 0 && segmentRetries.length === 0
+      && !hasSupersededDrafts && !hasProgressNotes) {
       return {
         user,
         retries: segmentRetries,
@@ -3934,7 +3949,7 @@ export function splitRunIntoSegments(
     }
     const lastProcessToolOrdinal = Math.max(-Infinity, ...processTools.map((item) => item.ordinal));
     const inProcess = (item: Item) => item.kind !== "assistant_message" || item.ordinal <= lastProcessToolOrdinal
-      || item.createdAt <= lastCompactionAt || supersededDraft(item);
+      || item.createdAt <= lastCompactionAt || supersededDraft(item) || progressNote(item);
     const process: ProcessEntry[] = body.filter((item) => item.toolCall?.toolName !== "write_plan" && inProcess(item))
       .map((item) => ({ kind: "item", item }));
     const stages: Array<Exclude<ProcessEntry, { kind: "item" }>> = [

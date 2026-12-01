@@ -675,7 +675,8 @@ export function AppShell({ runtime }: AppShellProps) {
   // -----------------------------------------------------------------------
   useEffect(() => {
     let disposed = false;
-    let pendingDeltas: Extract<RuntimeNotification, { method: "item/delta" }>[] = [];
+    // Text deltas, plus finished assistant messages held until the next frame.
+    let pendingDeltas: Extract<RuntimeNotification, { method: "item/delta" | "item/completed" }>[] = [];
     let deltaFrame: number | null = null;
 
     const flushPendingDeltas = () => {
@@ -694,6 +695,18 @@ export function AppShell({ runtime }: AppShellProps) {
 
     const unsubNotifications = window.eidosRuntime?.onNotification?.((notification) => {
       if (notification.method === "item/delta") {
+        pendingDeltas.push(notification);
+        if (deltaFrame === null) {
+          deltaFrame = window.requestAnimationFrame(flushPendingDeltas);
+        }
+        return;
+      }
+      // The Runtime commits a final answer with its Run but sends two notifications.
+      // Holding the answer for one frame lets the Run's notification apply with it,
+      // so the Feed never shows a finished answer as a note of a Run still working.
+      if (notification.method === "item/completed" && notification.params.item.kind === "assistant_message") {
+        handleContextUsageNotification(notification);
+        gitReviewActions.handleNotification(notification);
         pendingDeltas.push(notification);
         if (deltaFrame === null) {
           deltaFrame = window.requestAnimationFrame(flushPendingDeltas);
@@ -777,10 +790,9 @@ export function AppShell({ runtime }: AppShellProps) {
     });
 
     return () => {
+      // Re-subscribing must not lose queued text or a held completion.
+      flushPendingDeltas();
       disposed = true;
-      if (deltaFrame !== null) {
-        window.cancelAnimationFrame(deltaFrame);
-      }
       pendingDeltas = [];
       unsubNotifications?.();
       unsubApprovals?.();

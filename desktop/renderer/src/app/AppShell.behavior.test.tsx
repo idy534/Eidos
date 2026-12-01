@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApprovalMode, Item, Run, RuntimeNotification, SessionSnapshot } from "../contracts.js";
-import { deriveRuntimePresentation } from "../session-state.js";
+import { applyNotifications, deriveRuntimePresentation } from "../session-state.js";
 import { AppShell } from "./AppShell.js";
 import { isQueuedRunListRequest } from "../../../shared/queued-runs.js";
 
@@ -10,6 +10,7 @@ const fixture = vi.hoisted(() => ({
   draft: undefined as SessionSnapshot | undefined,
   forkSession: vi.fn(),
   startDraft: vi.fn(),
+  setSnapshot: vi.fn(),
   reviseRun: vi.fn(),
   submitInput: vi.fn(),
   setInput: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock("./useSessionController.js", () => ({
   useSessionController: () => [{
     snapshot: fixture.snapshot, draft: fixture.draft, projects: [], sessions: [], pending: {},
   }, { loadProjects: vi.fn(), loadSessions: vi.fn(), forkSession: fixture.forkSession, startDraft: fixture.startDraft,
-    handleRunNotification: vi.fn(), setSnapshot: vi.fn(), refreshCompletedSession: vi.fn(), handleTitleNotification: vi.fn() }],
+    handleRunNotification: vi.fn(), setSnapshot: fixture.setSnapshot, refreshCompletedSession: vi.fn(), handleTitleNotification: vi.fn() }],
 }));
 vi.mock("./useRunController.js", () => ({
   useRunController: () => [{ composerMode: "idle", input: fixture.input, references: [], draftReady: false },
@@ -32,7 +33,7 @@ vi.mock("./useApprovalController.js", () => ({
   useApprovalController: () => [{
     approvals: [], respondingApprovalIds: new Set(), respondingKindByApprovalId: {},
     errorsByApprovalId: {}, expiredApprovalIds: new Set(),
-  }, { loadPending: vi.fn() }],
+  }, { loadPending: vi.fn(), clearApprovalsForRun: vi.fn() }],
 }));
 vi.mock("./useModelController.js", () => ({
   useModelController: () => [{ selectedModelId: fixture.selectedModelId }, { load: vi.fn() }],
@@ -166,6 +167,7 @@ beforeEach(() => {
   fixture.submitInput.mockReset().mockResolvedValue(true); fixture.setInput.mockReset();
   fixture.forkSession.mockReset().mockImplementation(async () => fixture.snapshot);
   fixture.startDraft.mockReset();
+  fixture.setSnapshot.mockReset();
   fixture.reviseRun.mockReset().mockResolvedValue(true);
   fixture.snapshot = {
     session: {
@@ -585,6 +587,64 @@ describe("AppShell live thinking", () => {
   });
 });
 
+
+describe("AppShell assistant completion", () => {
+  function listen() {
+    let notify: ((notification: RuntimeNotification) => void) | undefined;
+    window.eidosRuntime.onNotification = vi.fn((callback: (notification: RuntimeNotification) => void) => {
+      notify = callback;
+      return () => undefined;
+    }) as typeof window.eidosRuntime.onNotification;
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => undefined);
+    return { notify: (notification: RuntimeNotification) => act(() => notify!(notification)), frames };
+  }
+
+  function answer(snapshot: SessionSnapshot, run: Run, status: Item["status"]): Item {
+    return {
+      id: "answer", sessionId: snapshot.session.id, runId: run.id, ordinal: 2, kind: "assistant_message", status,
+      createdAt: 2, ...(status === "completed" ? { completedAt: 3 } : {}), content: "完成了。",
+    };
+  }
+
+  it("applies a finished answer in the same update as the Run that completes with it", () => {
+    const { notify, frames } = listen();
+    const snapshot = fixture.snapshot!;
+    const run: Run = { id: "answer-run", sessionId: snapshot.session.id, status: "running", modelId: "test-model",
+      modelStepCount: 1, createdAt: 1, updatedAt: 1, startedAt: 1 };
+    renderShell();
+    fixture.setSnapshot.mockClear();
+
+    notify({ method: "item/completed", params: { sessionId: snapshot.session.id, runId: run.id, item: answer(snapshot, run, "completed") } });
+    expect(fixture.setSnapshot).not.toHaveBeenCalled();
+    const done: Run = { ...run, status: "succeeded", completedAt: 3, updatedAt: 3 };
+    notify({ method: "run/completed", params: { sessionId: snapshot.session.id, run: done } });
+
+    const updates = fixture.setSnapshot.mock.calls.map(([updater]) => updater);
+    expect(updates).toHaveLength(1);
+    const next = updates[0]!({ ...snapshot, runs: [run], items: [answer(snapshot, run, "in_progress")] }) as SessionSnapshot;
+    expect(next.items.find((item) => item.id === "answer")?.status).toBe("completed");
+    expect(next.runs.find((entry) => entry.id === run.id)?.status).toBe("succeeded");
+    expect(frames).toHaveLength(1);
+  });
+
+  it("applies a finished progress note on the next frame when no Run notification follows", () => {
+    const { notify, frames } = listen();
+    const snapshot = fixture.snapshot!;
+    const run: Run = { id: "note-run", sessionId: snapshot.session.id, status: "running", modelId: "test-model",
+      modelStepCount: 1, createdAt: 1, updatedAt: 1, startedAt: 1 };
+    renderShell();
+    fixture.setSnapshot.mockClear();
+
+    notify({ method: "item/completed", params: { sessionId: snapshot.session.id, runId: run.id, item: answer(snapshot, run, "completed") } });
+    expect(fixture.setSnapshot).not.toHaveBeenCalled();
+    act(() => { for (const frame of frames.splice(0)) frame(0); });
+    expect(fixture.setSnapshot).toHaveBeenCalledTimes(1);
+    const next = fixture.setSnapshot.mock.calls[0]![0]({ ...snapshot, runs: [run], items: [answer(snapshot, run, "in_progress")] }) as SessionSnapshot;
+    expect(next.items.find((item) => item.id === "answer")?.status).toBe("completed");
+  });
+});
 
 describe("AppShell Composer goal mode", () => {
   it("selects the mode without opening a setup form and starts with Composer permissions", async () => {
