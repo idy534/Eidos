@@ -1427,16 +1427,19 @@ handleIpc(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, (
   _event,
   sessionId: unknown,
   includeUnstaged: unknown,
+  modelId: unknown,
 ) => {
   if (
     typeof sessionId !== "string"
     || (includeUnstaged !== undefined && typeof includeUnstaged !== "boolean")
+    || (modelId !== undefined && (typeof modelId !== "string" || !modelId || modelId.length > 256))
   ) {
     throw new Error("Git Suggest Commit Message 参数无效。");
   }
   return clientOrThrow().suggestSessionGitCommitMessage(
     sessionId,
     includeUnstaged === undefined ? true : includeUnstaged,
+    modelId,
   );
 });
 handleIpc(IPC.CHECKPOINT_LIST, (_event, sessionId: unknown) => {

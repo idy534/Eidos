@@ -31,6 +31,7 @@ from eidos_runtime.application.git_workflow import (
     GitPullPlan,
     GitPushPlan,
     GitRebasePlan,
+    CommitMessageGenerator,
     GitWorkflowApplication,
 )
 from eidos_runtime.db.database import CommittedMutation
@@ -595,8 +596,10 @@ class SessionApplication:
         retention: WorktreeRetentionPort | None = None,
         repository_runtime: RepositoryWorkspaceRuntimePort | None = None,
         before_delete: Callable[[str], None] | None = None,
+        commit_message_generator: CommitMessageGenerator | None = None,
     ) -> None:
         self._store = store
+        self._commit_message_generator = commit_message_generator
         self._repository: TypedSessionRepositoryPort = (
             store.typed_runtime_repository()
         )
@@ -1649,13 +1652,17 @@ class SessionApplication:
         )
 
     def git_suggest_commit_message(
-        self, request: SessionGitSuggestCommitMessageRequestDto
+        self,
+        request: SessionGitSuggestCommitMessageRequestDto,
+        cancel: threading.Event | None = None,
     ) -> SessionGitSuggestCommitMessageResponseDto:
         if self._git_workflow is None:
             raise ApplicationError(
                 "INTERNAL_ERROR", "Session Git workflow boundary is unavailable"
             )
-        return self._git_workflow.suggest_commit_message(request)
+        return self._git_workflow.suggest_commit_message(
+            request, generate=self._commit_message_generator, cancel=cancel
+        )
 
     def git_commit(
         self, request: SessionGitCommitRequestDto

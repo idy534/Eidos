@@ -315,8 +315,9 @@ const api: EidosRuntimeAPI = {
   suggestSessionGitCommitMessage: (
     sessionId: string,
     includeUnstaged = true,
+    modelId?: string,
   ): Promise<SessionGitSuggestCommitMessageResult> =>
-    ipcRenderer.invoke(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, sessionId, includeUnstaged),
+    ipcRenderer.invoke(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, sessionId, includeUnstaged, modelId),
   commitSessionGit: (
     sessionId: string,
     message: string,

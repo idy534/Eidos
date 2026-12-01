@@ -683,11 +683,33 @@ describe("GitChangesPanel", () => {
     multi.result.unmount();
   });
 
-  it("supports split diff toggle, syntax token highlighting, permanent open icons, dual gutter in expanded mode, and commit message generation without stage/discard actions", async () => {
+  it("supports split diff toggle, syntax token highlighting, permanent open icons, dual gutter in expanded mode, and auto-generated commit messages without stage/discard actions", async () => {
     const suggestCommitMessage = vi.fn().mockResolvedValue({ message: "feat(src): update index.ts", source: "heuristic" as const });
+    const stageSessionGit = vi.fn().mockResolvedValue(undefined);
+    const commitSessionGit = vi.fn().mockResolvedValue({ head: "c".repeat(40), branch: status.branch, status, commit: "c".repeat(40) });
+    vi.stubGlobal("eidosRuntime", {
+      readSessionGitRemoteStatus: vi.fn().mockResolvedValue({
+        branch: status.branch,
+        remotes: [{ name: "origin" }],
+        upstream: { remote: "origin", branch: status.branch ?? "main" },
+        ahead: 0,
+        behind: 0,
+      }),
+      readProjectGitContext: vi.fn().mockResolvedValue({
+        gitAvailable: true,
+        currentBranch: "main",
+        head: status.head,
+        branches: ["main", status.branch ?? "eidos/a"],
+        dirty: true,
+        changedFileCount: 4,
+      }),
+      stageSessionGit,
+      commitSessionGit,
+    });
 
     const { result } = renderPanel({
       suggestCommitMessage,
+      modelId: "model-current",
       workflowOpenRequest: 1,
       expanded: true,
       readDiff: vi.fn().mockResolvedValue({
@@ -731,11 +753,15 @@ describe("GitChangesPanel", () => {
       expect(document.querySelector(".git-diff-split")).toBeInTheDocument();
     });
 
-    // Commit message suggestion (dialog opened via workflowOpenRequest)
-    fireEvent.click(await screen.findByRole("button", { name: "生成提交信息" }));
-    await waitFor(() => {
-      expect(screen.getByLabelText("提交信息")).toHaveValue("feat(src): update index.ts");
-    });
+    // Commit dialog shows diff +/- stats, omits standalone generate button, and auto-generates when message is empty
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(screen.queryByRole("button", { name: "生成提交信息" })).not.toBeInTheDocument();
+    expect(dialog.querySelector(".git-workflow-diff-stats")).toHaveTextContent("+4-4");
+    fireEvent.click(screen.getByRole("button", { name: "提交", exact: true }));
+    await waitFor(() => expect(suggestCommitMessage).toHaveBeenCalledWith("session-a", true, "model-current"));
+    await waitFor(() => expect(commitSessionGit).toHaveBeenCalledWith(
+      "session-a", "feat(src): update index.ts", expect.any(String),
+    ));
 
     localStorage.removeItem("eidos.gitDiffViewType");
     result.unmount();

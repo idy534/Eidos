@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type {
+  GitDiffScope,
   GitFetchResult,
   GitMergeResult,
   GitPullResult,
@@ -9,12 +10,14 @@ import type {
   GitRemoteStatus,
   ProjectGitContext,
   SessionGitCommitResult,
+  SessionGitDiff,
   SessionGitMutationResult,
   SessionGitStatus,
   SessionGitSuggestCommitMessageResult,
 } from "../contracts.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
 import { Button } from "./Button.js";
+import { Toggle } from "./Toggle.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
 import { DropdownMenu } from "./DropdownMenu.js";
 import { ToastContainer } from "./ToastContainer.js";
@@ -34,7 +37,11 @@ interface GitWorkflowControlsProps {
   compact?: boolean | undefined;
   expanded?: boolean | undefined;
   dialogOnly?: boolean | undefined;
+  diffSummary?: SessionGitDiff | undefined;
+  readDiff?: ((sessionId: string, scope: GitDiffScope) => Promise<SessionGitDiff>) | undefined;
   onCreateBranch?: (() => void) | undefined;
+  /** The composer's current model, used to draft a commit message left blank. */
+  modelId?: string | undefined;
   switchBranch?: (
     sessionId: string, branch: string, operationId: string,
   ) => Promise<SessionGitMutationResult>;
@@ -44,7 +51,7 @@ interface GitWorkflowControlsProps {
     sessionId: string, message: string, operationId: string,
   ) => Promise<SessionGitCommitResult>;
   suggestCommitMessage?: (
-    sessionId: string, includeUnstaged?: boolean,
+    sessionId: string, includeUnstaged?: boolean, modelId?: string,
   ) => Promise<SessionGitSuggestCommitMessageResult>;
   stage?: (sessionId: string, paths: string[], operationId: string) => Promise<unknown>;
   fetch?: (sessionId: string, operationId: string) => Promise<GitFetchResult>;
@@ -69,8 +76,8 @@ const defaults = {
   commit: (sessionId: string, message: string, operationId: string) => (
     window.eidosRuntime.commitSessionGit(sessionId, message, operationId)
   ),
-  suggestCommitMessage: (sessionId: string, includeUnstaged = true) => (
-    window.eidosRuntime.suggestSessionGitCommitMessage(sessionId, includeUnstaged)
+  suggestCommitMessage: (sessionId: string, includeUnstaged = true, modelId?: string) => (
+    window.eidosRuntime.suggestSessionGitCommitMessage(sessionId, includeUnstaged, modelId)
   ),
   stage: (sessionId: string, paths: string[], operationId: string) => (
     window.eidosRuntime.stageSessionGit(sessionId, paths, operationId)
@@ -116,7 +123,10 @@ export function GitWorkflowControls({
   compact = false,
   expanded = false,
   dialogOnly = false,
+  diffSummary,
+  readDiff,
   onCreateBranch,
+  modelId,
   switchBranch = defaults.switchBranch,
   readRemoteStatus = defaults.readRemoteStatus,
   readProjectGitContext = defaults.readProjectGitContext,
@@ -138,15 +148,20 @@ export function GitWorkflowControls({
   const [message, setMessage] = useState("");
   const [includeUnstaged, setIncludeUnstaged] = useState(true);
   const [busy, setBusy] = useState<string>();
+  const [commitFlow, setCommitFlow] = useState<"commit" | "commit-push">();
   const [error, setError] = useState<string>();
   const [operation, setOperation] = useState<GitMergeResult>();
+  const [observedDiff, setObservedDiff] = useState<SessionGitDiff>();
   const [workflowOpen, setWorkflowOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const operationIdsRef = useRef(new Map<string, string>());
   const dialogRef = useRef<HTMLDivElement>(null);
-  const messageRef = useRef<HTMLInputElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
   const handledOpenRequestRef = useRef<number | undefined>(undefined);
+  const isBusy = busy !== undefined || commitFlow !== undefined;
 
   const closeWorkflow = useCallback(() => {
+    setMoreOpen(false);
     setWorkflowOpen(false);
     onClose?.();
   }, [onClose]);
@@ -167,14 +182,14 @@ export function GitWorkflowControls({
   useEffect(() => {
     if (!workflowOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && busy === undefined) {
+      if (event.key === "Escape" && !isBusy) {
         event.preventDefault();
         closeWorkflow();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [busy, closeWorkflow, workflowOpen]);
+  }, [closeWorkflow, isBusy, workflowOpen]);
 
   useEffect(() => {
     if (!workflowOpen) return;
@@ -182,9 +197,9 @@ export function GitWorkflowControls({
       if (event.key !== "Tab" || !dialogRef.current) return;
       const focusable = Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(
-          "button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])",
+          "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])",
         ),
-      ).filter((element) => element.parentElement?.tagName !== "SELECT");
+      ).filter((element) => element.parentElement?.tagName !== "SELECT" && !element.closest("[inert]"));
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -228,9 +243,67 @@ export function GitWorkflowControls({
     setRemote(undefined);
     setBranches([]);
     setOperation(undefined);
+    setObservedDiff(undefined);
+    setMoreOpen(false);
     setError(undefined);
     void loadObservations();
   }, [loadObservations]);
+
+  useEffect(() => {
+    if (!workflowOpen || diffSummary !== undefined) return;
+    const reader = readDiff ?? (
+      typeof window !== "undefined" && typeof window.eidosRuntime?.readSessionGitDiff === "function"
+        ? (id: string, scope: GitDiffScope) => window.eidosRuntime.readSessionGitDiff(id, scope)
+        : undefined
+    );
+    if (!reader) return;
+    let active = true;
+    void reader(sessionId, "head")
+      .then((nextDiff) => {
+        if (active) setObservedDiff(nextDiff);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [diffSummary, readDiff, sessionId, workflowOpen]);
+
+  const effectiveDiffStats = useMemo(() => {
+    const source = diffSummary ?? observedDiff;
+    if (!source) return undefined;
+    if (includeUnstaged) {
+      return { additions: source.additions, deletions: source.deletions };
+    }
+    if (status.stagedCount === 0) {
+      return { additions: 0, deletions: 0 };
+    }
+    if (status.unstagedCount === 0 && status.untrackedCount === 0) {
+      return { additions: source.additions, deletions: source.deletions };
+    }
+    const stagedSet = new Set(status.stagedFiles);
+    const hasOverlap = status.unstagedFiles.some((path) => stagedSet.has(path));
+    if (!hasOverlap && source.fileStats.length > 0) {
+      let additions = 0;
+      let deletions = 0;
+      for (const stat of source.fileStats) {
+        if (stagedSet.has(stat.path)) {
+          additions += stat.additions;
+          deletions += stat.deletions;
+        }
+      }
+      return { additions, deletions };
+    }
+    return { additions: source.additions, deletions: source.deletions };
+  }, [
+    diffSummary,
+    includeUnstaged,
+    observedDiff,
+    status.stagedCount,
+    status.stagedFiles,
+    status.unstagedCount,
+    status.unstagedFiles,
+    status.untrackedCount,
+  ]);
 
   const run = async <Result,>(
     name: string,
@@ -277,7 +350,7 @@ export function GitWorkflowControls({
     action: (operationId: string) => Promise<GitMergeResult>,
   ): Promise<GitMergeResult | null> => run(name, requestKey, action, setOperation);
 
-  const controlsDisabled = disabled || busy !== undefined;
+  const controlsDisabled = disabled || isBusy;
   const treeChangesDisabled = controlsDisabled || workspaceMutationDisabled;
   const upstream = remote?.upstream;
   const localSession = status.worktreeId === null;
@@ -286,29 +359,53 @@ export function GitWorkflowControls({
   const canCommit = status.stagedCount > 0 || (includeUnstaged && unstagedPaths.length > 0);
 
   const commitChanges = async (pushAfterCommit: boolean): Promise<void> => {
-    const commitMessage = message.trim();
-    if (!commitMessage || status.branch === null) return;
-    if (includeUnstaged && unstagedPaths.length > 0) {
-      const staged = await run(
-        "stage",
-        `stage:${unstagedPaths.join("\u0000")}:${status.head}`,
-        (operationId) => stage(sessionId, unstagedPaths, operationId),
+    if (status.branch === null || !canCommit || isBusy) return;
+    setCommitFlow(pushAfterCommit ? "commit-push" : "commit");
+    try {
+      let commitMessage = message.trim();
+      if (!commitMessage) {
+        setBusy("suggest-commit");
+        setError(undefined);
+        try {
+          const suggested = await suggestCommitMessage(sessionId, includeUnstaged, modelId);
+          commitMessage = suggested.message.trim();
+        } catch (cause: unknown) {
+          setError(userFacingError(cause));
+          return;
+        } finally {
+          setBusy(undefined);
+        }
+        if (!commitMessage) {
+          setError("未能自动生成提交信息，请手动输入。");
+          messageRef.current?.focus();
+          return;
+        }
+        setMessage(commitMessage);
+      }
+      if (includeUnstaged && unstagedPaths.length > 0) {
+        const staged = await run(
+          "stage",
+          `stage:${unstagedPaths.join("\u0000")}:${status.head}`,
+          (operationId) => stage(sessionId, unstagedPaths, operationId),
+        );
+        if (staged === null) return;
+      }
+      const result = await run(
+        "commit",
+        `commit:${commitMessage}:${status.head}`,
+        (operationId) => commit(sessionId, commitMessage, operationId),
       );
-      if (staged === null) return;
-    }
-    const result = await run(
-      "commit",
-      `commit:${commitMessage}:${status.head}`,
-      (operationId) => commit(sessionId, commitMessage, operationId),
-    );
-    if (!result) return;
-    setMessage("");
-    if (pushAfterCommit) {
-      await runRemote(
-        "push",
-        `push:${status.branch}:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${result.head}`,
-        (operationId) => push(sessionId, operationId),
-      );
+      if (!result) return;
+      setMessage("");
+      if (pushAfterCommit) {
+        await runRemote(
+          "push",
+          `push:${status.branch}:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${result.head}`,
+          (operationId) => push(sessionId, operationId),
+        );
+      }
+    } finally {
+      setCommitFlow(undefined);
     }
   };
 
@@ -344,30 +441,40 @@ export function GitWorkflowControls({
   const dialogNode = workflowOpen && (
     <div
       className="modal-backdrop git-workflow-modal-backdrop"
-      onClick={busy === undefined ? closeWorkflow : undefined}
+      onClick={!isBusy ? closeWorkflow : undefined}
     >
       <div
         ref={dialogRef}
-        className="modal-dialog modal-dialog--wide git-workflow-dialog"
+        className="modal-dialog git-workflow-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="git-workflow-dialog-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="modal-header git-workflow-dialog-header">
-          <div>
+        <div className="git-workflow-dialog-header">
+          <div className="git-workflow-title-row">
             <h3 id="git-workflow-dialog-title">提交和推送</h3>
-            <p className="modal-subtitle">{status.branch ?? "分离头指针"}</p>
+            <button
+              type="button"
+              className="git-workflow-dialog-close"
+              aria-label="关闭提交和推送"
+              disabled={isBusy}
+              onClick={closeWorkflow}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+            </button>
           </div>
-          <button
-            type="button"
-            className="git-workflow-dialog-close"
-            aria-label="关闭提交和推送"
-            disabled={busy !== undefined}
-            onClick={closeWorkflow}
-          >
-            ×
-          </button>
+          <div className="git-workflow-branch-row">
+            <span className="git-workflow-branch-name">{status.branch ?? "分离头指针"}</span>
+            {effectiveDiffStats && (effectiveDiffStats.additions > 0 || effectiveDiffStats.deletions > 0) && (
+              <span className="git-review-stats git-workflow-diff-stats" aria-label="变更行数">
+                <span className="git-review-stat git-review-stat--addition">+{effectiveDiffStats.additions}</span>
+                <span className="git-review-stat git-review-stat--deletion">-{effectiveDiffStats.deletions}</span>
+              </span>
+            )}
+          </div>
         </div>
         <div className="git-workflow-dialog-content">
           <form
@@ -377,131 +484,153 @@ export function GitWorkflowControls({
               void commitChanges(false);
             }}
           >
-            <input
+            <textarea
               ref={messageRef}
+              className="git-commit-textarea"
               aria-label="提交信息"
+              rows={3}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              placeholder="输入提交信息"
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter"
+                  && !controlsDisabled && status.branch !== null && canCommit) {
+                  event.preventDefault();
+                  void commitChanges(false);
+                }
+              }}
+              placeholder="提交信息（留空将自动生成）"
               maxLength={16_384}
               disabled={controlsDisabled || status.branch === null}
             />
-            <div className="git-commit-meta-row">
-              <label className="git-include-unstaged">
-                <input
-                  type="checkbox"
-                  checked={includeUnstaged}
-                  onChange={(event) => setIncludeUnstaged(event.target.checked)}
-                />
-                包含未暂存的更改
-              </label>
-              <Button
-                type="button"
-                size="small"
-                variant="ghost"
-                loading={busy === "suggest-commit"}
-                disabled={controlsDisabled || !canCommit}
-                onClick={() => {
-                  setBusy("suggest-commit");
-                  setError(undefined);
-                  void suggestCommitMessage(sessionId, includeUnstaged)
-                    .then((result) => {
-                      setMessage(result.message);
-                      messageRef.current?.focus();
-                    })
-                    .catch((cause: unknown) => setError(userFacingError(cause)))
-                    .finally(() => setBusy(undefined));
-                }}
-              >
-                生成提交信息
-              </Button>
+            <div className="git-include-unstaged">
+              <label htmlFor="git-include-unstaged-toggle">包含未暂存的更改</label>
+              <Toggle
+                id="git-include-unstaged-toggle"
+                checked={includeUnstaged}
+                onChange={setIncludeUnstaged}
+                disabled={controlsDisabled}
+                label="包含未暂存的更改"
+              />
             </div>
             <div className="git-commit-actions">
-              <Button type="submit" size="small" variant="primary"
-                loading={busy === "commit"}
-                disabled={controlsDisabled || status.branch === null || !canCommit || !message.trim()}>
+              <Button
+                type="submit"
+                size="medium"
+                variant="secondary"
+                loading={commitFlow === "commit"}
+                disabled={controlsDisabled || status.branch === null || !canCommit}
+              >
                 提交
               </Button>
-              <Button type="button" size="small" variant="secondary"
-                disabled={controlsDisabled || status.branch === null || !canCommit || !message.trim()}
-                onClick={() => void commitChanges(true)}>
+              <Button
+                type="button"
+                size="medium"
+                variant="primary"
+                loading={commitFlow === "commit-push"}
+                disabled={controlsDisabled || status.branch === null || !canCommit}
+                onClick={() => void commitChanges(true)}
+              >
                 提交并推送
+              </Button>
+              <Button
+                type="button"
+                size="medium"
+                variant="secondary"
+                className="git-workflow-more-btn"
+                aria-expanded={moreOpen}
+                aria-controls="git-workflow-more-panel"
+                disabled={isBusy}
+                onClick={() => setMoreOpen((open) => !open)}
+              >
+                更多
               </Button>
             </div>
           </form>
 
-          <div className="git-remote-actions">
-            <Button size="small" disabled={controlsDisabled} loading={busy === "fetch"}
-              onClick={() => void runRemote(
-                "fetch", `fetch:${remote?.upstream?.remote ?? ""}:${status.head}`,
-                (id) => fetch(sessionId, id),
-              )}>获取</Button>
-            <Button size="small" disabled={treeChangesDisabled || status.branch === null}
-              loading={busy === "pull"}
-              onClick={() => void runRemote(
-                "pull", `pull:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${status.head}`,
-                (id) => pull(sessionId, id),
-              )}>拉取</Button>
-            <Button size="small" disabled={controlsDisabled || status.branch === null}
-              loading={busy === "push"}
-              onClick={() => void runRemote(
-                "push", `push:${status.branch ?? ""}:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${status.head}`,
-                (id) => push(sessionId, id),
-              )}>推送</Button>
-          </div>
+          <div
+            id="git-workflow-more-panel"
+            className={`git-workflow-more-panel${moreOpen ? " is-open" : ""}`}
+            aria-hidden={!moreOpen || undefined}
+            inert={!moreOpen ? true : undefined}
+          >
+            <div className="git-workflow-more-inner">
+              <div className="git-workflow-more-content">
+                <div className="git-remote-actions" role="group" aria-label="远端同步">
+                  <Button size="small" className="git-remote-seg-btn" disabled={controlsDisabled} loading={busy === "fetch"}
+                    onClick={() => void runRemote(
+                      "fetch", `fetch:${remote?.upstream?.remote ?? ""}:${status.head}`,
+                      (id) => fetch(sessionId, id),
+                    )}>获取</Button>
+                  <Button size="small" className="git-remote-seg-btn" disabled={treeChangesDisabled || status.branch === null}
+                    loading={busy === "pull"}
+                    onClick={() => void runRemote(
+                      "pull", `pull:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${status.head}`,
+                      (id) => pull(sessionId, id),
+                    )}>拉取</Button>
+                  <Button size="small" className="git-remote-seg-btn" disabled={controlsDisabled || status.branch === null}
+                    loading={busy === "push"}
+                    onClick={() => void runRemote(
+                      "push", `push:${status.branch ?? ""}:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${status.head}`,
+                      (id) => push(sessionId, id),
+                    )}>推送</Button>
+                </div>
 
-          <details className="git-advanced-controls">
-            <summary>高级 Git</summary>
-            <div>
-              <Select
-                aria-label="合并或变基目标分支"
-                value={target}
-                disabled={treeChangesDisabled || status.branch === null || targets.length === 0}
-                onChange={(event) => setTarget(event.target.value)}
-              >
-                {targets.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
-              </Select>
-              <Button size="small" disabled={treeChangesDisabled || !target || status.branch === null}
-                loading={busy === "merge"}
-                onClick={() => void runOperation(
-                  "merge", `merge:${target}:${status.head}`, (id) => merge(sessionId, target, id),
-                )}>
-                合并
-              </Button>
-              <Button size="small" disabled={treeChangesDisabled || !target || status.branch === null}
-                loading={busy === "rebase"}
-                onClick={() => void runOperation(
-                  "rebase", `rebase:${target}:${status.head}`, (id) => rebase(sessionId, target, id),
-                )}>
-                变基
-              </Button>
+                <div className="git-advanced-controls">
+                  <Select
+                    aria-label="合并或变基目标分支"
+                    value={target}
+                    disabled={treeChangesDisabled || status.branch === null || targets.length === 0}
+                    onChange={(event) => setTarget(event.target.value)}
+                  >
+                    {targets.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
+                  </Select>
+                  <div className="git-advanced-actions">
+                    <Button size="small" variant="secondary" disabled={treeChangesDisabled || !target || status.branch === null}
+                      loading={busy === "merge"}
+                      onClick={() => void runOperation(
+                        "merge", `merge:${target}:${status.head}`, (id) => merge(sessionId, target, id),
+                      )}>
+                      合并
+                    </Button>
+                    <Button size="small" variant="secondary" disabled={treeChangesDisabled || !target || status.branch === null}
+                      loading={busy === "rebase"}
+                      onClick={() => void runOperation(
+                        "rebase", `rebase:${target}:${status.head}`, (id) => rebase(sessionId, target, id),
+                      )}>
+                      变基
+                    </Button>
+                  </div>
+                </div>
+              </div>
             </div>
-          </details>
+          </div>
 
           {operation?.operationState !== undefined && operation.operationState !== "none" && (
             <aside className="git-operation-conflict" aria-label="Git 冲突处理">
               <strong>{operation.operationState === "merge" ? "合并冲突" : "变基冲突"}</strong>
-              <ul>{operation.conflictFiles.map((path) => <li key={path}>{path}</li>)}</ul>
+              <ul>{operation.conflictFiles.map((path) => <li key={path} title={path}>{path}</li>)}</ul>
               {operation.operationState === "merge" ? (
-                <Button size="small" variant="danger" disabled={treeChangesDisabled}
-                  onClick={() => void runOperation(
-                    "merge-abort", "merge-abort", (id) => mergeAbort(sessionId, id),
-                  )}>
-                  中止合并
-                </Button>
+                <div className="git-operation-conflict-actions">
+                  <Button size="small" variant="danger" disabled={treeChangesDisabled}
+                    onClick={() => void runOperation(
+                      "merge-abort", "merge-abort", (id) => mergeAbort(sessionId, id),
+                    )}>
+                    中止合并
+                  </Button>
+                </div>
               ) : (
-                <div>
+                <div className="git-operation-conflict-actions">
+                  <Button size="small" variant="secondary" className="git-conflict-abort-btn" disabled={treeChangesDisabled}
+                    onClick={() => void runOperation(
+                      "rebase-abort", "rebase-abort", (id) => rebaseAbort(sessionId, id),
+                    )}>
+                    中止变基
+                  </Button>
                   <Button size="small" variant="primary" disabled={treeChangesDisabled}
                     onClick={() => void runOperation(
                       "rebase-continue", "rebase-continue", (id) => rebaseContinue(sessionId, id),
                     )}>
                     继续变基
-                  </Button>
-                  <Button size="small" variant="danger" disabled={treeChangesDisabled}
-                    onClick={() => void runOperation(
-                      "rebase-abort", "rebase-abort", (id) => rebaseAbort(sessionId, id),
-                    )}>
-                    中止变基
                   </Button>
                 </div>
               )}

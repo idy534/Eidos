@@ -2634,6 +2634,20 @@ export const projectWorkspacesSchema = {
           "default": true,
           "title": "Includeunstaged",
           "type": "boolean"
+        },
+        "modelId": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Modelid"
         }
       },
       "required": [
@@ -2650,7 +2664,6 @@ export const projectWorkspacesSchema = {
           "type": "string"
         },
         "source": {
-          "default": "heuristic",
           "enum": [
             "heuristic",
             "model"
@@ -2660,7 +2673,8 @@ export const projectWorkspacesSchema = {
         }
       },
       "required": [
-        "message"
+        "message",
+        "source"
       ],
       "title": "SessionGitSuggestCommitMessageResponseDto",
       "type": "object"

@@ -101,7 +101,10 @@ interface GitChangesPanelProps {
   suggestCommitMessage?: (
     sessionId: string,
     includeUnstaged?: boolean,
+    modelId?: string,
   ) => Promise<SessionGitSuggestCommitMessageResult>;
+  /** The composer's current model, used to draft a commit message left blank. */
+  modelId?: string | undefined;
   onSendReviewFeedback?: (feedback: string) => Promise<void>;
   reviewFeedbackDisabled?: boolean;
   workflowDisabled?: boolean;
@@ -285,6 +288,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
     workflowOpenRequest,
     onWorkflowClose,
     onCreateBranch,
+    modelId,
   } = props;
   const runtimeApi: Partial<EidosRuntimeAPI> | undefined =
     typeof window !== "undefined" ? (window.eidosRuntime as Partial<EidosRuntimeAPI> | undefined) : undefined;
@@ -717,10 +721,13 @@ function GitChangesContent(props: GitChangesPanelProps) {
               expanded={expanded}
               disabled={workflowDisabled}
               workspaceMutationDisabled={workspaceMutationDisabled}
+              diffSummary={effectiveSummary?.scope === "head" ? effectiveSummary : undefined}
+              readDiff={readDiff}
               openRequest={workflowOpenRequest}
               onClose={onWorkflowClose}
               onRefresh={onRefresh}
               onCreateBranch={onCreateBranch}
+              modelId={modelId}
             />
           )}
         </div>

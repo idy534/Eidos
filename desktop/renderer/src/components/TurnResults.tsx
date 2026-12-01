@@ -524,16 +524,45 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
   );
   const displayPath = displayFilePath(artifact.path, artifact.executionRoot || actions?.executionRoot);
   const subtitle = artifactSubtitle(artifact);
+  const compactUnavailable = compact && Boolean(openError);
+  const compactWrongWorkspace = compact && !compactUnavailable && wrongWorkspace;
+  const buttonTitle = compactUnavailable
+    ? `${displayPath}（文件已删除或无法访问）`
+    : compactWrongWorkspace
+      ? `${displayPath}（此产物属于其他执行目录）`
+      : displayPath;
   return (
     <>
-      <article className={`artifact-result-card${compact ? " artifact-result-card--compact" : ""}`}>
-        <Tooltip content={displayPath} className="eidos-link-tooltip">
-          <button type="button" className="artifact-result-card__main" disabled={!actions || wrongWorkspace || opening} onClick={() => { void open(); }} title={displayPath} aria-label={`打开 ${displayName}`}>
-            <span className="artifact-result-card__icon" aria-hidden="true"><WorkspaceFileIcon name={artifact.path} /></span>
+      <article
+        className={`artifact-result-card${compact ? " artifact-result-card--compact" : ""}${compactUnavailable ? " artifact-result-card--unavailable" : ""}${compactWrongWorkspace ? " artifact-result-card--wrong-workspace" : ""}`}
+      >
+        <Tooltip content={buttonTitle} className="eidos-link-tooltip">
+          <button
+            type="button"
+            className="artifact-result-card__main"
+            disabled={!actions || wrongWorkspace || opening || compactUnavailable}
+            onClick={() => { void open(); }}
+            title={buttonTitle}
+            aria-label={`打开 ${displayName}`}
+          >
+            <span className="artifact-result-card__icon" aria-hidden="true">
+              <WorkspaceFileIcon name={artifact.path} size={compact ? 15 : 16} />
+            </span>
             <span className="artifact-result-card__copy">
               <strong>{displayName}</strong>
-              {subtitle && <small>{subtitle}</small>}
+              {!compact && subtitle && <small>{subtitle}</small>}
             </span>
+            {compact && (
+              compactUnavailable
+                ? null
+                : compactWrongWorkspace
+                  ? <span className="environment-popover__tag environment-popover__tag--warning">其他目录</span>
+                  : (
+                    <svg className="environment-popover__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="m6 3.5 4.5 4.5L6 12.5" />
+                    </svg>
+                  )
+            )}
           </button>
         </Tooltip>
         {!compact && !wrongWorkspace && !opening && openItems.length > 0 && (
@@ -545,7 +574,7 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
           />
         )}
       </article>
-      {(wrongWorkspace || openError) && <p className="turn-result-card__note" role={openError ? "alert" : "status"}>
+      {!compact && (wrongWorkspace || openError) && <p className="turn-result-card__note" role={openError ? "alert" : "status"}>
         {wrongWorkspace ? "此产物属于其他执行目录，当前工作区无法打开。" : openError}
       </p>}
       {imageOpen && (
@@ -703,19 +732,56 @@ export function TurnResults({
   );
 }
 
+function OutputLoadingSpinner() {
+  return (
+    <svg className="environment-popover__spinner" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.5" opacity="0.22" />
+      <path d="M8 2.5A5.5 5.5 0 0 1 13.5 8" />
+    </svg>
+  );
+}
+
 export function OutputContent({ artifacts, loading = false, error }: {
   artifacts: TurnArtifact[];
   loading?: boolean;
   error?: string | undefined;
 }) {
+  if (artifacts.length === 0 && !loading && !error) return null;
+
+  if (artifacts.length === 0) {
+    return (
+      <section className="environment-popover__section environment-output" aria-label="输出内容">
+        {loading ? (
+          <div className="environment-popover__status" role="status">
+            <OutputLoadingSpinner />
+            <span>正在读取更早的输出…</span>
+          </div>
+        ) : (
+          <div className="environment-popover__status environment-popover__status--error" role="alert">
+            更早的输出暂时无法读取：{error}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
-    <section className="environment-output" aria-label="输出内容">
-      <header className="environment-output__header"><h2>输出内容</h2><span>{artifacts.length || ""}</span></header>
-      {loading && <p className="environment-output__status" role="status">正在读取更早的输出…</p>}
-      {error && <p className="environment-output__status" role="alert">更早的输出暂时无法读取：{error}</p>}
-      {artifacts.length > 0
-        ? <div className="environment-output__list">{artifacts.map((artifact) => <ArtifactCard artifact={artifact} compact key={artifactKey(artifact)} />)}</div>
-        : <p className="environment-output__empty">当前会话还没有已声明的输出产物。</p>}
+    <section className="environment-popover__section environment-output" aria-label="输出内容">
+      <div className="environment-popover__eyebrow">
+        <span className="environment-popover__eyebrow-label">输出内容</span>
+        <span className="environment-popover__eyebrow-meta">
+          {loading && <OutputLoadingSpinner />}
+          <span className="environment-popover__count">{artifacts.length}</span>
+        </span>
+      </div>
+      {error && (
+        <div className="environment-popover__status environment-popover__status--error" role="alert">
+          更早的输出暂时无法读取：{error}
+        </div>
+      )}
+      <div className="environment-output__list">
+        {artifacts.map((artifact) => <ArtifactCard artifact={artifact} compact key={artifactKey(artifact)} />)}
+      </div>
     </section>
   );
 }

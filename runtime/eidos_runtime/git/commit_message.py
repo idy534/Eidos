@@ -1,7 +1,95 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from pathlib import Path
+import unicodedata
+
+COMMIT_MESSAGE_PATCH_PREVIEW_CHARS = 24_000
+COMMIT_MESSAGE_MAX_CHARS = 4_000
+_BINARY_PATCH_MARKER = "GIT binary patch"
+
+
+@dataclass(frozen=True, slots=True)
+class CommitMessageDraft:
+    """The bounded description of a pending commit that a model may summarize."""
+
+    paths: tuple[str, ...]
+    untracked_paths: frozenset[str]
+    patch: str
+    truncated: bool
+
+
+def describe_draft_files(draft: CommitMessageDraft, *, limit: int = 200) -> str:
+    """List changed paths with an ``A`` (new) or ``M`` (changed) marker."""
+
+    lines = [
+        f"{'A' if path in draft.untracked_paths else 'M'} {path}"
+        for path in draft.paths[:limit]
+    ]
+    if len(draft.paths) > limit:
+        lines.append(f"... and {len(draft.paths) - limit} more files")
+    return "\n".join(lines)
+
+
+def commit_patch_preview(
+    patch: str, *, limit: int = COMMIT_MESSAGE_PATCH_PREVIEW_CHARS
+) -> tuple[str, bool]:
+    """Drop binary payloads and clip a patch to whole lines within ``limit``."""
+
+    lines: list[str] = []
+    skipping_binary = False
+    for line in patch.splitlines():
+        if skipping_binary:
+            if not line.startswith("diff --git "):
+                continue
+            skipping_binary = False
+        if line == _BINARY_PATCH_MARKER:
+            lines.append("Binary file changed")
+            skipping_binary = True
+            continue
+        lines.append(line)
+    text = "\n".join(lines)
+    if len(text) <= limit:
+        return text, False
+    clipped = text[:limit]
+    newline = clipped.rfind("\n")
+    return (clipped[:newline] if newline > 0 else clipped), True
+
+
+def clean_commit_message(value: str) -> str:
+    """Normalize model output into a plain commit message, or ``""`` if unusable."""
+
+    text = value.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if text.startswith("```"):
+        lines = text.split("\n")
+        closing = next(
+            (index for index in range(len(lines) - 1, 0, -1) if lines[index].strip() == "```"),
+            None,
+        )
+        text = "\n".join(lines[1:closing]).strip()
+    text = "".join(
+        character
+        for character in text
+        if character in "\n\t" or not unicodedata.category(character).startswith("C")
+    )
+    lines = [line.rstrip() for line in text.split("\n")]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines:
+        return ""
+    subject = lines[0].strip().strip("\"'`“”‘’").strip()
+    if not subject:
+        return ""
+    body: list[str] = []
+    for line in lines[1:]:
+        if not line and (not body or not body[-1]):
+            continue
+        body.append(line)
+    while body and not body[-1]:
+        body.pop()
+    message = subject if not body else f"{subject}\n\n" + "\n".join(body)
+    return message[:COMMIT_MESSAGE_MAX_CHARS].rstrip()
 
 
 def suggest_commit_message(

@@ -1,7 +1,8 @@
 import { ProjectMutationRetry } from "./project-mutation-retry.js";
 import type { ProjectRootInput } from "../../../shared/project-workspaces.generated.js";
 import { ProjectEditorDialog } from "../components/ProjectEditorDialog.js";
-import { AgentList, AgentWorkspacePanel, useAgentState } from "../components/AgentPanel.js";
+import { AgentWorkspacePanel, useAgentState } from "../components/AgentPanel.js";
+import { EnvironmentPopover } from "../components/EnvironmentPopover.js";
 import type { AgentSummary } from "../../../shared/collaboration.generated.js";
 import { PlanPanel } from "../components/PlanPanel.js";
 import type { RunPlanningOptions } from "../../../shared/planning.generated.js";
@@ -88,7 +89,6 @@ import { NavigationControls } from "../components/NavigationControls.js";
 import { useNavigationHistory } from "./useNavigationHistory.js";
 import {
   mergeOutputArtifacts,
-  OutputContent,
   useCompleteSessionItems,
 } from "../components/TurnResults.js";
 import { disposeSessionTerminals, disposeTerminal } from "../components/terminal-shell-preference.js";
@@ -1936,105 +1936,36 @@ export function AppShell({ runtime }: AppShellProps) {
     || !isStorageReady;
 
   const workspaceEnvironment = currentSnapshot && !isDraft && availableTools.length > 0 ? (
-    <div className="workspace-header-tools">
-        <details
-          ref={environmentPopoverRef}
-          className="environment-popover"
-          key={executionKey}
-          open={environmentPopoverOpen}
-        >
-          <summary
-            className="icon-button"
-            role="button"
-            aria-label={pendingAgentApprovals > 0 ? `环境信息，${pendingAgentApprovals} 条子任务待审批` : "环境信息"}
-            onClick={(event) => {
-              event.preventDefault();
-              setEnvironmentPopoverOpen((open) => !open);
-            }}
-          >
-            <svg viewBox="0 0 20 20" data-icon="environment" aria-hidden="true">
-              <circle cx="4.5" cy="5" r="1.5" />
-              <circle cx="4.5" cy="10" r="1.5" />
-              <circle cx="4.5" cy="15" r="1.5" />
-              <path d="M9 5h7M9 10h7M9 15h7" />
-            </svg>
-            {pendingAgentApprovals > 0 && <span className="agent-approval-badge" aria-hidden="true">{pendingAgentApprovals}</span>}
-          </summary>
-          <section
-            className="environment-popover__panel"
-            aria-label="环境信息预览"
-            hidden={!environmentPopoverOpen}
-          >
-            <header>
-              <h2>环境信息</h2>
-            </header>
-            <div className="environment-popover__body">
-              <OutputContent
-                artifacts={outputArtifacts}
-                loading={completeSessionItems.loading}
-                error={completeSessionItems.error}
-              />
-              {planning.state?.plans && planning.state.plans.length > 0 && (
-                <div className="environment-popover__section">
-                  <div className="environment-popover__section-title">计划</div>
-                  <button
-                    type="button"
-                    className="environment-popover__row environment-popover__row--plan"
-                    onClick={handleOpenPlan}
-                  >
-                    <span className="plan-icon" aria-hidden="true">
-                      <PlanLightbulbIcon />
-                    </span>
-                    <span className="plan-title">{planning.state.plans[0]?.title ?? "计划"}</span>
-                  </button>
-                </div>
-              )}
-              {agents.state?.agents && agents.state.agents.length > 0 && (
-                <div className="environment-popover__section">
-                  <div className="environment-popover__section-title">智能体 · {agents.state.agents.length}{pendingAgentApprovals > 0 ? ` · 待审批 ${pendingAgentApprovals}` : ""}</div>
-                  <AgentList agents={agents.state.agents} onOpen={openAgent} approvalCounts={agentApprovalCounts} models={feedModels} compact />
-                </div>
-              )}
-              {agents.error && <p role="alert">{agents.error}</p>}
-              {sessionHasGit && (
-                <button type="button" className="environment-popover__row" onClick={() => openTool("review")}>
-                  <span>变更</span>
-                  <span className="git-line-summary" aria-label="修改行数">
-                    <ins>+{gitReviewState.summary?.additions ?? 0}</ins>
-                    <del>-{gitReviewState.summary?.deletions ?? 0}</del>
-                  </span>
-                </button>
-              )}
-              {sessionHasGit && (
-                <div className="environment-popover__row">
-                  <span>{sessionIsLocal ? "本地" : "本地工作树"}</span>
-                  <Button
-                    variant="ghost"
-                    size="small"
-                    disabled={Boolean(activeRun) || handoffBusy}
-                    loading={handoffBusy}
-                    onClick={() => setHandoffSessionId(snapshot!.session.id)}
-                  >
-                    更改工作环境
-                  </Button>
-                </div>
-              )}
-              {sessionHasGit && (
-                <div className="environment-popover__row environment-popover__branch">
-                  <span>{sessionBranch ?? `分离状态 @ ${(gitReviewState.status?.head ?? "").slice(0, 7)}`}</span>
-                  <span aria-hidden="true">→</span>
-                  <span>{gitReviewState.summary?.compareRef ?? gitReviewState.status?.baseRef ?? "HEAD"}</span>
-                </div>
-              )}
-              {sessionHasGit && (
-                <button type="button" className="environment-popover__row" onClick={openGitWorkflow}>
-                  <span>提交或推送</span>
-                </button>
-              )}
-            </div>
-          </section>
-        </details>
-    </div>
+    <EnvironmentPopover
+      key={executionKey}
+      popoverRef={environmentPopoverRef}
+      open={environmentPopoverOpen}
+      onToggle={() => setEnvironmentPopoverOpen((open) => !open)}
+      pendingAgentApprovals={pendingAgentApprovals}
+      outputArtifacts={outputArtifacts}
+      outputLoading={completeSessionItems.loading}
+      outputError={completeSessionItems.error}
+      plans={planning.state?.plans ?? []}
+      onOpenPlan={handleOpenPlan}
+      agents={feedAgents}
+      agentsError={agents.error || undefined}
+      agentApprovalCounts={agentApprovalCounts}
+      models={feedModels}
+      onOpenAgent={openAgent}
+      hasGit={sessionHasGit}
+      isLocal={sessionIsLocal}
+      branch={sessionBranch}
+      head={gitReviewState.status?.head}
+      compareRef={gitReviewState.summary?.compareRef ?? gitReviewState.status?.baseRef ?? "HEAD"}
+      additions={gitReviewState.summary?.additions ?? 0}
+      deletions={gitReviewState.summary?.deletions ?? 0}
+      conflictCount={gitReviewState.status?.conflictCount ?? 0}
+      handoffDisabled={Boolean(activeRun) || handoffBusy}
+      handoffBusy={handoffBusy}
+      onHandoff={() => setHandoffSessionId(snapshot!.session.id)}
+      onOpenReview={() => openTool("review")}
+      onOpenGitWorkflow={openGitWorkflow}
+    />
   ) : null;
 
   const workspaceToggle = availableTools.length > 0
@@ -2674,6 +2605,7 @@ export function AppShell({ runtime }: AppShellProps) {
                             ? () => openCreateBranch(currentSnapshot.session.id, sessionIsLocal ? "local" : "worktree")
                             : undefined
                         }
+                        modelId={modelState.selectedModelId}
                         expanded={dockExpanded}
                       />
                     ) : null;
@@ -2791,8 +2723,10 @@ export function AppShell({ runtime }: AppShellProps) {
             || sessionState.pending.creatingBranchSessionId === currentSnapshot.session.id
           }
           onRefresh={gitReviewActions.refresh}
+          diffSummary={gitReviewState.summary?.scope === "head" ? gitReviewState.summary : undefined}
           openRequest={workflowOpenRequest}
           onClose={() => setWorkflowOpenRequest(0)}
+          modelId={modelState.selectedModelId}
           dialogOnly
           onCreateBranch={
             sessionIsLocal || (sessionWorktree?.state === "active" && sessionWorktree.branch === null)
@@ -2922,14 +2856,5 @@ export function AppShell({ runtime }: AppShellProps) {
     </InputContextProvider>
     </ArtifactProvider>
     </McpPluginNamesContext.Provider>
-  );
-}
-
-function PlanLightbulbIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M8 2a4.5 4.5 0 0 0-3 7.8V11.5a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1V9.8A4.5 4.5 0 0 0 8 2z" />
-      <path d="M6.5 14h3" />
-    </svg>
   );
 }

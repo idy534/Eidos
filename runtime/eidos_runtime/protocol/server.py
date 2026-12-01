@@ -146,6 +146,7 @@ from eidos_runtime.telemetry.tracing import record_current_exception, start_span
 from eidos_runtime.telemetry.logging import configure_stderr_logging
 from eidos_runtime.model.gateway import ModelGateway
 from eidos_runtime.domain.long_task import LongTaskProgress
+from eidos_runtime.git.commit_message import CommitMessageDraft, describe_draft_files
 from eidos_runtime.git.manager import WorktreeManager
 from eidos_runtime.persistence.review_comments import ReviewCommentRepository
 from eidos_runtime.protocol import methods as method_dtos
@@ -195,6 +196,10 @@ from eidos_runtime.runtime.runtime_dependencies import (
     RuntimeDependencyCatalogError,
     discover_runtime_dependency_catalog,
 )
+from eidos_runtime.model.prompts import (
+    COMMIT_MESSAGE_PROMPT,
+    COMMIT_MESSAGE_SYSTEM_INSTRUCTIONS,
+)
 from eidos_runtime.sandbox.sensitive import (
     SensitiveContentDenied,
     SensitiveScanError,
@@ -237,6 +242,8 @@ MAX_REQUEST_ID_BYTES = 128
 PROTOCOL_VERSION = 1
 CLIENT_REQUEST_ID = re.compile(r"client-[A-Za-z0-9._-]+")
 TITLE_TIMEOUT_SECONDS = 10.0
+COMMIT_MESSAGE_TIMEOUT_SECONDS = 20.0
+COMMIT_MESSAGE_MAX_OUTPUT_TOKENS = 4096
 
 logger = logging.getLogger("eidos.runtime")
 
@@ -649,6 +656,37 @@ class _CustomProviderAdapter:
 
         if not self._server.supervisor.start_managed_task("custom-provider-models", run):
             raise ApplicationError("RUNTIME_DRAINING")
+        return DeferredMethodResult()
+
+
+class _DeferredGitCommitMessageAdapter:
+    """Run commit message generation, which may wait on a model, off the input loop."""
+
+    def __init__(self, server: "RuntimeServer") -> None:
+        self._server = server
+
+    def __call__(
+        self,
+        request_id: str,
+        request: method_dtos.SessionGitSuggestCommitMessageRequestDto,
+    ) -> DeferredMethodResult:
+        def complete(cancel: threading.Event) -> None:
+            try:
+                application = self._server._applications_or_error().sessions
+                result = application.for_git_request(request).git_suggest_commit_message(
+                    request, cancel
+                )
+            except ApplicationError as error:
+                self._server.send(business_error(request_id, error.code))
+                return
+            except Exception:
+                logger.exception("Commit message suggestion failed")
+                self._server.send(business_error(request_id, "INTERNAL_ERROR"))
+                return
+            self._server.send(response(request_id, result.to_json_value()))
+
+        if not self._server.supervisor.start_managed_task("git-commit-message", complete):
+            raise ApplicationError("RUNTIME_DRAINING", "runtime is draining")
         return DeferredMethodResult()
 
 
@@ -1361,14 +1399,6 @@ class RuntimeServer:
                 ),
             ),
             (
-                "session/gitSuggestCommitMessage",
-                method_dtos.SessionGitSuggestCommitMessageRequestDto,
-                method_dtos.SessionGitSuggestCommitMessageResponseDto,
-                lambda _id, request: self._applications_or_error().sessions.for_git_request(request).git_suggest_commit_message(
-                    request
-                ),
-            ),
-            (
                 "session/gitCommit",
                 method_dtos.SessionGitCommitRequestDto,
                 method_dtos.SessionGitCommitResponseDto,
@@ -1904,6 +1934,14 @@ class RuntimeServer:
             allowed_when_draining=False, allowed_during_reconfiguration=False,
             error_mapper=_application_error_mapping,
         ))
+        registry.register(MethodRegistration(
+            name="session/gitSuggestCommitMessage",
+            request_type=method_dtos.SessionGitSuggestCommitMessageRequestDto,
+            response_type=method_dtos.SessionGitSuggestCommitMessageResponseDto,
+            handler=_DeferredGitCommitMessageAdapter(self),
+            allowed_when_draining=False, allowed_during_reconfiguration=False,
+            error_mapper=_application_error_mapping,
+        ))
         registry.register(
             MethodRegistration(
                 name="session/gitFetch",
@@ -2338,6 +2376,7 @@ class RuntimeServer:
             retention=self.worktree_retention,
             repository_runtime=self.repository_runtime,
             before_delete=self._before_session_delete,
+            commit_message_generator=self._generate_commit_message,
         )
         return _RuntimeApplications(
             search=SearchApplication(SearchRepository(self.store.database), SessionRepository(self.store.database)),
@@ -2900,6 +2939,43 @@ class RuntimeServer:
                 "failureReason": failure_reason,
             },
         )
+
+    def _generate_commit_message(
+        self, model_id: str, draft: CommitMessageDraft, cancel: threading.Event
+    ) -> str:
+        """Ask ``model_id`` for a commit message within a bounded deadline."""
+
+        if self.sensitive is None:
+            raise SensitiveScanError("sensitive scanner unavailable")
+        # Credentials in the diff never leave the machine; redaction does not
+        # block the request because the user asked for this summary.
+        prompt = COMMIT_MESSAGE_PROMPT.format(
+            files=self.sensitive.redact_for_presentation(describe_draft_files(draft)).text,
+            truncated="true" if draft.truncated else "false",
+            diff=self.sensitive.redact_for_presentation(draft.patch).text,
+        )
+        deadline_cancel = _TitleCancellation(
+            cancel, time.monotonic() + COMMIT_MESSAGE_TIMEOUT_SECONDS
+        )
+        lease = self._model_lease_for(model_id)
+        try:
+            client = lease.client
+            limit = min(
+                COMMIT_MESSAGE_MAX_OUTPUT_TOKENS, client.profile_snapshot.max_output_tokens
+            )
+            text = client.complete(
+                ({"type": "user", "content": prompt},),
+                deadline_cancel,
+                lambda _delta: None,
+                instructions=COMMIT_MESSAGE_SYSTEM_INSTRUCTIONS,
+                allow_tools=False,
+                max_output_tokens=limit,
+            ).text
+        finally:
+            lease.close()
+        if deadline_cancel.timed_out:
+            raise TimeoutError("commit message generation timed out")
+        return self._scan_text(text)
 
     def _required_async_kernel(self) -> RuntimeAsyncKernel:
         if self.async_kernel is None:

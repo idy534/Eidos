@@ -120,6 +120,7 @@ export type Reverse = boolean;
 export type Rootid10 = string | null;
 export type Sessionid9 = string;
 export type Includeunstaged = boolean;
+export type Modelid = string | null;
 export type Operationid6 = string | null;
 export type Rootid11 = string | null;
 export type Sessionid10 = string;
@@ -433,6 +434,7 @@ export interface SessionGitSuggestCommitMessageRequestDto {
   rootId?: Rootid10;
   sessionId: Sessionid9;
   includeUnstaged?: Includeunstaged;
+  modelId?: Modelid;
 }
 export interface SessionGitCommitRequestDto {
   operationId?: Operationid6;
@@ -587,7 +589,7 @@ export interface SessionGitStageHunkResponseDto {
 }
 export interface SessionGitSuggestCommitMessageResponseDto {
   message: Message1;
-  source?: Source;
+  source: Source;
 }
 export interface SessionGitCommitResponseDto {
   head: Head6;

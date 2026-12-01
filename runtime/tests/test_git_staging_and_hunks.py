@@ -80,6 +80,11 @@ def test_git_unstage_discard_hunk_and_suggest_commit_message(tmp_path: Path) -> 
             )
         )
         assert "app.py" in suggestion.message or "temp.txt" in suggestion.message
+        # Main rejects results without `source`; the wire value must keep it.
+        assert suggestion.to_json_value() == {
+            "message": suggestion.message,
+            "source": "heuristic",
+        }
 
         # Stage and unstage a full file
         staged = app.git_stage(

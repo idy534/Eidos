@@ -272,6 +272,7 @@ export interface EidosRuntimeAPI {
   suggestSessionGitCommitMessage(
     sessionId: string,
     includeUnstaged?: boolean,
+    modelId?: string,
   ): Promise<SessionGitSuggestCommitMessageResult>;
   commitSessionGit(
     sessionId: string,

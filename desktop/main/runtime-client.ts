@@ -985,9 +985,12 @@ export class RuntimeClient {
   suggestSessionGitCommitMessage(
     sessionId: string,
     includeUnstaged = true,
+    modelId?: string,
   ): Promise<SessionGitSuggestCommitMessageResult> {
     return this.validatedRequest(
-      "session/gitSuggestCommitMessage", { sessionId, includeUnstaged }, isSessionGitSuggestCommitMessageResult,
+      "session/gitSuggestCommitMessage",
+      { sessionId, includeUnstaged, ...(modelId ? { modelId } : {}) },
+      isSessionGitSuggestCommitMessageResult,
     );
   }
 
