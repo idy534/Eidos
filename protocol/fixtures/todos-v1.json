@@ -1,0 +1,30 @@
+{
+  "validSnapshots": [
+    {
+      "runId": "33333333-3333-3333-3333-333333333333",
+      "itemId": "44444444-4444-4444-4444-444444444444",
+      "items": [
+        { "content": "梳理现有筛选逻辑", "status": "completed" },
+        { "content": "增加 projectId 参数", "status": "in_progress" },
+        { "content": "更新侧栏筛选菜单", "status": "in_progress" },
+        { "content": "补充行为测试", "status": "completed" },
+        { "content": "运行定向测试", "status": "pending" }
+      ],
+      "completed": 2,
+      "total": 5
+    }
+  ],
+  "invalidSnapshots": [
+    { "runId": "r", "itemId": "i", "items": [], "completed": 0, "total": 1 },
+    { "runId": "r", "itemId": "i", "items": [{ "content": "x", "status": "done" }], "completed": 0, "total": 1 },
+    { "runId": "r", "itemId": "i", "items": [{ "content": "x", "status": "pending" }], "completed": 0, "total": 1, "explanation": "removed" }
+  ],
+  "validData": [
+    { "items": [{ "content": "运行定向测试", "status": "pending" }], "completed": 0, "total": 1 },
+    {}
+  ],
+  "invalidData": [
+    { "items": [{ "content": "", "status": "pending" }], "completed": 0, "total": 1 },
+    { "items": [{ "content": "x", "status": "pending" }], "completed": 0, "total": 13 }
+  ]
+}

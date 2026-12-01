@@ -24,6 +24,7 @@ from eidos_runtime.model.prompts import (
     RUNTIME_POLICY_INSTRUCTIONS,
     SKILLS_INSTRUCTIONS,
     SYSTEM_SAFETY_INSTRUCTIONS,
+    TODO_POLICY_INSTRUCTIONS,
     InstructionLayer,
     ResolvedInstructions,
 )
@@ -163,6 +164,7 @@ class InstructionResolver:
         personalization: PersonalizationPreferences | None = None,
         goal_mode: bool = False,
         team_guidance: str | None = None,
+        todo_tool: bool = False,
     ) -> ResolvedInstructions:
         layers: list[InstructionLayer] = [
             InstructionLayer.create(
@@ -232,6 +234,11 @@ class InstructionResolver:
             layers.append(InstructionLayer.create(
                 id="memory-policy", authority=RUNTIME_AUTHORITY, role="developer", source="eidos:memory-policy",
                 content="\n".join(("# Memory", *memory_content)),
+            ))
+        if todo_tool:
+            layers.append(InstructionLayer.create(
+                id="todo-policy", authority=RUNTIME_AUTHORITY, role="developer", source="eidos:todo-policy",
+                content=TODO_POLICY_INSTRUCTIONS,
             ))
         if goal_mode:
             from eidos_runtime.domain.goal import GOAL_POLICY
