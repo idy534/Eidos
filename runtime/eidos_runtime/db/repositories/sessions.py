@@ -1231,6 +1231,12 @@ class SessionRepository(Repository):
         goal_origins = GoalRepository(self.database).origins_for_runs([row["id"] for row in run_rows])
         from eidos_runtime.persistence.teams import TeamRepository
         team_origins = TeamRepository(self.database).origins_for_runs([row["id"] for row in run_rows])
+        # The tray describes the latest started Run; older pages do not repeat it.
+        from eidos_runtime.persistence.todos import TodoRepository
+        current_todo_list = (
+            TodoRepository(self.database).current_for_session(session_id)
+            if before_item_id is None else None
+        )
         selected_runs = [
             _run_from_row(row, include_user_input=False, automation_origin=automation_origins.get(row["id"]), channel_origin=channel_origins.get(row["id"]), goal_origin=goal_origins.get(row["id"]), team_origin=team_origins.get(row["id"]))
             for row in reversed(run_rows)
@@ -1280,6 +1286,8 @@ class SessionRepository(Repository):
         }
         if declared_outputs:
             snapshot["declaredOutputs"] = declared_outputs
+        if current_todo_list is not None:
+            snapshot["currentTodoList"] = current_todo_list.to_wire_dict()
         if has_more and selected_items:
             snapshot["previousItemId"] = selected_items[0]["id"]
         if not has_more:

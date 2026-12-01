@@ -1,0 +1,94 @@
+/* Step list tray. It docks above the Composer like the goal card and is the only
+   place that shows step progress; the Feed carries no step records. */
+.todo-tray {
+  position: relative;
+  flex: none;
+  width: min(calc(100% - 3.5rem), var(--session-content-width));
+  margin: 0 auto -0.75rem;
+  padding-bottom: 0.75rem;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-caption);
+  /* The step text matters most: in a very narrow tray the pips give way. */
+  container-type: inline-size;
+  animation: todo-tray-in 240ms var(--apple-spring) both;
+}
+.todo-tray[data-leaving] { animation: todo-tray-out 180ms ease forwards; pointer-events: none; }
+
+.todo-tray__summary {
+  display: flex; align-items: center; gap: 0.625rem; width: 100%; min-height: 2.75rem;
+  padding: 0.25rem 0.75rem 0.25rem 1rem;
+  border: 0; border-radius: 1rem 1rem 0 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.todo-tray__summary:hover { background: var(--hover-tint); }
+.todo-tray__summary:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.todo-tray__current {
+  flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: var(--font-size-body); line-height: var(--line-height-body); font-weight: 500;
+  animation: todo-text-in 300ms var(--apple-spring);
+}
+.todo-tray[data-ended] .todo-tray__current,
+.todo-tray[data-current="pending"] .todo-tray__current { color: var(--text-secondary); font-weight: 400; }
+.todo-tray__more { flex: none; margin-left: -0.25rem; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.todo-tray__count { flex: none; min-width: 2.25em; text-align: right; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.todo-tray__chevron { flex: none; width: 0.9375rem; height: 0.9375rem; color: var(--muted); transition: transform 160ms ease; }
+.todo-tray[data-expanded] .todo-tray__chevron { transform: rotate(180deg); }
+.todo-tray__body {
+  max-height: min(15rem, 30vh); overflow: auto; padding: 0 1rem 0.375rem;
+  overscroll-behavior: contain;
+}
+
+/* Pips: one segment per step, by position, so out-of-order work shows as gaps. */
+.todo-pips { flex: none; display: flex; gap: 3px; width: min(calc(var(--todo-steps, 5) * 14px), 96px); }
+.todo-pips i { flex: 1; height: 4px; border-radius: 2px; background: var(--todo-track); transition: background-color 300ms ease, opacity 300ms ease, flex-grow 300ms var(--apple-spring); }
+.todo-pips i[data-status="completed"] { background: var(--accent); }
+.todo-pips i[data-status="in_progress"] { background: var(--accent); opacity: 0.38; }
+.todo-pips i[data-status="interrupted"] { background: var(--muted); opacity: 0.45; }
+.todo-pips[data-continuous] { gap: 0; width: 96px; overflow: hidden; border-radius: 2px; background: var(--todo-track); }
+.todo-pips[data-continuous] i { border-radius: 0; }
+@container (max-width: 320px) { .todo-pips { display: none; } }
+
+/* State icon, shared by the summary row and the list. */
+.todo-state { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; }
+.todo-state svg { width: 14px; height: 14px; overflow: visible; }
+.todo-state__disc { fill: transparent; stroke: var(--todo-pending); stroke-width: 1.3; transition: fill 240ms var(--apple-spring), stroke 240ms ease; }
+.todo-state__dot { fill: var(--accent); transform-origin: 7px 7px; transform: scale(0); transition: transform 260ms var(--apple-spring); }
+.todo-state__tick { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 9; stroke-dashoffset: 9; transition: stroke-dashoffset 320ms var(--apple-spring) 60ms; }
+.todo-state__dash { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; opacity: 0; }
+.todo-state[data-status="in_progress"] .todo-state__disc { stroke: var(--accent); stroke-width: 1.5; }
+.todo-state[data-status="in_progress"] .todo-state__dot { transform: scale(1); }
+.todo-state[data-status="completed"] .todo-state__disc { fill: var(--accent-soft); stroke: transparent; }
+.todo-state[data-status="completed"] .todo-state__tick { stroke-dashoffset: 0; }
+.todo-state[data-status="interrupted"] .todo-state__disc { stroke: var(--muted); stroke-dasharray: 2.2 2; }
+.todo-state[data-status="interrupted"] .todo-state__dash { opacity: 1; }
+
+.todo-list { display: grid; gap: 1px; margin: 0; padding: 0.125rem 0 0; border-top: 1px solid var(--line); list-style: none; }
+.todo-list li {
+  display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.25rem 0;
+  color: var(--text-secondary); font-size: var(--font-size-sidebar); line-height: 20px;
+  animation: todo-row-in 260ms var(--apple-spring) both;
+}
+.todo-list li:first-child { padding-top: 0.5rem; }
+.todo-list li > .todo-state { margin-top: 3px; }
+.todo-list__text { min-width: 0; overflow-wrap: anywhere; transition: color 200ms ease; }
+.todo-list li[data-status="completed"] { color: var(--text-tertiary); }
+.todo-list li[data-status="in_progress"] { color: var(--text); font-weight: 500; }
+.todo-list li[data-status="interrupted"] { color: var(--text); }
+.todo-list li[data-leaving] { animation: todo-row-out 180ms ease forwards; }
+
+.todo-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@keyframes todo-tray-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes todo-tray-out { to { opacity: 0; transform: translateY(4px); } }
+@keyframes todo-text-in { from { opacity: 0; transform: translateY(5px); filter: blur(1.5px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes todo-row-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@keyframes todo-row-out { to { opacity: 0; transform: translateX(4px); } }
+
+@media (max-width: 760px) { .todo-tray { width: calc(100% - 2rem); } .todo-pips { width: min(calc(var(--todo-steps, 5) * 10px), 56px); } .todo-pips[data-continuous] { width: 56px; } }
+@media (prefers-reduced-motion: reduce) {
+  .todo-tray, .todo-tray[data-leaving], .todo-tray__current, .todo-list li, .todo-list li[data-leaving] { animation: none; }
+  .todo-pips i, .todo-state__disc, .todo-state__dot, .todo-state__tick, .todo-list__text, .todo-tray__chevron { transition: none; }
+}

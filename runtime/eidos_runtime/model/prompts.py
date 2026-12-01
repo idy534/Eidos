@@ -121,6 +121,14 @@ The user selected Plan mode. Investigate and clarify the task using available to
 Save an actionable plan with write_plan. Submit it for review only when complete; otherwise report findings or blockers. Permission approval and full access do not confirm a plan. Only the client can start execution after user confirmation."""
 
 
+TODO_POLICY_INSTRUCTIONS = """# Steps
+Use update_todos when the task has three or more distinct steps, the user asks for several things at once, or the user asks for a step list. Skip it for short or single-step work.
+Write 3-12 concrete, checkable steps in the user's language, each a short imperative phrase. Do not add filler steps or steps you cannot perform.
+Mark the step you are working on in_progress, and mark it completed only when it is done. Send the update together with your next tool call when possible.
+The order is a plan, not a rule. You may work out of order or revise the list at any time; keep completed steps in the list. If a step is blocked, keep it in_progress and add a step for what must be resolved.
+Before the final reply, send the final state. Leave unfinished steps unchecked and explain them in the reply."""
+
+
 EXECUTION_MODE_INSTRUCTIONS = """# Work mode
 You are in normal execution mode. Follow the requested scope, including requests for analysis without implementation.
 Only the user can switch to Plan mode, through the client or /plan. If the user asks how to plan first, explain this. Do not claim a mode change through text or tool arguments."""

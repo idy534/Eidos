@@ -105,6 +105,8 @@ F 批次启动与续跑前会检查系统 DNS 和三次无凭据的方舟 HTTP 4
 
 Agent 团队的定向命令见[当前 Agent 团队](../current/features/teams.md#验证入口)。团队数据使用 Schema v56；`EIDOS_FAKE_MODEL=team` 提供确定的脚本模型，`EIDOS_TEAM_SCREENSHOTS` 保存隔离页面截图。
 
+步骤清单的定向命令见[当前步骤清单](../current/features/todos.md#验证入口)。它不改 Schema。`EIDOS_TODO_TOOL=off` 让新 Run 不再注入 `update_todos` 和对应指令层，默认开启，适合做开/关对比评测；`EIDOS_FAKE_MODEL=todos` 提供先写清单再回答的脚本模型。修改 `domain/todos.py` 的模型后，运行 `node scripts/generate-todo-contracts.mjs` 重新生成 Desktop 契约。
+
 ### GitHub、远程插件与定时任务
 
 设置 → 插件 → 插件市场 → GitHub → 安装，会通过普通受管包入口安装 GitHub。用户再打开 GitHub 的资源详情连接账号。PAT 只在密码输入框中填写，不能写入包或提交到仓库。应用不需要用户安装 Docker、Node、GitHub CLI 或本地 GitHub MCP 二进制。

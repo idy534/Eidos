@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eidos · 步骤清单设计稿</title>
+<style>
+  /* Tokens copied from desktop/renderer/src/styles/tokens.css */
+  :root {
+    color-scheme: light;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --font-code: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "PingFang SC", monospace;
+    --font-size-caption: 12px; --font-size-sidebar: 13px; --font-size-body: 14px;
+    --line-height-code: 19px; --line-height-body: 22px;
+    --surface: #f8f9fb; --surface-raised: #fff; --surface-muted: #f0f2f5;
+    --surface-hover: #f3f3f6; --surface-selected: #e5e8ec; --hover-tint: rgba(0,0,0,.045);
+    --text: #1d1d1f; --text-secondary: #48484a; --muted: #6e6e73; --text-tertiary: #86868b;
+    --line: rgba(0,0,0,.07);
+    --accent: #2e624c; --accent-soft: #e5ede8;
+    --status-warning: #8a6723; --status-warning-bg: #fcf6e8;
+    --radius-sm: 6px; --radius-md: 8px; --radius: 10px; --radius-lg: 14px; --radius-pill: 9999px;
+    --apple-spring: cubic-bezier(.16,1,.3,1);
+    --apple-shadow-sm: 0 1px 3px rgba(0,0,0,.04), 0 1px 2px rgba(0,0,0,.02);
+    --apple-shadow-md: 0 6px 20px -3px rgba(0,0,0,.07), 0 2px 6px rgba(0,0,0,.03);
+    --focus-ring: 2px solid rgba(24,24,27,.42);
+    --tg-text: #6b706c; --tg-text-strong: #3d423e;
+    /* NEW, derived from existing tokens */
+    --todo-pending: rgba(110,110,115,.55);
+    --todo-track: rgba(0,0,0,.09);
+    --page-bg: #e9ebef;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface: #141619; --surface-raised: #1c1f24; --surface-muted: #22262c;
+    --surface-hover: #252930; --surface-selected: #2d323b; --hover-tint: rgba(255,255,255,.06);
+    --text: #eceef1; --text-secondary: #c4c8ce; --muted: #9aa0a6; --text-tertiary: #8c929a;
+    --line: rgba(255,255,255,.1);
+    --accent: #3d8b6b; --accent-soft: rgba(61,139,107,.2);
+    --status-warning: #e0b458; --status-warning-bg: rgba(224,180,88,.14);
+    --focus-ring: 2px solid rgba(236,238,241,.52);
+    --tg-text: #9aa0a6; --tg-text-strong: #d4d8de;
+    --todo-pending: rgba(154,160,166,.5);
+    --todo-track: rgba(255,255,255,.14);
+    --page-bg: #0d0f11;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page-bg); font-family: var(--font-ui); color: var(--text); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; }
+  :focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; display: grid; grid-template-columns: minmax(0, 48rem) minmax(0, 1fr); gap: 28px; align-items: start; }
+  @media (max-width: 1000px) { .page { grid-template-columns: 1fr; } }
+
+  /* ===== window chrome (mockup only) ===== */
+  .window { background: var(--surface); border-radius: 14px; box-shadow: var(--apple-shadow-md), 0 0 0 .5px rgba(0,0,0,.08); overflow: hidden; margin: 0 auto; width: 100%; transition: max-width 280ms var(--apple-spring); }
+  .window.narrow { max-width: 420px; }
+  .titlebar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+  .titlebar .dots { display: flex; gap: 6px; margin-right: 6px; }
+  .titlebar .dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--surface-selected); }
+  .session { --session-content-width: 44rem; display: flex; flex-direction: column; height: 600px; }
+  .feed { flex: 1; overflow: auto; padding: 22px 28px 18px; font-size: var(--font-size-body); line-height: var(--line-height-body); }
+  .window.narrow .feed { padding: 18px 16px 14px; }
+  .dock { flex: none; display: flex; flex-direction: column; padding: 0 0 14px; }
+
+  /* ===== existing feed pieces (simplified) ===== */
+  .user { margin: 0 0 20px auto; width: fit-content; max-width: 82%; background: var(--surface-muted); border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 15px; }
+  .prose { margin: 0 0 12px; }
+  .tg { display: flex; align-items: center; gap: .45rem; margin: 0 0 .4rem; color: var(--tg-text); }
+  .tg svg { width: 15px; height: 15px; flex: none; }
+  .live { display: flex; align-items: center; gap: .45rem; margin: .2rem 0 .4rem; color: var(--tg-text); }
+  .live svg { width: 15px; height: 15px; color: var(--accent); overflow: visible; flex: none; }
+  .trace-track { stroke: currentColor; opacity: .2; }
+  .trace-run { stroke: currentColor; stroke-dasharray: 26 74; stroke-linecap: round; animation: trace 1.7s linear infinite; }
+  .live span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: transparent;
+    background: linear-gradient(90deg, var(--tg-text) 30%, var(--surface-selected) 50%, var(--tg-text) 70%) 0 0 / 220% 100%;
+    -webkit-background-clip: text; background-clip: text; animation: shimmer 1.8s ease-in-out infinite; }
+  .final { margin: .9rem 0 0; }
+  .final ul { margin: .4rem 0 0; padding-left: 1.4rem; }
+  .final code { font-family: var(--font-code); font-size: 12.5px; background: var(--surface-muted); padding: 1px 5px; border-radius: 4px; }
+  .muted-line { margin: .9rem 0 0; color: var(--text-tertiary); }
+  @keyframes trace { to { stroke-dashoffset: -100; } }
+  @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+
+  /* =====================================================================
+     NEW 1 · Step state icons (tray row, tray list)
+     ===================================================================== */
+  .todo-state { flex: none; width: 14px; height: 14px; display: inline-grid; place-items: center; }
+  .todo-state svg { width: 14px; height: 14px; overflow: visible; }
+  .todo-state .disc { fill: transparent; stroke: var(--todo-pending); stroke-width: 1.3; transition: fill 240ms var(--apple-spring), stroke 240ms ease; }
+  .todo-state .dot { fill: var(--accent); transform-origin: 7px 7px; transform: scale(0); transition: transform 260ms var(--apple-spring); }
+  .todo-state .tick { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 9; stroke-dashoffset: 9; transition: stroke-dashoffset 320ms var(--apple-spring) 60ms; }
+  .todo-state .dash { stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; opacity: 0; }
+  [data-status="in_progress"] > .todo-state .disc { stroke: var(--accent); stroke-width: 1.5; }
+  [data-status="in_progress"] > .todo-state .dot { transform: scale(1); }
+  [data-status="completed"] > .todo-state .disc { fill: var(--accent-soft); stroke: transparent; }
+  [data-status="completed"] > .todo-state .tick { stroke-dashoffset: 0; }
+  [data-status="interrupted"] > .todo-state .disc { stroke: var(--muted); stroke-dasharray: 2.2 2; }
+  [data-status="interrupted"] > .todo-state .dash { opacity: 1; }
+
+  /* ===== NEW 2 · Step pips: one segment per step, a continuous bar past 8 steps ===== */
+  .todo-pips { flex: none; display: flex; gap: 3px; width: min(calc(var(--n, 5) * 14px), 96px); }
+  .todo-pips i { flex: 1; height: 4px; border-radius: 2px; background: var(--todo-track); transition: background-color 300ms ease, opacity 300ms ease, flex-grow 300ms var(--apple-spring); }
+  .todo-pips[data-continuous] { gap: 0; width: 96px; border-radius: 2px; overflow: hidden; background: var(--todo-track); }
+  .todo-pips[data-continuous] i { border-radius: 0; }
+  .todo-pips i[data-status="completed"] { background: var(--accent); }
+  .todo-pips i[data-status="in_progress"] { background: var(--accent); opacity: .38; }
+  .todo-pips i[data-status="interrupted"] { background: var(--muted); opacity: .45; }
+
+  /* ===== NEW 3 · Tray, docked above the Composer like .goal-card ===== */
+  .todo-tray {
+    position: relative; z-index: 1; flex: none;
+    width: min(calc(100% - 3.5rem), var(--session-content-width));
+    margin: 0 auto -0.75rem; padding-bottom: .75rem;
+    border: 1px solid var(--line); border-bottom: 0; border-radius: 1rem 1rem 0 0;
+    background: var(--surface); color: var(--text); font-size: var(--font-size-caption);
+    animation: tray-in 240ms var(--apple-spring) both;
+  }
+  .window.narrow .todo-tray, .window.narrow .goal-card, .window.narrow .queued { width: calc(100% - 2rem); }
+  .window.narrow .todo-pips { width: min(calc(var(--n, 5) * 10px), 56px); }
+  .window.narrow .todo-pips[data-continuous] { width: 56px; }
+  .todo-tray[data-leaving] { animation: tray-out 180ms ease forwards; }
+  /* The step text matters most: below 320px the pips give way and the count stays. */
+  .todo-tray { container-type: inline-size; }
+  @container (max-width: 320px) { .todo-pips { display: none !important; } }
+  .todo-tray__summary {
+    display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2.75rem;
+    padding: .25rem .75rem .25rem 1rem; border: 0; border-radius: 1rem 1rem 0 0;
+    background: transparent; color: inherit; text-align: left; cursor: pointer;
+  }
+  .todo-tray__summary:hover { background: var(--hover-tint); }
+  .todo-tray__current { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--font-size-body); line-height: var(--line-height-body); font-weight: 500; }
+  .todo-tray__current.swap { animation: text-in 300ms var(--apple-spring); }
+  .todo-tray[data-ended] .todo-tray__current,
+  .todo-tray[data-current="pending"] .todo-tray__current { color: var(--text-secondary); font-weight: 400; }
+  .todo-tray__more { flex: none; margin-left: -.25rem; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+  .todo-tray__count { flex: none; min-width: 2.25em; text-align: right; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+  .todo-tray__chevron { flex: none; width: 15px; height: 15px; color: var(--muted); transition: transform 160ms ease; }
+  .todo-tray[data-expanded] .todo-tray__chevron { transform: rotate(180deg); }
+  .todo-tray__body { max-height: min(15rem, 30vh); overflow: auto; padding: 0 1rem .375rem 1rem; overscroll-behavior: contain; scrollbar-width: thin; }
+  .todo-tray:not([data-expanded]) .todo-tray__body { display: none; }
+  @keyframes tray-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes tray-out { to { opacity: 0; transform: translateY(4px); } }
+  @keyframes text-in { from { opacity: 0; transform: translateY(5px); filter: blur(1.5px); } to { opacity: 1; transform: none; filter: none; } }
+
+  /* list inside the tray */
+  .todo-list { margin: 0; padding: .125rem 0 0; list-style: none; display: grid; gap: 1px; border-top: 1px solid var(--line); }
+  .todo-list li { display: flex; align-items: flex-start; gap: .625rem; padding: .25rem 0; font-size: var(--font-size-sidebar); line-height: 20px; color: var(--text-secondary); }
+  .todo-list li:first-child { padding-top: .5rem; }
+  .todo-list li > .todo-state { margin-top: 3px; }
+  .todo-list .todo-text { min-width: 0; overflow-wrap: anywhere; transition: color 200ms ease; }
+  .todo-list li[data-status="completed"] { color: var(--text-tertiary); }
+  .todo-list li[data-status="in_progress"] { color: var(--text); font-weight: 500; }
+  .todo-list li[data-status="interrupted"] { color: var(--text); }
+  /* Plan revisions: rows are matched by content, so only real additions and removals move. */
+  .todo-list li.entering { animation: li-in 260ms var(--apple-spring) both; }
+  .todo-list li.leaving { animation: li-out 180ms ease forwards; }
+  @keyframes li-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+  @keyframes li-out { to { opacity: 0; transform: translateX(4px); } }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ===== existing docked siblings (simplified) ===== */
+  .queued, .goal-card {
+    position: relative; z-index: 1; flex: none; width: min(calc(100% - 3.5rem), var(--session-content-width));
+    margin: 0 auto -.75rem; padding-bottom: .75rem; border: 1px solid var(--line); border-bottom: 0;
+    border-radius: 1rem 1rem 0 0; background: var(--surface); font-size: var(--font-size-caption);
+  }
+  .tray-row { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; padding: .25rem .875rem; }
+  .tray-row .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--font-size-body); font-weight: 500; }
+  .tray-row .k { color: var(--muted); }
+  .goal-dot { width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; flex: none; }
+  .goal-dot svg { width: 15px; height: 15px; }
+  .metric { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+
+  .composer, .approval { position: relative; z-index: 2; width: min(calc(100% - 2rem), calc(var(--session-content-width) + 1rem)); margin: 0 auto; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 1.125rem; box-shadow: var(--apple-shadow-sm); }
+  .composer { padding: 12px 14px 10px; }
+  .composer .ph { color: var(--text-tertiary); font-size: var(--font-size-body); min-height: 44px; }
+  .composer .bar { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .composer .stop, .composer .send { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; }
+  .composer .stop { background: var(--text); }
+  .composer .stop i { width: 8px; height: 8px; border-radius: 2px; background: var(--surface-raised); }
+  .composer .send { background: var(--surface-selected); color: var(--muted); font-size: 14px; }
+  .approval { padding: 12px 14px; font-size: 13px; }
+  .approval .h { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
+  .approval .h i { width: 7px; height: 7px; border-radius: 50%; background: var(--status-warning); }
+  .approval code { font-family: var(--font-code); font-size: 12px; background: var(--surface-muted); padding: 2px 6px; border-radius: 5px; }
+  .approval .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .approval .acts span { padding: 4px 12px; border-radius: 8px; background: var(--surface-muted); font-size: 12px; }
+  .approval .acts span:last-child { background: var(--accent); color: #fff; }
+
+  /* ===== notes column ===== */
+  .notes { display: grid; gap: 14px; }
+  .card { background: var(--surface-raised); border-radius: 12px; box-shadow: var(--apple-shadow-sm), 0 0 0 .5px var(--line); padding: 14px 16px; font-size: 13px; line-height: 20px; color: var(--text-secondary); }
+  .card h3 { margin: 0 0 8px; font-size: 13px; color: var(--text); }
+  .card ul { margin: 0; padding-left: 18px; } .card li { margin: 0 0 4px; }
+  .card code { font-family: var(--font-code); font-size: 11.5px; background: var(--surface-muted); padding: 1px 5px; border-radius: 4px; }
+  .scenes { display: grid; gap: 5px; }
+  .scenes button { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 12.5px; text-align: left; border: 0; border-radius: 8px; padding: 6px 10px; background: var(--surface-muted); color: var(--text-secondary); cursor: pointer; }
+  .scenes button:hover { background: var(--surface-selected); }
+  .scenes button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+  .scenes .tag { margin-left: auto; font-size: 11px; color: var(--text-tertiary); }
+  .row-ctl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .seg { display: inline-flex; background: var(--surface-muted); border-radius: 8px; padding: 2px; gap: 2px; }
+  .seg button { font-size: 12px; font-weight: 500; border: 0; background: transparent; color: var(--muted); padding: 3px 10px; border-radius: 6px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface-raised); color: var(--text); box-shadow: var(--apple-shadow-sm); }
+  .btn { border: 1px solid var(--line); background: var(--surface-raised); color: var(--text); border-radius: 8px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: var(--surface-hover); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .legend { display: grid; gap: 6px; }
+  .legend div { display: flex; align-items: center; gap: 10px; }
+  .legend .todo-pips { width: 30px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  td, th { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--text); white-space: nowrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .todo-tray, .todo-tray__current.swap, .trace-run, .live span, .todo-list li.entering, .todo-list li.leaving { animation: none !important; }
+    .todo-state .disc, .todo-state .dot, .todo-state .tick, .todo-pips i, .todo-tray__chevron { transition: none !important; }
+    .live span { color: var(--tg-text); background: none; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <section class="window" id="win" aria-label="设计稿窗口">
+    <div class="titlebar"><span class="dots"><i></i><i></i><i></i></span>给会话列表加项目筛选</div>
+    <div class="session">
+      <div class="feed" id="feed"></div>
+      <div class="dock" id="dock"></div>
+    </div>
+  </section>
+
+  <aside class="notes">
+    <div class="card">
+      <h3>场景</h3>
+      <div class="scenes" id="scenes"></div>
+      <div class="row-ctl">
+        <button class="btn" id="advance" type="button">推进一步</button>
+        <button class="btn" id="replan" type="button">改计划</button>
+        <span class="seg" id="width"><button type="button" data-v="wide" aria-pressed="true">宽</button><button type="button" data-v="narrow" aria-pressed="false">420px</button></span>
+        <span class="seg" id="theme"><button type="button" data-v="light" aria-pressed="true">浅色</button><button type="button" data-v="dark" aria-pressed="false">深色</button></span>
+      </div>
+    </div>
+    <div class="card">
+      <h3>状态</h3>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card">
+      <h3>视觉规格</h3>
+      <table>
+        <tr><th>位置</th><td>只在输入框上方的托盘里显示进度。Feed 不显示任何步骤信息，<code>update_todos</code> 调用整体隐藏</td></tr>
+        <tr><th>托盘</th><td>与 <code>.goal-card</code> 同一停靠语法：顶部 1rem 圆角、无底边、压在输入框下 0.75rem；行高 2.75rem</td></tr>
+        <tr><th>顺序</th><td>排队消息 → 目标 → 步骤 → 输入框</td></tr>
+        <tr><th>收起行</th><td>14px 状态图标 · 当前步骤（14px / 500）· 分段进度（每步 14px，最宽 96px；窄窗口每步 10px，最宽 56px）· 已完成数 · 箭头</td></tr>
+        <tr><th>分段</th><td>4px 高、2px 圆角、3px 间距；已完成 <code>--accent</code>，进行中 <code>--accent</code> 38%，待开始 <code>--todo-track</code>。超过 8 步改为一条连续进度条，按已完成、当前、剩余三段着色</td></tr>
+        <tr><th>展开列表</th><td>顶部 1px 分隔线；13px / 20px；当前项 <code>--text</code> 500；已完成 <code>--text-tertiary</code>，不加删除线；最高 <code>min(15rem, 30vh)</code></td></tr>
+        <tr><th>动效</th><td>只在状态变化时动：打勾 320ms、分段着色 300ms、文字切换 300ms。常驻动画只留给实时活动行</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>交互规则</h3>
+      <ul>
+        <li>托盘在当前 Run 第一次写出清单时出现，默认收起；展开状态按 Session 记住。</li>
+        <li>整行是一个按钮（<code>aria-expanded</code>），没有其他操作，不能编辑。</li>
+        <li>等待审批、等待回答时临时收起。</li>
+        <li>Run 成功结束：托盘淡出，即使模型没勾完，以最终回答为准。</li>
+        <li>Run 被停止、失败或中断：托盘留下，显示“停在 …”，直到下一条消息开始新的 Run。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>不按序与改计划</h3>
+      <ul>
+        <li>列表顺序只是计划顺序。分段按步骤位置着色，先做完后面的步骤时，就是不连续的分段。</li>
+        <li>多个步骤同时进行：摘要显示列表中第一个，后面加“+N”。</li>
+        <li>没有进行中的步骤：摘要显示下一个待开始的步骤，降为常规字重。</li>
+        <li>改计划：按步骤内容对应新旧两版。保留的步骤原地变色，新增的淡入，删除的淡出，不按位置对错行。</li>
+        <li>摘要文字每次至少停留 1.2 秒，连续更新只显示最新一次，避免闪烁。</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<script>
+const BASE = ["梳理现有筛选逻辑", "给 session/list 增加 projectId 参数", "更新侧栏筛选菜单", "补充行为测试", "运行定向测试"];
+const REVISED = ["梳理现有筛选逻辑", "给 session/list 增加 projectId 参数", "确认分页参数", "更新侧栏筛选菜单", "补充并运行行为测试"];
+const LONG = ["梳理现有筛选逻辑", "确认分页参数", "扩展 session/list 协议", "更新 Python DTO", "同步 Fixture", "更新侧栏筛选菜单", "补全空状态", "补充 Runtime 测试", "补充行为测试", "运行定向测试", "检查窄窗口", "更新当前文档"];
+const ICON = {
+  state: '<span class="todo-state" aria-hidden="true"><svg viewBox="0 0 14 14"><circle class="disc" cx="7" cy="7" r="6"/><circle class="dot" cx="7" cy="7" r="2.6"/><path class="tick" d="M4.2 7.2 6.2 9.1 9.9 5"/><path class="dash" d="M4.6 7h4.8"/></svg></span>',
+  chevron: '<svg class="todo-tray__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 6 4.5 4.5 4.5-4.5"/></svg>',
+  tool: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M5 6.5h6M5 9.5h4" stroke-linecap="round"/></svg>',
+  mark: '<svg viewBox="0 0 16 16" fill="none" stroke-width="1.5" aria-hidden="true"><path class="trace-track" pathLength="100" d="M4 2.5h8l1.5 1.5v8L12 13.5H4L2.5 12V4z"/><path class="trace-run" pathLength="100" d="M4 2.5h8l1.5 1.5v8L12 13.5H4L2.5 12V4z"/></svg>',
+  goal: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.2"/></svg>',
+};
+const c = "completed", p = "pending", ip = "in_progress", x = "interrupted";
+const LABEL = { completed: "已完成", in_progress: "进行中", pending: "待开始", interrupted: "已中断" };
+const TOOLS = ["读取 4 个文件", "编辑 2 个文件", "编辑 1 个文件", "编辑 3 个文件", "新增 1 个测试文件", "运行 1 条命令"];
+const S = (texts, statuses) => texts.map((text, i) => ({ text, status: statuses[i] }));
+
+const scenes = [
+  { name: "进行中", tag: "默认收起", list: () => S(BASE, [c, c, ip, p, p]) },
+  { name: "展开清单", tag: "点击托盘", expanded: true, list: () => S(BASE, [c, c, ip, p, p]) },
+  { name: "不按顺序", tag: "两项进行中", expanded: true, list: () => S(BASE, [c, ip, ip, c, p]) },
+  { name: "中途改计划", tag: "点“改计划”", expanded: true, list: () => S(BASE, [c, c, ip, p, p]) },
+  { name: "与目标、排队消息叠放", tag: "目标模式", stacked: true, list: () => S(BASE, [c, c, c, ip, p]) },
+  { name: "等待审批", tag: "临时收起", approval: true, list: () => S(BASE, [c, c, c, ip, p]) },
+  { name: "步骤较多", tag: "12 步", list: () => S(LONG, LONG.map((_, i) => i < 7 ? c : i === 7 ? ip : p)) },
+  { name: "成功结束", tag: "没勾完也淡出", finished: true, list: () => S(BASE, [c, c, c, c, p]) },
+  { name: "用户停止", tag: "托盘留下", stopped: true, list: () => S(BASE, [c, c, c, x, p]) },
+];
+let cur = 0, state = [], ended = false, lastSwap = 0, swapTimer = null;
+
+/* Rows are matched by content (plus occurrence), never by position. */
+function keyed(items) {
+  const seen = new Map();
+  return items.map(it => { const n = (seen.get(it.text) || 0) + 1; seen.set(it.text, n); return it.text + "#" + n; });
+}
+function summary(items) {
+  const done = items.filter(i => i.status === c).length;
+  const active = items.filter(i => i.status === ip || i.status === x);
+  if (active.length) return { done, status: active[0].status, text: (active[0].status === x ? "停在 " : "") + active[0].text, more: active.length - 1 };
+  if (done === items.length) return { done, status: c, text: "全部完成", more: 0 };
+  return { done, status: p, text: items.find(i => i.status === p).text, more: 0 };
+}
+function pipsHTML(items) {
+  if (items.length <= 8) return `<span class="todo-pips" style="--n:${items.length}" aria-hidden="true">${items.map(it => `<i data-status="${it.status}"></i>`).join("")}</span>`;
+  // Past 8 steps a segment gets too thin to read: one bar, split into done / current / rest.
+  const count = st => items.filter(it => it.status === st).length;
+  const active = count(ip) + count(x);
+  return `<span class="todo-pips" data-continuous aria-hidden="true"><i data-status="${c}" style="flex-grow:${count(c)}"></i><i data-status="${count(x) ? x : ip}" style="flex-grow:${active}"></i><i data-status="${p}" style="flex-grow:${count(p)}"></i></span>`;
+}
+function liHTML(it, key) {
+  return `<li data-key="${key}" data-status="${it.status}">${ICON.state}<span class="todo-text">${it.text}</span><span class="sr">，${LABEL[it.status]}</span></li>`;
+}
+function ariaLabel(s, total) { return `已完成 ${s.done} / ${total} 步，${s.text}${s.more ? `，另有 ${s.more} 步进行中` : ""}`; }
+function trayHTML(items, { expanded, ended }) {
+  const s = summary(items), keys = keyed(items);
+  return `<section class="todo-tray" aria-label="步骤进度" data-current="${s.status}" ${expanded ? "data-expanded" : ""} ${ended ? "data-ended" : ""}>
+    <button type="button" class="todo-tray__summary" aria-expanded="${!!expanded}" aria-controls="todo-body" aria-label="${ariaLabel(s, items.length)}">
+      <span class="todo-tray__lead" data-status="${s.status}" style="display:contents">${ICON.state}</span>
+      <span class="todo-tray__current">${s.text}</span>
+      <span class="todo-tray__more" ${s.more ? "" : "hidden"}>+${s.more}</span>
+      ${pipsHTML(items)}
+      <span class="todo-tray__count">${s.done}/${items.length}</span>
+      ${ICON.chevron}
+    </button>
+    <div class="todo-tray__body" id="todo-body"><ol class="todo-list">${items.map((it, i) => liHTML(it, keys[i])).join("")}</ol></div>
+  </section>`;
+}
+
+function feedHTML(s) {
+  let h = `<div class="user">给会话列表加按项目筛选，并补上测试。</div><p class="prose">先看现有列表和筛选逻辑。</p>`;
+  const done = state.filter(i => i.status === c).length;
+  const n = s.finished ? 6 : Math.min(done + 1, 5);
+  for (let i = 0; i < n; i++) h += `<div class="tg">${ICON.tool}<span>${TOOLS[i]}</span></div>`;
+  if (s.finished) {
+    h += `<div class="final">已完成项目筛选：<ul><li><code>session/list</code> 支持 <code>projectId</code>，并与游标分页一起使用。</li><li>侧栏筛选菜单增加“按项目”分组，新增 6 个行为测试。</li><li>定向测试没有运行：需要先安装 <code>@testing-library/user-event</code>，这一步需要你批准联网。</li></ul></div>`;
+  } else if (s.stopped) {
+    h += `<p class="muted-line">已停止。</p>`;
+  } else {
+    h += `<div class="live">${ICON.mark}<span>${s.approval ? "等待审批" : "正在编辑 SessionList.tsx"}</span></div>`;
+  }
+  return h;
+}
+function dockHTML(s) {
+  let h = "";
+  if (s.stacked) {
+    h += `<div class="queued"><div class="tray-row"><span class="k">1</span><span class="t">搜索也加上同样的项目筛选</span><span class="k">编辑</span></div></div>`;
+    h += `<div class="goal-card"><div class="tray-row"><span class="goal-dot">${ICON.goal}</span><span class="t">会话列表与搜索都支持按项目筛选，测试全部通过</span><span class="metric">2 轮</span></div></div>`;
+  }
+  // A Run that succeeds drops the tray even with unchecked steps; the final reply is authoritative.
+  if (!s.finished) h += trayHTML(state, { expanded: s.expanded && !s.approval, ended: s.stopped });
+  const idle = s.finished || s.stopped;
+  h += s.approval
+    ? `<div class="approval"><div class="h"><i></i>需要审批</div>运行 <code>pnpm add -D @testing-library/user-event</code>，需要联网。<div class="acts"><span>拒绝</span><span>批准</span></div></div>`
+    : `<div class="composer"><div class="ph">${idle ? "继续输入…" : "补充说明…"}</div><div class="bar"><span>DeepSeek V4.1 Flash · 替我审批</span>${idle ? '<span class="send">↑</span>' : '<span class="stop"><i></i></span>'}</div></div>`;
+  return h;
+}
+
+/* Summary text stays at least 1.2s; a burst of updates shows only the latest. */
+function setSummaryText(tray, text) {
+  const el = tray.querySelector(".todo-tray__current");
+  clearTimeout(swapTimer);
+  if (el.textContent === text) return;
+  swapTimer = setTimeout(() => {
+    el.textContent = text; el.classList.remove("swap"); void el.offsetWidth; el.classList.add("swap"); lastSwap = Date.now();
+  }, Math.max(0, lastSwap + 1200 - Date.now()));
+}
+function update(next) {
+  const tray = document.querySelector(".todo-tray");
+  if (!tray) return;
+  const ol = tray.querySelector(".todo-list"), keys = keyed(next);
+  const old = new Map([...ol.querySelectorAll("li:not(.leaving)")].map(li => [li.dataset.key, li]));
+  for (const [k, li] of old) if (!keys.includes(k)) { li.classList.add("leaving"); setTimeout(() => li.remove(), 180); }
+  let prev = null;
+  next.forEach((it, i) => {
+    let li = old.get(keys[i]);
+    if (!li) {
+      const t = document.createElement("template"); t.innerHTML = liHTML(it, keys[i]);
+      li = t.content.firstElementChild; li.classList.add("entering");
+    }
+    li.dataset.status = it.status;
+    li.querySelector(".sr").textContent = "，" + LABEL[it.status];
+    prev ? prev.after(li) : ol.prepend(li);
+    prev = li;
+  });
+  state = next;
+  const s = summary(next);
+  tray.dataset.current = s.status;
+  tray.querySelector(".todo-tray__lead").dataset.status = s.status;
+  const more = tray.querySelector(".todo-tray__more"); more.hidden = !s.more; more.textContent = "+" + s.more;
+  tray.querySelector(".todo-pips").outerHTML = pipsHTML(next);
+  tray.querySelector(".todo-tray__count").textContent = `${s.done}/${next.length}`;
+  tray.querySelector(".todo-tray__summary").setAttribute("aria-label", ariaLabel(s, next.length));
+  setSummaryText(tray, s.text);
+}
+
+function render() {
+  const s = scenes[cur];
+  state = s.list(); ended = false; lastSwap = 0; clearTimeout(swapTimer);
+  document.getElementById("feed").innerHTML = feedHTML(s);
+  document.getElementById("dock").innerHTML = dockHTML(s);
+  const feed = document.getElementById("feed"); feed.scrollTop = feed.scrollHeight;
+  const frozen = !!(s.finished || s.stopped || s.approval);
+  document.getElementById("advance").disabled = frozen;
+  document.getElementById("replan").disabled = frozen;
+  bind();
+}
+function bind() {
+  const tray = document.querySelector(".todo-tray");
+  if (!tray) return;
+  const btn = tray.querySelector(".todo-tray__summary");
+  btn.onclick = () => {
+    const open = !tray.hasAttribute("data-expanded");
+    tray.toggleAttribute("data-expanded", open);
+    btn.setAttribute("aria-expanded", open);
+    scenes[cur].expanded = open;
+  };
+}
+function addToolLine(label) {
+  const live = document.querySelector(".live");
+  if (live) live.insertAdjacentHTML("beforebegin", `<div class="tg">${ICON.tool}<span>${label}</span></div>`);
+  const feed = document.getElementById("feed"); feed.scrollTop = feed.scrollHeight;
+}
+function advance() {
+  if (!document.querySelector(".todo-tray") || ended) return;
+  const next = state.map(it => ({ ...it }));
+  const i = next.findIndex(it => it.status === ip);
+  if (i < 0) return;
+  next[i].status = c;
+  if (!next.some(it => it.status === ip)) { const j = next.findIndex(it => it.status === p); if (j >= 0) next[j].status = ip; }
+  update(next);
+  addToolLine("编辑 1 个文件");
+  if (next.every(it => it.status === c)) {
+    ended = true;
+    document.getElementById("advance").disabled = true;
+    document.getElementById("replan").disabled = true;
+    setTimeout(() => { // The Run ends: the tray leaves and the reply takes over.
+      const tray = document.querySelector(".todo-tray"), live = document.querySelector(".live");
+      live && live.remove();
+      document.getElementById("feed").insertAdjacentHTML("beforeend", `<div class="final">已完成。</div>`);
+      tray.setAttribute("data-leaving", "");
+      setTimeout(() => tray.remove(), 200);
+    }, 1600);
+  }
+}
+function replan() {
+  if (!document.querySelector(".todo-tray") || ended) return;
+  // Keep known steps' status; the new step starts now, so the old current step goes back to waiting.
+  const prev = new Map(state.map(it => [it.text, it.status]));
+  update(REVISED.map(text => ({ text, status: text === "确认分页参数" ? ip : prev.get(text) === ip ? p : (prev.get(text) || p) })));
+  addToolLine("搜索 2 处调用");
+}
+
+function scenesUI() {
+  const box = document.getElementById("scenes");
+  box.innerHTML = scenes.map((s, i) => `<button type="button" aria-pressed="${i === cur}" data-i="${i}">${s.name}<span class="tag">${s.tag}</span></button>`).join("");
+  box.querySelectorAll("button").forEach(b => b.onclick = () => { cur = +b.dataset.i; scenesUI(); render(); });
+}
+function seg(id, fn) {
+  const el = document.getElementById(id);
+  el.querySelectorAll("button").forEach(b => b.onclick = () => {
+    el.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); fn(b.dataset.v);
+  });
+}
+seg("width", v => document.getElementById("win").classList.toggle("narrow", v === "narrow"));
+seg("theme", v => document.documentElement.dataset.theme = v);
+document.getElementById("advance").onclick = advance;
+document.getElementById("replan").onclick = replan;
+document.getElementById("legend").innerHTML = [p, ip, c, x].map(st =>
+  `<div><span data-status="${st}" style="display:contents">${ICON.state}</span><span class="todo-pips"><i data-status="${st}"></i></span><span>${LABEL[st]}</span></div>`).join("");
+scenesUI(); render();
+</script>
+</body>
+</html>

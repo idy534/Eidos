@@ -2954,6 +2954,15 @@ def _model_from_environment() -> ModelClient | None:
             }),)),
             ModelResponse(text="目标测试已完成。"),
         ])
+    if fixture == "todos":
+        return ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall("fake-todos-1", "update_todos", {"items": [
+                {"content": "梳理现有筛选逻辑", "status": "completed"},
+                {"content": "补充行为测试", "status": "in_progress"},
+                {"content": "运行定向测试", "status": "pending"},
+            ]}),)),
+            ModelResponse(text="步骤测试已完成。"),
+        ])
     if fixture == "team":
         # The lead proposes; every later call (lead, member, wakes) answers with text, so their order does not matter.
         return ScriptedModel([

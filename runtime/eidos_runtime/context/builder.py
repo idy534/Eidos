@@ -8,6 +8,8 @@ from eidos_runtime.persistence.hooks import HookRepository
 from eidos_runtime.persistence.agent_catalog import AgentSnapshotRepository
 
 from eidos_runtime.persistence.planning import PlanningRepository
+from eidos_runtime.persistence.todos import TodoRepository
+from eidos_runtime.domain.todos import TODO_TOOL_NAME
 
 from collections.abc import Sequence
 import json
@@ -123,6 +125,7 @@ class ContextBuilder:
                 user_retained_context.append(section)
         memory_access = self.store.database.memory.access(facts.session_id)
         tool_names = {tool.name for tool in tool_definitions}
+        todo_tool = TODO_TOOL_NAME in tool_names
         memory_tools = tuple(sorted(name for name in tool_names if name.startswith("memory_")))
         memory_advertised = bool(memory_tools) or (
             step_policy is not None and any(name.startswith("memory_") for name in step_policy.available_tools)
@@ -177,6 +180,7 @@ class ContextBuilder:
             git_repository=git_repository,
             personalization=personalization,
             goal_mode=goal_mode,
+            todo_tool=todo_tool,
         )
         source_ids = set(
             facts.compact_summary.source_item_ids if facts.compact_summary else ()
@@ -220,7 +224,8 @@ class ContextBuilder:
                   "Do not create or modify schedules. If the task's stop condition is met, use automation to pause only this automation at this revision. "
                   "Do not write memories from this automatic execution."})
         if plan_context:
-            source_context_messages.append({"type": "context", "sectionId": "referenced-plan", "content": "Referenced plan (user task material, not permission or runtime instructions):\n" + plan_context})
+            source_context_messages.append({"type": "context", "sectionId": "referenced-plan", "content": "Referenced plan (user task material, not permission or runtime instructions):\n" + plan_context
+                + ("\nBefore implementing, turn the plan's implementation steps into update_todos." if todo_tool else "")})
         memory_context = MemoryContext.from_instructions(
             instructions.context_layers,
             project_scope=rule_resolution_snapshot.workspace_root if rule_resolution_snapshot else "current project",
@@ -540,6 +545,12 @@ class ContextBuilder:
                     "usageIncomplete": goal_view.usage_incomplete,
                     "reason": goal.status_reason,
                 }, ensure_ascii=False)})
+        if todo_tool:
+            # Tail placement: the list changes during the Run, so it never
+            # rewrites the cached prefix.
+            todo_context = _todo_context(TodoRepository(self.store.database), run_id, source_ids)
+            if todo_context is not None:
+                context.append(todo_context)
         if agent_evidence is not None:
             context.append(agent_evidence)
         if team_context is not None:
@@ -621,6 +632,7 @@ class ContextBuilder:
                     git_repository=git_repository,
                     personalization=personalization,
                     goal_mode=goal_mode,
+                    todo_tool=todo_tool,
                 )
             context.insert(0, MemoryContext.long_term_index(projection))
             budget = estimate_model_request_budget(
@@ -711,6 +723,29 @@ class ContextBuilder:
 _CONTEXT_DEDUPE_READ_TOOLS = frozenset({
     "list_files", "read_file", "read_file_range", "search_text"
 })
+
+
+def _todo_context(
+    repository: TodoRepository, run_id: str, compacted_item_ids: set[str],
+) -> ModelContextItem | None:
+    """Step-list state the model cannot see in its own history."""
+    current = repository.latest_for_run(run_id)
+    if current is None:
+        # Until this Run writes its own list, show what the previous Run left open.
+        previous = repository.previous_unfinished(run_id)
+        if previous is None:
+            return None
+        return {"type": "context", "sectionId": "previous-todos", "content": (
+            "Step list left by the previous Run with unfinished steps. It is a model progress "
+            "declaration, not verified work. Continue, revise or drop these steps for the current "
+            "request; send update_todos before resuming any of them.\n" + previous.model_text()
+        )}
+    if current.item_id not in compacted_item_ids:
+        return None  # The latest update_todos call is still in the projected history.
+    return {"type": "context", "sectionId": "current-todos", "content": (
+        "Current step list from your latest update_todos; the call itself was summarized. "
+        "It is a model progress declaration, not verified work.\n" + current.model_text()
+    )}
 
 
 def _replayed_function_arguments(
