@@ -31,6 +31,8 @@ const gitDiffArguments: Parameters<EidosRuntimeAPI["readSessionGitDiff"]> = [
 void test("IPC channel object provides central authoritative channels", () => {
   assert.equal(IPC.RUNTIME_GET_STATUS, "runtime:get-status");
   assert.equal(IPC.RUNTIME_HEALTH, "runtime:health");
+  assert.equal(IPC.KEEP_AWAKE_READ, "keep-awake:read");
+  assert.equal(IPC.KEEP_AWAKE_SAVE, "keep-awake:save");
   assert.equal(IPC.RUN_START, "run:start");
   assert.equal(IPC.RUN_CANCEL, "run:cancel");
   assert.equal(IPC.RUN_REVISE, "run:revise");

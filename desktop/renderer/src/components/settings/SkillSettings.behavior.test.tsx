@@ -71,6 +71,7 @@ function setRuntime(readSkillDetail: ReturnType<typeof vi.fn>, showItemInFolder 
     readSkillDetail,
     showItemInFolder,
     readShellEnvironment: vi.fn().mockResolvedValue({ revision: 0, policy: { inherit: "all" } }),
+    readKeepAwake: vi.fn().mockResolvedValue({ enabled: true }),
     getResourceStatus: vi.fn().mockResolvedValue({
       available: true,
       directory: "/Users/test/Eidos/Resource",

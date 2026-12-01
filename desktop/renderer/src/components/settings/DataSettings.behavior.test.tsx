@@ -53,6 +53,7 @@ describe("B3-3 Settings diagnostics, restore, restart and resource cleanup", () 
         getResourceStatus: vi.fn().mockResolvedValue({ available: false, directory: "", packs: [] }),
         readShellEnvironment: vi.fn().mockResolvedValue({ revision: 0, policy: { inherit: "all" } }),
         readGuardrails: vi.fn().mockResolvedValue({ revision: 0, settings: { goal: {}, automation: {} } }),
+        readKeepAwake: vi.fn().mockResolvedValue({ enabled: true }),
         backupData: vi.fn(),
         restoreData: vi.fn(),
         restartRuntime,
