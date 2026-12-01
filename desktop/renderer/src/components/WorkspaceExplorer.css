@@ -104,7 +104,7 @@
   user-select: none;
 }
 
-.workspace-tree-row:hover { background: rgba(0, 0, 0, 0.035); }
+.workspace-tree-row:hover { background: rgb(var(--ink-rgb) / 0.04); }
 
 .workspace-tree-row.is-selected { background: var(--surface-selected); }
 
@@ -263,7 +263,7 @@
   box-shadow: none;
 }
 
-.workspace-preview-tab-close:hover { background: rgba(0, 0, 0, 0.06); }
+.workspace-preview-tab-close:hover { background: rgb(var(--ink-rgb) / 0.06); }
 
 .workspace-preview { min-height: 100%; }
 
@@ -290,7 +290,7 @@
 
 .workspace-preview-unavailable strong { color: var(--text); font-weight: 600; }
 
-.workspace-preview-notice { margin: 0; padding: 0.45rem 1rem; background: #f5eddd; color: #6f5b38; font-size: var(--font-size-caption); }
+.workspace-preview-notice { margin: 0; padding: 0.45rem 1rem; background: var(--status-warning-bg); color: var(--status-warning); font-size: var(--font-size-caption); }
 
 .workspace-markdown-preview { max-width: 54rem; padding: 1.5rem 2rem 4rem; }
 
@@ -402,7 +402,7 @@
 
 .workspace-tree-root-control:hover,
 .workspace-tree-root-control:has(select:focus-visible) {
-  background: rgba(0, 0, 0, 0.045);
+  background: rgb(var(--ink-rgb) / 0.045);
 }
 
 .workspace-tree-root-control:has(select:open) {

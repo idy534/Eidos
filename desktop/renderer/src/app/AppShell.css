@@ -111,7 +111,7 @@
   align-items: center;
   padding: 0.85rem 1.75rem;
   border-bottom: 1px solid var(--line);
-  background: rgba(248, 249, 251, 0.90);
+  background: rgb(var(--surface-rgb) / 0.90);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   z-index: 5;
@@ -244,9 +244,9 @@
   align-items: center;
   width: min(100%, 26rem);
   padding: 2.5rem 2rem;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid rgb(var(--ink-rgb) / 0.08);
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.85);
+  background: rgb(var(--paper-rgb) / 0.85);
   backdrop-filter: blur(25px) saturate(180%);
   box-shadow: var(--apple-shadow-lg);
 }

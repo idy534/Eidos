@@ -24,7 +24,7 @@
   box-sizing: border-box;
   padding: 0 1.5rem;
   border-bottom: 1px solid var(--line);
-  background: rgba(248, 249, 251, 0.90);
+  background: rgb(var(--surface-rgb) / 0.90);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   z-index: 10;
@@ -161,7 +161,7 @@
 
 .automation-create-btn:hover {
   background: var(--surface-hover);
-  border-color: rgba(0, 0, 0, 0.12);
+  border-color: rgb(var(--ink-rgb) / 0.12);
 }
 
 .automation-create-btn:active {
@@ -258,7 +258,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #246845;
+  background: var(--accent);
   flex-shrink: 0;
   margin-right: 2px;
 }
@@ -361,7 +361,7 @@
 .automation-template-card:hover {
   transform: translateY(-2px);
   box-shadow: var(--apple-shadow-md);
-  border-color: rgba(46, 98, 76, 0.28);
+  border-color: rgb(var(--accent-rgb) / 0.28);
 }
 
 .automation-template-card:active {
@@ -463,21 +463,21 @@
 }
 
 .automation-status-badge--active {
-  background: #eaf5ee;
-  color: #246845;
-  border-color: rgba(36, 104, 69, 0.2);
+  background: var(--status-success-bg);
+  color: var(--status-success);
+  border-color: color-mix(in srgb, var(--status-success) 24%, transparent);
 }
 
 .automation-status-badge--paused {
-  background: #f0f0f3;
-  color: #50555c;
-  border-color: rgba(80, 85, 92, 0.15);
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral);
+  border-color: var(--line);
 }
 
 .automation-status-badge--ended {
-  background: #e9f2f9;
-  color: #235882;
-  border-color: rgba(35, 88, 130, 0.2);
+  background: var(--status-info-bg);
+  color: var(--status-info);
+  border-color: color-mix(in srgb, var(--status-info) 24%, transparent);
 }
 
 .automation-detail-actions {
@@ -494,9 +494,9 @@
 
 .automation-pause-banner {
   padding: 0.75rem 1rem;
-  background: #fcf6e8;
-  color: #8a6723;
-  border: 1px solid rgba(138, 103, 35, 0.18);
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+  border: 1px solid color-mix(in srgb, var(--status-warning) 24%, transparent);
   border-radius: 8px;
   font-size: 13px;
   margin: 0;
@@ -643,7 +643,7 @@
 }
 
 .automation-form select:hover:not(:disabled) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
   background-color: var(--surface-raised);
 }
 
@@ -785,7 +785,7 @@
   line-height: 1.4;
   padding: 0.3rem 0.45rem;
   border-radius: 6px;
-  background: var(--surface-secondary, rgba(0, 0, 0, 0.03));
+  background: var(--surface-secondary, rgb(var(--ink-rgb) / 0.03));
 }
 
 .automation-preview-popover-num {

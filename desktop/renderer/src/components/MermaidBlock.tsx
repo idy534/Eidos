@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import mermaid from "mermaid";
 import { DropdownMenu } from "./DropdownMenu.js";
 import { formatPlatformShortcut } from "../platform.js";
+import { resolveTheme, subscribeResolvedTheme, type ResolvedTheme } from "../theme.js";
 import { Tooltip } from "./Tooltip.js";
 import {
   CopyIcon,
@@ -18,7 +19,8 @@ import {
 } from "./MenuIcons.js";
 
 
-let mermaidInitialized = false;
+let mermaidInitializedTheme: ResolvedTheme | null = null;
+let mermaidRenderQueue = Promise.resolve();
 
 function cleanStrayMermaidElements(containerId: string) {
   if (typeof document === "undefined") return;
@@ -308,77 +310,86 @@ export function MermaidModal({
 export const MermaidBlock = memo(function MermaidBlock({ code }: { code: string }) {
   const rawId = useId();
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const [svg, setSvg] = useState<string | undefined>(() => mermaidSvgCache.get(code));
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme());
+  const cacheKey = `${resolvedTheme}:${code}`;
+  const [svg, setSvg] = useState<string | undefined>(() => mermaidSvgCache.get(cacheKey));
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   useEffect(() => {
-    const cached = mermaidSvgCache.get(code);
+    setResolvedTheme(resolveTheme());
+    return subscribeResolvedTheme(setResolvedTheme);
+  }, []);
+
+  useEffect(() => {
+    const cached = mermaidSvgCache.get(cacheKey);
     if (cached) {
       setSvg(cached);
       setError(undefined);
       return;
     }
 
-    if (!mermaidInitialized) {
-      mermaid.initialize({
-        startOnLoad: false,
-        securityLevel: "loose",
-        theme: "neutral",
-        fontFamily: "var(--font-ui)",
-        suppressErrorRendering: true,
-        flowchart: {
-          rankSpacing: 28,
-          nodeSpacing: 24,
-          padding: 8,
-          curve: "basis",
-          useMaxWidth: false,
-        },
-        sequence: { useMaxWidth: false },
-        gitGraph: { useMaxWidth: false },
-        state: { useMaxWidth: false },
-        class: { useMaxWidth: false },
-        er: { useMaxWidth: false },
-        themeVariables: {
-          fontSize: "13px",
-          edgeLabelBackground: "transparent",
-        },
-      });
-      mermaidInitialized = true;
-    }
     let active = true;
     setError(undefined);
-    const containerId = `mermaid_${id}`;
+    const containerId = `mermaid_${id}_${resolvedTheme}`;
 
     async function renderChart() {
+      if (!active) return;
       try {
+        if (mermaidInitializedTheme !== resolvedTheme) {
+          mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: "loose",
+            theme: resolvedTheme === "dark" ? "dark" : "neutral",
+            fontFamily: "var(--font-ui)",
+            suppressErrorRendering: true,
+            flowchart: {
+              rankSpacing: 28,
+              nodeSpacing: 24,
+              padding: 8,
+              curve: "basis",
+              useMaxWidth: false,
+            },
+            sequence: { useMaxWidth: false },
+            gitGraph: { useMaxWidth: false },
+            state: { useMaxWidth: false },
+            class: { useMaxWidth: false },
+            er: { useMaxWidth: false },
+            themeVariables: {
+              fontSize: "13px",
+              edgeLabelBackground: "transparent",
+            },
+          });
+          mermaidInitializedTheme = resolvedTheme;
+        }
         const isValid = await mermaid.parse(code, { suppressErrors: true });
+        if (!active) return;
         if (!isValid) {
-          if (active) setError("图表语法有误或正在生成中");
-          cleanStrayMermaidElements(containerId);
+          setError("图表语法有误或正在生成中");
           return;
         }
 
         const { svg: renderedSvg } = await mermaid.render(containerId, code);
-        mermaidSvgCache.set(code, renderedSvg);
         if (active) {
+          mermaidSvgCache.set(cacheKey, renderedSvg);
           setSvg(renderedSvg);
           setError(undefined);
         }
       } catch (err) {
         if (active) setError(String(err));
+      } finally {
         cleanStrayMermaidElements(containerId);
       }
     }
 
-    void renderChart();
+    // Mermaid queues parse and render separately, while initialize changes global state immediately.
+    mermaidRenderQueue = mermaidRenderQueue.then(renderChart);
 
     return () => {
       active = false;
-      cleanStrayMermaidElements(containerId);
     };
-  }, [id, code]);
+  }, [id, code, cacheKey, resolvedTheme]);
 
   const handleCopy = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {

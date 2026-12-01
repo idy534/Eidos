@@ -47,7 +47,7 @@
   box-sizing: border-box;
   padding: 0 1.5rem;
   border-bottom: 1px solid var(--line);
-  background: rgba(248, 249, 251, 0.90);
+  background: rgb(var(--surface-rgb) / 0.90);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   z-index: 10;
@@ -92,7 +92,7 @@
   font-family: var(--font-code);
   font-size: var(--font-size-xs);
   color: var(--muted);
-  background: rgba(0, 0, 0, 0.02);
+  background: rgb(var(--ink-rgb) / 0.02);
 }
 
 .settings-page-body {
@@ -233,7 +233,7 @@
   font-weight: 550;
   line-height: 1.2;
   color: var(--muted);
-  background: rgba(0, 0, 0, 0.06);
+  background: rgb(var(--ink-rgb) / 0.06);
 }
 
 .settings-nav-badge--danger {
@@ -383,7 +383,7 @@
 
 .model-dialog-fields input:hover:not(:disabled),
 .model-select-control:hover:not(:has(select:disabled)) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
 }
 
 .model-dialog-fields input:focus,
@@ -513,7 +513,7 @@
 
 .model-dialog-fields select:not(.model-select-control select):hover:not(:disabled),
 .mcp-create-body select:hover:not(:disabled) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
 }
 
 .mcp-create-body input:focus,
@@ -551,7 +551,7 @@
 }
 
 .mcp-create-type-button:hover:not(:disabled) {
-  border-color: rgba(49, 95, 74, 0.45);
+  border-color: rgb(var(--accent-rgb) / 0.45);
 }
 
 .mcp-create-type-button.is-active,
@@ -593,7 +593,7 @@
 }
 
 .stat-badge--active {
-  border-color: rgba(49, 95, 74, 0.25);
+  border-color: rgb(var(--accent-rgb) / 0.25);
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -685,7 +685,7 @@
   background: transparent;
   color: var(--primary-action-icon);
   border: none;
-  border-left: 1px solid rgba(46, 98, 76, 0.16);
+  border-left: 1px solid rgb(var(--accent-rgb) / 0.16);
   border-radius: 0;
   padding: 0 8px;
   min-width: 26px;

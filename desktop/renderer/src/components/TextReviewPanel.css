@@ -27,7 +27,7 @@
   padding: 0.45rem 0.75rem;
   color: var(--status-danger);
   background: var(--status-danger-bg);
-  border: 1px solid rgba(158, 53, 43, 0.18);
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
   font-size: var(--font-size-xs);
   line-height: 1.4;
 }

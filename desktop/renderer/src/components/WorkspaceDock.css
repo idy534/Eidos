@@ -718,7 +718,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   gap: 0.4rem;
   padding: 0.25rem 0.65rem;
   border-bottom: 0;
-  background: rgba(244, 245, 248, 0.90);
+  background: rgb(var(--dock-bg-rgb) / 0.90);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   -webkit-app-region: drag;
@@ -815,7 +815,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   font-size: 0.9rem;
 }
 
-.workspace-dock__tab-close:hover { background: rgba(0, 0, 0, 0.06); }
+.workspace-dock__tab-close:hover { background: rgb(var(--ink-rgb) / 0.06); }
 
 .workspace-dock__add .dropdown-trigger,
 .workspace-dock__actions .icon-button {

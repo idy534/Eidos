@@ -1082,7 +1082,7 @@ function ShikiPreview({ code, language, onReady }: { code: string; language?: st
       try {
         const rendered = await codeToHtml(code, {
           lang: targetLang,
-          theme: "github-light-default",
+          themes: { light: "github-light-default", dark: "github-dark-default" },
           transformers: [{
             name: "eidos-preview-source-lines",
             line(node, line) { node.properties["data-source-line"] = line; },
@@ -1093,7 +1093,7 @@ function ShikiPreview({ code, language, onReady }: { code: string; language?: st
         try {
           const fallback = await codeToHtml(code, {
             lang: "text",
-            theme: "github-light-default",
+            themes: { light: "github-light-default", dark: "github-dark-default" },
             transformers: [{
               name: "eidos-preview-source-lines",
               line(node, line) { node.properties["data-source-line"] = line; },

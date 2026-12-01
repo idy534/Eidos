@@ -1,7 +1,6 @@
 :root {
-  color-scheme: light;
   font-family: var(--font-ui);
-  color: #1d1d1f;
+  color: var(--text);
   background: transparent;
   font-synthesis: none;
   text-rendering: optimizeLegibility;

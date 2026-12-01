@@ -116,8 +116,8 @@
   width: 2rem;
   height: 2rem;
   border-radius: var(--radius-sm);
-  background: rgba(49, 95, 74, 0.08);
-  border: 1px solid rgba(49, 95, 74, 0.14);
+  background: rgb(var(--accent-rgb) / 0.08);
+  border: 1px solid rgb(var(--accent-rgb) / 0.14);
   color: var(--accent);
   flex-shrink: 0;
   margin-top: 0.1rem;
@@ -187,7 +187,7 @@
 }
 
 .handoff-mode-card:hover:not(.is-disabled) {
-  border-color: rgba(49, 95, 74, 0.45);
+  border-color: rgb(var(--accent-rgb) / 0.45);
   background: var(--surface-hover);
 }
 
@@ -231,7 +231,7 @@
 }
 
 .handoff-mode-card:hover:not(.is-disabled) .handoff-radio-indicator {
-  border-color: rgba(49, 95, 74, 0.5);
+  border-color: rgb(var(--accent-rgb) / 0.5);
 }
 
 .handoff-mode-card.is-selected .handoff-radio-indicator {
@@ -295,8 +295,8 @@
   border-radius: var(--radius-pill);
   padding: 0.12rem 0.45rem;
   color: var(--accent);
-  background: rgba(49, 95, 74, 0.08);
-  border: 1px solid rgba(49, 95, 74, 0.16);
+  background: rgb(var(--accent-rgb) / 0.08);
+  border: 1px solid rgb(var(--accent-rgb) / 0.16);
   font-size: 0.68rem;
   font-weight: 600;
   line-height: 1.2;
@@ -316,10 +316,10 @@
 }
 
 .handoff-selection-details {
-  border: 1px solid rgba(49, 95, 74, 0.16);
+  border: 1px solid rgb(var(--accent-rgb) / 0.16);
   border-radius: var(--radius);
   padding: 0.75rem 1rem;
-  background: rgba(49, 95, 74, 0.035);
+  background: rgb(var(--accent-rgb) / 0.035);
   box-sizing: border-box;
   min-height: 3.8rem;
   display: flex;
@@ -375,7 +375,7 @@
 }
 
 .handoff-branch-select-wrap select:hover:not(:disabled) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
 }
 
 .handoff-branch-select-wrap select:focus {
@@ -437,7 +437,7 @@
   gap: 0.65rem;
   padding: 0.85rem 1.35rem;
   border-top: 1px solid var(--surface-muted);
-  background: rgba(246, 246, 248, 0.7);
+  background: rgb(var(--surface-rgb) / 0.7);
 }
 
 .create-session-fieldset {
@@ -475,7 +475,7 @@
 }
 
 .create-session-mode-card:hover:not(.disabled) {
-  border-color: rgba(49, 95, 74, 0.45);
+  border-color: rgb(var(--accent-rgb) / 0.45);
   background: var(--surface-hover);
 }
 
@@ -565,8 +565,8 @@
   width: 2.25rem;
   height: 2.25rem;
   border-radius: var(--radius-sm);
-  background: rgba(49, 95, 74, 0.08);
-  border: 1px solid rgba(49, 95, 74, 0.16);
+  background: rgb(var(--accent-rgb) / 0.08);
+  border: 1px solid rgb(var(--accent-rgb) / 0.16);
   color: var(--accent);
   flex-shrink: 0;
   margin-top: 0.1rem;
@@ -636,7 +636,7 @@
 }
 
 .fork-mode-card:hover:not(.is-disabled) {
-  border-color: rgba(49, 95, 74, 0.45);
+  border-color: rgb(var(--accent-rgb) / 0.45);
   background: var(--surface-hover);
 }
 
@@ -680,7 +680,7 @@
 }
 
 .fork-mode-card:hover:not(.is-disabled) .fork-radio-indicator {
-  border-color: rgba(49, 95, 74, 0.5);
+  border-color: rgb(var(--accent-rgb) / 0.5);
 }
 
 .fork-mode-card.is-selected .fork-radio-indicator {
@@ -751,8 +751,8 @@
 
 .fork-card-badge--accent {
   color: var(--accent);
-  background: rgba(49, 95, 74, 0.08);
-  border: 1px solid rgba(49, 95, 74, 0.16);
+  background: rgb(var(--accent-rgb) / 0.08);
+  border: 1px solid rgb(var(--accent-rgb) / 0.16);
 }
 
 .fork-card-desc {
@@ -767,7 +767,7 @@
   gap: 0.5rem;
   padding: 0.85rem 1.35rem;
   border-top: 1px solid var(--surface-muted);
-  background: rgba(246, 246, 248, 0.7);
+  background: rgb(var(--surface-rgb) / 0.7);
 }
 
 

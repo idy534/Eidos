@@ -215,9 +215,9 @@
   max-height: 220px;
   resize: vertical;
   box-sizing: border-box;
-  border: 1px solid rgba(0, 0, 0, 0.12);
+  border: 1px solid rgb(var(--ink-rgb) / 0.12);
   border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.72);
+  background: rgb(var(--paper-rgb) / 0.72);
   color: inherit;
   font: inherit;
   line-height: 1.5;
@@ -239,7 +239,7 @@
 
 .user-message-editor textarea:focus,
 .user-message-editor .composer-rich-editor:focus {
-  border-color: rgba(0, 0, 0, 0.24);
+  border-color: rgb(var(--ink-rgb) / 0.24);
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.04);
 }
 
@@ -255,7 +255,7 @@
   border: 0;
   border-radius: 7px;
   padding: 0 10px;
-  background: rgba(0, 0, 0, 0.055);
+  background: rgb(var(--ink-rgb) / 0.055);
   color: inherit;
   cursor: pointer;
 }
@@ -266,8 +266,8 @@
 }
 
 .user-message-editor-actions .user-message-editor-submit {
-  background: rgba(0, 0, 0, 0.84);
-  color: #fff;
+  background: var(--accent);
+  color: var(--text-on-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

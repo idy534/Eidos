@@ -34,7 +34,7 @@
 }
 
 .personalization-settings select:hover:not(:disabled) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
 }
 
 .personalization-settings textarea {

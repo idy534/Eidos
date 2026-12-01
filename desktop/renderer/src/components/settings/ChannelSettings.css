@@ -37,13 +37,13 @@
 .channel-alert-banner--error {
   background: var(--status-danger-bg);
   color: var(--status-danger);
-  border: 1px solid rgba(158, 53, 43, 0.15);
+  border: 1px solid color-mix(in srgb, var(--status-danger) 24%, transparent);
 }
 
 .channel-alert-banner--info {
   background: var(--status-info-bg);
   color: var(--status-info);
-  border: 1px solid rgba(35, 88, 130, 0.15);
+  border: 1px solid color-mix(in srgb, var(--status-info) 24%, transparent);
 }
 
 .channel-alert-icon {
@@ -128,7 +128,7 @@
 }
 
 .channel-card--interactive:hover {
-  border-color: rgba(0, 0, 0, 0.14);
+  border-color: rgb(var(--ink-rgb) / 0.14);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
   transform: translateY(-1px);
 }
@@ -299,7 +299,7 @@
 .channel-topbar-refresh-btn:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text);
-  border-color: rgba(0, 0, 0, 0.15);
+  border-color: rgb(var(--ink-rgb) / 0.15);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
@@ -343,7 +343,7 @@
 .channel-form-card-header {
   padding: 1rem 1.35rem 0.85rem;
   border-bottom: 1px solid var(--surface-muted);
-  background: rgba(246, 246, 248, 0.45);
+  background: rgb(var(--surface-rgb) / 0.45);
 }
 
 .channel-card-heading {
@@ -431,8 +431,8 @@
 }
 
 .channel-field.model-selector-field .model-selector__trigger:focus-visible {
-  border-color: #007aff;
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.12);
+  border-color: var(--status-info);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-info) 16%, transparent);
   outline: none;
 }
 
@@ -465,8 +465,8 @@
 .channel-field input:focus,
 .channel-field select:focus,
 .channel-field textarea:focus {
-  border-color: #007aff;
-  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.12);
+  border-color: var(--status-info);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-info) 16%, transparent);
 }
 
 .channel-field textarea {
@@ -524,7 +524,7 @@
 }
 
 .channel-select-wrapper select:hover:not(:disabled) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
 }
 
 
@@ -533,19 +533,19 @@
    -------------------------------------------------------------------------- */
 
 .channel-guide-card {
-  border-color: rgba(0, 122, 255, 0.15);
-  background: linear-gradient(180deg, #ffffff 0%, #f9fbff 100%);
+  border-color: color-mix(in srgb, var(--status-info) 24%, transparent);
+  background: linear-gradient(180deg, var(--surface-raised) 0%, color-mix(in srgb, var(--status-info-bg) 45%, var(--surface-raised)) 100%);
 }
 
 .channel-guide-header-title {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #0066e0;
+  color: var(--status-info);
 }
 
 .channel-guide-header-title .channel-card-heading {
-  color: #0066e0;
+  color: var(--status-info);
 }
 
 .channel-guide-steps {
@@ -608,7 +608,7 @@
 }
 
 .channel-delivery-item--interactive:hover {
-  border-color: rgba(0, 0, 0, 0.16);
+  border-color: rgb(var(--ink-rgb) / 0.16);
   background: var(--surface-hover);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }

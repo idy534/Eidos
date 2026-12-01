@@ -38,7 +38,7 @@
 .error-banner {
   flex: none;
   margin: 0.75rem 1.75rem 0;
-  border: 1px solid #dfb9b2;
+  border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
   border-radius: var(--radius);
   padding: 0.75rem 1rem;
   color: var(--danger);
