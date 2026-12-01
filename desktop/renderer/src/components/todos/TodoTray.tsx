@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { TODO_SEGMENTED_MAX, type TodoDisplayItem, type TodoDisplayStatus, type TodoSummary, type TodoTrayModel } from "../../todo-progress.js";
 import { ChevronDownIcon } from "../MenuIcons.js";
 
@@ -9,11 +9,26 @@ const LABELS: Record<TodoDisplayStatus, string> = { pending: "待开始", in_pro
 // Expanded or not is a per-session view preference kept for this window only.
 const expandedBySession = new Map<string, boolean>();
 
-export function TodoStateIcon({ status }: { status: TodoDisplayStatus }) {
-  return <span className="todo-state" data-status={status} aria-hidden="true">
+/**
+ * A step in progress shows a segment travelling around its ring while the Run works;
+ * `still` stops it while the Run waits for the user.
+ */
+export function TodoStateIcon({ status, still = false }: { status: TodoDisplayStatus; still?: boolean }) {
+  const moving = status === "in_progress" && !still;
+  const trace = useRef<SVGCircleElement>(null);
+  // Every trace runs from the document's time origin, so the summary icon and list icons
+  // mounted later, or several parallel steps, move together instead of drifting apart.
+  useLayoutEffect(() => {
+    if (!moving || typeof trace.current?.getAnimations !== "function") return;
+    for (const animation of trace.current.getAnimations()) {
+      // Only the trace keyframes; the opacity transition keeps its own fade-in.
+      if (animation instanceof CSSAnimation && animation.animationName === "todo-trace") animation.startTime = 0;
+    }
+  }, [moving]);
+  return <span className="todo-state" data-status={status} data-still={still || undefined} aria-hidden="true">
     <svg viewBox="0 0 14 14">
       <circle className="todo-state__disc" cx="7" cy="7" r="6" />
-      <circle className="todo-state__dot" cx="7" cy="7" r="2.6" />
+      <circle ref={trace} className="todo-state__trace" cx="7" cy="7" r="6" pathLength={100} />
       <path className="todo-state__tick" d="M4.2 7.2 6.2 9.1 9.9 5" />
       <path className="todo-state__dash" d="M4.6 7h4.8" />
     </svg>
@@ -144,7 +159,7 @@ function TodoTrayCard({ sessionId, model, leaving }: { sessionId: string; model:
   return <section className="todo-tray" aria-label="步骤进度" data-expanded={open || undefined}
     data-ended={model.ended || undefined} data-current={summary.status} data-leaving={leaving || undefined}>
     <button type="button" className="todo-tray__summary" aria-expanded={open} aria-controls={open ? bodyId : undefined} aria-label={label} onClick={toggle}>
-      <TodoStateIcon status={summary.status} />
+      <TodoStateIcon status={summary.status} still={model.waiting} />
       <span key={summary.text} className="todo-tray__current">{summary.text}</span>
       {summary.more > 0 && <span className="todo-tray__more" aria-hidden="true">+{summary.more}</span>}
       <TodoPips items={model.items} />
@@ -154,7 +169,7 @@ function TodoTrayCard({ sessionId, model, leaving }: { sessionId: string; model:
     {open && <div className="todo-tray__body" id={bodyId}>
       <ol className="todo-list">
         {rows.map((row) => <li key={row.key} data-status={row.status} data-leaving={row.leaving || undefined}>
-          <TodoStateIcon status={row.status} />
+          <TodoStateIcon status={row.status} still={model.waiting} />
           <span className="todo-list__text">{row.content}</span>
           <span className="todo-sr">，{LABELS[row.status]}</span>
         </li>)}

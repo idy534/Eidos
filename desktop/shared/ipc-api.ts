@@ -1,4 +1,5 @@
 import type { QoderConnectionRequest, QoderConnectionState } from "./qoder.js";
+import type { KeepAwakeSettings } from "./keep-awake.js";
 import type { ProjectUpdateRequest, ProjectCreateFoldersRequest, GitWorkspaceRequest, GitWorkspaceContract, ProjectGitContextBinding } from "./project-workspaces.js";
 import type { ResourceCleanupResponse, ResourceStatus, ResourceRetryRequest, ResourceRetryResponse } from "./managed-resources.js";
 import type { ShellEnvironmentReadRequest, ShellEnvironmentRefreshRequest, ShellEnvironmentSaveRequest, ShellEnvironmentResponse } from "./shell-environment.js";
@@ -127,6 +128,8 @@ export interface EidosRuntimeAPI {
   getStatus(): Promise<RuntimeStatus>;
   getHealth(): Promise<RuntimeHealth>;
   restartRuntime(): Promise<RuntimeStatus>;
+  readKeepAwake(): Promise<KeepAwakeSettings>;
+  saveKeepAwake(settings: KeepAwakeSettings): Promise<KeepAwakeSettings>;
   exportDiagnostics(): Promise<boolean>;
 
   // Workspace
@@ -269,6 +272,7 @@ export interface EidosRuntimeAPI {
   suggestSessionGitCommitMessage(
     sessionId: string,
     includeUnstaged?: boolean,
+    modelId?: string,
   ): Promise<SessionGitSuggestCommitMessageResult>;
   commitSessionGit(
     sessionId: string,

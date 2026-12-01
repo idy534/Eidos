@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "dataset": "princeton-nlp/SWE-bench_Verified",
+  "split": "test",
+  "revision": "c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+  "instanceId": "pylint-dev__pylint-8898",
+  "python": "3.12.13",
+  "comparability": "macos_adapted",
+  "repository": "pylint-dev/pylint",
+  "version": "3.0",
+  "baseCommit": "1f8c4d9eb185c16a2c1d881c054f015e1c2eb334"
+}

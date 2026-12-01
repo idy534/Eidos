@@ -1005,6 +1005,126 @@ def test_responses_stream_cancel_before_request_is_not_sent() -> None:
     assert client.responses.calls == 0
 
 
+def test_responses_cancel_while_waiting_for_headers_closes_request() -> None:
+    import time
+
+    from eidos_runtime.model.client import ModelRequestError
+    from eidos_runtime.model.native_custom import OpenAIResponsesModelClient
+
+    entered = threading.Event()
+    closed = threading.Event()
+
+    class HungResponses:
+        async def create(self, **_kwargs: object) -> object:
+            entered.set()
+            try:
+                await asyncio.Future()
+            finally:
+                closed.set()
+            raise AssertionError("unreachable")
+
+    class FakeClient:
+        responses = HungResponses()
+
+    kernel = RuntimeAsyncKernel()
+    kernel.start()
+    profile = ModelProfileSpec(
+        provider_id="custom",
+        model_id="gpt-test",
+        wire_api="openai_responses",
+        context_window_tokens=8_192,
+        max_output_tokens=512,
+        request_timeout_seconds=120.0,
+    )
+    snapshot = ModelProfileSnapshot(
+        provider_id="custom",
+        model_id="gpt-test",
+        wire_api="openai_responses",
+        context_window_tokens=8_192,
+        max_output_tokens=512,
+        request_timeout_seconds=120.0,
+        supports_tools=True,
+        supports_json_schema_output=False,
+        supports_reasoning=False,
+    )
+    model = OpenAIResponsesModelClient(
+        profile,
+        openai_client=FakeClient(),
+        retry_transport=None,
+        profile_snapshot=snapshot,
+        async_kernel=kernel,
+    )
+    cancel = threading.Event()
+    outcome: list[BaseException] = []
+
+    def request() -> None:
+        try:
+            model.complete((), cancel, lambda _delta: None, instructions="instructions")
+        except BaseException as error:  # noqa: BLE001 - surfaced by the assertions
+            outcome.append(error)
+
+    worker = threading.Thread(target=request)
+    worker.start()
+    try:
+        assert entered.wait(2)
+        canceled_at = time.monotonic()
+        cancel.set()
+        worker.join(2)
+        assert not worker.is_alive()
+        assert time.monotonic() - canceled_at < 1
+    finally:
+        cancel.set()
+        worker.join(2)
+        model.close()
+        kernel.close()
+    assert len(outcome) == 1
+    assert isinstance(outcome[0], ModelRequestError)
+    assert outcome[0].failure.code == "sampling_canceled"
+    assert closed.is_set()
+
+
+def test_responses_open_releases_stream_that_arrives_with_cancel() -> None:
+    from eidos_runtime.model.client import ModelRequestError
+    from eidos_runtime.model.native_custom import _open_response
+
+    class OpenedStream:
+        closed = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            raise AssertionError("a canceled stream must not be read")
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    async def run() -> None:
+        cancel = threading.Event()
+        stream = OpenedStream()
+
+        async def opened_with_cancel() -> object:
+            cancel.set()
+            return stream
+
+        with pytest.raises(ModelRequestError) as raised:
+            await _open_response(opened_with_cancel, cancel)
+        assert raised.value.failure.code == "sampling_canceled"
+        assert stream.closed
+
+        async def fails() -> object:
+            raise ConnectionError("provider reset")
+
+        with pytest.raises(ConnectionError):
+            await _open_response(fails, threading.Event())
+        assert not any(
+            pending is not asyncio.current_task() and not pending.done()
+            for pending in asyncio.all_tasks()
+        )
+
+    asyncio.run(run())
+
+
 def test_responses_stream_cancel_closes_and_cleans_blocking_anext() -> None:
     from eidos_runtime.model.client import ModelRequestError
     from eidos_runtime.model.native_custom import OpenAIResponsesModelClient

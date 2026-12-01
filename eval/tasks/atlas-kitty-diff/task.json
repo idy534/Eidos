@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "taskId": "atlas-kitty-diff",
+  "taskVersion": "1@1f28d51b6e191e9f2bfdc22b09d92eecdab6654e",
+  "kind": "qa",
+  "source": "swe_atlas_qna",
+  "comparability": "macos_adapted",
+  "split": "development",
+  "promptFile": "prompt.md",
+  "fixture": {
+    "kind": "git_archive",
+    "repository": "https://github.com/kovidgoyal/kitty.git",
+    "baseCommit": "815df1e210e0a9ab4622f5c7f2d6891d7dbeddf1",
+    "python": "3.12.13"
+  },
+  "environment": "macos_native",
+  "networkPolicy": "none",
+  "memoryMode": "off",
+  "expectedRunStatus": [
+    "succeeded"
+  ],
+  "interactionPolicy": "fixed_inputs_only",
+  "budget": {
+    "agentSeconds": 900,
+    "maxModelCalls": 150,
+    "diskMiB": 3072
+  },
+  "graderId": "atlas-rubric-v1",
+  "canary": "eidos-eval-seed-atlas-kitty-diff"
+}

@@ -16,7 +16,8 @@ const items = [item("user", 0, 1, "user_message", "检查任务"), item("before"
   { ...item("tool", 2, 30, "tool_call", ""), toolCall: {
     id: "read", itemId: "tool", modelStepIndex: 2, batchOrder: 0, providerCallId: "read", toolName: "read_file", status: "completed" as const,
     startedAt: 30, argumentsJson: '{"path":"after.md"}', resultJson: '{"outcome":"success"}',
-  } }, item("answer", 3, 40, "assistant_message", "最终答复。")];
+  } }, { ...item("answer", 3, 40, "assistant_message", "最终答复。"), status: "in_progress" as const }];
+// While the Run works, only a streaming message can be its answer; a finished one is a progress note.
 const props = { runs: [run], items, approvals: [], onApprove() {}, onReject() {} };
 
 describe("context compaction in the process timeline", () => {

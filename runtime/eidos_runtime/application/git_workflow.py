@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import threading
 from typing import Protocol, TypeVar
@@ -9,7 +11,12 @@ from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.db.errors import SessionActiveError
 from eidos_runtime.domain.session import Session, SessionExecutionMode
 from eidos_runtime.git.backend import GitBackend
-from eidos_runtime.git.commit_message import suggest_commit_message as _build_suggested_commit_message
+from eidos_runtime.git.commit_message import (
+    CommitMessageDraft,
+    clean_commit_message,
+    commit_patch_preview,
+    suggest_commit_message as _build_suggested_commit_message,
+)
 from eidos_runtime.git.errors import (
     GitBranchOccupiedError,
     GitCheckoutConflictError,
@@ -147,6 +154,12 @@ class GitWorkflowWorktreePort(Protocol):
     def operation_status(self, worktree_id: str) -> GitStatusSnapshot: ...
 
 
+CommitMessageGenerator = Callable[[str, CommitMessageDraft, threading.Event], str]
+"""Ask the named model for a commit message; raise when it cannot provide one."""
+
+logger = logging.getLogger(__name__)
+
+
 class GitWorkflowApplication:
     """Own Session policy while native Git owns Index and commit semantics."""
 
@@ -225,31 +238,69 @@ class GitWorkflowApplication:
         return _mutation_result(SessionGitStageHunkResponseDto, after)
 
     def suggest_commit_message(
-        self, request: SessionGitSuggestCommitMessageRequestDto
+        self,
+        request: SessionGitSuggestCommitMessageRequestDto,
+        *,
+        generate: CommitMessageGenerator | None = None,
+        cancel: threading.Event | None = None,
     ) -> SessionGitSuggestCommitMessageResponseDto:
         _session, status = self._prepare_mutation(request.session_id, require_idle=False)
-        paths: list[str] = list(status.staged_files)
-        used_staged = bool(paths)
-        if not paths and request.include_unstaged:
-            paths = list(dict.fromkeys([*status.unstaged_files, *status.untracked_files]))
+        # Describe what the commit flow will record: the Index, plus every
+        # unstaged and untracked path when the flow stages them first.
+        pending = (
+            [*status.unstaged_files, *status.untracked_files]
+            if request.include_unstaged
+            else []
+        )
+        paths = list(dict.fromkeys([*status.staged_files, *pending]))
         if not paths:
             raise ApplicationError("GIT_NOTHING_STAGED")
+        root = Path(status.worktree_root)
+        untracked = frozenset(status.untracked_files)
         stat_summary = ""
-        if used_staged:
+        if status.staged_files:
             try:
-                stat_summary = self._worktrees.git.cached_diff_stat(
-                    Path(status.worktree_root)
-                )
+                stat_summary = self._worktrees.git.cached_diff_stat(root)
             except GitError:
                 stat_summary = ""
-        message = _build_suggested_commit_message(
-            paths,
-            stat_summary=stat_summary,
-            untracked_paths=set(status.untracked_files),
+        heuristic = _build_suggested_commit_message(
+            paths, stat_summary=stat_summary, untracked_paths=untracked
         )
-        return SessionGitSuggestCommitMessageResponseDto(
-            message=message, source="heuristic"
-        )
+        if request.model_id is None or generate is None:
+            return SessionGitSuggestCommitMessageResponseDto(
+                message=heuristic, source="heuristic"
+            )
+        try:
+            if request.include_unstaged:
+                observed = self._worktrees.git.diff(
+                    root, base_commit=status.head, include_untracked=True
+                )
+                patch, truncated = observed.patch, observed.truncated
+            else:
+                patch, truncated = self._worktrees.git.cached_diff(root)
+            preview, clipped = commit_patch_preview(patch)
+            draft = CommitMessageDraft(
+                paths=tuple(paths),
+                untracked_paths=untracked & frozenset(paths),
+                patch=preview,
+                truncated=truncated or clipped,
+            )
+            message = clean_commit_message(
+                generate(request.model_id, draft, cancel or threading.Event())
+            )
+        except Exception as error:
+            # The model is an enhancement: any Git, model, timeout or scan
+            # failure keeps the deterministic message available.
+            logger.warning(
+                "Commit message generation fell back to heuristic: %s",
+                type(error).__name__,
+            )
+            message = ""
+        if not message:
+            return SessionGitSuggestCommitMessageResponseDto(
+                message=heuristic, source="heuristic"
+            )
+        return SessionGitSuggestCommitMessageResponseDto(message=message, source="model")
 
     def preflight_commit(
         self, request: SessionGitCommitRequestDto

@@ -99,6 +99,8 @@ const api: EidosRuntimeAPI = {
   getStatus: (): Promise<RuntimeStatus> => ipcRenderer.invoke(IPC.RUNTIME_GET_STATUS),
   getHealth: (): Promise<RuntimeHealth> => ipcRenderer.invoke(IPC.RUNTIME_HEALTH),
   restartRuntime: (): Promise<RuntimeStatus> => ipcRenderer.invoke(IPC.RUNTIME_RESTART),
+  readKeepAwake: () => ipcRenderer.invoke(IPC.KEEP_AWAKE_READ),
+  saveKeepAwake: (settings) => ipcRenderer.invoke(IPC.KEEP_AWAKE_SAVE, settings),
   exportDiagnostics: (): Promise<boolean> => ipcRenderer.invoke(IPC.DIAGNOSTICS_EXPORT),
   onStatus: (callback: (status: RuntimeStatus) => void): Unsubscribe => {
     const listener = (_event: Electron.IpcRendererEvent, status: RuntimeStatus) => callback(status);
@@ -313,8 +315,9 @@ const api: EidosRuntimeAPI = {
   suggestSessionGitCommitMessage: (
     sessionId: string,
     includeUnstaged = true,
+    modelId?: string,
   ): Promise<SessionGitSuggestCommitMessageResult> =>
-    ipcRenderer.invoke(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, sessionId, includeUnstaged),
+    ipcRenderer.invoke(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, sessionId, includeUnstaged, modelId),
   commitSessionGit: (
     sessionId: string,
     message: string,

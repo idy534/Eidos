@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ShellEnvironmentSettings } from "./ShellEnvironmentSettings.js";
 import { BackgroundGuardrailSettings } from "./BackgroundGuardrailSettings.js";
 import { DataSettings } from "./DataSettings.js";
+import { KeepAwakeSettings } from "./KeepAwakeSettings.js";
 import { ManagedResourceSettings } from "./ManagedResourceSettings.js";
 import type { RuntimeStatus } from "../../contracts";
 import { deriveRuntimePresentation } from "../../session-state";
@@ -151,6 +152,7 @@ export function RuntimeSettings({ runtime, onShowToast }: RuntimeSettingsProps) 
           }
         />
       </SettingSection>
+      <KeepAwakeSettings onShowToast={onShowToast} />
       <ManagedResourceSettings onShowToast={onShowToast} />
       {isStorageReady && <ShellEnvironmentSettings onShowToast={onShowToast} />}
       {isStorageReady && <BackgroundGuardrailSettings onShowToast={onShowToast} />}

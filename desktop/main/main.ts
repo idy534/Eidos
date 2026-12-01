@@ -17,7 +17,7 @@ import { isSearchRequest, isReadAroundRequest, isFileFindRequest } from "../shar
 import { isSidebarSetPinnedRequest } from "../shared/sidebar.js";
 import { isQueuedRunSteerRequest, isQueuedRunDeleteRequest, isQueuedRunUpdateRequest, isQueuedRunListRequest } from "../shared/queued-runs.js";
 import type { RunPlanningOptions } from "../shared/planning.generated.js";
-import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell as electronShell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, screen, shell as electronShell, Tray } from "electron";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -31,7 +31,8 @@ import { promisify } from "node:util";
 import * as nodePty from "node-pty";
 
 import { buildRuntimeEnvironment, RuntimeClient } from "./runtime-client.js";
-import { clearRuntimeState } from "./runtime-process-state.js";
+import { clearRuntimeState, trackApprovalWait, updateActiveRunProjection, type RuntimeActiveRunEntry } from "./runtime-process-state.js";
+import { KeepAwakeController, loadKeepAwakePreference, parseKeepAwakeSaveInput, saveKeepAwakePreference } from "./keep-awake.js";
 import { desktopLogDirectory, exportDiagnosticBundle, RotatingFileLogger } from "./app-logger.js";
 import { restoreDataBackup } from "./data-restore.js";
 import { isMcpToolsRequest } from "../shared/mcp-details.js";
@@ -137,6 +138,7 @@ function terminateRuntimeOnce(): void {
 
 function clearRuntimeProcessState(): void {
   clearRuntimeState(activeRunProjectionMap, pendingApprovals);
+  keepAwake.refresh();
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -149,32 +151,19 @@ const pendingApprovals = new Map<
 /**
  * Projection of active (non-terminal) runs known to Main.
  */
-const activeRunProjectionMap = new Map<string, {
-  sessionId: string;
-  status: string;
-  title?: string;
-}>();
+const activeRunProjectionMap = new Map<string, RuntimeActiveRunEntry>();
 
-const TERMINAL_RUN_STATUSES = new Set([
-  "stopped", "succeeded", "failed", "canceled", "interrupted",
-]);
+const keepAwake = new KeepAwakeController(
+  powerSaveBlocker,
+  () => ({
+    runs: Array.from(activeRunProjectionMap, ([id, { status }]) => ({ id, status })),
+    humanWaitRunIds: new Set(Array.from(pendingApprovals.values(), ({ request }) => request.runId)),
+  }),
+  (level, message, meta) => log(level, "power", message, meta),
+);
 
-function updateActiveRunProjection(notification: RuntimeNotification): void {
-  if (
-    notification.method === "run/started"
-    || notification.method === "run/updated"
-    || notification.method === "run/completed"
-  ) {
-    const { run } = notification.params;
-    if (TERMINAL_RUN_STATUSES.has(run.status)) {
-      activeRunProjectionMap.delete(run.id);
-    } else {
-      activeRunProjectionMap.set(run.id, {
-        sessionId: run.sessionId,
-        status: run.status,
-      });
-    }
-  }
+function desktopPreferencesPath(): string {
+  return path.join(runtimeDataDirectory(), "desktop-preferences.json");
 }
 
 const activeRunProjection: ActiveRunProjection = {
@@ -207,6 +196,7 @@ const quitFlowDeps: QuitFlowDependencies = {
     }
   },
   onQuitCommitted: () => {
+    keepAwake.dispose();
     // Drop UI-side pending approval entries without sending synthetic reject
     // decisions; Runtime's run/cancel and supervisor.shutdown settle them as canceled.
     pendingApprovals.clear();
@@ -254,7 +244,8 @@ function publishStatus(status: RuntimeStatus): void {
 }
 
 function publishNotification(notification: RuntimeNotification): void {
-  updateActiveRunProjection(notification);
+  updateActiveRunProjection(activeRunProjectionMap, notification);
+  keepAwake.refresh();
   if (!quitFlowController.getState().quitCommitted) {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -266,6 +257,7 @@ function publishNotification(notification: RuntimeNotification): void {
     for (const [id, pending] of pendingApprovals) {
       if (pending.request.runId === notification.params.run.id) {
         pendingApprovals.delete(id);
+        keepAwake.refresh();
         pending.resolve({ decision: "reject" });
       }
     }
@@ -287,6 +279,8 @@ function requestApproval(request: ApprovalRequest): Promise<ApprovalDecision> {
   }
   return new Promise((resolve) => {
     pendingApprovals.set(request.id, { request, resolve });
+    trackApprovalWait(activeRunProjectionMap, request);
+    keepAwake.refresh();
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
         window.webContents.send(IPC.APPROVAL_REQUESTED_EVENT, request);
@@ -637,8 +631,16 @@ async function startRuntime(): Promise<void> {
       dataDirectory: runtimeDataDirectory(),
       clientVersion: app.getVersion(),
       environmentPolicy: app.isPackaged ? "packaged" : "development",
-      onNotification: publishNotification,
-      onApprovalRequest: requestApproval,
+      onNotification: (notification) => {
+        if (startGeneration === runtimeStartGeneration && runtimeClient === client) {
+          publishNotification(notification);
+        }
+      },
+      onApprovalRequest: (request) => (
+        startGeneration === runtimeStartGeneration && runtimeClient === client
+          ? requestApproval(request)
+          : new Promise<ApprovalDecision>(() => {})
+      ),
       onStderr: (line) => {
         const clean = redactLogLine(line);
         getAppLogger().append("runtime.log", clean);
@@ -655,7 +657,7 @@ async function startRuntime(): Promise<void> {
       if (
         runtimeStartGeneration === startGeneration
         && runtimeClient === client
-        && !quitFlowController.getState().isQuitting
+        && !quitFlowController.getState().quitCommitted
         && runtimeStatus.state !== "error"
       ) {
         runtimeClient = undefined;
@@ -702,7 +704,10 @@ async function startRuntime(): Promise<void> {
       client?.terminate();
       return;
     }
-    if (runtimeClient === client) runtimeClient = undefined;
+    if (client && runtimeClient === client) {
+      runtimeClient = undefined;
+      clearRuntimeProcessState();
+    }
     client?.terminate();
     if (runtimeStatus.state === "error") return;
     const rawMessage = error instanceof Error ? error.message : String(error);
@@ -773,6 +778,17 @@ function handleIpc<Args extends unknown[], Result>(
 handleIpc(IPC.RUNTIME_GET_STATUS, () => runtimeStatus);
 handleIpc(IPC.RUNTIME_HEALTH, () => clientOrThrow().health());
 handleIpc(IPC.RUNTIME_RESTART, () => restartRuntime());
+handleIpc(IPC.KEEP_AWAKE_READ, (event) => {
+  inputOwner(event);
+  return { enabled: keepAwake.isEnabled() };
+});
+handleIpc(IPC.KEEP_AWAKE_SAVE, (event, input: unknown) => {
+  inputOwner(event);
+  const { enabled } = parseKeepAwakeSaveInput(input);
+  saveKeepAwakePreference(desktopPreferencesPath(), enabled);
+  keepAwake.setEnabled(enabled);
+  return { enabled: keepAwake.isEnabled() };
+});
 handleIpc(IPC.DIAGNOSTICS_EXPORT, async (event) => {
   inputOwner(event);
   const owner = BrowserWindow.fromWebContents(event.sender);
@@ -1411,16 +1427,19 @@ handleIpc(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, (
   _event,
   sessionId: unknown,
   includeUnstaged: unknown,
+  modelId: unknown,
 ) => {
   if (
     typeof sessionId !== "string"
     || (includeUnstaged !== undefined && typeof includeUnstaged !== "boolean")
+    || (modelId !== undefined && (typeof modelId !== "string" || !modelId || modelId.length > 256))
   ) {
     throw new Error("Git Suggest Commit Message 参数无效。");
   }
   return clientOrThrow().suggestSessionGitCommitMessage(
     sessionId,
     includeUnstaged === undefined ? true : includeUnstaged,
+    modelId,
   );
 });
 handleIpc(IPC.CHECKPOINT_LIST, (_event, sessionId: unknown) => {
@@ -1778,7 +1797,7 @@ handleIpc(IPC.DATA_RESTORE, async (event) => {
     resourcesPath: process.resourcesPath,
     environment: process.env,
   });
-  return restoreDataBackup({
+  const restoredStatus = await restoreDataBackup({
     archivePath,
     dataDirectory: runtimeDataDirectory(),
     activeRunCount: activeRunProjectionMap.size,
@@ -1811,11 +1830,16 @@ handleIpc(IPC.DATA_RESTORE, async (event) => {
       }
     },
     startRuntime: async () => {
+      // The settings page remounts on "ready". Load the installed (or rolled
+      // back) directory before the Runtime publishes that status.
+      keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
       await startRuntime();
       return runtimeStatus;
     },
     isStorageReady: (status) => status.state === "ready" && status.storageHealth.state === "ready",
   });
+  keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
+  return restoredStatus;
 });
 handleIpc(IPC.MEMORY_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);
@@ -2143,6 +2167,7 @@ handleIpc(IPC.APPROVAL_RESPOND, (_event, id: unknown, decision: unknown, feedbac
   const pending = pendingApprovals.get(id);
   if (!pending) return false;
   pendingApprovals.delete(id);
+  keepAwake.refresh();
   log("info", "approval", "Approval responded", { id, decision });
   const result: ApprovalDecision = decision === "approve"
     ? { decision: "approve" }
@@ -2185,6 +2210,7 @@ if (!hasSingleInstanceLock) {
     artifactPreview.install();
     buildMenu();
     ensureSystemTray();
+    keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
     createWindow();
     void startRuntime();
 
@@ -2205,6 +2231,7 @@ app.on("before-quit", (event) => {
 });
 
 app.on("will-quit", () => {
+  keepAwake.dispose();
   destroySystemTray();
   artifactPreview.closeAll();
   terminalManager.closeAll();

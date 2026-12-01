@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "taskIds": [
+    "eidos-revoked-snapshots",
+    "eidos-snapshot-arguments",
+    "eidos-stale-skill",
+    "eidos-anthropic-tool-choice",
+    "swe-pytest",
+    "swe-pytest-mro",
+    "swe-pylint-regex-csv",
+    "atlas-kitty-search",
+    "atlas-kitty-diff",
+    "reliability-cancel-shell"
+  ]
+}

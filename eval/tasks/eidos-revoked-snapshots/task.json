@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "taskId": "eidos-revoked-snapshots",
+  "taskVersion": "3",
+  "kind": "code_change",
+  "source": "eidos_history",
+  "comparability": "native_internal",
+  "split": "development",
+  "promptFile": "prompt.md",
+  "fixture": {
+    "kind": "git_archive",
+    "repository": "eidos",
+    "baseCommit": "958beec7f252ba2f2fbdb686b39f34ce666fbe50",
+    "python": "3.12.13"
+  },
+  "environment": "macos_native",
+  "networkPolicy": "none",
+  "memoryMode": "off",
+  "expectedRunStatus": ["succeeded"],
+  "interactionPolicy": "fixed_inputs_only",
+  "budget": { "agentSeconds": 1200, "maxModelCalls": 200, "diskMiB": 3072 },
+  "graderId": "eidos-snapshot-pytest-v2",
+  "canary": "eidos-eval-stage-zero-revoked-snapshots-01"
+}

@@ -356,6 +356,9 @@ class SessionGitStageHunkRequestDto(_GitRootRequest, _OperationRequest):
 class SessionGitSuggestCommitMessageRequestDto(_GitRootRequest, _CanonicalIdRequest):
     session_id: StrictStr = Field(alias="sessionId")
     include_unstaged: bool = Field(default=True, alias="includeUnstaged")
+    model_id: StrictStr | None = Field(
+        default=None, alias="modelId", min_length=1, max_length=256
+    )
     _canonical_id_fields: ClassVar[tuple[str, ...]] = ("session_id",)
 
 
@@ -988,7 +991,7 @@ class SessionGitStageHunkResponseDto(SessionGitMutationResponseDto):
 
 class SessionGitSuggestCommitMessageResponseDto(MethodResultDto):
     message: StrictStr
-    source: Literal["heuristic", "model"] = "heuristic"
+    source: Literal["heuristic", "model"]
 
 
 class SessionGitCommitResponseDto(SessionGitMutationResponseDto):

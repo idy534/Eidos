@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "dataset": "princeton-nlp/SWE-bench_Verified",
+  "split": "test",
+  "revision": "c104f840cc67f8b6eec6f759ebc8b2693d585d4a",
+  "instanceId": "pytest-dev__pytest-10051",
+  "python": "3.12.13",
+  "comparability": "macos_adapted",
+  "baseCommit": "aa55975c7d3f6c9f6d7f68accc41bb7cadf0eb9a",
+  "archiveBuildVersion": "7.2.0",
+  "upstreamLicense": "MIT"
+}

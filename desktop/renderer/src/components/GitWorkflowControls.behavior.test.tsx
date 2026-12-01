@@ -50,6 +50,10 @@ function renderControls(overrides: Partial<Parameters<typeof GitWorkflowControls
   const readRemoteStatus = vi.fn().mockResolvedValue(remote);
   const readProjectGitContext = vi.fn().mockResolvedValue(branches);
   const commit = vi.fn().mockResolvedValue({ head: "c".repeat(40) } as SessionGitCommitResult);
+  const suggestCommitMessage = vi.fn().mockResolvedValue({
+    message: "feat: auto generated commit",
+    source: "heuristic" as const,
+  });
   const stage = vi.fn().mockResolvedValue(undefined);
   const fetch = vi.fn().mockResolvedValue({ ...remote, remote: "origin", head: status.head });
   const pull = vi.fn().mockResolvedValue({ ...remote, remote: "origin", head: status.head, status });
@@ -73,6 +77,7 @@ function renderControls(overrides: Partial<Parameters<typeof GitWorkflowControls
       readRemoteStatus={readRemoteStatus}
       readProjectGitContext={readProjectGitContext}
       commit={commit}
+      suggestCommitMessage={suggestCommitMessage}
       stage={stage}
       fetch={fetch}
       pull={pull}
@@ -87,7 +92,7 @@ function renderControls(overrides: Partial<Parameters<typeof GitWorkflowControls
   );
   return {
     result,
-    readRemoteStatus, readProjectGitContext, commit, stage, fetch, pull, push,
+    readRemoteStatus, readProjectGitContext, commit, suggestCommitMessage, stage, fetch, pull, push,
     merge, mergeAbort, rebase, rebaseContinue, rebaseAbort, onRefresh,
   };
 }
@@ -100,13 +105,91 @@ describe("GitWorkflowControls", () => {
   it('allows metadata operations during a Run and disables worktree changes', async () => {
     renderControls({workspaceMutationDisabled: true, openRequest: 1});
     expect(await screen.findByRole('dialog', {name: '提交和推送'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: '提交', exact: true})).toBeEnabled();
+    expect(screen.getByRole('button', {name: '提交并推送'})).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', {name: '更多'}));
     await waitFor(() => expect(screen.getByRole('button', {name: '获取'})).toBeEnabled());
     expect(screen.getByRole('button', {name: '推送'})).toBeEnabled();
     expect(screen.getByRole('button', {name: '拉取'})).toBeDisabled();
     expect(screen.getByRole("button", { name: "合并" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "变基" })).toBeDisabled();
-    fireEvent.change(screen.getByRole('textbox', {name: '提交信息'}), {target: {value: 'Keep working'}});
-    expect(screen.getByRole('button', {name: '提交', exact: true})).toBeEnabled();
+  });
+
+  it("hides remote and branch integration actions under 更多 until expanded and omits generate button", async () => {
+    renderControls({
+      openRequest: 1,
+      diffSummary: {
+        scope: "head",
+        compareRef: null,
+        baseCommit: "a".repeat(40),
+        head: status.head,
+        dirty: true,
+        changedFiles: ["README.md", "src/index.ts"],
+        unifiedDiff: "",
+        diffHash: "d".repeat(64),
+        truncated: false,
+        additions: 1360,
+        deletions: 216,
+        statsIncomplete: false,
+        fileStats: [
+          { path: "README.md", additions: 420, deletions: 68, statsIncomplete: false },
+          { path: "src/index.ts", additions: 940, deletions: 148, statsIncomplete: false },
+        ],
+        observedAt: 1,
+      },
+    });
+
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(screen.queryByRole("button", { name: "生成提交信息" })).not.toBeInTheDocument();
+    expect(screen.getByText("+1360")).toBeInTheDocument();
+    expect(screen.getByText("-216")).toBeInTheDocument();
+
+    const moreButton = screen.getByRole("button", { name: "更多" });
+    expect(moreButton).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById("git-workflow-more-panel")).toHaveAttribute("inert");
+    expect(dialog.querySelector(".git-workflow-more-panel")).not.toHaveClass("is-open");
+
+    fireEvent.click(screen.getByRole("switch", { name: "包含未暂存的更改" }));
+    expect(screen.getByText("+420")).toBeInTheDocument();
+    expect(screen.getByText("-68")).toBeInTheDocument();
+
+    fireEvent.click(moreButton);
+    expect(moreButton).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("git-workflow-more-panel")).not.toHaveAttribute("inert");
+    expect(screen.getByRole("button", { name: "获取" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "合并" })).toBeInTheDocument();
+  });
+
+  it("auto-generates a commit message with the current model when the message is empty", async () => {
+    const { suggestCommitMessage, stage, commit, push } = renderControls({
+      openRequest: 1, modelId: "model-current",
+    });
+    await screen.findByRole("dialog", { name: "提交和推送" });
+
+    fireEvent.click(screen.getByRole("button", { name: "提交并推送" }));
+
+    await waitFor(() => expect(suggestCommitMessage).toHaveBeenCalledWith(
+      "session-a", true, "model-current",
+    ));
+    await waitFor(() => expect(stage).toHaveBeenCalledWith(
+      "session-a", ["src/index.ts"], expect.any(String),
+    ));
+    await waitFor(() => expect(commit).toHaveBeenCalledWith(
+      "session-a", "feat: auto generated commit", expect.any(String),
+    ));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("session-a", expect.any(String)));
+  });
+
+  it("shows an error and skips commit if auto-generating an empty message fails", async () => {
+    const suggestCommitMessage = vi.fn().mockRejectedValue(new Error("suggest failed"));
+    const { stage, commit } = renderControls({ openRequest: 1, suggestCommitMessage });
+    await screen.findByRole("dialog", { name: "提交和推送" });
+
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(stage).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
   });
   it("opens the workflow without a navigation arrow", () => {
     renderControls();
@@ -233,7 +316,7 @@ describe("GitWorkflowControls", () => {
   it("commits only the already staged changes", async () => {
     const { commit, stage, onRefresh } = renderControls();
     openWorkflow();
-    fireEvent.click(screen.getByRole("checkbox", { name: "包含未暂存的更改" }));
+    fireEvent.click(screen.getByRole("switch", { name: "包含未暂存的更改" }));
     fireEvent.change(screen.getByRole("textbox", { name: "提交信息" }), {
       target: { value: "Add review controls" },
     });
@@ -250,6 +333,7 @@ describe("GitWorkflowControls", () => {
     const { fetch, pull, push } = renderControls();
     openWorkflow();
 
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
     fireEvent.click(await screen.findByRole("button", { name: "获取" }));
     await waitFor(() => expect(fetch).toHaveBeenCalledWith("session-a", expect.any(String)));
     fireEvent.click(screen.getByRole("button", { name: "拉取" }));
@@ -265,6 +349,7 @@ describe("GitWorkflowControls", () => {
     renderControls({ fetch });
     openWorkflow();
 
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
     fireEvent.click(await screen.findByRole("button", { name: "获取" }));
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "获取" }));
@@ -280,6 +365,7 @@ describe("GitWorkflowControls", () => {
     renderControls({ fetch });
     openWorkflow();
 
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
     fireEvent.click(await screen.findByRole("button", { name: "获取" }));
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "获取" }));
@@ -295,6 +381,7 @@ describe("GitWorkflowControls", () => {
     renderControls({ fetch });
     openWorkflow();
 
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
     fireEvent.click(await screen.findByRole("button", { name: "获取" }));
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "获取" }));
@@ -306,7 +393,7 @@ describe("GitWorkflowControls", () => {
   it("uses observed branches as merge and rebase targets", async () => {
     const { merge, rebase } = renderControls();
     openWorkflow();
-    fireEvent.click(screen.getByText("高级 Git"));
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
     const selector = await screen.findByRole("combobox", { name: "合并或变基目标分支" });
     expect(selector).toHaveTextContent("main");
     expect(selector).toHaveTextContent("release");
@@ -336,7 +423,7 @@ describe("GitWorkflowControls", () => {
     const rebaseAbort = vi.fn().mockResolvedValue({ ...conflict, operationState: "none" });
     renderControls({ rebase, rebaseContinue, rebaseAbort });
     openWorkflow();
-    fireEvent.click(screen.getByText("高级 Git"));
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "变基" }));
     expect(await screen.findByText("conflict.txt")).toBeInTheDocument();
@@ -358,7 +445,7 @@ describe("GitWorkflowControls", () => {
     const mergeAbort = vi.fn().mockResolvedValue({ ...mergeConflict, operationState: "none" });
     const { result } = renderControls({ merge, mergeAbort });
     openWorkflow();
-    fireEvent.click(screen.getByText("高级 Git"));
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "合并" }));
     fireEvent.click(await screen.findByRole("button", { name: "中止合并" }));
@@ -372,7 +459,7 @@ describe("GitWorkflowControls", () => {
     const rebaseAbort = vi.fn().mockResolvedValue({ ...rebaseConflict, operationState: "none" });
     renderControls({ rebase, rebaseAbort });
     openWorkflow();
-    fireEvent.click(screen.getByText("高级 Git"));
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
     fireEvent.click(await screen.findByRole("button", { name: "变基" }));
     fireEvent.click(await screen.findByRole("button", { name: "中止变基" }));
     await waitFor(() => expect(rebaseAbort).toHaveBeenCalledWith(
@@ -406,7 +493,7 @@ describe("GitWorkflowControls", () => {
   it("disables conflicting actions while an Agent Run is active", async () => {
     renderControls({ disabled: true });
     openWorkflow();
-    fireEvent.click(screen.getByText("高级 Git"));
+    fireEvent.click(screen.getByRole("button", { name: "更多" }));
 
     expect(await screen.findByRole("button", { name: "获取" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "拉取" })).toBeDisabled();

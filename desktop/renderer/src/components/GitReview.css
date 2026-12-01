@@ -87,8 +87,7 @@
 }
 
 .git-commit-form,
-.git-remote-actions,
-.git-operation-conflict > div {
+.git-operation-conflict-actions {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -125,33 +124,50 @@
 
 .git-workflow-dialog {
   display: flex;
+  width: min(100%, 26.25rem);
   max-height: min(42rem, calc(100vh - 3rem));
   flex-direction: column;
+  background: var(--surface-raised);
+  font-variant-numeric: tabular-nums;
 }
 
 .git-workflow-dialog-header {
+  padding: 1.25rem 1.25rem 0;
+  border-bottom: 0;
+  background: var(--surface-raised);
+}
+
+.git-workflow-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 1.25rem 1.5rem 0.9rem;
+  gap: 0.75rem;
 }
 
-.git-workflow-dialog-header h3 { margin: 0; }
+.git-workflow-title-row h3 {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-title);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
 
 .git-workflow-dialog-close {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
   flex: none;
-  place-items: center;
   border: 0;
   border-radius: 50%;
   padding: 0;
   color: var(--muted);
   background: transparent;
   box-shadow: none;
-  font-size: 1.25rem;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 
 .git-workflow-dialog-close:hover:not(:disabled) {
@@ -159,41 +175,88 @@
   background: var(--surface-hover);
 }
 
-.git-workflow-dialog-content {
-  display: grid;
-  width: auto;
+.git-workflow-branch-row {
+  margin-top: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 0.75rem;
-  max-width: none;
+}
+
+.git-workflow-branch-name {
+  min-width: 0;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sidebar);
+  font-weight: 450;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-workflow-dialog-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
   overflow: auto;
-  padding: 0.25rem 1.5rem 1.5rem;
-  background: var(--surface);
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--surface-raised);
 }
 
 .git-commit-form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   align-items: stretch;
-  gap: 0.7rem;
+  gap: 0.75rem;
 }
 
-.git-commit-form input[type="text"],
-.git-commit-form > input:not([type]),
-.git-advanced-controls select {
-  min-width: 8rem;
+.git-commit-textarea {
+  display: block;
+  width: 100%;
+  min-height: 5.125rem;
+  max-height: 9.25rem;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: 0.4rem 0.55rem;
-  color: var(--text);
+  border-radius: var(--radius);
   background: var(--surface);
-  font: inherit;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sidebar);
+  line-height: 1.5;
+  resize: vertical;
+  transition: border-color 130ms ease, background-color 130ms ease;
+}
+
+.git-commit-textarea::placeholder {
+  color: var(--text-tertiary);
+}
+
+.git-commit-textarea:focus {
+  outline: none;
+  background: var(--surface-raised);
+  border-color: var(--accent);
 }
 
 .git-local-branch-control select,
 .git-advanced-controls select {
-  padding-right: 2rem;
+  min-width: 8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 0 2rem 0 0.625rem;
+  color: var(--text);
   background-color: var(--surface);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23707572' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-sidebar);
+}
+
+.git-advanced-controls select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 2.125rem;
 }
 
 .git-local-branch-control select:hover:not(:disabled),
@@ -202,69 +265,223 @@
   background-color: var(--surface-raised);
 }
 
-.git-commit-form input {
-  width: 100%;
+:root[data-theme="dark"] .git-local-branch-control select:hover:not(:disabled),
+:root[data-theme="dark"] .git-advanced-controls select:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .git-local-branch-control select:hover:not(:disabled),
+  :root:not([data-theme="light"]) .git-advanced-controls select:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.22);
+  }
 }
 
 .git-include-unstaged {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: 0.75rem;
   color: var(--text-secondary);
   font-size: var(--font-size-sidebar);
+  user-select: none;
 }
 
-.git-include-unstaged input {
-  width: auto;
-  accent-color: var(--accent);
-}
-
-.git-commit-actions,
-.git-remote-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.git-remote-actions {
-  border-top: 1px solid var(--line);
-  padding-top: 0.75rem;
-}
-
-.git-advanced-controls {
-  position: relative;
-}
-
-.git-advanced-controls summary {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+.git-include-unstaged label {
   cursor: pointer;
 }
 
-.git-advanced-controls[open] > div {
+:root[data-theme="dark"] .git-workflow-dialog .toggle-switch:not(.toggle-switch--checked) .toggle-track {
+  background: #353a44;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .git-workflow-dialog .toggle-switch:not(.toggle-switch--checked) .toggle-track {
+    background: #353a44;
+  }
+}
+
+.git-commit-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  margin-top: 0.125rem;
+}
+
+.git-commit-actions .btn {
+  height: 2.25rem;
+  border-radius: 9px;
+}
+
+.git-workflow-more-btn {
+  padding: 0 0.75rem;
+  color: var(--muted);
+}
+
+.git-workflow-more-btn:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.git-workflow-more-btn[aria-expanded="true"],
+.git-workflow-more-btn[aria-expanded="true"]:hover:not(:disabled) {
+  background: var(--surface-selected);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.git-workflow-more-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  margin-top: -1rem;
+  transition:
+    grid-template-rows 200ms var(--apple-spring),
+    opacity 150ms ease,
+    margin-top 200ms var(--apple-spring),
+    visibility 0s linear 200ms;
+}
+
+.git-workflow-more-panel.is-open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+  margin-top: 0;
+  transition:
+    grid-template-rows 200ms var(--apple-spring),
+    opacity 150ms ease,
+    margin-top 200ms var(--apple-spring),
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .git-workflow-more-panel,
+  .git-workflow-more-panel.is-open {
+    transition: none;
+  }
+}
+
+.git-workflow-more-inner {
+  overflow: hidden;
+}
+
+.git-workflow-more-content {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.55rem;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.git-remote-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+}
+
+.git-remote-actions .git-remote-seg-btn {
+  height: 1.875rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 6.5px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-size: var(--font-size-sidebar);
+  font-weight: 500;
+}
+
+.git-remote-actions .git-remote-seg-btn:hover:not(:disabled) {
+  background: var(--surface-raised);
+  box-shadow: var(--apple-shadow-sm);
+}
+
+.git-remote-actions .git-remote-seg-btn:active:not(:disabled) {
+  background: var(--surface-selected);
+  box-shadow: none;
+}
+
+.git-advanced-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.git-advanced-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: none;
+}
+
+.git-advanced-actions .btn {
+  height: 2.125rem;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sidebar);
+}
+
+@media (max-width: 400px) {
+  .git-advanced-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .git-advanced-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .git-operation-conflict {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+}
+
+.git-operation-conflict strong {
   color: var(--danger);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sidebar);
+  font-weight: 600;
 }
 
 .git-operation-conflict ul {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0 auto 0 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
   padding: 0;
   color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  line-height: 1.5;
   list-style: none;
+}
+
+.git-operation-conflict li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-operation-conflict-actions {
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+.git-conflict-abort-btn {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
+.git-conflict-abort-btn:hover:not(:disabled) {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
 /* --------------------------------------------------------------------------

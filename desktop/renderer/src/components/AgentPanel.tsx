@@ -212,14 +212,17 @@ export function AgentList({
                 </span>
               </div>
               <div className="agent-list__row-status">
-                <span className="agent-list__row-status-text">
-                  {labels[agent.status]}{pendingApprovals ? ` · 待审批 ${pendingApprovals}` : ""}
+                <span className={`agent-list__row-status-text agent-list__row-status-text--${statusBadgeTone(agent.status)}`}>
+                  {labels[agent.status]}
                 </span>
                 {pendingApprovals > 0 && (
                   <span className="agent-approval-badge" aria-label={`待审批 ${pendingApprovals}`}>
                     {pendingApprovals}
                   </span>
                 )}
+                <svg className="environment-popover__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
+                </svg>
               </div>
             </button>
           );

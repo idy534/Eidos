@@ -688,4 +688,80 @@ describe("TurnResults", () => {
       { path: "report.md", kind: "file", itemId: "item-new", title: "Final" },
     ]);
   });
+
+  it("hides OutputContent when empty without loading or error, and shows compact loading/error strips", () => {
+    const { container, rerender } = render(<OutputContent artifacts={[]} />);
+    expect(container).toBeEmptyDOMElement();
+
+    rerender(<OutputContent artifacts={[]} loading />);
+    expect(screen.getByRole("status")).toHaveTextContent("正在读取更早的输出…");
+
+    rerender(<OutputContent artifacts={[]} error="网络超时" />);
+    expect(screen.getByRole("alert")).toHaveTextContent("更早的输出暂时无法读取：网络超时");
+  });
+
+  it("marks compact outputs unavailable with strikethrough and wrong-workspace tag without inline notes", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "eidosRuntime");
+    Object.defineProperty(window, "eidosRuntime", {
+      configurable: true,
+      value: {
+        readWorkspaceFilePreview: vi.fn().mockRejectedValue(new Error("文件不存在")),
+      },
+    });
+
+    try {
+      const { container } = render(
+        <ArtifactProvider
+          value={{
+            sessionId: run.sessionId,
+            executionRoot: "/workspace",
+            openFile: vi.fn(),
+            openBrowser: vi.fn(),
+          }}
+        >
+          <OutputContent
+            artifacts={[
+              {
+                path: "logs/deleted.txt",
+                kind: "file",
+                runId: run.id,
+                itemId: "item-del",
+                executionRoot: "/workspace",
+                version: "a".repeat(64),
+                sizeBytes: 12,
+                title: "已移除的日志",
+              },
+              {
+                path: "docs/other.md",
+                kind: "file",
+                runId: run.id,
+                itemId: "item-other",
+                executionRoot: "/other-workspace",
+                version: "b".repeat(64),
+                sizeBytes: 12,
+                title: "跨目录报告",
+              },
+            ]}
+          />
+        </ArtifactProvider>,
+      );
+
+      const otherButton = screen.getByRole("button", { name: "打开 跨目录报告" });
+      expect(otherButton).toBeDisabled();
+      expect(otherButton.closest("article")).toHaveClass("artifact-result-card--wrong-workspace");
+      expect(screen.getByText("其他目录")).toBeInTheDocument();
+
+      const deletedButton = screen.getByRole("button", { name: "打开 已移除的日志" });
+      fireEvent.click(deletedButton);
+
+      await waitFor(() => expect(deletedButton).toBeDisabled());
+      expect(deletedButton.closest("article")).toHaveClass("artifact-result-card--unavailable");
+      expect(deletedButton).toHaveAttribute("title", "/workspace/logs/deleted.txt（文件已删除或无法访问）");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(container.querySelector(".turn-result-card__note")).toBeNull();
+    } finally {
+      if (descriptor) Object.defineProperty(window, "eidosRuntime", descriptor);
+      else delete (window as Partial<Window>).eidosRuntime;
+    }
+  });
 });

@@ -571,6 +571,17 @@ class GitCli:
         )
         return result.stdout.decode("utf-8", errors="replace")
 
+    def cached_diff(self, cwd: Path, *, max_bytes: int) -> tuple[bytes, bool]:
+        result = self._runner.run(
+            ("diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color"),
+            cwd=cwd,
+            operation="diff-cached",
+            config_overrides=filter_config_overrides(self._runner, cwd),
+            output_limit_bytes=max_bytes,
+            raise_on_truncation=False,
+        )
+        return result.stdout, result.stdout_truncated
+
     def remote_status(self, cwd: Path):
         from eidos_runtime.git.models import GitRemote, GitRemoteObservation, GitUpstream
 

@@ -136,21 +136,31 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 0.35rem 0.55rem;
-  min-height: 2.1rem;
+  padding: 5px 8px;
+  min-height: 34px;
+  gap: 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   box-shadow: none;
   cursor: pointer;
   color: var(--text);
   font: inherit;
   text-align: left;
-  transition: background-color 140ms ease;
+  transition: background-color 110ms ease;
 }
 
 .agent-list__row--compact:hover {
   background: var(--surface-hover);
+}
+
+.agent-list__row--compact:active:not(:disabled) {
+  background: var(--surface-selected);
+}
+
+.agent-list__row--compact:hover .environment-popover__chevron {
+  opacity: 0.95;
+  transform: translateX(1.5px);
 }
 
 .agent-list__row--compact .agent-list__row-main {
@@ -180,8 +190,24 @@
 }
 
 .agent-list__row--compact .agent-list__row-status-text {
-  font-size: var(--font-size-xs);
+  font-size: 11.5px;
   color: var(--muted);
+  white-space: nowrap;
+}
+
+.agent-list__row--compact .agent-list__row-status-text--active {
+  color: var(--status-success);
+  font-weight: 550;
+}
+
+.agent-list__row--compact .agent-list__row-status-text--warning {
+  color: var(--status-warning);
+  font-weight: 550;
+}
+
+.agent-list__row--compact .agent-list__row-status-text--danger {
+  color: var(--status-danger);
+  font-weight: 550;
 }
 
 .agent-card {
@@ -269,12 +295,16 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 10px;
-  font-weight: 500;
-  padding: 1px 7px;
+  height: 17px;
+  font-size: 10.5px;
+  font-weight: 550;
+  padding: 0 6px;
   border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--line);
   flex-shrink: 0;
-  line-height: 1.35;
+  line-height: 1;
   white-space: nowrap;
   max-width: 100%;
 }
@@ -393,6 +423,13 @@
   background: var(--status-success-bg);
   color: var(--status-success);
   border: 1px solid rgba(38, 110, 74, 0.2);
+}
+
+.agent-role-pill--verifier,
+.agent-role-badge--verifier {
+  background: var(--status-violet-bg);
+  color: var(--status-violet);
+  border: 1px solid var(--status-violet-border);
 }
 
 .agent-card__status-wrap {

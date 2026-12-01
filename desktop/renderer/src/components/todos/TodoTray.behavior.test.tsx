@@ -88,13 +88,20 @@ describe("TodoTray", () => {
   });
 
   it("folds while approval is pending and restores the reader's choice afterwards", () => {
-    const { rerenderTray } = renderTray(model(BASE));
+    const { container, rerenderTray } = renderTray(model(BASE));
+    // The current step's icon carries a moving trace while the Run works and holds still while it waits.
+    const icon = () => container.querySelector(".todo-tray__summary .todo-state")!;
+    expect(icon()).toHaveAttribute("data-status", "in_progress");
+    expect(icon().querySelector(".todo-state__trace")).not.toBeNull();
+    expect(icon()).not.toHaveAttribute("data-still");
     fireEvent.click(screen.getByRole("button", { name: /已完成 2/ }));
     expect(screen.getByRole("list")).toBeVisible();
     rerenderTray(model(BASE, "waiting_approval"));
     expect(screen.queryByRole("list")).toBeNull();
+    expect(icon()).toHaveAttribute("data-still");
     rerenderTray(model(BASE, "running"));
     expect(screen.getByRole("list")).toBeVisible();
+    expect(icon()).not.toHaveAttribute("data-still");
   });
 
   it("matches revised steps by text: removed steps fade out, kept steps change in place", () => {

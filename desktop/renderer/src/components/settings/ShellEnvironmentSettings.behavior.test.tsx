@@ -19,6 +19,7 @@ describe("Runtime sandbox environment settings", () => {
     refresh = vi.fn().mockResolvedValue(structuredClone(initial));
     Object.defineProperty(window, "eidosRuntime", { configurable: true, value: {
       readShellEnvironment: read, saveShellEnvironment: save, refreshShellEnvironment: refresh,
+      readKeepAwake: vi.fn().mockResolvedValue({ enabled: true }),
     } });
   });
   afterEach(() => {

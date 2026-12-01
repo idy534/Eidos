@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "taskId": "eidos-snapshot-arguments",
+  "taskVersion": "2",
+  "kind": "code_change",
+  "source": "eidos_history",
+  "comparability": "native_internal",
+  "split": "development",
+  "promptFile": "prompt.md",
+  "fixture": {
+    "kind": "git_archive",
+    "repository": "eidos",
+    "baseCommit": "a55d303e10b8d0eb8be8bb6e0d567d13678ae692",
+    "python": "3.12.13"
+  },
+  "environment": "macos_native",
+  "networkPolicy": "none",
+  "memoryMode": "off",
+  "expectedRunStatus": [
+    "succeeded"
+  ],
+  "interactionPolicy": "fixed_inputs_only",
+  "budget": {
+    "agentSeconds": 600,
+    "maxModelCalls": 100,
+    "diskMiB": 3072
+  },
+  "graderId": "eidos-snapshot-arguments-v1",
+  "canary": "eidos-eval-seed-eidos-snapshot-arguments-01"
+}

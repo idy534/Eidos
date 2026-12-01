@@ -76,6 +76,9 @@
   --status-neutral-bg: #f0f0f3;
   --status-info: #235882;
   --status-info-bg: #e9f2f9;
+  --status-violet: #5a468c;
+  --status-violet-bg: #f1eef9;
+  --status-violet-border: rgba(90, 70, 140, 0.18);
   --settings-nav-width: 200px;
 
   /* Apple Physics & Motion */
@@ -166,6 +169,9 @@
   --status-neutral-bg: #252930;
   --status-info: #7ab0ff;
   --status-info-bg: rgba(122, 176, 255, 0.14);
+  --status-violet: #b79ef5;
+  --status-violet-bg: rgba(183, 158, 245, 0.14);
+  --status-violet-border: rgba(183, 158, 245, 0.22);
   --action-primary-hover: #357a5e;
   --action-primary-active: #2c674f;
   --action-danger-hover: #c5554a;
@@ -228,6 +234,9 @@
     --status-neutral-bg: #252930;
     --status-info: #7ab0ff;
     --status-info-bg: rgba(122, 176, 255, 0.14);
+    --status-violet: #b79ef5;
+    --status-violet-bg: rgba(183, 158, 245, 0.14);
+    --status-violet-border: rgba(183, 158, 245, 0.22);
     --action-primary-hover: #357a5e;
     --action-primary-active: #2c674f;
     --action-danger-hover: #c5554a;

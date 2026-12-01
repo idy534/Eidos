@@ -1,5 +1,11 @@
 # Eidos 当前限制
 
+## 任务防休眠的边界（2026-12-01）
+
+- Desktop 只阻止系统因空闲自动休眠。它不能阻止合盖、用户手动睡眠或低电量强制睡眠，也不能唤醒已经休眠的电脑来运行定时任务。Desktop Terminal 中用户自行运行的命令不会取得防休眠锁。
+- 电源偏好不在 Runtime 数据备份内。恢复备份替换数据目录后，如果新目录没有该偏好，Desktop 会使用默认值（开启）。
+- macOS 实机断言验证使用本地脚本模型，不涉及真实模型服务。Windows 的 `powercfg /requests` 实机验证仍未执行。
+
 ## 步骤清单的验证边界（2026-11-30）
 
 - 定向验证覆盖：工具校验与文字规范化、任意执行顺序、模型侧结果不回显清单、来源核验、当前清单与翻页、上一 Run 未完成项（只接续停止或失败的 Run，含 Fork 继承历史）、`todo-policy` 与上下文段的注入时机、工具只给顶层执行 Run、协议 Fixture 两端校验，以及用脚本模型经过真实 stdio 的 Desktop–Runtime 往返。托盘的展开、等待时收起、按内容对应的增删、摘要停留、停止与淡出有 Renderer 行为测试。
@@ -585,7 +591,7 @@ Run `e277e61b`（`deepseek-v4-1-flash-261017`，reasoning high）共 10 步。�
 - 模型提交最终答复时，Runtime 在同一事务提交答复和 Run 终态。未清除的 reconciliation 会使 Run 进入 `interrupted`，不会再强制模型继续只读核验，也不会清除未知 Durable Intent 或放行新副作用。
 - Workspace 文件 Intent 的自动恢复只核验实际目标和必要父目录。Runtime 最多观察 512 个目标，读取总量最多 64 MiB，并检查读取期限、取消、文件类型、链接、owner 和当前版本。SQLite 提交再次匹配 epoch 与目标集合；未知 Shell、MCP、外部操作和 Eidos-state 不通过该路径恢复。历史完整 Workspace refresh 入口继续兼容，但不再是自动恢复的前置条件。
 - `interrupted` 保持稳定错误码 `RUNTIME_INTERRUPTED`，并在既有 `stopReason` 与 Event 中保留真实触发原因。主任务和子 Agent 共用结束原因提示，并区分执行中断、活动命令清理和真实未确认操作。新终态保存有界 `termination` 事实；已有记录不补写或推测原因。已移除的完成检查原因使用通用停止提示。系统没有具体证据时，界面不会断言网络故障、密钥失效或操作成功。
-- 取消后 Worker 已退出时，RPC 返回 `canceled` 或 `interrupted`。系统记录取消完成时间；副作用未知不再作为取消失败。无 Worker 的 queued Run 如果已带有未确认副作用，也进入 `interrupted`。重复取消已中断 Run 返回原终态。Worker 仍存活时继续报告 `RUN_CANCEL_TIMEOUT`。
+- 取消后 Worker 已退出时，RPC 返回 `canceled` 或 `interrupted`。系统记录取消完成时间；副作用未知不再作为取消失败。无 Worker 的 queued Run 如果已带有未确认副作用，也进入 `interrupted`。重复取消已中断 Run 返回原终态。Worker 仍存活时继续报告 `RUN_CANCEL_TIMEOUT`。取消请求后才返回的模型失败（例如卡住的请求到达恢复窗口截止）不会把 Run 改为 `failed`，Run 仍以 `canceled` 结束，ModelAttempt 保留实际错误码。
 - 新 Run 的 Shell 不再设置默认进程总期限。`run_shell` 首次等待默认 10 秒，范围 250 毫秒至 30 秒；模型随后使用 `write_stdin`，非空输入默认等待 250 毫秒，空输入轮询默认等待 30 秒，范围仍为 250 毫秒至 60 秒。有效非负整数在范围外时使用对应边界值。等待窗口到期只返回 `shell_running` 和 `sessionId`，不会结束进程或触发 reconciliation。ToolSpec 的 600 秒 watchdog 只限制单次启动、审批重试或跟进调用，审批等待不计入预算。历史 3600 秒 ToolSpec 仍可读取，但新工具不会用它限制进程寿命。
 - 控制器把已有 Shell 结果转成超时或取消结果时，会保留已有输出和终止信息，并继续执行结果校验和输出限额；展示片段使用 best-effort 凭据脱敏，聚合 stdout/stderr 保留原始内容。进程清理和未知副作用仍按原规则处理。此修改不恢复旧结果中已经缺失的 stdout/stderr。
 - Runtime context 使用 `recentToolErrorFingerprints` 表示最近工具错误。空列表不代表对账完成。LoopGuard 不把 assistant 文本变化或最近错误列表中的错误消失单独当作新进展。

@@ -87,6 +87,8 @@ class GitBackend(Protocol):
 
     def cached_diff_stat(self, cwd: Path) -> str: ...
 
+    def cached_diff(self, cwd: Path) -> tuple[str, bool]: ...
+
     def commit(self, cwd: Path, message: str) -> str: ...
 
     def remote_status(self, cwd: Path) -> GitRemoteObservation: ...
@@ -371,6 +373,15 @@ class DulwichGitBackend:
     def cached_diff_stat(self, cwd: Path) -> str:
         self._open_repository(cwd, "diff-stat")
         return self._git_cli.cached_diff_stat(cwd)
+
+    def cached_diff(self, cwd: Path) -> tuple[str, bool]:
+        """Return the staged patch (text only) and whether it was truncated."""
+
+        self._open_repository(cwd, "diff-cached")
+        patch, truncated = self._git_cli.cached_diff(
+            cwd, max_bytes=self._diff_output_limit_bytes
+        )
+        return patch.decode("utf-8", errors="replace"), truncated
 
     def commit(self, cwd: Path, message: str) -> str:
         self._open_repository(cwd, "commit")

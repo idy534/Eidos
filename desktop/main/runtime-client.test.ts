@@ -654,6 +654,10 @@ test("projects managed Worktrees and keeps Git review isolated per session", asy
       reviewComment.id,
     );
     await writeFile(path.join(repositoryRoot, "WORKFLOW.txt"), "workflow\n", "utf8");
+    assert.deepEqual(
+      await client.suggestSessionGitCommitMessage(local.id, true, "unconfigured-model"),
+      { message: "docs: add WORKFLOW.txt", source: "heuristic" },
+    );
     const stageOperationId = "77777777-7777-4777-8777-777777777777";
     const staged = await client.stageSessionGit(
       local.id,

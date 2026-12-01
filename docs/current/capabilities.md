@@ -1,5 +1,9 @@
 # Eidos 当前能力
 
+## 任务执行时防止休眠（2026-12-01）
+
+Desktop 默认在有任务工作时阻止系统因空闲自动休眠。屏幕仍可关闭或锁定。用户可以在“设置 → 运行环境 → 电源”关闭该功能，开关状态保存在本地 Desktop 偏好中。排队、运行、收尾、等待子 Agent 和自动审批都算工作中。等待人工审批或回答问题的任务不会单独阻止休眠。所有工作中的任务共用一个防休眠锁；没有任务工作、用户关闭开关、Runtime 退出或应用确认退出时，Desktop 会释放锁。
+
 ## 步骤清单（2026-11-30）
 
 Desktop 中的顶层执行 Run 可以调用 `update_todos` 写出 1～12 个步骤，每次整表替换。Runtime 只校验结构，不校验执行顺序，模型可以不按序推进、同时进行多步或随时改计划。清单只保存在 ToolCall 结果中，不新增表。Desktop 在输入框上方的托盘里展示进度，这是唯一展示进度的地方，Feed 不显示这些调用。上一 Run 停止、失败或中断时，它的未完成步骤以 `previous-todos` 交给新 Run；压缩后以 `current-todos` 补回当前清单。`EIDOS_TODO_TOOL=off` 可以关闭该工具。详见 [步骤清单](features/todos.md)。
@@ -123,7 +127,7 @@ Runtime 按实际执行事实记录结果。准备失败和未启动命令不会
 - Model 配置保存在 `models.json`。默认位置是 `~/.eidos/models.json`。本地文件使用 owner-only 权限。
 - API Key 通过本地 Model 配置写请求链路传到 Runtime：Renderer typed IPC → Electron Main → `model/create` / `model/update` JSON-RPC request → ModelConfigStore。Runtime 在模型列表、创建和编辑响应中返回本机保存的 Key，供设置表单回显。Python 响应 DTO 与 Main 严格校验均接受字符串 `apiKey`。Key 不进入 SQLite、Event/Feed 或正常日志，配置对象的文本表示隐藏 Key。
 - Runtime 支持 OpenAI-compatible Chat Completions、OpenAI Responses 和 Anthropic Messages 三种 wire API，Qoder 模型另走 Qoder SDK。内置 OpenAI 模型使用 Responses，内置 Anthropic 模型使用 Messages，其余内置 Provider 使用 Chat Completions。Chat Completions 是兼容路径，不是废弃路径。Responses profile 只有在同时声明 `supports_custom_tools=true` 和 `supports_tool_grammar=true` 时才使用 native Custom `apply_patch`；其他 Responses profile 和所有 Chat Completions profile 使用 Function Tool。
-- Runtime 使用 Pydantic AI Model API 处理 Chat Completions 的 Provider 构造、流式 Model Response、Usage 和 ToolCall 归一化。Responses adapter 只有在收到 `response.completed` 后才返回可执行 response。`response.failed`、`response.incomplete`、`error` 和意外 EOF 都会失败。Runtime 的模型取消会关闭 Responses stream，取消等待中的 `anext` task，并把结果映射为 `sampling_canceled`。
+- Runtime 使用 Pydantic AI Model API 处理 Chat Completions 的 Provider 构造、流式 Model Response、Usage 和 ToolCall 归一化。Responses adapter 只有在收到 `response.completed` 后才返回可执行 response。`response.failed`、`response.incomplete`、`error` 和意外 EOF 都会失败。Runtime 的模型取消会中断仍在等待响应头的 Responses 请求，关闭 Responses stream，取消等待中的 `anext` task，并把结果映射为 `sampling_canceled`。
 - 每个 Run 固化 Model Profile、Model capability declaration 和 Extension Snapshot。活动 Run 不会被后续 Model 配置编辑或删除改变。
 - 回复中的模型优先显示当前配置的名称。配置不存在时，界面显示 Run 的 Model Profile 中保存的远端模型 ID；旧快照没有远端 ID 时仍显示内部模型 ID。新分叉会保留远端模型 ID。旧分叉在来源 Run 仍存在时可以读取该 ID；来源 Run 已删除且旧分叉没有保存 ID 时，界面继续显示内部 ID。现有 Run 快照不保存自定义展示名。
 - Runtime 记录 Model Attempt、usage、response metadata、transport retry 诊断和稳定错误码。
@@ -206,7 +210,7 @@ Runtime 按实际执行事实记录结果。准备失败和未启动命令不会
 - Desktop 的 Conversation 会保持挂载。Session header 右侧的环境信息入口在 Git 项目下展示当前执行方式（“本地”或“本地工作树”及更改工作环境）、分支、对比分支和增删行数；无项目或非 Git 项目不展示“本地”执行环境项及 Git 选项。环境信息同时展示当前会话的输出产物、计划与子智能体。每个 Run 的产物卡和文本修改卡位于最终回答文本之后、复制和反馈操作之前。产物卡只展示成功的内置交付声明，标题使用声明标题或真实文件名。支持内置预览的产物卡会直接进入对应预览：图片使用全屏预览，HTML 直接打开隔离网页面板，PDF 进入 Files 的内置预览；系统应用打开入口保持可用。点击其他位置会关闭环境信息浮层。右侧 Workspace Dock 只保留一个固定在右上角的开关按钮。Dock 提供 Review、Terminal、Files 和 Browser Tab；Browser Tab 顶部不显示环境信息按钮，Dock 打开时环境信息入口仍保留在 Session header，Dock 展开后入口显示在 Dock header。Review 和 Files 各只有一个工具 Tab，Terminal 和 Browser 可以同时打开多个 Tab，Files 可以同时预览多个文件。用户可以通过“＋”或空状态列表打开窗口，可以切换或关闭窗口，关闭最后一个 Tab 时会自动折叠右侧工作区，也可以把 Dock 展开到整个工作区，并拖动分隔条调整宽度。
 - Desktop Review 提供三个范围：未提交使用 `session/gitStatus` 和 `session/gitDiff(scope=head)` 建立文件手风琴，反映当前分支相对 HEAD 的待提交改动，同一 execution root 下各 Session 看到一致；最近一轮展示最近一次 Run 的持久化文件补丁；整个任务展示本 Session 全部 Run 的持久化补丁历史，后两者不依赖 Git baseline。三者共用同一套文件手风琴：文件名 + 增删行数，点开展开绿增红删的统一 Diff，大补丁经 `ToolTextView` 分页读取。Renderer 在文件展开时才请求 `session/gitDiff(path)`，并用 `react-diff-view` 显示 native Git patch。Review 支持展开全部差异和折叠全部差异。文件列表为只读审查；Stage 只在提交弹层中用于“包含未暂存的更改”后再提交。Open in Editor 只把相对路径交给 Main，Main 会按当前 Session execution root 重新验证真实路径。
 - Review 支持在 Diff gutter 上创建行级 Review Comment。Comment 绑定 Session、path、scope、old/new side、line、观察到的 HEAD 和 Diff hash。Diff 变化后，Runtime 会把无法精确证明仍有效的 Comment 标成 stale。用户点击 Send Review Feedback 后，Desktop 只把 active Comment 格式化成普通用户输入，并复用现有 Run 启动链路。创建 Comment 本身不会启动 Agent。
-- Review 的提交弹层经 Portal 浮于整个窗口之上，不属于右侧 Dock，不需要打开 Dock。环境信息中的“提交或推送”直开该全窗口弹层。弹层展示 branch、upstream 和 ahead/behind。它可以先 Stage 未暂存文件，再执行 Commit，也可以顺序执行 Commit 和 Push。弹层继续提供 Fetch、fast-forward-only Pull、Push、Merge、Rebase 和对应 abort/continue。每个操作复用现有 typed Runtime API 和 `operationId` 语义。Detached managed Worktree 可以继续使用 Create Branch Here。Advanced Git target 只来自 typed local branch observation。
+- Review 的提交弹层经 Portal 浮于整个窗口之上，不属于右侧 Dock，不需要打开 Dock。环境信息中的“提交或推送”直开该全窗口弹层。弹层展示当前 branch 与对应未提交 diff 的增删行数（并随“包含未暂存的更改”开关实时切换）。提交信息输入框留空时，点击“提交”或“提交并推送”会先用输入框当前选中的模型调用 `session/gitSuggestCommitMessage` 生成提交信息，再执行 Stage（按开关）、Commit 与可选 Push；模型不可用、超时或输出为空时回退为按路径生成的启发式提交信息；主视图默认聚焦“提交”和“提交并推送”，点击操作行右侧“更多”可展开 Fetch、fast-forward-only Pull、Push 以及基于 typed local branch observation 的 Merge/Rebase 与对应 abort/continue（冲突卡片自动弹出）。每个操作复用现有 typed Runtime API 和 `operationId` 语义。Detached managed Worktree 可以继续使用 Create Branch Here。
 - Desktop Terminal 使用 Main-owned PTY 和 xterm。Main 会从 Session 重新解析 Local workspace 或 active Managed Worktree root，并把它作为 `/bin/zsh -l` 的 cwd。PTY 输入、输出、resize 和退出只经过 context-isolated typed IPC。PTY 会按 WebContents 和 Session 清理。Projectless Session 不提供 Terminal。
 - `search_text` 使用随 Runtime 管理、manifest 校验和 SHA256 校验的 macOS arm64 Ripgrep 资源。Runtime 分开管理搜索进程寿命和单次等待窗口。`search_text` 默认等待 10 秒，可设置 250 毫秒至 30 秒；等待窗口结束会返回 `search_running` 和 Run 内 `sessionId`，不会结束 Ripgrep。模型可以用 `search_text_wait` 继续等待，默认 30 秒，范围 250 毫秒至 60 秒。Run 结束或取消时，Runtime 会取消仍在运行的搜索。单次搜索进程的安全上限是 600 秒。
 - Repository Intelligence 基础设施已经实现 Inventory、Repository generation、Tree-sitter Query 驱动 Index、symbols/imports/references/chunks、Repository Map、SQLite FTS5、RapidFuzz retrieval、Retrieval Snapshot 和 ContextPlan。
@@ -466,7 +470,7 @@ Non-Git Project 不提供 Git status、Git diff、Managed Worktree 或 Git-based
 ## Run 收尾与 Shell 执行期限
 
 - 模型提交最终答复时，Runtime 在同一事务提交答复和 Run 终态。未清除的 reconciliation 会使 Run 进入 `interrupted`，不会再强制模型继续只读核验，也不会清除未知 Durable Intent 或放行新副作用。
-- 取消后 Worker 已退出时，RPC 返回 `canceled` 或 `interrupted`。系统记录取消完成时间；副作用未知不再作为取消失败。无 Worker 的 queued Run 如果已带有未确认副作用，也进入 `interrupted`。重复取消已中断 Run 返回原终态。Worker 仍存活时继续报告 `RUN_CANCEL_TIMEOUT`。
+- 取消后 Worker 已退出时，RPC 返回 `canceled` 或 `interrupted`。系统记录取消完成时间；副作用未知不再作为取消失败。无 Worker 的 queued Run 如果已带有未确认副作用，也进入 `interrupted`。重复取消已中断 Run 返回原终态。Worker 仍存活时继续报告 `RUN_CANCEL_TIMEOUT`。取消请求后才返回的模型失败（例如卡住的请求到达恢复窗口截止）不会把 Run 改为 `failed`，Run 仍以 `canceled` 结束，ModelAttempt 保留实际错误码。
 - 新 Run 的 Shell 不再设置默认进程总期限。`run_shell` 首次等待默认 10 秒，范围 250 毫秒至 30 秒；模型随后使用 `write_stdin` 等待，默认 30 秒，范围 250 毫秒至 60 秒。等待窗口到期只返回 `shell_running` 和 `sessionId`，不会结束进程或触发 reconciliation。ToolSpec 的 600 秒 watchdog 只限制单次启动、审批重试或跟进调用，审批等待不计入预算。历史 3600 秒 ToolSpec 仍可读取，但新工具不会用它限制进程寿命。
 - 控制器把已有 Shell 结果转成超时或取消结果时，会保留已有输出和终止信息，并继续执行结果校验、输出限额和敏感扫描。进程清理和未知副作用仍按原规则处理。此修改不恢复旧结果中已经缺失的 stdout/stderr。
 - Runtime context 使用 `recentToolErrorFingerprints` 表示最近工具错误。空列表不代表对账完成。LoopGuard 不把 assistant 文本变化或最近错误列表中的错误消失单独当作新进展。
@@ -486,7 +490,7 @@ Non-Git Project 不提供 Git status、Git diff、Managed Worktree 或 Git-based
 - 产物卡只读取内置 `declare_outputs` 的成功结果。后缀、Shell 文件变化、普通 Markdown 链接和 `purpose="output"` 文本均不再自动产生卡片。系统对明确交付的任意文件格式提供卡片，PPTX、XLSX、ZIP 和 Markdown 不受原后缀白名单限制。声明过的 HTML 或 Markdown 有文本修改证据时仍可同时进入文本卡。
 - 产物卡支持文档（DOC、DOCX）、PDF、演示文稿（PPT、PPTX）、表格（CSV、TSV、XLS、XLSX、XLSM）、图片（PNG、JPG、JPEG、GIF、WEBP、SVG）和网页（HTML、HTM），后缀匹配不区分大小写；其他格式仍使用通用文件卡。卡片双行显示，首行展示标题或文件名，次行浅色展示文件实际格式及文件名（如“JSON · hooks.json”或“DOCX”），不再显示“文件/文档/表格”等分类前缀；多产物卡默认展示 1 个，其余通过展开按钮一次性展开。演示文稿及表格复用文件树对应图标。DOC/DOCX、PPT/PPTX、XLS/XLSX/XLSM 提供系统应用打开与在 Finder 中显示，CSV/TSV 提供文本预览、系统应用打开与在 Finder 中显示。CSV/TSV 有修改证据时仍可进入文本审查，分类不会将它们当作二进制而丢弃。
 - 用户点击卡片时，系统通过已有受控文件预览读取当前文件信息。图片使用全屏预览，HTML 使用隔离网页，PDF、文本和 Markdown 进入 Files；不支持内置预览的文件使用受控系统应用打开。卡片标题使用声明标题或文件名，不再读取当前 HTML 的 `<title>`。系统显示打开失败或版本变化提示；声明文件所属执行目录与当前目录不同时，卡片禁止打开，避免读取另一个同名文件。
-- 环境信息浮层提供“输出内容”。它跨当前 Session 分页读取声明，按执行目录和相对路径保留最新声明。已声明文件的删除不抹除历史交付记录；用户打开已删除文件时会收到失败提示。Run 后续失败或取消不会移除此前已经成功提交的声明。Projectless Session 同样支持声明和输出入口。Files 继续提供文件树和预览。
+- 环境信息浮层在存在输出、加载中或读取失败时提供“输出内容”；当前没有任何已声明输出且不在加载或报错时自动隐藏该栏，不占用空位。系统跨当前 Session 分页读取声明，按执行目录和相对路径保留最新声明。紧凑行左侧直接使用 Eidos 真实文件类型图标，不额外显示右侧后缀标签；已声明文件被删除或无法访问时，在点击校验后将该项图标和标题置灰并加删除线、禁用点击，不显示内联红色报错文案；所属执行目录不同的产物置灰并标注“其他目录”。Run 后续失败或取消不会移除此前已经成功提交的声明。Projectless Session 同样支持声明和输出入口。Files 继续提供文件树和预览。
 - 旧会话没有交付声明时，不再凭后缀生成历史产物卡；原始工具记录、回复链接和 Files 入口保留。系统不会补造旧交付事实。
 - 历史修改卡打开记录中的 Run 和文件 Diff。文件名和“审核”按钮都打开独立文本审查面板，入口不要求项目具备 Git 能力，非 Git 和 Projectless 会话也可以打开。产物卡打开当前 Workspace 文件，文件版本变化由已有预览版本和刷新提示处理。当前没有足够证据时，“撤销”按钮显示不可用原因，不调用当前整文件 Discard。
 - 最终回复中的 Workspace 文件链接、工具卡片中的文件名和 Files 中的文件共用文件打开入口，不建立第二套执行状态。
@@ -510,7 +514,7 @@ Non-Git Project 不提供 Git status、Git diff、Managed Worktree 或 Git-based
 
 - 文本卡的标题、审核按钮和文件行可以打开独立文本审查面板，支持 Git、非 Git 和 Projectless 会话。面板只提供“最近一轮”和“整个任务”；前者绑定被点击卡片的 Run，后者展示当前 Session 的补丁历史。面板没有 Git 操作，也不在工作区工具列表或环境信息中提供入口。原有 Git 提交入口保留。本次修改未运行测试或 Desktop 验收。
 
-- 环境信息始终属于左侧 Session 标题栏。右侧工作区独立顶格显示，打开后工作区开关位于 Dock 标题栏；关闭时开关回到 Session 标题栏。工作区全宽展开时覆盖左侧标题栏，环境信息不迁入 Dock。按钮统一尺寸、圆角和悬停色，不再使用独立的右上角绝对定位。本次修订未运行测试或 Desktop 视觉验收。
+- 环境信息始终属于左侧 Session 标题栏。右侧工作区独立顶格显示，打开后工作区开关位于 Dock 标题栏；关闭时开关回到 Session 标题栏。工作区全宽展开时覆盖左侧标题栏，环境信息不迁入 Dock。按钮统一尺寸、圆角和悬停色，不再使用独立的右上角绝对定位。环境信息浮层采用固定顶栏（含待审批计数胶囊）、按内容自动显隐的分段列表、内聚 Git 工作环境卡片（复用 `LocalIcon` / `WorktreeIcon` 与分支对比条）、统一白底抬升样式的“提交或推送”固定底栏、补全 `verifier` 与自定义角色胶囊样式，以及在无任何环境项时展示紧凑空状态。本次变更未运行 Full Suite 或真机 Desktop 视觉验收。
 
 - Session 与 Dock 标题栏统一为 2.75rem 高度。左侧导航通过列宽和位移折叠；右侧工作区通过宽度和位移推入推出，全宽切换沿用相同过渡。右侧工作区无打开标签页时展示副标题和带双行功能说明的行动卡片列表（窄栏单列，展开或宽容器下切换为双列网格）。右侧关闭后在 280ms 过渡结束时卸载内容；快速重新打开会取消卸载。拖动分隔条时关闭过渡，减少动态效果设置下直接切换。
 
