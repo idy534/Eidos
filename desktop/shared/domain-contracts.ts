@@ -7,6 +7,7 @@ import type { ContextCompactionActivity, ModelRetryActivity } from "./context.ge
 import type { SessionForkSource, InheritedHistoryEntry } from "./session-fork.generated.js";
 import type { ModelId } from "./constants.js";
 import type { RunTermination } from "./run-termination.generated.js";
+import type { TodoListSnapshot } from "./todos.generated.js";
 import { IPC } from "./ipc-channels.js";
 
 export type { ModelId };
@@ -466,6 +467,8 @@ export interface SessionSnapshot {
   previousItemId?: string;
   throughEventId?: number;
   declaredOutputs?: DeclaredOutputSummary[];
+  /** Step list of the latest started Run, sent only with the newest page. */
+  currentTodoList?: TodoListSnapshot;
 }
 
 export interface RuleSourceReview {
