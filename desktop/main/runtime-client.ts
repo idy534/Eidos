@@ -1,5 +1,10 @@
 import { isQoderConnectionState, isQoderModelSettings, type QoderConnectionRequest, type QoderConnectionState } from "../shared/qoder.js";
 import { isProjectGitContext, isProjectRoot, isProjectWorkspace, type ProjectGitContextBinding, type ProjectUpdateRequest, type ProjectCreateFoldersRequest, type GitWorkspaceRequest, type GitWorkspaceContract } from "../shared/project-workspaces.js";
+import {
+  isRemoteConnectionTarget, isRemoteConnectionsResponse, isRemoteConnectionTestResponse,
+  type RemoteConnectionAddRequest, type RemoteConnectionRequest,
+  type RemoteConnectionsResponse, type RemoteConnectionTestResponse,
+} from "../shared/remote-connections.js";
 import { isShellEnvironmentResponse, type ShellEnvironmentReadRequest, type ShellEnvironmentRefreshRequest, type ShellEnvironmentSaveRequest, type ShellEnvironmentResponse } from "../shared/shell-environment.js";
 import { isGuardrailsResponse, type GuardrailsReadRequest, type GuardrailsSaveRequest, type GuardrailsResponse } from "../shared/guardrails.js";
 import { isPersonalizationResponse, type PersonalizationReadRequest, type PersonalizationSaveRequest, type PersonalizationResponse } from "../shared/personalization.js";
@@ -95,6 +100,12 @@ const RUNTIME_BUSINESS_CODES = new Set([
   "OPERATION_IN_PROGRESS",
   "PROJECT_CONFIGURATION_CONFLICT",
   "SHELL_ENVIRONMENT_CONFIG_CONFLICT",
+  "REMOTE_CONNECTION_UNAVAILABLE", "REMOTE_CONNECTION_LIMIT",
+  "SSH_FULL_ACCESS_CONFIRMATION_REQUIRED",
+  "SSH_HOST_KEY_INVALID", "SSH_HOST_KEY_MISMATCH", "SSH_AUTHENTICATION_FAILED",
+  "SSH_AGENT_UNAVAILABLE", "SSH_CONNECTION_FAILED", "SSH_CONNECTION_UNAVAILABLE",
+  "SSH_DIRECTORY_UNAVAILABLE", "SSH_EXIT_MISSING", "SSH_DISCONNECTED", "SSH_EXEC_UNCONFIRMED",
+  "SSH_TIMEOUT", "SSH_CANCELED",
   "GUARDRAIL_CONFIG_CONFLICT",
   "PERSONALIZATION_CONFLICT",
   "WEB_SEARCH_CONFIG_CONFLICT",
@@ -539,6 +550,7 @@ export class RuntimeClient {
     options: {
       projectId?: string;
       workspaceNameHint?: string;
+      remoteConnectionId?: string;
       executionMode?: "local" | "worktree";
       baseRef?: string;
       includeLocalChanges?: boolean;
@@ -605,6 +617,22 @@ export class RuntimeClient {
 
   listProjects(): Promise<ProjectListResult> {
     return this.validatedRequest("project/list", {}, isProjectListResult);
+  }
+
+  listRemoteConnections(): Promise<RemoteConnectionsResponse> {
+    return this.validatedRequest("remoteConnections/list", {}, isRemoteConnectionsResponse);
+  }
+
+  addRemoteConnection(request: RemoteConnectionAddRequest): Promise<RemoteConnectionsResponse> {
+    return this.validatedRequest("remoteConnections/add", { ...request }, isRemoteConnectionsResponse);
+  }
+
+  removeRemoteConnection(request: RemoteConnectionRequest): Promise<RemoteConnectionsResponse> {
+    return this.validatedRequest("remoteConnections/remove", { ...request }, isRemoteConnectionsResponse);
+  }
+
+  testRemoteConnection(request: RemoteConnectionRequest): Promise<RemoteConnectionTestResponse> {
+    return this.validatedRequest("remoteConnections/test", { ...request }, isRemoteConnectionTestResponse);
   }
 
   readShellEnvironment(request: ShellEnvironmentReadRequest = {}): Promise<ShellEnvironmentResponse> {
@@ -1266,6 +1294,7 @@ export class RuntimeClient {
     fullAccessConfirmation?: "full-access-v1",
     references?: string[],
     planning?: RunPlanningOptions,
+    remoteFullAccessConnectionId?: string,
   ): Promise<Run> {
     return this.validatedRequest(
       "run/start",
@@ -1279,6 +1308,7 @@ export class RuntimeClient {
         ...(reasoningSelection !== undefined ? { reasoningSelection } : {}),
         ...(approvalMode !== undefined ? { approvalMode } : {}),
         ...(fullAccessConfirmation !== undefined ? { fullAccessConfirmation } : {}),
+        ...(remoteFullAccessConnectionId !== undefined ? { remoteFullAccessConnectionId } : {}),
       },
       isRun,
     );
@@ -2087,12 +2117,13 @@ function isSession(value: unknown): value is Session {
     && hasOnlyKeys(value, [
       "id", "workspaceRoot", "executionMode", "associatedWorktreeId",
       "worktreeRestoreAvailable", "forkedFrom", "automationOrigin", "projectless", "project", "worktree", "title", "taskStatus", "activeRunStatus",
-      "createdAt", "updatedAt", "roots",
+      "createdAt", "updatedAt", "roots", "remoteConnection",
     ])
     && typeof value.id === "string"
     && typeof value.workspaceRoot === "string"
     && (value.roots === undefined || (Array.isArray(value.roots) && value.roots.length <= 64 && value.roots.every(isProjectRoot)))
     && (value.forkedFrom === undefined || isSessionForkSource(value.forkedFrom))
+    && (value.remoteConnection === undefined || (value.projectless === true && isRemoteConnectionTarget(value.remoteConnection)))
     && (value.automationOrigin === undefined || isAutomationOrigin(value.automationOrigin))
     && (value.projectless === undefined || typeof value.projectless === "boolean")
     && (value.executionMode === undefined || ["local", "worktree"].includes(String(value.executionMode)))
@@ -3341,6 +3372,10 @@ function approvalRequestFrom(
   }
   if (
     params.kind === "command_execution"
+    && (params.remoteTarget === undefined || (
+      isRemoteConnectionTarget(params.remoteTarget) && params.requiresHumanConfirmation === true
+      && params.cwd === params.remoteTarget.directory
+    ))
     && typeof params.command === "string"
     && typeof params.cwd === "string"
     && typeof params.networkEnabled === "boolean"
@@ -3368,6 +3403,7 @@ function approvalRequestFrom(
       itemId: params.itemId as string,
       toolCallId: params.toolCallId as string,
       kind: "command_execution",
+      remoteTarget: params.remoteTarget,
       reviewFallback,
       requiresHumanConfirmation,
       riskWarning,

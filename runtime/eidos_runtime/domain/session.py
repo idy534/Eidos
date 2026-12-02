@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 
+from eidos_runtime.domain.remote_connections import RemoteConnectionId
 from eidos_runtime.domain.worktree import WorktreeState
 from eidos_runtime.domain.session_fork import SessionForkSource
 from eidos_runtime.domain.automation import AutomationOrigin
@@ -28,6 +29,7 @@ class SessionExecutionMode(StrEnum):
 
 class Session(EidosFrozenStrictModel):
     project_id: str | None = None
+    remote_connection_id: RemoteConnectionId | None = None
     roots: tuple[SessionRoot, ...] = ()
     forked_from: SessionForkSource | None = None
     automation_origin: AutomationOrigin | None = None

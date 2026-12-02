@@ -1,7 +1,12 @@
-"""Remove newer features when a test builds a pre-v51 database in place."""
+"""Remove newer features when a test builds an older database in place."""
 from __future__ import annotations
 
 import sqlite3
+
+
+def remove_remote_connections_schema(connection: sqlite3.Connection) -> None:
+    connection.execute("ALTER TABLE sessions DROP COLUMN remote_connection_id")
+    connection.execute("DROP TABLE remote_connections")
 
 
 def remove_guardrails_schema(connection: sqlite3.Connection) -> None:

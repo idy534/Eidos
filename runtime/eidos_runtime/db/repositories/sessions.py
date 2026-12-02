@@ -40,6 +40,7 @@ from eidos_runtime.domain.session import (
     SessionProjectionPage,
 )
 from eidos_runtime.domain.project import default_project_name, direct_project_id
+from eidos_runtime.persistence.remote_connections import RemoteConnectionRepository
 from eidos_runtime.persistence.mappers.session import (
     deleted_session_from_legacy_dict,
     deleted_session_to_legacy_dict,
@@ -67,7 +68,7 @@ SESSION_SELECT = """
            (SELECT source_json FROM session_forks WHERE session_id=s.id) AS fork_source_json,
            CASE WHEN automation_creation.id IS NOT NULL THEN automation_source.origin_json END AS automation_origin_json,
            automation_creation.config_json AS automation_config_json,
-           s.created_at, s.updated_at,
+           s.created_at, s.updated_at, s.remote_connection_id,
            CASE
              WHEN EXISTS (
                SELECT 1 FROM runs active
@@ -165,6 +166,7 @@ class SessionRepository(Repository):
         associated_worktree_id: str | None = None,
         projectless: bool = False,
         projectless_creation_id: str | None = None,
+        remote_connection_id: str | None = None,
         title: str | None = None,
         transaction_connection: sqlite3.Connection | None = None,
     ) -> CommittedMutation[Session]:
@@ -201,11 +203,17 @@ class SessionRepository(Repository):
         if execution_mode is SessionExecutionMode.WORKTREE:
             associated_worktree_id = worktree_id
 
+        if remote_connection_id is not None and not projectless:
+            raise ValueError("remote connections require a projectless session")
+
         def write(connection: sqlite3.Connection) -> CommittedMutation[Session]:
+            if remote_connection_id is not None:
+                RemoteConnectionRepository.require_active(connection, remote_connection_id)
             session = session_from_row({
                 "id": session_id, "workspace_root": str(workspace), "worktree_id": worktree_id,
                 "associated_worktree_id": associated_worktree_id, "execution_mode": execution_mode.value,
                 "title": title, "task_status": "new", "created_at": now, "updated_at": now,
+                "remote_connection_id": remote_connection_id,
             })
             if projectless_creation_id is not None:
                 reservation = connection.execute(
@@ -268,8 +276,8 @@ class SessionRepository(Repository):
                 INSERT INTO sessions (
                     id, workspace_root, workspace_dev, workspace_inode,
                     workspace_uid, worktree_id, execution_mode,
-                    associated_worktree_id, title, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    associated_worktree_id, title, created_at, updated_at, remote_connection_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     session_id,
@@ -283,6 +291,7 @@ class SessionRepository(Repository):
                     title,
                     now,
                     now,
+                    remote_connection_id,
                 ),
             )
             if not projectless:
@@ -352,6 +361,7 @@ class SessionRepository(Repository):
             operation_request=operation_request or {
                 "workspaceRoot": str(workspace),
                 "projectless": projectless,
+                **({"remoteConnectionId": remote_connection_id} if remote_connection_id is not None else {}),
                 **({"projectId": project_id} if project_id is not None else {}),
                 **({"roots": [root.model_dump(mode="json") for root in workspace_roots]} if workspace_roots is not None else {}),
                 **({"title": title} if title is not None else {}),

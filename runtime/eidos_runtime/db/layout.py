@@ -24,6 +24,7 @@ from eidos_runtime.db.schema import (
     V55_SCHEMA_VERSION,
     V56_SCHEMA_VERSION,
     V57_SCHEMA_VERSION,
+    V58_SCHEMA_VERSION,
     V49_SCHEMA_VERSION,
     V48_SCHEMA_VERSION,
     V47_SCHEMA_VERSION,
@@ -847,6 +848,7 @@ def _migrate_state_schema(state: StateDatabase) -> None:
         V55_SCHEMA_VERSION,
         V56_SCHEMA_VERSION,
         V57_SCHEMA_VERSION,
+        V58_SCHEMA_VERSION,
     }:
         raise StorageError("schema_revision_unsupported")
     try:
@@ -1013,6 +1015,9 @@ def _migrate_state_schema(state: StateDatabase) -> None:
             if connection.execute("PRAGMA user_version").fetchone()[0] == V57_SCHEMA_VERSION:
                 from eidos_runtime.db.tool_attempt_sandbox_migration import migrate_tool_attempt_sandbox
                 migrate_tool_attempt_sandbox(connection)
+            if connection.execute("PRAGMA user_version").fetchone()[0] == V58_SCHEMA_VERSION:
+                from eidos_runtime.db.remote_connections_migration import migrate_remote_connections
+                migrate_remote_connections(connection)
     except sqlite3.Error as error:
         try:
             state.connection().rollback()

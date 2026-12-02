@@ -226,6 +226,22 @@ def recover_runtime_facts(connection: sqlite3.Connection) -> None:
         "UPDATE durable_intents SET status = 'interrupted' WHERE status = 'running' "
         "AND run_id NOT IN (SELECT id FROM resumable_approval_runs)"
     )
+    # An SSH exec can complete remotely before Runtime records its exit.
+    # Preserve the missing result on that tool as well as on the interrupted Run.
+    remote_unknown = json.dumps({
+        "schemaVersion": 1, "toolContractVersion": 1, "toolName": "run_remote_shell",
+        "outcome": "interrupted", "code": "runtime_interrupted",
+        "summary": "Runtime restarted before recording how the remote command ended. Effects may exist.",
+        "data": {}, "sideEffectsMayExist": True, "reconciliationRequired": True,
+    }, separators=(",", ":"))
+    connection.execute(
+        """
+        UPDATE tool_calls SET result_json = ?, model_result_json = ?, ui_result_json = ?
+        WHERE tool_name = 'run_remote_shell' AND status = 'running' AND result_json IS NULL
+          AND id IN (SELECT tool_call_id FROM durable_intents WHERE status = 'interrupted')
+        """,
+        (remote_unknown, remote_unknown, remote_unknown),
+    )
     abandoned_shells = connection.execute(
         """SELECT t.id, t.item_id, t.result_json, i.run_id, i.session_id
            FROM tool_calls t JOIN items i ON i.id = t.item_id

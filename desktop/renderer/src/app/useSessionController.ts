@@ -67,7 +67,7 @@ export interface SessionControllerActions {
   materializeDraft: (workspaceNameHint?: string, worktree?: {
     baseRef?: string;
     includeLocalChanges?: boolean;
-  }) => Promise<SessionSnapshot | undefined>;
+  }, remoteConnectionId?: string) => Promise<SessionSnapshot | undefined>;
   discardDraft: () => void;
   rollbackMaterializedSession: (session: Session, draft: SessionSnapshot) => Promise<boolean>;
   selectSession: (session: Session, focusItemId?: string) => Promise<SessionSnapshot | undefined>;
@@ -78,6 +78,7 @@ export interface SessionControllerActions {
     options?: {
       projectId?: string;
       workspaceNameHint?: string;
+      remoteConnectionId?: string;
       executionMode?: "local" | "worktree";
       baseRef?: string;
       includeLocalChanges?: boolean;
@@ -454,6 +455,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
     options: {
       projectId?: string;
       workspaceNameHint?: string;
+      remoteConnectionId?: string;
       executionMode?: "local" | "worktree";
       baseRef?: string;
       includeLocalChanges?: boolean;
@@ -516,6 +518,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
   const materializeDraft = useCallback(async (
     workspaceNameHint?: string,
     worktree?: { baseRef?: string; includeLocalChanges?: boolean },
+    remoteConnectionId?: string,
   ): Promise<SessionSnapshot | undefined> => {
     const currentDraft = draft;
     if (!currentDraft) return undefined;
@@ -525,6 +528,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
       ...(currentDraft.session.executionMode === "worktree" ? worktree : undefined),
       ...(currentDraft.session.project ? { projectId: currentDraft.session.project.id } : {}),
       ...(projectRoot === null ? { workspaceNameHint: workspaceNameHint ?? "新会话" } : {}),
+      ...(projectRoot === null && remoteConnectionId ? { remoteConnectionId } : {}),
     });
   }, [createSession, draft]);
 

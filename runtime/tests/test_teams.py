@@ -267,6 +267,17 @@ def test_wake_acceptance_starts_one_run_and_paused_teams_only_accept_user_messag
     assert team.ids["bob"] in {wake.target for wake in team.repo.ready_wakes()}
 
 
+def test_local_team_wakes_keep_the_confirmed_full_access_setting(team):
+    team.confirm()
+    team.repo.update_settings(team.team.id, run_settings=TeamRunSettings(
+        model_id="model-a", approval_mode="full_access", full_access_confirmation="full-access-v1",
+    ))
+    team.finish_lead()
+    wakes = team.repo.ready_wakes()
+    assert wakes and all(wake.approval_mode == "full_access" for wake in wakes)
+    assert all(wake.full_access_confirmation == "full-access-v1" for wake in wakes)
+
+
 def test_removing_a_member_releases_its_tasks(team):
     team.confirm()
     team.repo.remove_member(team.team.id, "alice", "reassigned", Actor("lead", LEAD))

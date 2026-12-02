@@ -34,6 +34,7 @@ import { CreateBranchDialog } from "../components/CreateBranchDialog.js";
 import { HandoffDialog } from "../components/HandoffDialog.js";
 import { ProjectPicker } from "../components/ProjectPicker.js";
 import { CreateProjectDialog } from "../components/CreateProjectDialog.js";
+import type { RemoteConnectionTarget } from "../../../shared/remote-connections.js";
 import { ComposerSlot } from "../components/ComposerSlot.js";
 import { Composer, type ComposerWorkMode } from "../components/Composer.js";
 import { SessionCanvas } from "../components/SessionCanvas.js";
@@ -206,7 +207,10 @@ export function AppShell({ runtime }: AppShellProps) {
   const [forkSelection, setForkSelection] = useState<{ session: Session; item: Item } | null>(null);
   const [forkTarget, setForkTarget] = useState<"same_workspace" | "new_worktree">("same_workspace");
   const sessionConfigRun = resolveSessionRun(sessionState.snapshot?.runs.filter((run) => !run.inherited) ?? []);
-  const [approvalModes, setApprovalModes] = useState<Record<string, ApprovalMode>>({});
+  const [approvalModes, setApprovalModes] = useState<Record<string, {
+    mode: ApprovalMode;
+    remoteConnectionId?: string;
+  }>>({});
   const approvalSessionId = sessionState.draft && !sessionState.snapshot?.runs.length
     ? sessionState.draft.session.id
     : activeSnapshot?.session.id;
@@ -214,8 +218,6 @@ export function AppShell({ runtime }: AppShellProps) {
     ? sessionConfigRun.approvalMode ?? "manual"
     // New users start with model review; manual approval stays one click away.
     : runDefaults.approvalMode ?? "auto_review";
-  const approvalMode = (approvalSessionId ? approvalModes[approvalSessionId] : undefined)
-    ?? sessionApprovalMode;
   const goals = useGoal(sessionState.snapshot?.session.id, runtimeStatus.state === "ready" && isStorageReady);
   const teams = useTeam(sessionState.snapshot?.session.id, runtimeStatus.state === "ready" && isStorageReady);
   // A Session holds one open team; team mode only starts one.
@@ -265,6 +267,31 @@ export function AppShell({ runtime }: AppShellProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [automationsOpen, setAutomationsOpen] = useState(false);
   const [startingDraftId, setStartingDraftId] = useState<string>();
+  const [remoteConnections, setRemoteConnections] = useState<RemoteConnectionTarget[]>([]);
+  const [draftRemoteSelection, setDraftRemoteSelection] = useState<{ draftId: string; target: RemoteConnectionTarget }>();
+  const remoteDraftId = !sessionState.snapshot && sessionState.draft?.session.projectless
+    ? sessionState.draft.session.id : undefined;
+  const draftRemoteTarget = draftRemoteSelection?.draftId === remoteDraftId ? draftRemoteSelection?.target : undefined;
+  const remoteApprovalTarget = draftRemoteTarget ?? sessionState.snapshot?.session.remoteConnection;
+  const approvalChoice = approvalSessionId ? approvalModes[approvalSessionId] : undefined;
+  const scopedMode = approvalChoice?.remoteConnectionId === remoteApprovalTarget?.id ? approvalChoice?.mode : undefined;
+  const approvalMode = scopedMode
+    ?? (remoteApprovalTarget && sessionApprovalMode === "full_access" ? "auto_review" : sessionApprovalMode);
+  const remoteFullAccessConnectionId = approvalMode === "full_access" ? remoteApprovalTarget?.id : undefined;
+  useEffect(() => {
+    if (!remoteDraftId || settingsOpen || !isStorageReady || runtimeStatus.state !== "ready") return;
+    let ignore = false;
+    async function refreshRemoteConnections() {
+      try {
+        const { connections } = await window.eidosRuntime.listRemoteConnections();
+        if (!ignore) setRemoteConnections(connections);
+      } catch {
+        // The settings page has the retry and error details for loading connections.
+      }
+    }
+    void refreshRemoteConnections();
+    return () => { ignore = true; };
+  }, [remoteDraftId, settingsOpen, isStorageReady, runtimeStatus.state]);
   const [automationDetailId, setAutomationDetailId] = useState<string | undefined>();
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("model");
   const [renamingSessionId, setRenamingSessionId] = useState<string | undefined>(undefined);
@@ -1311,7 +1338,7 @@ export function AppShell({ runtime }: AppShellProps) {
           return undefined;
         });
         if (!worktree) return;
-        const materialized = await sessionActions.materializeDraft(workspaceNameHint, worktree);
+        const materialized = await sessionActions.materializeDraft(workspaceNameHint, worktree, draftRemoteTarget?.id);
         if (!materialized) return;
         navHistoryActions.replaceCurrent(materialized.session.id);
         const started = await runActions.submitInput({
@@ -1319,6 +1346,7 @@ export function AppShell({ runtime }: AppShellProps) {
           selectedModelId: modelState.selectedModelId,
           reasoningSelection: modelState.reasoningSelection,
           approvalMode,
+          remoteFullAccessConnectionId,
           planning: submissionOptions,
           isStorageReady,
           inputOverride: draftInput,
@@ -1326,8 +1354,15 @@ export function AppShell({ runtime }: AppShellProps) {
           onRunProjected: (sessionId, run) => {
             sessionActions.projectRun(sessionId, run);
             setWorkModes((previous) => ({ ...previous, [sessionId]: projectedMode }));
+            if (remoteFullAccessConnectionId && run.approvalMode === "full_access") {
+              setApprovalModes((previous) => ({
+                ...previous, [sessionId]: { mode: "full_access", remoteConnectionId: remoteFullAccessConnectionId },
+              }));
+            }
             if (draftSnapshot.runs.length === 0) {
-              setRunDefaults(saveRunDefaults(run));
+              setRunDefaults(saveRunDefaults(remoteFullAccessConnectionId
+                ? { modelId: run.modelId, approvalMode: runDefaults.approvalMode ?? "auto_review" }
+                : run));
             }
           },
         });
@@ -1349,6 +1384,7 @@ export function AppShell({ runtime }: AppShellProps) {
       selectedModelId: modelState.selectedModelId,
       reasoningSelection: modelState.reasoningSelection,
       approvalMode,
+      remoteFullAccessConnectionId,
       planning: submissionOptions,
       ...(reviewInputOverride !== undefined ? { inputOverride: reviewInputOverride } : {}),
       isStorageReady,
@@ -1371,6 +1407,7 @@ export function AppShell({ runtime }: AppShellProps) {
       selectedModelId: modelState.selectedModelId,
       reasoningSelection: modelState.reasoningSelection,
       approvalMode,
+      remoteFullAccessConnectionId,
       planning: { workMode: mode, planId: plan.id, planRevision: plan.revision },
       inputOverride: feedback === undefined ? "按已确认的计划执行。" : `请根据以下意见修改计划：\n${feedback}`,
       isStorageReady,
@@ -1387,6 +1424,7 @@ export function AppShell({ runtime }: AppShellProps) {
       selectedModelId: modelState.selectedModelId,
       reasoningSelection: modelState.reasoningSelection,
       approvalMode,
+      remoteFullAccessConnectionId,
       isStorageReady,
       inputOverride: feedback,
       onRunProjected: sessionActions.projectRun,
@@ -1400,6 +1438,7 @@ export function AppShell({ runtime }: AppShellProps) {
       snapshot,
       sourceRunId: run.id,
       approvalMode,
+      remoteFullAccessConnectionId,
       ...(userInput !== undefined ? { userInput } : {}),
       ...(references !== undefined ? { references } : {}),
       isStorageReady,
@@ -1409,12 +1448,14 @@ export function AppShell({ runtime }: AppShellProps) {
       },
       onRefreshSession: sessionActions.refreshCompletedSession,
     });
-  }, [approvalMode, isStorageReady, responseActionActions, runActions, sessionActions, sessionState.snapshot]);
+  }, [approvalMode, remoteFullAccessConnectionId, isStorageReady, responseActionActions, runActions, sessionActions, sessionState.snapshot]);
 
   // -----------------------------------------------------------------------
   // Render
   // -----------------------------------------------------------------------
   const { composerMode, activeRun, input } = runState;
+  const activeApprovalMode = activeRun?.approvalMode ?? approvalMode;
+  const rosterApprovalMode = remoteApprovalTarget && activeApprovalMode === "full_access" ? "manual" : activeApprovalMode;
   const { snapshot } = sessionState;
   const currentSnapshot = snapshot ?? sessionState.draft;
   const isDraft = Boolean(!snapshot && sessionState.draft);
@@ -2386,7 +2427,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   pendingRoster={teams.proposal && activeRun?.id === teams.proposal.runId
                     && (activeRun.status === "waiting_input" || activeRun.status === "running")
                     ? <TeamRoster key={teams.proposal.id} proposal={teams.proposal}
-                        approvalMode={activeRun.approvalMode ?? approvalMode}
+                        approvalMode={rosterApprovalMode}
                         modelLabel={feedModels.find((model) => model.id === activeRun.modelId)?.name ?? activeRun.modelId}
                         worktreeAvailable={sessionHasGit} busy={teams.busy} error={teams.error}
                         onDecide={(decision) => {
@@ -2421,7 +2462,12 @@ export function AppShell({ runtime }: AppShellProps) {
                   onWorkModeChange={(mode) => void changeWorkMode(mode)}
                   approvalMode={approvalMode}
                   onApprovalModeChange={(mode) => {
-                    if (approvalSessionId) setApprovalModes((previous) => ({ ...previous, [approvalSessionId]: mode }));
+                    if (approvalSessionId) setApprovalModes((previous) => ({
+                      ...previous, [approvalSessionId]: {
+                        mode,
+                        ...(remoteApprovalTarget ? { remoteConnectionId: remoteApprovalTarget.id } : {}),
+                      },
+                    }));
                   }}
                   reasoningSelection={modelState.reasoningSelection}
                   contextUsage={contextUsageState.usage}
@@ -2451,6 +2497,21 @@ export function AppShell({ runtime }: AppShellProps) {
                   showSessionContext={showSessionSetup}
                   project={sessionProject ?? null}
                   projectless={currentSnapshot.session.projectless === true}
+                  remoteConnection={currentSnapshot.session.remoteConnection}
+                  draftRemote={remoteDraftId ? {
+                    connections: remoteConnections,
+                    selected: draftRemoteTarget,
+                    onChange: (id) => {
+                      const target = remoteConnections.find((entry) => entry.id === id);
+                      setDraftRemoteSelection(target ? { draftId: remoteDraftId, target } : undefined);
+                    },
+                    onSettings: () => {
+                      setSettingsCategory("remote_connections");
+                      setSettingsOpen(true);
+                      setDockOpen(false);
+                      setDockExpanded(false);
+                    },
+                  } : undefined}
                   executionMode={currentSnapshot.session.executionMode}
                   branch={sessionBranch}
                   branches={sessionIsLocal ? gitReviewState.projectContext?.branches : undefined}

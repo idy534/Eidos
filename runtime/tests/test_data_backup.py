@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from pathlib import Path
 import sqlite3
 import stat
@@ -12,17 +12,53 @@ from uuid import uuid4
 import pytest
 
 from eidos_runtime.db.backup import FORMAT, backup, restore
-from eidos_runtime.db.schema import SCHEMA_VERSION, V57_SCHEMA_VERSION
+from eidos_runtime.db.schema import SCHEMA_VERSION, V57_SCHEMA_VERSION, V58_SCHEMA_VERSION
 from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.application.projects import ProjectApplication
 from eidos_runtime.application.sessions import SessionApplication
+from eidos_runtime.domain.remote_connections import RemoteConnectionInput
 from eidos_runtime.git import WorktreeManager
 from eidos_runtime.memory.contracts import MemoryEditRequest, MemoryReadRequest
 from eidos_runtime.memory.repository import MemoryRejected
+from eidos_runtime.persistence.remote_connections import RemoteConnectionRepository
 from eidos_runtime.protocol.methods import SessionCreateRequestDto
 from eidos_runtime.protocol.project_workspaces import ProjectCreateFoldersRequest, ProjectRootInput
 
 pytestmark = pytest.mark.integration
+
+
+def test_backup_preserves_revoked_ssh_session_binding(tmp_path):
+    store = SessionStore(tmp_path / "data")
+    store.initialize()
+    try:
+        repository = RemoteConnectionRepository(store.database)
+        fixture = Path(__file__).resolve().parents[2] / "protocol/fixtures/remote-connections-v1.json"
+        config = RemoteConnectionInput.model_validate(json.loads(fixture.read_text())["add"]["connection"])
+        repository.add(config)
+        target = repository.targets()[0]
+        session = SessionApplication(store, scan_text=lambda value: value).create(
+            SessionCreateRequestDto(remoteConnectionId=target.id),
+        ).root
+        repository.revoke(target.id)
+        archive = tmp_path / "backup.zip"
+        backup(store.database.memory, archive)
+    finally:
+        store.close()
+
+    destination = tmp_path / "restored"
+    restore(archive, destination)
+    reopened = SessionStore(destination)
+    reopened.initialize()
+    try:
+        assert reopened.health()["state"] == "ready"
+        assert reopened.typed_runtime_repository().read_session(session["id"]).remote_connection_id == target.id
+        repository = RemoteConnectionRepository(reopened.database)
+        assert repository.targets() == ()
+        restored_target = repository.read(target.id)
+        assert restored_target is not None and restored_target.revoked
+        assert restored_target.host_public_key == config.host_public_key
+    finally:
+        reopened.close()
 
 
 def test_backup_preserves_archived_notes_and_shared_body_versions(tmp_path):
@@ -101,8 +137,9 @@ def test_v46_backup_restore_pins_existing_worktree_gitdir_identity(tmp_path):
         connection.execute("ALTER TABLE worktrees DROP COLUMN git_dir_dev")
         connection.execute("DROP TABLE session_browser_grants")
         connection.execute("DROP TABLE browser_settings")
-        from schema_fixtures import remove_goal_schema
+        from schema_fixtures import remove_goal_schema, remove_remote_connections_schema
         remove_goal_schema(connection)
+        remove_remote_connections_schema(connection)
         connection.execute("PRAGMA user_version=46")
         connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     legacy_state = state_path.read_bytes()
@@ -129,7 +166,9 @@ def test_v46_backup_restore_pins_existing_worktree_gitdir_identity(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "schema_version", [40, 41, 42, 43, 44, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, V57_SCHEMA_VERSION, SCHEMA_VERSION],
+    "schema_version",
+    [40, 41, 42, 43, 44, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56,
+     V57_SCHEMA_VERSION, V58_SCHEMA_VERSION, SCHEMA_VERSION],
 )
 def test_data_backup_round_trip_preserves_chat_notes_and_reads_by_default(
     tmp_path, schema_version, downgrade_project_workspaces_schema
@@ -164,9 +203,11 @@ def test_data_backup_round_trip_preserves_chat_notes_and_reads_by_default(
                 remove_goal_schema,
                 remove_guardrails_schema,
                 remove_memory_usage_schema,
+                remove_remote_connections_schema,
                 remove_shell_display_schema,
                 remove_team_schema,
             )
+            remove_remote_connections_schema(connection)
             if schema_version == 56:
                 remove_guardrails_schema(connection)
             elif schema_version == 55:
@@ -213,6 +254,8 @@ def test_data_backup_round_trip_preserves_chat_notes_and_reads_by_default(
         write_archive(archive, list(entries.items()))
     destination = tmp_path / "restored"
     restore(archive, destination)
+    with closing(sqlite3.connect(destination / "state.sqlite")) as database:
+        assert database.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     restored = SessionStore(destination)
     restored.initialize()
     try:
@@ -222,6 +265,7 @@ def test_data_backup_round_trip_preserves_chat_notes_and_reads_by_default(
             == SCHEMA_VERSION
         )
         assert restored.read_run(run["id"])["sessionId"] == session["id"]
+        assert restored.typed_runtime_repository().read_session(session["id"]).remote_connection_id is None
         assert (
             restored.database.memory.read(
                 MemoryReadRequest(scope="global", path="user_language.md")

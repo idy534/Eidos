@@ -1,6 +1,7 @@
 import { isQoderConnectionRequest } from "../shared/qoder.js";
 import { validateSessionCreateOptions } from "./session-create-options.js";
 import { isGitWorkspaceRequest, isProjectCreateFoldersRequest, isProjectGitContextBinding, isProjectReadRequest, isProjectUpdateRequest } from "../shared/project-workspaces.js";
+import { isRemoteConnectionAddRequest, isRemoteConnectionRequest } from "../shared/remote-connections.js";
 import { isShellEnvironmentReadRequest, isShellEnvironmentRefreshRequest, isShellEnvironmentSaveRequest } from "../shared/shell-environment.js";
 import { isGuardrailsReadRequest, isGuardrailsSaveRequest } from "../shared/guardrails.js";
 import { isPersonalizationReadRequest, isPersonalizationSaveRequest } from "../shared/personalization.js";
@@ -858,6 +859,19 @@ handleIpc(IPC.PERSONALIZATION_READ, (_event, request: unknown) => {
 handleIpc(IPC.PERSONALIZATION_SAVE, (_event, request: unknown) => {
   if (!isPersonalizationSaveRequest(request)) throw new Error("个性化设置无效，请检查填写内容。");
   return clientOrThrow().savePersonalization(request);
+});
+handleIpc(IPC.REMOTE_CONNECTIONS_LIST, () => clientOrThrow().listRemoteConnections());
+handleIpc(IPC.REMOTE_CONNECTION_ADD, (_event, request: unknown) => {
+  if (!isRemoteConnectionAddRequest(request)) throw new Error("EIDOS_RUNTIME_ERROR:INVALID_PARAMS");
+  return clientOrThrow().addRemoteConnection(request);
+});
+handleIpc(IPC.REMOTE_CONNECTION_REMOVE, (_event, request: unknown) => {
+  if (!isRemoteConnectionRequest(request)) throw new Error("EIDOS_RUNTIME_ERROR:INVALID_PARAMS");
+  return clientOrThrow().removeRemoteConnection(request);
+});
+handleIpc(IPC.REMOTE_CONNECTION_TEST, (_event, request: unknown) => {
+  if (!isRemoteConnectionRequest(request)) throw new Error("EIDOS_RUNTIME_ERROR:INVALID_PARAMS");
+  return clientOrThrow().testRemoteConnection(request);
 });
 handleIpc(IPC.SHELL_ENVIRONMENT_READ, (_event, request: unknown) => {
   const value = request ?? {};
@@ -1899,6 +1913,7 @@ handleIpc(IPC.RUN_START, async (
   approvalMode: unknown,
   references: unknown,
   planning: unknown,
+  remoteFullAccessConnectionId: unknown,
 ) => {
   inputOwner(_event);
   const validReasoningSelection =
@@ -1919,6 +1934,9 @@ handleIpc(IPC.RUN_START, async (
     || (planning !== undefined && !isRunPlanningOptions(planning))
     || !validReasoningSelection
     || (approvalMode !== undefined && !["manual", "auto_review", "full_access"].includes(String(approvalMode)))
+    || (remoteFullAccessConnectionId !== undefined && (
+      approvalMode !== "full_access" || !isRemoteConnectionRequest({ id: remoteFullAccessConnectionId })
+    ))
   ) {
     throw new Error("Run 参数无效。");
   }
@@ -1932,6 +1950,7 @@ handleIpc(IPC.RUN_START, async (
     approvalMode === "full_access" ? "full-access-v1" : undefined,
     references as string[] | undefined,
     planning as RunPlanningOptions | undefined,
+    remoteFullAccessConnectionId as string | undefined,
   );
 });
 handleIpc(IPC.RUN_RESUME, (_event, runId: unknown) => {
@@ -1955,12 +1974,18 @@ handleIpc(IPC.CONTEXT_COMPACT, (_event, runId: unknown) => {
   if (typeof runId !== "string") throw new Error("上下文参数无效。");
   return clientOrThrow().requestContextCompaction(runId);
 });
-handleIpc(IPC.RUN_REVISE, (_event, sourceRunId: unknown, userInput: unknown, references: unknown, approvalMode: unknown) => {
+handleIpc(IPC.RUN_REVISE, (
+  _event, sourceRunId: unknown, userInput: unknown, references: unknown, approvalMode: unknown,
+  remoteFullAccessConnectionId: unknown,
+) => {
   inputOwner(_event);
   if (
     (references !== undefined && (!Array.isArray(references) || references.length > 20 || !references.every((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id))))
     || typeof sourceRunId !== "string"
     || (approvalMode !== undefined && (typeof approvalMode !== "string" || !["manual", "auto_review", "full_access"].includes(approvalMode)))
+    || (remoteFullAccessConnectionId !== undefined && (
+      approvalMode !== "full_access" || !isRemoteConnectionRequest({ id: remoteFullAccessConnectionId })
+    ))
     || (userInput !== undefined && typeof userInput !== "string")
     || (typeof userInput === "string" && (
       (!userInput.trim() && !(Array.isArray(references) && references.length)) || Buffer.byteLength(userInput, "utf8") > 64 * 1024
@@ -1979,6 +2004,7 @@ handleIpc(IPC.RUN_REVISE, (_event, sourceRunId: unknown, userInput: unknown, ref
     references as string[] | undefined,
     approvalMode as ApprovalMode | undefined,
     approvalMode === "full_access" ? "full-access-v1" : undefined,
+    remoteFullAccessConnectionId as string | undefined,
   );
 });
 

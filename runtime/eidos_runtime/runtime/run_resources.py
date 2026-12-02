@@ -47,6 +47,8 @@ from eidos_runtime.tools.planning import planning_entries
 from eidos_runtime.tools.collaboration import collaboration_entries
 from eidos_runtime.persistence.collaboration import CollaborationRepository
 from eidos_runtime.tools.read_tool_output import read_tool_output_entry
+from eidos_runtime.persistence.remote_connections import RemoteConnectionRepository
+from eidos_runtime.tools.remote_shell import RemoteShellAdapter, remote_shell_entry
 from eidos_runtime.tools.search_history import search_history_entry
 from eidos_runtime.tools.declare_outputs import declare_outputs_entry
 from eidos_runtime.tools.todos import todo_entry, todo_tool_enabled
@@ -285,7 +287,8 @@ class RunResources:
             and goal.status == "active" and self.store.read_run(self.run_id).get("workMode", "execute") == "execute") else ()
         from eidos_runtime.persistence.teams import TeamRepository
         from eidos_runtime.tools.team import team_entries, tool_names_for
-        team_role = TeamRepository(self.store.database).role_for_run(self.run_id)
+        team_repository = TeamRepository(self.store.database)
+        team_role = team_repository.role_for_run(self.run_id)
         team_member = team_role is not None and team_role.role == "member"
         team_app = getattr(self.collaboration, "teams", None) if self.collaboration else None
         team_tools = team_entries(team_app, tool_names_for(team_role)) if team_app is not None else ()
@@ -316,12 +319,27 @@ class RunResources:
                 pass
             else:
                 search_tools = (web_search_entry(search_snapshot, secrets),)
+        remote_tools: tuple[ToolRegistryEntry, ...] = ()
+        if (self.async_kernel is not None and not self.is_child and not team_member
+                and channel_origin is None and automation_origin is None and not automatic_goal
+                and team_repository.automatic_origin(self.run_id) is None):
+            remote_repository = RemoteConnectionRepository(self.store.database)
+            session = self.store.typed_runtime_repository().read_session(
+                str(self.store.read_run(self.run_id)["sessionId"])
+            )
+            if session is not None and session.remote_connection_id is not None:
+                target = remote_repository.read(session.remote_connection_id)
+                if target is not None:
+                    remote_tools = (remote_shell_entry(RemoteShellAdapter(
+                        target, remote_repository, self.async_kernel,
+                    )),)
         base = ToolRegistry.build(
             builtin_entries=(
                 *automation_tools,
                 *goal_tools,
                 *team_tools,
                 *search_tools,
+                *remote_tools,
                 *self.tool_executor.registry.entries,
                 read_tool_output_entry(self.store, self.run_id, self.shell_process_manager),
                 search_history_entry(self.store.database, self.run_id),

@@ -1,0 +1,61 @@
+.remote-connection-settings {
+  display: grid;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.remote-connection-settings p,
+.remote-connection-identity > span {
+  color: var(--text-secondary);
+}
+
+.remote-connection-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.remote-connection-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.remote-connection-identity {
+  flex: 1 1 15rem;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.remote-connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.remote-connection-form,
+.remote-connection-fields,
+.remote-connection-form label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.remote-connection-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.remote-connection-form .settings-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.remote-connection-form textarea {
+  resize: vertical;
+}

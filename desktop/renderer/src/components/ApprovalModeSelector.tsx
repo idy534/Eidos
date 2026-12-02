@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
+import type { RemoteConnectionTarget } from "../../../shared/remote-connections.js";
 import type { ApprovalMode } from "../contracts.js";
 import { currentOsUserLabel } from "../platform.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 
 export interface ApprovalModeSelectorProps {
   mode: ApprovalMode;
+  remoteTarget?: RemoteConnectionTarget | undefined;
   disabled?: boolean;
   onChange: (mode: ApprovalMode) => void;
 }
@@ -44,6 +46,7 @@ const DEFAULT_OPTION: ModeOption = {
 
 export function ApprovalModeSelector({
   mode,
+  remoteTarget,
   disabled = false,
   onChange,
 }: ApprovalModeSelectorProps) {
@@ -182,7 +185,8 @@ export function ApprovalModeSelector({
             <p style={{ margin: "0 0 0.5rem", fontWeight: 500 }}>Eidos 将不再逐项请求批准</p>
             <p style={{ margin: 0, color: "var(--muted)" }}>
               本次任务将以{currentOsUserLabel()}的权限读写文件、运行命令和访问网络。操作可能造成数据丢失、凭据泄露或系统设置变化，也可能修改 Eidos 自身的数据。请仅在信任当前任务时开启。
-              目标模式会把该权限用于本目标的后续执行。
+              目标模式会把本机权限用于本目标的后续执行。
+              {remoteTarget && <> 当前会话也能以 <strong className="approval-mode-selector__remote-target">{remoteTarget.username}@{remoteTarget.host} · {remoteTarget.port}</strong> 的账号权限直接执行远端命令。本次打开 Eidos 期间，此会话会沿用该设置。</>}
             </p>
           </div>
         }

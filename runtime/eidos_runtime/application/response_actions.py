@@ -93,6 +93,7 @@ class ResponseActionApplication:
             "reasoningSelection": source_profile.reasoning_selection,
             "approvalMode": approval_mode,
             "fullAccessConfirmation": request.full_access_confirmation,
+            "remoteFullAccessConnectionId": request.remote_full_access_connection_id,
         })
         outcome = self._runs.start(start_request, regenerate_source_run_id=request.source_run_id if revision_kind == "regenerate" else None, agent_source_run_id=request.source_run_id)
         run_id = str(outcome.response.root["id"])

@@ -22,6 +22,7 @@ from eidos_runtime.db.errors import (
     StorageError,
 )
 from eidos_runtime.db.repositories.sessions import SessionRepository
+from eidos_runtime.domain.remote_connections import RemoteConnectionUnavailable
 from eidos_runtime.domain.worktree import (
     WorktreeLifecycleOperation,
     WorktreeLifecycleScope,
@@ -118,6 +119,8 @@ class SessionForkApplication:
                     SessionReadRequestDto(sessionId=session_id)
                 ).session
                 return SessionForkResponse(session=session)
+        except RemoteConnectionUnavailable as error:
+            raise ApplicationError("REMOTE_CONNECTION_UNAVAILABLE", str(error)) from error
         except ResourceNotFoundError as error:
             raise ApplicationError("RESOURCE_NOT_FOUND", str(error)) from error
         except HistoryCaptureCancelled as error:

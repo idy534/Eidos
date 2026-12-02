@@ -8,6 +8,10 @@
 export const IPC = {
   GOAL_EXECUTE: "goal:execute",
   TEAM_REQUEST: "team:request",
+  REMOTE_CONNECTIONS_LIST: "remote-connections:list",
+  REMOTE_CONNECTION_ADD: "remote-connections:add",
+  REMOTE_CONNECTION_REMOVE: "remote-connections:remove",
+  REMOTE_CONNECTION_TEST: "remote-connections:test",
   SHELL_ENVIRONMENT_READ: "shell-environment:read",
   GUARDRAILS_READ: "guardrails:read",
   GUARDRAILS_SAVE: "guardrails:save",

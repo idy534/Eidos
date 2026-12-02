@@ -195,6 +195,10 @@ const api: EidosRuntimeAPI = {
     return () => ipcRenderer.removeListener(IPC.TERMINAL_EXIT_EVENT, listener);
   },
 
+  listRemoteConnections: () => ipcRenderer.invoke(IPC.REMOTE_CONNECTIONS_LIST),
+  addRemoteConnection: (request) => ipcRenderer.invoke(IPC.REMOTE_CONNECTION_ADD, request),
+  removeRemoteConnection: (request) => ipcRenderer.invoke(IPC.REMOTE_CONNECTION_REMOVE, request),
+  testRemoteConnection: (request) => ipcRenderer.invoke(IPC.REMOTE_CONNECTION_TEST, request),
   readShellEnvironment: (request: ShellEnvironmentReadRequest = {}): Promise<ShellEnvironmentResponse> => ipcRenderer.invoke(IPC.SHELL_ENVIRONMENT_READ, request),
   readGuardrails: (request: GuardrailsReadRequest = {}): Promise<GuardrailsResponse> => ipcRenderer.invoke(IPC.GUARDRAILS_READ, request),
   saveGuardrails: (request: GuardrailsSaveRequest): Promise<GuardrailsResponse> => ipcRenderer.invoke(IPC.GUARDRAILS_SAVE, request),
@@ -240,7 +244,7 @@ const api: EidosRuntimeAPI = {
   createSession: (
     workspaceRoot: string | null,
     options?: {
-      projectId?: string; workspaceNameHint?: string;
+      projectId?: string; workspaceNameHint?: string; remoteConnectionId?: string;
       executionMode?: "local" | "worktree";
       baseRef?: string;
       includeLocalChanges?: boolean;
@@ -441,6 +445,7 @@ const api: EidosRuntimeAPI = {
     approvalMode?: ApprovalMode,
     references?: string[],
     planning?: RunPlanningOptions,
+    remoteFullAccessConnectionId?: string,
   ): Promise<Run> => ipcRenderer.invoke(
     IPC.RUN_START,
     sessionId,
@@ -450,6 +455,7 @@ const api: EidosRuntimeAPI = {
     approvalMode,
     references,
     planning,
+    remoteFullAccessConnectionId,
   ),
   cancelRun: (runId: string): Promise<Run> => ipcRenderer.invoke(IPC.RUN_CANCEL, runId),
   resumeRun: (runId: string): Promise<Run> => ipcRenderer.invoke(IPC.RUN_RESUME, runId),
@@ -457,8 +463,9 @@ const api: EidosRuntimeAPI = {
     ipcRenderer.invoke(IPC.CONTEXT_USAGE, runId),
   readContextDetails: (runId: string): Promise<ContextDetails> => ipcRenderer.invoke(IPC.CONTEXT_DETAILS, runId),
   requestContextCompaction: (runId: string): Promise<ContextCompactionRecord> => ipcRenderer.invoke(IPC.CONTEXT_COMPACT, runId),
-  reviseRun: (sourceRunId: string, userInput?: string, references?: string[], approvalMode?: ApprovalMode): Promise<RunRevisionResult> =>
-    ipcRenderer.invoke(IPC.RUN_REVISE, sourceRunId, userInput, references, approvalMode),
+  reviseRun: (sourceRunId: string, userInput?: string, references?: string[], approvalMode?: ApprovalMode,
+    remoteFullAccessConnectionId?: string): Promise<RunRevisionResult> =>
+    ipcRenderer.invoke(IPC.RUN_REVISE, sourceRunId, userInput, references, approvalMode, remoteFullAccessConnectionId),
 
   // Response actions
   readResponseActionState: (sessionId: string): Promise<ResponseActionState> =>

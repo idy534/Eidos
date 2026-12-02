@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from eidos_runtime.db.schema import SCHEMA_VERSION, V57_SCHEMA_SQL, V57_SCHEMA_VERSION
+from eidos_runtime.db.schema import SCHEMA_VERSION, V57_SCHEMA_SQL, V57_SCHEMA_VERSION, V58_SCHEMA_VERSION
 from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.db.tool_attempt_sandbox_migration import (
     ONE_RUNNING_TOOL_ATTEMPT_INDEX_SQL,
@@ -215,7 +215,7 @@ DELETE FROM tool_attempts WHERE id = 'attempt-1';
         migrate_tool_attempt_sandbox(self.connection)
 
         self.assertEqual(self.attempts(), previous)
-        self.assertEqual(self.connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
+        self.assertEqual(self.connection.execute("PRAGMA user_version").fetchone()[0], V58_SCHEMA_VERSION)
         self.assertEqual(self.connection.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(self.insert_attempt("windows_mxc", ordinal=1, attempt_id="mxc"), 8)
         with self.assertRaises(sqlite3.IntegrityError):

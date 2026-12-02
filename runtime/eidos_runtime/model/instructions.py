@@ -97,6 +97,13 @@ def _build_runtime_permissions_content(policy: StepPermissionPolicy) -> str:
         lines.append("Writable roots:")
         lines.extend(f"- {root}" for root in policy.writable_roots)
     lines.append(f"Default Shell network: {'enabled' if policy.network_enabled else 'disabled'}")
+    if "run_remote_shell" in policy.available_tools:
+        lines.append(
+            "This Session has a user-selected SSH target. Use run_remote_shell for commands and files "
+            "on that target. The Workspace root, file tools and regular Shell above refer to the local device."
+        )
+        if policy.approval_mode != "full_access":
+            lines.append("Each remote command requires its own human approval.")
 
     if policy.approval_mode == "full_access":
         lines.append(

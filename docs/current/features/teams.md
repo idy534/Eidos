@@ -17,6 +17,8 @@
 
 团队模式与 Plan 模式互斥，可以与目标模式同时使用（见下文）。成员的审批模式、模型和思考档位在确认编制时冻结；`full_access` 只能来自用户在 Desktop 确认的访问模式。模板、模型和成员消息都不能切换审批模式。
 
+SSH 会话的团队自动唤起负责人或成员时，会把继承的完全访问改为手动审批。编制卡会显示实际使用的审批模式。用户在 SSH 会话中直接发起的负责人 Run 按当前连接的确认执行。[SSH 连接](remote-connections.md)
+
 ## 成员、工作区与上下文
 
 - 成员 Session 是内部 Session（`internal_kind = team_member`），不进入侧栏、搜索、定时任务或目标；不能直接 `run/start`，删除 Lead Session 时级联清理。

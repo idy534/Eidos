@@ -570,6 +570,7 @@ class SessionHistoryRepository(Repository):
                 project_id=projection.project.id if projection.project else None,
                 workspace_roots=projection.session.roots or None,
                 projectless=projection.project is None,
+                remote_connection_id=projection.session.remote_connection_id,
                 title=projection.session.title or "新会话",
                 transaction_connection=connection,
             )

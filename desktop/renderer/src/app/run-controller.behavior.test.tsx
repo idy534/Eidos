@@ -79,7 +79,7 @@ describe("useRunController real behavior", () => {
     act(() => result.current[1].setInput("Follow-up"));
     await act(async () => { await result.current[1].submitInput({ snapshot,
       selectedModelId: "deepseek-v4-flash", isStorageReady: true, planning: { workMode: "plan" }, approvalMode: "auto_review" }); });
-    expect(api.startRun).toHaveBeenCalledWith("session-A", "Follow-up", "deepseek-v4-flash", undefined, "auto_review", [], { workMode: "plan" });
+    expect(api.startRun).toHaveBeenCalledWith("session-A", "Follow-up", "deepseek-v4-flash", undefined, "auto_review", [], { workMode: "plan" }, undefined);
     expect(result.current[0].input).toBe("");
     expect(result.current[0].activeRun?.id).toBe("run-A");
   });
@@ -169,7 +169,7 @@ describe("useRunController real behavior", () => {
       });
 
       expect(startRunSpy).toHaveBeenCalledWith(
-        "session-A", "Use the strongest reasoning level", "deepseek-v4-flash", "max", undefined, [], undefined,
+        "session-A", "Use the strongest reasoning level", "deepseek-v4-flash", "max", undefined, [], undefined, undefined,
       );
     });
 
@@ -189,7 +189,25 @@ describe("useRunController real behavior", () => {
       });
 
       expect(startRunSpy).toHaveBeenCalledWith(
-        "session-A", "Use automatic approval review", "deepseek-v4-flash", undefined, "auto_review", [], undefined,
+        "session-A", "Use automatic approval review", "deepseek-v4-flash", undefined, "auto_review", [], undefined, undefined,
+      );
+    });
+
+    it("passes the confirmed SSH target with full access", async () => {
+      const startRunSpy = vi.fn().mockResolvedValue(mockRunA);
+      setupMockRuntime({ startRun: startRunSpy });
+      const { result } = renderHook(() => useRunController(mockSnapshotA, true));
+      const targetId = "7a76f089-5b2e-444d-880c-4198ec37a694";
+
+      await act(async () => {
+        await result.current[1].submitInput({
+          snapshot: mockSnapshotA, selectedModelId: "deepseek-v4-flash", approvalMode: "full_access",
+          remoteFullAccessConnectionId: targetId, isStorageReady: true, inputOverride: "Inspect the remote workspace",
+        });
+      });
+
+      expect(startRunSpy).toHaveBeenCalledWith(
+        "session-A", "Inspect the remote workspace", "deepseek-v4-flash", undefined, "full_access", [], undefined, targetId,
       );
     });
 
@@ -209,7 +227,7 @@ describe("useRunController real behavior", () => {
       });
 
       expect(startRunSpy).toHaveBeenCalledWith(
-        "session-A", "Please address review feedback", "deepseek-v4-flash", undefined, undefined, [], undefined,
+        "session-A", "Please address review feedback", "deepseek-v4-flash", undefined, undefined, [], undefined, undefined,
       );
       expect(result.current[0].input).toBe("Keep this draft");
     });
@@ -274,7 +292,7 @@ describe("useRunController real behavior", () => {
       });
 
       expect(startRunSpy).toHaveBeenCalledWith(
-        "session-A", "", "deepseek-v4-flash", undefined, undefined, [mockReference.id], undefined,
+        "session-A", "", "deepseek-v4-flash", undefined, undefined, [mockReference.id], undefined, undefined,
       );
       expect(result.current[0].references).toEqual([]);
     });
@@ -325,7 +343,7 @@ describe("useRunController real behavior", () => {
       });
 
       expect(reviseRunSpy).toHaveBeenCalledWith(
-        "run-source", "Use the reference", [mockReference.id], undefined,
+        "run-source", "Use the reference", [mockReference.id], undefined, undefined,
       );
     });
 
@@ -346,7 +364,7 @@ describe("useRunController real behavior", () => {
               isStorageReady: true, onRunProjected,
             });
           });
-          expect(reviseRunSpy).toHaveBeenLastCalledWith("run-source", userInput, undefined, approvalMode);
+          expect(reviseRunSpy).toHaveBeenLastCalledWith("run-source", userInput, undefined, approvalMode, undefined);
           expect(onRunProjected).toHaveBeenLastCalledWith("session-A", revision.run);
         }
       },

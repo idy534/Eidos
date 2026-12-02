@@ -115,7 +115,7 @@ export function ApprovalComposer({
           </div>
         </div>
         <span className="approval-heading-badge">
-          {isExpired ? "审批已失效" : approval.kind === "file_change" ? "文件变更" : approval.kind === "browser_access" || (approval.kind === "external_tool" && approval.permissionProfile === "browser") ? "浏览器" : approval.kind === "external_tool" ? "MCP 工具" : approval.kind === "network_access" ? "网络访问" : approval.kind === "permission_request" ? "权限申请" : "Shell 命令"}
+          {isExpired ? "审批已失效" : approval.kind === "file_change" ? "文件变更" : approval.kind === "browser_access" || (approval.kind === "external_tool" && approval.permissionProfile === "browser") ? "浏览器" : approval.kind === "external_tool" ? "MCP 工具" : approval.kind === "network_access" ? "网络访问" : approval.kind === "permission_request" ? "权限申请" : approval.kind === "command_execution" && approval.remoteTarget ? "SSH 命令" : "Shell 命令"}
         </span>
       </div>
       <div className="approval-body">
@@ -207,6 +207,7 @@ export function ApprovalComposer({
 
 function approvalWarning(approval: ApprovalRequest): string | undefined {
   if (approval.kind === "command_execution") {
+    if (approval.remoteTarget) return approval.riskWarning;
     if (approval.executionMode === "unsandboxed") return "命令将在沙盒外执行，可访问外部文件和网络。";
     if (approval.requiresHumanConfirmation) return "命令将访问受保护路径，请确认执行范围。";
   }
@@ -298,10 +299,13 @@ function ApprovalContent({ approval }: { approval: ApprovalRequest }) {
     <pre className="approval-command" aria-label="完整命令">{approval.command}</pre>
     <dl className="approval-details">
       {approval.displayIntent?.trim() && <DetailRow label="模型说明">{approval.displayIntent.trim()}</DetailRow>}
+      {approval.remoteTarget && <DetailRow label="SSH 目标">
+        {approval.remoteTarget.name} · {approval.remoteTarget.username}@{approval.remoteTarget.host} · {approval.remoteTarget.port}
+      </DetailRow>}
       <Directory cwd={approval.cwd} />
-      <DetailRow label="执行方式">{approval.executionMode === "unsandboxed" ? "沙盒外执行" : approval.executionMode === "expanded_sandbox" ? "沙盒内执行（已扩展权限）" : "默认沙盒"}</DetailRow>
+      <DetailRow label="执行方式">{approval.remoteTarget ? "远端账号权限" : approval.executionMode === "unsandboxed" ? "沙盒外执行" : approval.executionMode === "expanded_sandbox" ? "沙盒内执行（已扩展权限）" : "默认沙盒"}</DetailRow>
       <DetailRow label="批准范围">{approval.grantScope === "run" ? "当前任务内后续命令沿用这些权限" : "仅本次命令"}</DetailRow>
-      {approval.networkEnabled && approval.executionMode !== "unsandboxed" && <DetailRow label="网络权限">允许访问网络，不限域名</DetailRow>}
+      {approval.networkEnabled && !approval.remoteTarget && approval.executionMode !== "unsandboxed" && <DetailRow label="网络权限">允许访问网络，不限域名</DetailRow>}
       <FilePermissions entries={commandFilePermissions(approval)} />
       {approval.reason && <DetailRow label="申请原因">{approval.reason}</DetailRow>}
       {approval.escalationReason && <DetailRow label="升级原因">{approval.escalationReason}</DetailRow>}
@@ -312,7 +316,9 @@ function ApprovalContent({ approval }: { approval: ApprovalRequest }) {
         <span>执行详情</span>
       </summary>
       <div className="approval-execution-details-body">
-        <p>单次工具调用观察上限：{approval.timeoutSeconds} 秒。命令没有默认总运行期限。</p>
+        {approval.remoteTarget
+          ? <p>连接后最多等待 {approval.timeoutSeconds} 秒。停止或断线后，远端进程可能继续运行。</p>
+          : <p>单次工具调用观察上限：{approval.timeoutSeconds} 秒。命令没有默认总运行期限。</p>}
         {!approval.networkEnabled && approval.executionMode !== "unsandboxed" && <p>网络：不允许访问网络。</p>}
       </div>
     </details>

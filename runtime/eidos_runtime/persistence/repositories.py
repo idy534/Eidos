@@ -66,6 +66,7 @@ class TypedRuntimeRepository(Repository):
         session_id: str | None = None,
         projectless: bool = False,
         projectless_creation_id: str | None = None,
+        remote_connection_id: str | None = None,
     ) -> CommittedMutation[Session]:
         return self._sessions.create_session_committed(
             workspace_root,
@@ -78,6 +79,7 @@ class TypedRuntimeRepository(Repository):
             session_id=session_id,
             projectless=projectless,
             projectless_creation_id=projectless_creation_id,
+            remote_connection_id=remote_connection_id,
         )
 
     def projectless_workspaces(self) -> ProjectlessWorkspaceRepository:

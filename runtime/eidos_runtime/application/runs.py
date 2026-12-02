@@ -321,6 +321,12 @@ class RunApplication:
             if (request.approval_mode != snapshot.config.approval_mode
                     or request.full_access_confirmation != snapshot.full_access_confirmation):
                 raise ApplicationError("INVALID_PARAMS", "渠道任务的审批模式必须与已确认的渠道配置一致。")
+        if request.approval_mode == "full_access" and all(
+            origin is None for origin in (automation_occurrence_id, channel_message_id, goal_intent_id, team_wake_id)
+        ):
+            session = store.typed_runtime_repository().read_session(request.session_id)
+            if session is not None and request.remote_full_access_connection_id != session.remote_connection_id:
+                raise ApplicationError("SSH_FULL_ACCESS_CONFIRMATION_REQUIRED")
         if not environment.model_is_configured():
             raise ApplicationError("INVALID_STATE", "no model is configured")
         try:

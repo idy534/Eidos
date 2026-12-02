@@ -1031,12 +1031,16 @@ class TeamRepository:
         with self.database.lock:
             connection = self.database.connection()
             rows = connection.execute(
-                "SELECT w.*,t.status AS team_status,t.lead_session_id,t.run_settings_json FROM team_wakes w JOIN teams t ON t.id=w.team_id "
+                "SELECT w.*,t.status AS team_status,t.lead_session_id,t.run_settings_json,s.remote_connection_id "
+                "FROM team_wakes w JOIN teams t ON t.id=w.team_id JOIN sessions s ON s.id=t.lead_session_id "
                 "WHERE w.status='pending' AND (t.status='active' OR (t.status='paused' AND w.user_message=1)) ORDER BY w.created_at LIMIT 256"
             ).fetchall()
             ready = []
             for row in rows:
                 settings = TeamRunSettings.model_validate_json(row["run_settings_json"])
+                approval_mode = settings.approval_mode
+                if row["remote_connection_id"] is not None and approval_mode == "full_access":
+                    approval_mode = "manual"
                 if row["target"] == LEAD:
                     session_id, model = row["lead_session_id"], MemberModel(model_id=settings.model_id, reasoning_selection=settings.reasoning_selection)
                 else:
@@ -1047,7 +1051,7 @@ class TeamRepository:
                 if connection.execute(f"SELECT 1 FROM runs WHERE session_id=? AND status IN {_ACTIVE_SQL} LIMIT 1", (session_id,)).fetchone():
                     continue
                 ready.append(ReadyWake(row["id"], row["team_id"], row["target"], session_id, model.model_id, model.reasoning_selection,
-                                       settings.approval_mode, settings.full_access_confirmation))
+                                       approval_mode, settings.full_access_confirmation if approval_mode == "full_access" else None))
             return tuple(ready)
 
     def accept_wake(self, wake_id: str, write_run: Callable[[sqlite3.Connection], tuple[dict[str, object], dict[str, object]]]

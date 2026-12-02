@@ -15,6 +15,7 @@ import { ModelSettings } from "./ModelSettings.js";
 import { PluginSettings } from "./PluginSettings.js";
 import { SkillSettings } from "./SkillSettings.js";
 import { McpSettings } from "./McpSettings.js";
+import { RemoteConnectionSettings } from "./RemoteConnectionSettings.js";
 import { RuntimeSettings } from "./RuntimeSettings.js";
 import { prefetchResourceStatus } from "./ManagedResourceSettings.js";
 import { MemorySettings, type MemoryTidyTarget } from "./MemorySettings.js";
@@ -200,6 +201,7 @@ export function SettingsPage({
       title: "工作环境",
       items: [
         { id: "worktrees", label: "Git 工作树" },
+        { id: "remote_connections", label: "SSH 连接" },
         { id: "runtime", label: "运行环境" },
       ],
     },
@@ -303,6 +305,7 @@ export function SettingsPage({
               />
             )}
 
+            {activeCategory === "remote_connections" && <RemoteConnectionSettings ready={storageReady} />}
             {activeCategory === "runtime" && (
               <RuntimeSettings runtime={runtime} onShowToast={showToast} />
             )}

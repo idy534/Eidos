@@ -439,6 +439,21 @@ export function applyQueuedRunChange(
 }
 
 export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
+  REMOTE_CONNECTION_UNAVAILABLE: "该 SSH 连接已移除。请选择其他连接并新建会话。",
+  REMOTE_CONNECTION_LIMIT: "已达到 SSH 连接数量上限。",
+  SSH_FULL_ACCESS_CONFIRMATION_REQUIRED: "请先确认当前 SSH 账号的完全访问权限。",
+  SSH_HOST_KEY_INVALID: "请输入有效的主机公钥。",
+  SSH_HOST_KEY_MISMATCH: "服务器的主机密钥与已保存的公钥不匹配。",
+  SSH_AGENT_UNAVAILABLE: "本机 SSH Agent 没有可用密钥。请先用 ssh-add 加载密钥。",
+  SSH_AUTHENTICATION_FAILED: "服务器拒绝了 SSH 认证。请检查用户名和 SSH Agent 中的密钥。",
+  SSH_CONNECTION_FAILED: "无法连接 SSH 服务器。请检查主机、端口和网络。",
+  SSH_CONNECTION_UNAVAILABLE: "该 SSH 连接已移除。",
+  SSH_DIRECTORY_UNAVAILABLE: "服务器无法进入指定目录。请检查路径和账号权限。",
+  SSH_TIMEOUT: "测试 SSH 连接超时。",
+  SSH_EXEC_UNCONFIRMED: "服务器没有确认 SSH 执行请求。",
+  SSH_EXIT_MISSING: "服务器关闭了 SSH 通道，连接测试未完成。",
+  SSH_DISCONNECTED: "连接测试时 SSH 断开。",
+  SSH_CANCELED: "SSH 连接测试已取消。",
   PROJECT_CONFIGURATION_CONFLICT: "项目配置已经变化，请关闭并重新打开编辑窗口。",
   AGENT_DEFINITION_INVALID: "智能体配置无效，请检查名称、用途说明、指令和 TOML 格式。",
   AGENT_DEFINITION_EXISTS: "智能体名称或配置文件已经存在，请使用其他名称。",

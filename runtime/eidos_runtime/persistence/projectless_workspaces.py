@@ -44,11 +44,13 @@ class ProjectlessWorkspaceCreation(EidosFrozenStrictModel):
 
 class ProjectlessWorkspaceRepository(Repository):
     def prepare(
-        self, operation_id: str, name: str, root: Path, *, earlier_names: tuple[str, ...] = (),
+        self, operation_id: str, name: str, root: Path, *,
+        earlier_names: tuple[str, ...] = (), remote_connection_id: str | None = None,
     ) -> ProjectlessWorkspaceCreation:
-        request_hash = canonical_hash({"workspaceName": name})
+        target = {"remoteConnectionId": remote_connection_id} if remote_connection_id is not None else {}
+        request_hash = canonical_hash({"workspaceName": name, **target})
         # A replay keeps matching a reservation made under an earlier name rule.
-        accepted_hashes = {request_hash, *(canonical_hash({"workspaceName": value}) for value in earlier_names)}
+        accepted_hashes = {request_hash, *(canonical_hash({"workspaceName": value, **target}) for value in earlier_names)}
         if self._workspace_overlaps_data(root):
             raise WorkspaceBoundaryError("workspace overlaps runtime data")
         with self.database.transaction() as connection:

@@ -4,6 +4,7 @@ import type { ApprovalMode, Item, Run, RuntimeNotification, SessionSnapshot } fr
 import { applyNotifications, deriveRuntimePresentation } from "../session-state.js";
 import { AppShell } from "./AppShell.js";
 import { isQueuedRunListRequest } from "../../../shared/queued-runs.js";
+import type { RemoteConnectionTarget } from "../../../shared/remote-connections.js";
 
 const fixture = vi.hoisted(() => ({
   snapshot: undefined as SessionSnapshot | undefined,
@@ -17,6 +18,7 @@ const fixture = vi.hoisted(() => ({
   setInputForSession: vi.fn(),
   input: "",
   selectedModelId: undefined as string | undefined,
+  activeRun: undefined as Run | undefined,
 }));
 vi.mock("./useSessionController.js", () => ({
   useSessionController: () => [{
@@ -25,7 +27,7 @@ vi.mock("./useSessionController.js", () => ({
     handleRunNotification: vi.fn(), setSnapshot: fixture.setSnapshot, refreshCompletedSession: vi.fn(), handleTitleNotification: vi.fn() }],
 }));
 vi.mock("./useRunController.js", () => ({
-  useRunController: () => [{ composerMode: "idle", input: fixture.input, references: [], draftReady: false },
+  useRunController: () => [{ composerMode: "idle", input: fixture.input, references: [], draftReady: false, activeRun: fixture.activeRun },
     { reviseRun: fixture.reviseRun, submitInput: fixture.submitInput, setInput: fixture.setInput,
       setInputForSession: fixture.setInputForSession }],
 }));
@@ -53,12 +55,18 @@ vi.mock("../components/SessionSidebar.js", () => ({
 }));
 vi.mock("../components/Composer.js", async () => {
   const { ApprovalModeSelector } = await import("../components/ApprovalModeSelector.js");
-  return { Composer: ({ approvalMode, onApprovalModeChange, onExecutionModeChange, workMode, onWorkModeChange, onSubmit }: {
+  return { Composer: ({ approvalMode, remoteConnection, draftRemote, onApprovalModeChange, onExecutionModeChange, workMode, onWorkModeChange, onSubmit }: {
     workMode: string; onWorkModeChange: (mode: "goal" | "plan" | "execute") => void; onSubmit: () => void;
     approvalMode: ApprovalMode; onApprovalModeChange: (mode: ApprovalMode) => void;
+    remoteConnection?: RemoteConnectionTarget;
+    draftRemote?: { connections: RemoteConnectionTarget[]; selected?: RemoteConnectionTarget; onChange: (id: string) => void };
     onExecutionModeChange?: (mode: "local" | "worktree") => void;
   }) => <>
-    <ApprovalModeSelector mode={approvalMode} onChange={onApprovalModeChange} />
+    <ApprovalModeSelector key={remoteConnection?.id ?? draftRemote?.selected?.id ?? "local"}
+      mode={approvalMode} remoteTarget={remoteConnection ?? draftRemote?.selected} onChange={onApprovalModeChange} />
+    {draftRemote?.connections.map((connection) =>
+      <button key={connection.id} onClick={() => draftRemote.onChange(connection.id)}>{connection.name}</button>,
+    )}
     <span data-testid="composer-work-mode">{workMode}</span>
     <button onClick={() => onWorkModeChange("goal")}>选择目标模式</button>
     <button onClick={() => onWorkModeChange("plan")}>选择 Plan 模式</button>
@@ -67,7 +75,7 @@ vi.mock("../components/Composer.js", async () => {
   </> };
 });
 vi.mock("../components/ComposerSlot.js", () => ({
-  ComposerSlot: ({ children }: { children: React.ReactNode }) => children,
+  ComposerSlot: ({ children, pendingRoster }: { children: React.ReactNode; pendingRoster?: React.ReactNode }) => pendingRoster ?? children,
 }));
 vi.mock("../components/BrowserPanel.js", () => ({ BrowserPanel: () => <p>网页面板</p> }));
 vi.mock("../components/InputContext.js", () => ({
@@ -164,6 +172,7 @@ describe("AppShell text change review", () => {
 beforeEach(() => {
   fixture.draft = undefined;
   fixture.input = ""; fixture.selectedModelId = undefined;
+  fixture.activeRun = undefined;
   fixture.submitInput.mockReset().mockResolvedValue(true); fixture.setInput.mockReset();
   fixture.forkSession.mockReset().mockImplementation(async () => fixture.snapshot);
   fixture.startDraft.mockReset();
@@ -186,6 +195,7 @@ beforeEach(() => {
     })),
     revokeBrowserAgentGrant: vi.fn(async () => ({ revoked: true })),
     listSidebarPins: vi.fn(async () => ({ items: [], throughEventId: 0 })),
+    listRemoteConnections: vi.fn(async () => ({ connections: [] })),
     listWorkspaceDirectory: vi.fn(async () => ({ path: ".", entries: [], truncated: false })),
     readWorkspaceFilePreview: vi.fn(async (_sessionId: string, path: string) => ({
       path, kind: "text", sizeBytes: 30, truncated: false,
@@ -319,6 +329,93 @@ describe("AppShell revision approval modes", () => {
     })));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(snapshot.runs[0]?.approvalMode).toBe(sourceMode);
+  });
+});
+
+describe("SSH Session full access", () => {
+  const target: RemoteConnectionTarget = {
+    id: "7a76f089-5b2e-444d-880c-4198ec37a694",
+    name: "SSH A", host: "a.example.test", username: "dev", port: 2222, directory: "/srv/project",
+  };
+
+  it("requires the user to confirm again when a draft changes SSH targets", async () => {
+    fixture.draft = {
+      ...fixture.snapshot!,
+      session: { id: "draft-a", workspaceRoot: "", createdAt: 0, updatedAt: 0,
+        executionMode: "local", taskStatus: "new", projectless: true },
+    };
+    fixture.snapshot = undefined;
+    vi.mocked(window.eidosRuntime.listRemoteConnections).mockResolvedValue({
+      connections: [target, { ...target, id: "8b76f089-5b2e-444d-880c-4198ec37a694", name: "SSH B", host: "b.example.test" }],
+    });
+    localStorage.setItem("eidos.runDefaults.v1", JSON.stringify({ approvalMode: "full_access" }));
+    try {
+      renderShell();
+      expect(screen.getByRole("button", { name: "审批模式：完全访问" })).toBeInTheDocument();
+      fireEvent.click(await screen.findByRole("button", { name: "SSH A" }));
+      fireEvent.click(screen.getByRole("button", { name: "审批模式：替我审批" }));
+      fireEvent.click(screen.getByRole("radio", { name: /完全访问/ }));
+      expect(within(screen.getByRole("alertdialog")).getByText("dev@a.example.test · 2222")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "开启完全访问" }));
+      expect(screen.getByRole("button", { name: "审批模式：完全访问" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "SSH B" }));
+      expect(screen.getByRole("button", { name: "审批模式：替我审批" })).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem("eidos.runDefaults.v1");
+    }
+  });
+
+  it("adds a remote confirmation to a revision only after confirming the target", async () => {
+    const snapshot = fixture.snapshot!;
+    delete snapshot.session.project;
+    snapshot.session.projectless = true;
+    snapshot.session.remoteConnection = target;
+    snapshot.runs = [{
+      id: "source", sessionId: snapshot.session.id, status: "succeeded", modelId: "test-model",
+      approvalMode: "full_access", modelStepCount: 1, createdAt: 1, updatedAt: 1,
+    }];
+    renderShell();
+    fireEvent.click(screen.getByRole("button", { name: "重新回答" }));
+    await waitFor(() => expect(fixture.reviseRun).toHaveBeenLastCalledWith(expect.objectContaining({
+      approvalMode: "auto_review", remoteFullAccessConnectionId: undefined,
+    })));
+    fireEvent.click(screen.getByRole("button", { name: "审批模式：替我审批" }));
+    fireEvent.click(screen.getByRole("radio", { name: /完全访问/ }));
+    fireEvent.click(screen.getByRole("button", { name: "开启完全访问" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新回答" }));
+    await waitFor(() => expect(fixture.reviseRun).toHaveBeenLastCalledWith(expect.objectContaining({
+      approvalMode: "full_access", remoteFullAccessConnectionId: target.id,
+    })));
+  });
+
+  it.each([true, false])("previews the automatic team approval mode (SSH: %s)", async (remote) => {
+    const snapshot = fixture.snapshot!;
+    if (remote) {
+      delete snapshot.session.project;
+      snapshot.session.projectless = true;
+      snapshot.session.remoteConnection = target;
+    }
+    const run: Run = {
+      id: "source", sessionId: snapshot.session.id, status: "waiting_input", modelId: "test-model",
+      approvalMode: "full_access", modelStepCount: 1, createdAt: 1, updatedAt: 1,
+    };
+    fixture.activeRun = run;
+    snapshot.runs = [run];
+    const proposal = {
+      id: "roster", sessionId: snapshot.session.id, runId: run.id, decision: "pending", createdAt: 1,
+      proposal: { objective: "Review the fixture", members: [{ name: "reviewer", brief: "Review", role: "verifier" }] },
+    };
+    const team = vi.fn(async (method: string) => method === "team/read" ? { proposal } : {});
+    window.eidosRuntime.team = team as unknown as typeof window.eidosRuntime.team;
+    renderShell();
+    const roster = within(await screen.findByRole("region", { name: "团队编制" }));
+    expect(roster.getByText(remote ? "手动审批" : "完全访问")).toBeInTheDocument();
+    fireEvent.click(roster.getByRole("button", { name: "组建团队" }));
+    await waitFor(() => expect(team).toHaveBeenCalledWith("team/confirmRoster", expect.objectContaining({
+      decision: expect.objectContaining({
+        approvalMode: remote ? "manual" : "full_access",
+      }),
+    })));
   });
 });
 

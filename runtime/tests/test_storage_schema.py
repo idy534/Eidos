@@ -143,6 +143,7 @@ EXPECTED_TABLES = {
     "agent_message_receipts",
     "run_skill_leases",
     "projectless_workspace_creations",
+    "remote_connections",
     "memory_scopes", "memory_sources", "memory_source_items", "memory_documents",
     "memory_revisions", "memory_evidence", "memory_actions", "memory_suppressions",
     "memory_indexes", "memory_snapshot_refs", "memory_tool_reads", "memory_metadata",
@@ -152,7 +153,7 @@ EXPECTED_COLUMNS = {
     "agent_delegations": {"required_for_completion"},
     "sessions": {
         "workspace_dev", "workspace_inode", "workspace_uid", "worktree_id",
-        "associated_worktree_id",
+        "associated_worktree_id", "remote_connection_id",
     },
     "worktrees": {
         "checkout_branch", "last_used_at", "git_dir_dev", "git_dir_inode",
@@ -608,14 +609,22 @@ class StorageSchemaTests(unittest.TestCase):
         self.assertEqual(tuple(session_associated_fk[0][2:7]), (
             "worktrees", "associated_worktree_id", "id", "NO ACTION", "RESTRICT"
         ))
+        session_remote_fk = [
+            row for row in connection.execute("PRAGMA foreign_key_list(sessions)")
+            if row[3] == "remote_connection_id"
+        ]
+        self.assertEqual(len(session_remote_fk), 1)
+        self.assertEqual(tuple(session_remote_fk[0][2:7]), (
+            "remote_connections", "remote_connection_id", "id", "NO ACTION", "NO ACTION"
+        ))
         self.assertEqual(
             connection.execute("PRAGMA user_version").fetchone()[0],
             SCHEMA_VERSION,
         )
-        self.assertEqual(SCHEMA_VERSION, 58)
+        self.assertEqual(SCHEMA_VERSION, 59)
         self.assertEqual(V47_SCHEMA_VERSION, 47)
         self.assertEqual(V46_SCHEMA_VERSION, 46)
-        self.assertEqual(PREVIOUS_SCHEMA_VERSION, 57)
+        self.assertEqual(PREVIOUS_SCHEMA_VERSION, 58)
         self.assertEqual(connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
         self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
