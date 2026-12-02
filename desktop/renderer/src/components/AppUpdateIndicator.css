@@ -1,0 +1,138 @@
+.app-update-indicator {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  transition: background-color 150ms ease;
+}
+
+.app-update-indicator:hover:not(:disabled) {
+  background: var(--sidebar-item-hover);
+}
+
+.app-update-indicator:focus-visible {
+  outline: 2px solid var(--accent-glow);
+  outline-offset: 1px;
+}
+
+.app-update-indicator--accent {
+  color: var(--accent-text);
+}
+
+.app-update-indicator--warning {
+  color: var(--status-warning);
+}
+
+.app-update-icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-update-ring {
+  width: 1.05rem;
+  height: 1.05rem;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke-width: 2;
+}
+
+.app-update-ring__track {
+  stroke: currentColor;
+  opacity: 0.2;
+}
+
+.app-update-ring__value {
+  stroke: currentColor;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 240ms ease;
+}
+
+/* Rotate only the arc so the faint track stays perfectly still. */
+.app-update-ring__value--spinning {
+  transform-box: view-box;
+  transform-origin: 8px 8px;
+  animation: app-update-ring-spin 0.9s linear infinite;
+  transition: none;
+}
+
+@keyframes app-update-ring-spin {
+  to { transform: rotate(360deg); }
+}
+
+.app-update-dialog .modal-body p {
+  margin: 0;
+}
+
+.app-update-dialog .modal-body > * + * {
+  margin-top: 0.5rem;
+}
+
+.app-update-dialog__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-update-dialog__link {
+  flex: none;
+  padding: 0;
+  border: 0;
+  color: var(--accent-text);
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-size-caption);
+}
+
+.app-update-dialog__link:hover:not(:disabled) {
+  text-decoration: underline;
+  background: transparent;
+}
+
+.app-update-dialog__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: min(20rem, 100%);
+}
+
+.app-update-progress {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-muted);
+}
+
+.app-update-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 240ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-update-ring__value,
+  .app-update-progress > span {
+    transition: none;
+  }
+
+  .app-update-ring__value--spinning {
+    animation: none;
+  }
+}

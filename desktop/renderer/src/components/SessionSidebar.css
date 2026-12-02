@@ -1003,6 +1003,9 @@
 /* Sidebar Footer & Settings Entry */
 
 .sidebar-footer {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
   margin-top: auto;
   padding-top: 0.5rem;
   border-top: 1px solid rgb(var(--ink-rgb) / 0.06);
@@ -1012,6 +1015,8 @@
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  flex: 1;
+  min-width: 0;
   width: 100%;
   border-color: transparent;
   border-radius: var(--radius-sm);

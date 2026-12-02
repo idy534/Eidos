@@ -75,6 +75,30 @@ test("release packaging rejects missing signing and notarization credentials", a
 });
 
 
+test("self-signed packaging requires a pinned certificate SHA-1 before build work", async () => {
+  for (const identity of [undefined, "Eidos Release", "abc123"]) {
+    const environment = { ...process.env };
+    delete environment.EIDOS_MAC_SIGN_IDENTITY;
+    if (identity !== undefined) environment.EIDOS_MAC_SIGN_IDENTITY = identity;
+    const result = await run(["selfsigned"], environment);
+    assert.notEqual(result.code, 0);
+    assert.match(result.output, /EIDOS_MAC_SIGN_IDENTITY must be the 40-character SHA-1/);
+    assert.doesNotMatch(result.output, /installing locked JavaScript/);
+  }
+});
+
+
+test("self-signed packaging rejects an identity the keychain does not trust for code signing", async () => {
+  const result = await run(["selfsigned"], {
+    ...process.env,
+    EIDOS_MAC_SIGN_IDENTITY: "0".repeat(40),
+  });
+  assert.notEqual(result.code, 0);
+  assert.match(result.output, /not a valid identity in the keychain/);
+  assert.doesNotMatch(result.output, /installing locked JavaScript/);
+});
+
+
 test("skip-tests packaging still rebuilds the Runtime bundle", async () => {
   const packageScript = await readFile(script, "utf8");
   assert.match(packageScript, /PACKAGE_SKIP_TESTS="\$\{EIDOS_PACKAGE_SKIP_TESTS:-0\}"/);

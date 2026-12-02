@@ -95,6 +95,7 @@ import {
 } from "../components/TurnResults.js";
 import { disposeSessionTerminals, disposeTerminal } from "../components/terminal-shell-preference.js";
 import { ToastContainer, type ToastItem, type ToastType } from "../components/ToastContainer.js";
+import { AppUpdateIndicator } from "../components/AppUpdateIndicator.js";
 import { memoryTidyPrompt } from "../memory-tidy.js";
 import { isPathWithinRoot, joinWorkspacePath, pathBasename } from "../platform.js";
 
@@ -2050,6 +2051,7 @@ export function AppShell({ runtime }: AppShellProps) {
     onGoBack: () => handleGoBack(),
     onGoForward: () => handleGoForward(),
   });
+  const sidebarFooterAccessory = useMemo(() => <AppUpdateIndicator />, []);
   const sidebarNavigationSlot = useMemo(() => (
     <NavigationControls
       sidebarOpen={sidebarOpen}
@@ -2161,6 +2163,7 @@ export function AppShell({ runtime }: AppShellProps) {
         onOpenAutomations={sidebarHandlers.onOpenAutomations}
         onOpenAutomation={sidebarHandlers.onOpenAutomation}
         navigationSlot={sidebarNavigationSlot}
+        footerAccessory={sidebarFooterAccessory}
       />
 
       {searchMode === "global" && <ChatSearch key="global-search" mode="global" onClear={clearSearchTarget} projects={sessionState.projects} sessions={sessionState.sessions} onClose={() => { setSearchMode(undefined); setSearchTarget(undefined); }} onSelect={handleSearchSelect} />}

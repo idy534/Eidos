@@ -3,7 +3,7 @@ productName: Eidos
 asar: true
 asarUnpack:
   - node_modules/node-pty/**/*
-artifactName: Eidos-${version}-mac-${arch}.dmg
+artifactName: Eidos-${version}-mac-${arch}.${ext}
 
 directories:
   output: release
@@ -23,9 +23,21 @@ extraResources:
     filter:
       - "**/*"
 
+# In-app updates read latest-mac.yml from the latest GitHub Release and must
+# match APP_UPDATE_REPOSITORY in desktop/main/app-update.ts.
+publish:
+  provider: github
+  owner: idy534
+  repo: Eidos
+  releaseType: release
+
 mac:
   target:
     - target: dmg
+      arch:
+        - arm64
+    # Squirrel.Mac installs updates from the zip; the DMG stays the first-install medium.
+    - target: zip
       arch:
         - arm64
   category: public.app-category.developer-tools

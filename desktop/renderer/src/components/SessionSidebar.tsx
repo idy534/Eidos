@@ -77,6 +77,8 @@ interface Props {
   onOpenAutomations?: () => void;
   onOpenAutomation?: (id: string) => void;
   navigationSlot?: React.ReactNode;
+  /** Rendered beside the settings entry, e.g. the application update indicator. */
+  footerAccessory?: React.ReactNode;
 }
 
 type ContextMenuState =
@@ -102,7 +104,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   pins = [], pinningDisabled = false, pendingPinTargets, onSetPinned,
   runtimePresentation, isSelectingSessionId, gitStatusBySessionId = new Map(),
   onCreate, onCreateInProject, onSelect, onRename, onDelete, onDeleteProject, onEditProject, onCreateInProjectById, onShowInFinder, onOpenSettings,
-  navigationSlot, onOpenAutomations, onOpenAutomation, onSearch,
+  navigationSlot, footerAccessory, onOpenAutomations, onOpenAutomation, onSearch,
 }: Props) {
   const visibleSessions = useMemo(
     () => sessions.filter(
@@ -684,6 +686,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             aria-label={runtimePresentation.label}
           />
         </button>
+        {footerAccessory}
       </div>
 
       {contextMenu?.kind === "session" && (

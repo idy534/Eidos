@@ -8,6 +8,7 @@
 @import "./components/common.css";
 @import "./app/AppShell.css";
 @import "./components/SessionSidebar.css";
+@import "./components/AppUpdateIndicator.css";
 @import "./components/Search.css";
 @import "./components/WorkspaceExplorer.css";
 @import "./components/GitReview.css";
