@@ -1585,6 +1585,8 @@ def _continuation(tool_name: str, data: dict[str, object]) -> str:
         return f"Continue at startLine={data['nextLine']}."
     if tool_name in {"list_files", "search_text", "search_text_wait"}:
         return "Refine the path or query to retrieve a smaller result."
+    if tool_name == "web_fetch":
+        return "Use read_tool_output to page the saved result."
     return "Run a narrower command or request to continue."
 
 

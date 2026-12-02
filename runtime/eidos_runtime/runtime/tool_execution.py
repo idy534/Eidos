@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import CancelledError
 from dataclasses import dataclass, replace
 from eidos_runtime.domain.planning import PlanningSuspended
 from eidos_runtime.domain.collaboration import AgentSuspended
@@ -9,7 +10,7 @@ import logging
 import sqlite3
 import threading
 import time
-from typing import Callable, TypeVar
+from typing import Callable, TYPE_CHECKING, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
@@ -56,6 +57,9 @@ from eidos_runtime.telemetry.tracing import (
     record_current_exception,
     tool_call_span,
 )
+
+if TYPE_CHECKING:
+    from eidos_runtime.runtime.async_kernel import RuntimeAsyncTask
 
 
 logger = logging.getLogger("eidos.runtime")
@@ -357,6 +361,30 @@ class ToolExecutionController:
             cancel or threading.Event(),
         ):
             return execute()
+
+    def run_async_side_effect(
+        self, cancel: threading.Event, launch: Callable[[], RuntimeAsyncTask[_T]],
+    ) -> _T:
+        def start() -> RuntimeAsyncTask[_T]:
+            if cancel.is_set():
+                raise RuntimeCancelled
+            self.mark_execution_started()
+            return launch()
+
+        task = self.run_exclusive_side_effect(cancel, start)
+        try:
+            while not task.wait(0.05):
+                if cancel.is_set():
+                    raise RuntimeCancelled
+            if cancel.is_set():
+                raise RuntimeCancelled
+            return task.result()
+        except CancelledError:
+            raise RuntimeCancelled from None
+        finally:
+            if not task.done():
+                task.cancel()
+                task.wait(5)
 
     def _execute_authorized_side_effect(
         self,

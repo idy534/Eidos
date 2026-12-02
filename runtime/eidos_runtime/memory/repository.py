@@ -21,7 +21,7 @@ class MemoryRejected(ValueError):
 
 # Built-in tools whose results come from outside this computer. MCP tools,
 # including browser plugin tools, are external by their provenance.
-EXTERNAL_BUILTIN_TOOLS = frozenset({"web_search"})
+EXTERNAL_BUILTIN_TOOLS = frozenset({"web_search", "web_fetch"})
 
 
 def _external_tool(tool_name: str, provenance_json: str | None) -> bool:
