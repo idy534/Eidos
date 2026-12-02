@@ -48,11 +48,11 @@
   height: 28px;
   border-radius: var(--radius-pill, 9999px);
   background: var(--surface-raised, #ffffff);
-  border: 1px solid rgba(0, 0, 0, 0.09);
+  border: 1px solid rgb(var(--ink-rgb) / 0.09);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 .input-reference:not(.input-reference--bubble):not(.input-reference--shelf-card):not(.input-reference--inline-token):hover {
-  border-color: rgba(0, 0, 0, 0.22);
+  border-color: rgb(var(--ink-rgb) / 0.22);
   background: var(--surface-raised, #ffffff);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
@@ -64,22 +64,22 @@
 .input-reference--bubble:not(.input-reference--shelf-card):not(.input-reference--inline-token) {
   height: 26px;
   border-radius: var(--radius-pill, 9999px);
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(0, 0, 0, 0.07);
+  background: rgb(var(--paper-rgb) / 0.72);
+  border: 1px solid rgb(var(--ink-rgb) / 0.07);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
-/* Zone A: Top Attachment Shelf Cards (image, file, directory, excerpt) */
+/* Zone A: Top Attachment Shelf Cards (image, file, directory, excerpt, text) */
 .input-reference--shelf-card {
   border-radius: 12px;
   background: var(--surface-raised, #ffffff);
-  border: 1px solid rgba(0, 0, 0, 0.09);
+  border: 1px solid rgb(var(--ink-rgb) / 0.09);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   flex: none;
 }
 .input-reference--shelf-card:hover {
-  border-color: rgba(0, 0, 0, 0.2);
+  border-color: rgb(var(--ink-rgb) / 0.2);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
 }
 .input-reference--shelf-card:focus-within {
@@ -95,12 +95,14 @@
   height: 76px;
 }
 .input-reference--shelf-card.input-reference--kind-file,
-.input-reference--shelf-card.input-reference--kind-excerpt {
+.input-reference--shelf-card.input-reference--kind-excerpt,
+.input-reference--shelf-card.input-reference--kind-text {
   width: 104px;
   height: 88px;
 }
 .input-reference--bubble.input-reference--shelf-card.input-reference--kind-file,
-.input-reference--bubble.input-reference--shelf-card.input-reference--kind-excerpt {
+.input-reference--bubble.input-reference--shelf-card.input-reference--kind-excerpt,
+.input-reference--bubble.input-reference--shelf-card.input-reference--kind-text {
   width: 96px;
   height: 80px;
 }
@@ -122,27 +124,27 @@
   vertical-align: baseline;
   line-height: inherit;
   --inline-ref-color: var(--link-color, #2b5da7);
-  --inline-ref-bg-hover: rgba(43, 93, 167, 0.08);
+  --inline-ref-bg-hover: color-mix(in srgb, var(--inline-ref-color) 14%, transparent);
 }
 .input-reference--inline-token.input-reference--kind-skill {
-  --inline-ref-color: #b45309;
-  --inline-ref-bg-hover: rgba(180, 83, 9, 0.08);
+  --inline-ref-color: var(--status-warning);
+  --inline-ref-bg-hover: color-mix(in srgb, var(--inline-ref-color) 14%, transparent);
 }
 .input-reference--inline-token.input-reference--kind-agent {
-  --inline-ref-color: #0d7367;
-  --inline-ref-bg-hover: rgba(13, 115, 103, 0.08);
+  --inline-ref-color: var(--accent-text);
+  --inline-ref-bg-hover: color-mix(in srgb, var(--inline-ref-color) 14%, transparent);
 }
 .input-reference--inline-token.input-reference--kind-mcp {
-  --inline-ref-color: #1e6b4e;
-  --inline-ref-bg-hover: rgba(30, 107, 78, 0.08);
+  --inline-ref-color: var(--status-success);
+  --inline-ref-bg-hover: color-mix(in srgb, var(--inline-ref-color) 14%, transparent);
 }
 .input-reference--inline-token.input-reference--kind-plugin {
-  --inline-ref-color: #6d33a6;
-  --inline-ref-bg-hover: rgba(109, 51, 166, 0.08);
+  --inline-ref-color: var(--status-violet);
+  --inline-ref-bg-hover: color-mix(in srgb, var(--inline-ref-color) 14%, transparent);
 }
 .input-reference--inline-token.input-reference--kind-history {
   --inline-ref-color: var(--link-color, #2b5da7);
-  --inline-ref-bg-hover: rgba(43, 93, 167, 0.08);
+  --inline-ref-bg-hover: color-mix(in srgb, var(--inline-ref-color) 14%, transparent);
 }
 .input-reference--inline-token:hover,
 .input-reference--inline-token:focus-within {
@@ -177,7 +179,8 @@
   padding: 0;
 }
 .input-reference--shelf-card.input-reference--kind-file .input-reference__btn,
-.input-reference--shelf-card.input-reference--kind-excerpt .input-reference__btn {
+.input-reference--shelf-card.input-reference--kind-excerpt .input-reference__btn,
+.input-reference--shelf-card.input-reference--kind-text .input-reference__btn {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -233,7 +236,7 @@
   height: 36px;
   border-radius: 9px;
   background: var(--surface-muted, #f2f2ee) !important;
-  color: #525852;
+  color: var(--text-secondary);
 }
 .input-reference--shelf-card.input-reference--kind-directory .input-reference__icon--directory svg {
   width: 18px;
@@ -246,43 +249,43 @@
 }
 /* Semantic Icon Colors (pure icon strokes/fills, no background box) */
 .input-reference__icon--skill {
-  color: #b45309;
+  color: var(--status-warning);
 }
 .input-reference__icon--agent {
-  color: #0d7367;
+  color: var(--accent-text);
 }
 .input-reference__icon--cat-code {
-  color: #0d7367;
+  color: var(--accent-text);
 }
 .input-reference__icon--cat-pdf,
 .input-reference__icon--cat-doc,
 .input-reference__icon--cat-text {
-  color: #1e5ba3;
+  color: var(--status-info);
 }
 .input-reference__icon--cat-sheet {
-  color: #1b7340;
+  color: var(--status-success);
 }
 .input-reference__icon--file,
 .input-reference__icon--cat-archive {
-  color: #475569;
+  color: var(--muted);
 }
 .input-reference__icon--directory {
-  color: #0270ad;
+  color: var(--status-info);
 }
 .input-reference__icon--mcp {
-  color: #1e6b4e;
+  color: var(--status-success);
 }
 .input-reference__icon--plugin {
-  color: #6d33a6;
+  color: var(--status-violet);
 }
 .input-reference__icon--history {
   color: var(--link-color, #2b5da7);
 }
 .input-reference__icon--excerpt {
-  color: #5b4699;
+  color: var(--status-violet);
 }
 .input-reference__icon--image {
-  color: #7b4b28;
+  color: var(--status-warning);
 }
 /* Miniature document & excerpt preview */
 .input-reference__mini-preview {
@@ -307,7 +310,7 @@
   display: block;
   font-size: 5px;
   line-height: 1.35;
-  color: rgba(32, 36, 31, 0.72);
+  color: var(--text-secondary);
   font-family: var(--font-prose);
   white-space: pre-wrap;
   word-break: break-all;
@@ -333,7 +336,7 @@
   display: block;
   height: 3px;
   border-radius: 2px;
-  background: rgba(0, 0, 0, 0.08);
+  background: rgb(var(--ink-rgb) / 0.08);
   width: 100%;
 }
 .input-reference__mini-lines > span:last-child {

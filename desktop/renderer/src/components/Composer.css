@@ -12,7 +12,7 @@
   min-width: 0;
   max-width: 100%;
   margin: 0 auto 1rem;
-  border: 1px solid rgba(0, 0, 0, 0.09);
+  border: 1px solid rgb(var(--ink-rgb) / 0.09);
   border-radius: 1rem;
   background: var(--surface);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
@@ -539,7 +539,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
 }
 
 .context-progress-track {
-  stroke: var(--line, rgba(0, 0, 0, 0.12));
+  stroke: var(--line, rgb(var(--ink-rgb) / 0.12));
 }
 
 .context-progress-arc {
@@ -635,9 +635,9 @@ button.composer-context-project--empty:hover:not(:disabled) {
 
 .composer-submit-btn:disabled:not(.composer-cancel-btn),
 .composer-submit-btn--empty {
-  background: rgba(223, 233, 226, 0.55) !important;
-  color: rgba(48, 70, 58, 0.42) !important;
-  border-color: rgba(49, 95, 74, 0.08) !important;
+  background: var(--primary-action-disabled-bg) !important;
+  color: var(--primary-action-disabled-text) !important;
+  border-color: rgb(var(--accent-rgb) / 0.08) !important;
   box-shadow: none !important;
   opacity: 0.75;
   cursor: not-allowed;
@@ -880,8 +880,8 @@ button.composer-context-project--empty:hover:not(:disabled) {
   gap: 0.85rem;
   padding: 0.6rem 0.95rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(49, 95, 74, 0.16);
-  background: linear-gradient(135deg, rgba(223, 233, 226, 0.45) 0%, var(--surface) 100%);
+  border: 1px solid rgb(var(--accent-rgb) / 0.16);
+  background: linear-gradient(135deg, var(--accent-soft) 0%, var(--surface) 100%);
   box-shadow: 0 2px 10px rgba(25, 30, 26, 0.05);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -889,8 +889,8 @@ button.composer-context-project--empty:hover:not(:disabled) {
 }
 
 .approval-status-banner--danger {
-  border-color: rgba(145, 61, 52, 0.22);
-  background: linear-gradient(135deg, rgba(244, 226, 223, 0.5) 0%, var(--surface) 100%);
+  border-color: color-mix(in srgb, var(--danger) 28%, transparent);
+  background: linear-gradient(135deg, var(--danger-soft) 0%, var(--surface) 100%);
 }
 
 .approval-status-banner__main {

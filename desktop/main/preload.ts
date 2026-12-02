@@ -101,6 +101,7 @@ const api: EidosRuntimeAPI = {
   restartRuntime: (): Promise<RuntimeStatus> => ipcRenderer.invoke(IPC.RUNTIME_RESTART),
   readKeepAwake: () => ipcRenderer.invoke(IPC.KEEP_AWAKE_READ),
   saveKeepAwake: (settings) => ipcRenderer.invoke(IPC.KEEP_AWAKE_SAVE, settings),
+  setThemeSource: (source) => ipcRenderer.invoke(IPC.THEME_SET_SOURCE, source),
   exportDiagnostics: (): Promise<boolean> => ipcRenderer.invoke(IPC.DIAGNOSTICS_EXPORT),
   onStatus: (callback: (status: RuntimeStatus) => void): Unsubscribe => {
     const listener = (_event: Electron.IpcRendererEvent, status: RuntimeStatus) => callback(status);

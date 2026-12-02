@@ -1,13 +1,64 @@
+import { useEffect, useRef, useState } from "react";
 import { EidosMark } from "./EidosMark.js";
+import { pickWelcomeGreeting, type WelcomeGreetingParts } from "./welcome-greetings.js";
 
-export function WelcomeMessage() {
+interface WelcomeMessageProps {
+  projectName?: string | null | undefined;
+  sessionId?: string | undefined;
+}
+
+export function WelcomeMessage({ projectName, sessionId }: WelcomeMessageProps) {
+  const normalizedProject = projectName?.trim() || null;
+  const [greeting, setGreeting] = useState<WelcomeGreetingParts>(() =>
+    pickWelcomeGreeting({ projectName: normalizedProject }),
+  );
+  const [swapKey, setSwapKey] = useState(0);
+  const previousContext = useRef<{ projectName: string | null; sessionId: string | undefined }>({
+    projectName: normalizedProject,
+    sessionId,
+  });
+
+  useEffect(() => {
+    const prev = previousContext.current;
+    if (prev.projectName === normalizedProject && prev.sessionId === sessionId) {
+      return;
+    }
+    previousContext.current = { projectName: normalizedProject, sessionId };
+    setGreeting((current) =>
+      pickWelcomeGreeting({
+        projectName: normalizedProject,
+        excludeText: current.text,
+      }),
+    );
+    setSwapKey((value) => value + 1);
+  }, [normalizedProject, sessionId]);
+
+  const handleShuffle = () => {
+    setGreeting((current) =>
+      pickWelcomeGreeting({
+        projectName: normalizedProject,
+        excludeText: current.text,
+      }),
+    );
+    setSwapKey((value) => value + 1);
+  };
+
   return (
     <div className="empty-state">
-      <div className="empty-hero">
+      <button
+        type="button"
+        className="empty-hero"
+        onClick={handleShuffle}
+        aria-label="换一句欢迎语"
+        title="点击换一句"
+      >
         <EidosMark className="empty-logo" variant="hero" />
-      </div>
-      <h2>让思考抵达现实</h2>
-      <p className="empty-subtitle">深度工作，理解复杂问题，分析关键脉络，持续推进每一项重要任务</p>
+      </button>
+      <h2 key={swapKey} className="welcome-greeting">
+        {greeting.before}
+        {greeting.project ? <span className="welcome-project-token">{greeting.project}</span> : null}
+        {greeting.after}
+      </h2>
     </div>
   );
 }

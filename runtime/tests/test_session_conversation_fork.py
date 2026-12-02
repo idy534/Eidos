@@ -392,7 +392,8 @@ def test_old_answer_fork_ignores_a_revision_after_the_cutoff(store):
     ] == ["question original", "original"]
 
 
-def test_input_snapshots_remain_owned_by_the_fork_after_source_deletion_and_gc(store):
+@pytest.mark.parametrize("kind", ["image", "text"])
+def test_input_snapshots_remain_owned_by_the_fork_after_source_deletion_and_gc(store, kind):
     import base64
     import hashlib
     from eidos_runtime.domain.input_reference import InputReference, InputSnapshot
@@ -404,9 +405,9 @@ def test_input_snapshots_remain_owned_by_the_fork_after_source_deletion_and_gc(s
     digest = hashlib.sha256(content.encode()).hexdigest()
     reference = InputReference(
         id=digest,
-        kind="image",
-        label="image.png",
-        source="/old/image.png",
+        kind=kind,
+        label="image.png" if kind == "image" else "粘贴文本.txt",
+        source="/old/image.png" if kind == "image" else "clipboard:text",
         sha256=digest,
         status="content",
         size=len(content),
@@ -414,8 +415,8 @@ def test_input_snapshots_remain_owned_by_the_fork_after_source_deletion_and_gc(s
     snapshot = InputSnapshot(
         reference=reference,
         text=content,
-        image=base64.b64encode(b"snapshot bytes").decode(),
-        mime="image/png",
+        image=base64.b64encode(b"snapshot bytes").decode() if kind == "image" else None,
+        mime="image/png" if kind == "image" else None,
     )
     inputs = InputContextRepository(value.database)
     inputs.save(snapshot)
@@ -434,12 +435,15 @@ def test_input_snapshots_remain_owned_by_the_fork_after_source_deletion_and_gc(s
     inputs.save(InputSnapshot(reference=reference.model_copy(update={"id": other_id})))
     collect_unreferenced_blobs(value.database, value.database.json_blobs)
     assert inputs.read(digest) == snapshot
-    assert (
-        value.read_session_snapshot(target)["inheritedHistory"][0]["item"][
-            "references"
-        ][0]["id"]
-        == digest
-    )
+    inherited = value.read_session_snapshot(target)["inheritedHistory"][0]["item"]
+    assert inherited["references"][0]["id"] == digest
+    if kind == "text":
+        target_run, _ = value.create_run(target, "继续阅读附件")
+        page = value.read_tool_output(
+            target_run["id"], tool_call_id=inherited["id"], stream="context", offset_bytes=0,
+            max_bytes=128, from_end=False, reference_index=1,
+        )
+        assert page.content == content[:128]
 
 
 def test_model_replay_is_private_and_survives_fork_source_deletion_and_restart(store):

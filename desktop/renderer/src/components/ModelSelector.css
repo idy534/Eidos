@@ -263,7 +263,7 @@
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 .model-selector-field .model-selector__trigger:hover:not(:disabled) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
   background: var(--surface-raised);
 }
 .model-selector-field .model-selector__trigger:focus-visible {

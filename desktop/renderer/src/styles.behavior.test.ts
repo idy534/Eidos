@@ -32,6 +32,14 @@ describe("focus ring and dark theme", () => {
     expect(styles).toContain("@media (prefers-color-scheme: dark)");
     expect(styles).toMatch(/input:focus-visible,\s*textarea:focus-visible,\s*select:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring\);/s);
   });
+
+  it("themes app headers, Shiki dual-theme blocks, and Windows dark sidebar", () => {
+    expect(styles).toMatch(/\.workspace-header\s*\{[^}]*background:\s*rgb\(var\(--surface-rgb\)\s*\/\s*0\.90\);/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__header\s*\{[^}]*background:\s*rgb\(var\(--dock-bg-rgb\)\s*\/\s*0\.90\);/s);
+    expect(styles).toMatch(/:root\[data-theme="dark"\]\s+\.shiki[^}]*color:\s*var\(--shiki-dark\)\s*!important;/s);
+    expect(styles).toMatch(/:root\[data-platform="windows"\]\[data-theme="dark"\]\s*\{[^}]*--sidebar:\s*var\(--sidebar-solid\);/s);
+    expect(styles).toMatch(/:root\[data-platform="windows"\]:not\(\[data-theme="light"\]\)\s*\{[^}]*--sidebar:\s*var\(--sidebar-solid\);/s);
+  });
 });
 
 describe("interactive color tokens", () => {
@@ -58,10 +66,10 @@ describe("interactive color tokens", () => {
 
   it("does not wash out the selected session item on hover and keeps it borderless matching hover surface", () => {
     expect(styles).toMatch(
-      /\.session-list\s*>\s*\.session-item\s*>\s*button:not\(\.selected\):hover:not\(:disabled\)\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.65\);/s,
+      /\.session-list\s*>\s*\.session-item\s*>\s*button:not\(\.selected\):hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--sidebar-item-hover\);/s,
     );
     expect(styles).toMatch(
-      /\.session-list\s*>\s*\.session-item\s*>\s*button\.selected:hover[^{]*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.65\);/s,
+      /\.session-list\s*>\s*\.session-item\s*>\s*button\.selected:hover[^{]*\{[^}]*background:\s*var\(--sidebar-item-hover\);/s,
     );
     expect(styles).not.toMatch(
       /\.session-list\s*>\s*\.session-item\s*>\s*button\.selected\s*\{[^}]*border-color:/s,
@@ -70,13 +78,13 @@ describe("interactive color tokens", () => {
 
   it("unifies project row hover background and avoids dual hover backgrounds on toggle and add button", () => {
     expect(styles).toMatch(
-      /\.workspace-title-row:not\(\.workspace-title-row--recent\):hover,\s*\.workspace-title-row:not\(\.workspace-title-row--recent\):focus-within\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.65\);/s,
+      /\.workspace-title-row:not\(\.workspace-title-row--recent\):hover,\s*\.workspace-title-row:not\(\.workspace-title-row--recent\):focus-within\s*\{[^}]*background:\s*var\(--sidebar-item-hover\);/s,
     );
     expect(styles).toMatch(
       /\.workspace-toggle:not\(\.workspace-toggle--recent\):hover:not\(:disabled\),\s*\.workspace-toggle:not\(\.workspace-toggle--recent\):active:not\(:disabled\)\s*\{[^}]*background:\s*transparent;/s,
     );
     expect(styles).toMatch(
-      /\.workspace-add:hover:not\(:disabled\),\s*\.workspace-add:focus-visible\s*\{[^}]*background:\s*rgba\(0,\s*0,\s*0,\s*0\.08\);/s,
+      /\.workspace-add:hover:not\(:disabled\),\s*\.workspace-add:focus-visible\s*\{[^}]*background:\s*rgb\(var\(--ink-rgb\)\s*\/\s*0\.08\);/s,
     );
   });
 
@@ -92,7 +100,7 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/\.feed\s*\{[^}]*padding: 1\.25rem max\(1\.75rem, calc\(\(100% - var\(--session-content-width\)\) \/ 2\)\);/s);
     expect(styles).toMatch(/\.feed-item--assistant\s*\{[^}]*width: min\(100%, var\(--session-content-width\)\);[^}]*max-width: var\(--session-content-width\);[^}]*margin-inline: auto;[^}]*padding-left: 0\.75rem;/s);
     expect(styles).toMatch(/\.composer\s*\{[^}]*width: min\(calc\(100% - 3\.5rem\), var\(--session-content-width\)\);/s);
-    expect(styles).toMatch(/\.composer\s*\{[^}]*border:\s*1px solid rgba\(0,\s*0,\s*0,\s*0\.09\);/s);
+    expect(styles).toMatch(/\.composer\s*\{[^}]*border:\s*1px solid rgb\(var\(--ink-rgb\)\s*\/\s*0\.09\);/s);
     expect(styles).not.toMatch(/\.composer:focus-within/);
   });
 
@@ -356,8 +364,8 @@ describe("windows platform styles", () => {
     expect(controlsStyles).not.toContain(':root[data-platform="windows"]');
     expect(styles).not.toMatch(/(?:^|[\s>+~])select(?=\s|,|\{|::|:|\[)[^{};]*\{[^}]*appearance:\s*none;/);
     expect(styles).not.toMatch(/\.(?:shell-environment-select|chat-search-scope)[^{};]*\{[^}]*appearance:\s*none;/);
-    expect(overlaysStyles).toMatch(/^\s*select::picker\(select\)\s*\{[^}]*border-radius:\s*var\(--radius-menu\);[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.75\);[^}]*backdrop-filter:\s*blur\(28px\)\s*saturate\(190%\);[^}]*box-shadow:\s*var\(--shadow-menu\);/ms);
-    expect(overlaysStyles).toMatch(/:root\[data-platform="windows"\] select::picker\(select\)\s*\{[^}]*background:\s*rgba\(255,\s*255,\s*255,\s*0\.94\);[^}]*backdrop-filter:\s*blur\(24px\)\s*saturate\(180%\);/s);
+    expect(overlaysStyles).toMatch(/^\s*select::picker\(select\)\s*\{[^}]*border-radius:\s*var\(--radius-menu\);[^}]*background:\s*rgb\(var\(--paper-rgb\)\s*\/\s*0\.75\);[^}]*backdrop-filter:\s*blur\(28px\)\s*saturate\(190%\);[^}]*box-shadow:\s*var\(--shadow-menu\);/ms);
+    expect(overlaysStyles).toMatch(/:root\[data-platform="windows"\] select::picker\(select\)\s*\{[^}]*background:\s*rgb\(var\(--paper-rgb\)\s*\/\s*0\.94\);[^}]*backdrop-filter:\s*blur\(24px\)\s*saturate\(180%\);/s);
     expect(overlaysStyles).toMatch(/^\s*select option::checkmark\s*\{[^}]*background-color:\s*var\(--accent\);/m);
     expect(styles).toMatch(/\.composer-context-mode select,\s*\.composer-context-branch select\s*\{[^}]*width:\s*auto;/s);
     expect(styles).toMatch(/\.automation-form select\s*\{[^}]*background-image:\s*url\(/s);

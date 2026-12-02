@@ -17,7 +17,7 @@ import { isSearchRequest, isReadAroundRequest, isFileFindRequest } from "../shar
 import { isSidebarSetPinnedRequest } from "../shared/sidebar.js";
 import { isQueuedRunSteerRequest, isQueuedRunDeleteRequest, isQueuedRunUpdateRequest, isQueuedRunListRequest } from "../shared/queued-runs.js";
 import type { RunPlanningOptions } from "../shared/planning.generated.js";
-import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, Notification, powerMonitor, powerSaveBlocker, screen, shell as electronShell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, shell as electronShell, Tray } from "electron";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -434,7 +434,7 @@ function createWindow(): BrowserWindow {
         }
       : {
           transparent: false,
-          backgroundColor: "#f8f9fb",
+          backgroundColor: nativeTheme.shouldUseDarkColors ? "#141619" : "#f8f9fb",
           titleBarStyle: "default" as const,
           autoHideMenuBar: true,
         }),
@@ -788,6 +788,16 @@ handleIpc(IPC.KEEP_AWAKE_SAVE, (event, input: unknown) => {
   saveKeepAwakePreference(desktopPreferencesPath(), enabled);
   keepAwake.setEnabled(enabled);
   return { enabled: keepAwake.isEnabled() };
+});
+handleIpc(IPC.THEME_SET_SOURCE, (event, input: unknown) => {
+  inputOwner(event);
+  const source = input === "light" || input === "dark" ? input : "system";
+  nativeTheme.themeSource = source;
+  if (process.platform !== "darwin") {
+    BrowserWindow.fromWebContents(event.sender)?.setBackgroundColor(
+      nativeTheme.shouldUseDarkColors ? "#141619" : "#f8f9fb",
+    );
+  }
 });
 handleIpc(IPC.DIAGNOSTICS_EXPORT, async (event) => {
   inputOwner(event);

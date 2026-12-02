@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import mermaid from "mermaid";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { applyThemePreference } from "../theme.js";
 
 if (typeof window !== "undefined" && window.SVGElement) {
   window.SVGElement.prototype.getBBox = function () {
@@ -65,6 +66,44 @@ describe("Mermaid SVG output inspection", () => {
     expect(flowSvgTag).toMatch(/width="\d+(\.\d+)?"/);
     expect(flowSvg).toContain("工作区（未提交）");
     expect(flowSvg).toContain("?? 20 个未跟踪样例文件");
+  });
+});
+
+describe("Mermaid theme changes", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    delete document.documentElement.dataset.theme;
+  });
+
+  it("keeps a pending light render from using or caching the dark configuration", async () => {
+    const { MermaidBlock } = await import("./MermaidBlock.js");
+    let configuredTheme: string | undefined;
+    const initialize = vi.spyOn(mermaid, "initialize").mockImplementation(config => {
+      configuredTheme = config.theme;
+    });
+    const parsed = { diagramType: "flowchart", config: {} };
+    let finishFirstParse!: () => void;
+    const parse = vi.spyOn(mermaid, "parse")
+      .mockImplementationOnce(() => new Promise(resolve => { finishFirstParse = () => resolve(parsed); }))
+      .mockResolvedValue(parsed);
+    vi.spyOn(mermaid, "render").mockImplementation(async () => ({
+      svg: `<svg data-mermaid-theme="${configuredTheme}"></svg>`,
+      diagramType: "flowchart",
+    }));
+
+    applyThemePreference("light");
+    const { container } = render(<MermaidBlock code={"graph TD\nLight-->Dark"} />);
+    await waitFor(() => expect(parse).toHaveBeenCalledTimes(1));
+
+    act(() => applyThemePreference("dark"));
+    const themesWhilePending = initialize.mock.calls.map(([config]) => config.theme);
+    await act(async () => { finishFirstParse(); });
+    expect(themesWhilePending).toEqual(["neutral"]);
+    await waitFor(() => expect(container.querySelector("svg[data-mermaid-theme='dark']")).not.toBeNull());
+
+    act(() => applyThemePreference("light"));
+    await waitFor(() => expect(container.querySelector("svg[data-mermaid-theme='neutral']")).not.toBeNull());
   });
 });
 

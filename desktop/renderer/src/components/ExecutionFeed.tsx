@@ -2221,7 +2221,7 @@ function useShellCommandHighlight(command: string, enabled: boolean): string | u
         try {
           const rendered = await codeToHtml(command, {
             lang: "bash",
-            theme: "github-light-default",
+            themes: { light: "github-light-default", dark: "github-dark-default" },
           });
           const inner = extractShikiCodeInnerHtml(rendered);
           if (inner !== undefined) {

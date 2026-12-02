@@ -675,7 +675,8 @@ export const sessionForkSchema = {
             "plugin",
             "history",
             "excerpt",
-            "agent"
+            "agent",
+            "text"
           ],
           "title": "Kind",
           "type": "string"

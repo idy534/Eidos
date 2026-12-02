@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { subscribeResolvedTheme } from "../theme.js";
 import {
   DEFAULT_TERMINAL_SHELL_KEY,
   disposeSessionTerminals,
@@ -35,6 +36,45 @@ interface LiveTerminalEntry {
 }
 
 const liveTerminals = new Map<string, LiveTerminalEntry>();
+const activeTerminals = new Set<Terminal>();
+let themeSubscriptionInitialized = false;
+
+function readTerminalTheme() {
+  const rootStyle = getComputedStyle(document.documentElement);
+  const surface = rootStyle.getPropertyValue("--surface").trim() || "#f8f9fb";
+  const text = rootStyle.getPropertyValue("--text").trim() || "#1d1d1f";
+  return {
+    background: rootStyle.getPropertyValue("--dock-bg").trim() || surface,
+    foreground: text,
+    cursor: text,
+    selectionBackground: rootStyle.getPropertyValue("--surface-selected").trim() || "#e5e8ec",
+  };
+}
+
+function ensureTerminalThemeSubscription(): void {
+  if (themeSubscriptionInitialized) return;
+  themeSubscriptionInitialized = true;
+  subscribeResolvedTheme(() => {
+    const apply = () => {
+      const nextTheme = readTerminalTheme();
+      for (const entry of liveTerminals.values()) {
+        if (!entry.disposed && entry.terminal.options) {
+          entry.terminal.options.theme = nextTheme;
+        }
+      }
+      for (const terminal of activeTerminals) {
+        if (terminal.options) {
+          terminal.options.theme = nextTheme;
+        }
+      }
+    };
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(apply);
+    } else {
+      apply();
+    }
+  });
+}
 
 function notifyEntryListeners(entry: LiveTerminalEntry): void {
   for (const listener of entry.listeners) {
@@ -67,18 +107,14 @@ interface TerminalPanelProps {
 }
 
 function createXtermInstance(): { terminal: Terminal; fitAddon: FitAddon } {
+  ensureTerminalThemeSubscription();
   const rootStyle = getComputedStyle(document.documentElement);
   const terminal = new Terminal({
     cursorBlink: true,
     fontFamily: rootStyle.getPropertyValue("--font-code").trim() || "ui-monospace, monospace",
     fontSize: 13,
     scrollback: 5_000,
-    theme: {
-      background: rootStyle.getPropertyValue("--surface").trim() || "#fbfaf7",
-      foreground: rootStyle.getPropertyValue("--text").trim() || "#242422",
-      cursor: rootStyle.getPropertyValue("--text").trim() || "#242422",
-      selectionBackground: rootStyle.getPropertyValue("--surface-selected").trim() || "#e7e5df",
-    },
+    theme: readTerminalTheme(),
   });
   const fitAddon = new FitAddon();
   terminal.loadAddon(fitAddon);
@@ -266,6 +302,7 @@ export function TerminalPanel({
 
     let disposed = false;
     const { terminal, fitAddon } = createXtermInstance();
+    activeTerminals.add(terminal);
     terminal.open(host);
     terminalRef.current = terminal;
     fitAddonRef.current = fitAddon;
@@ -329,6 +366,7 @@ export function TerminalPanel({
       const terminalId = terminalIdRef.current;
       terminalIdRef.current = null;
       if (terminalId) void window.eidosRuntime?.closeTerminal?.(terminalId)?.catch?.(() => undefined);
+      activeTerminals.delete(terminal);
       terminal.dispose();
       terminalRef.current = null;
       fitAddonRef.current = null;

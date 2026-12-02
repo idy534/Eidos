@@ -3,13 +3,14 @@ import { WelcomeMessage } from "./WelcomeMessage.js";
 
 interface SessionCanvasProps {
   sessionId: string;
+  projectName?: string | null | undefined;
   welcome: boolean;
   feed: ReactNode;
   children: ReactNode;
 }
 
 /** Keeps the same Composer mounted when the first task replaces the welcome page. */
-export function SessionCanvas({ sessionId, welcome, feed, children }: SessionCanvasProps) {
+export function SessionCanvas({ sessionId, projectName, welcome, feed, children }: SessionCanvasProps) {
   const composerRef = useRef<HTMLDivElement>(null);
   const previous = useRef<{ sessionId: string; welcome: boolean; top: number } | undefined>(undefined);
   const animation = useRef<Animation | undefined>(undefined);
@@ -75,7 +76,7 @@ export function SessionCanvas({ sessionId, welcome, feed, children }: SessionCan
   return (
     <div className={`session-canvas${welcome ? " session-canvas--welcome" : ""}`}>
       <div className="session-welcome" aria-hidden={!welcome}>
-        <WelcomeMessage />
+        <WelcomeMessage projectName={projectName} sessionId={sessionId} />
       </div>
       {!welcome && <div className="session-canvas__feed">{feed}</div>}
       <div className="session-canvas__composer" ref={composerRef}>{children}</div>

@@ -121,14 +121,14 @@ export const CodeBlock = memo(function CodeBlock({
         try {
           const rendered = await codeToHtml(rawCode, {
             lang: targetLang,
-            theme: "github-light-default",
+            themes: { light: "github-light-default", dark: "github-dark-default" },
           });
           if (active) setShikiHtml(rendered);
         } catch {
           try {
             const fallback = await codeToHtml(rawCode, {
               lang: "text",
-              theme: "github-light-default",
+              themes: { light: "github-light-default", dark: "github-dark-default" },
             });
             if (active) setShikiHtml(fallback);
           } catch {}

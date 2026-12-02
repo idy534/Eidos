@@ -13,7 +13,7 @@ it("keeps the editable Composer mounted across the welcome transition", () => {
   expect(screen.getByRole("textbox")).toBe(input);
   expect(input).toHaveValue("继续编辑");
   expect(screen.getByText("任务记录")).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "让思考抵达现实" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
 });
 
 it("skips the slide when the system requests reduced motion", () => {

@@ -34,7 +34,8 @@ export type Sessionid7 = string;
 export type Runid6 = string;
 export type Userinput2 = string;
 export type Id = string;
-export type Kind3 = "file" | "directory" | "image" | "skill" | "mcp" | "plugin" | "history" | "excerpt" | "agent";
+export type Kind3 =
+  "file" | "directory" | "image" | "skill" | "mcp" | "plugin" | "history" | "excerpt" | "agent" | "text";
 export type Label = string;
 export type Source = string;
 export type Sha256 = string;

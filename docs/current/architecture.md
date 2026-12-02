@@ -1021,6 +1021,8 @@ Markdown 的组件映射不再依赖整个 ArtifactActions 上下文对象。链
 
 Context Builder 从用户消息关联的持久引用读取内容，并标记来源、SHA256 和资料边界。图片通过现有 Pydantic AI `BinaryContent` 进入支持图片的 Provider。Context 预算排除 base64 字符串的文本计数，并加入按尺寸估算的图片开销。压缩事实保留引用来源和 ID。Skill 使用现有 Catalog、Activation、Resource 流程；MCP 和 Plugin 选择保留用户选择的来源；已启用且可用的工具直接提供。选择不会安装扩展、绕过授权或在运行中替换快照。
 
+Runtime 沿用敏感内容检查和引用快照存储来保存粘贴文本（`kind: text`）。`InputSnapshot` 对粘贴文本采用 512 KiB 上限。`input/read` 最多返回 65,536 个 Unicode 码位适配协议行上限。Context Builder 为当前 Run 的粘贴文本分配一份共享预算。超过预算或来自之前 Run 的粘贴文本使用预览和分页入口。`read_tool_output` 在 `stream='context'` 下用用户消息 itemId 和 `reference` 序号读取当前 Session 的粘贴文本，范围包括 Fork 继承的历史。其他类型的附件继续使用各自的读取规则。
+
 Python 的输入 DTO 通过 `node scripts/generate-input-contracts.mjs` 生成 `desktop/shared/input-context.generated.ts`。生成器使用现有 Python 环境和已锁定的 `json-schema-to-typescript`，没有引入生产依赖。Main 与 RuntimeClient 继续执行边界校验。
 
 ## Plan 模式

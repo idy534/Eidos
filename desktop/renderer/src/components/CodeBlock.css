@@ -69,3 +69,17 @@
 .shiki-code-body pre .line {
   display: inline;
 }
+
+:root[data-theme="dark"] .shiki,
+:root[data-theme="dark"] .shiki span,
+:root[data-theme="dark"] .shell-command span[style*="--shiki-dark"] {
+  color: var(--shiki-dark) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .shiki,
+  :root:not([data-theme="light"]) .shiki span,
+  :root:not([data-theme="light"]) .shell-command span[style*="--shiki-dark"] {
+    color: var(--shiki-dark) !important;
+  }
+}

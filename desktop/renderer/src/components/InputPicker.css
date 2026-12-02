@@ -191,13 +191,13 @@
   color: var(--accent);
 }
 .input-picker__action-btn--plan svg {
-  color: #a8721a;
+  color: var(--status-warning);
 }
 .input-picker__action-btn--goal svg {
-  color: #3b6b88;
+  color: var(--status-info);
 }
 .input-picker__action-btn--team svg {
-  color: #5d6b3b;
+  color: var(--status-success);
 }
 .input-picker__action-btn:disabled {
   opacity: 0.45;
@@ -255,7 +255,7 @@
   margin: 2px 10px 6px;
   border-radius: var(--radius-sm, 6px);
   background: var(--surface-muted);
-  border: 1px solid rgba(0, 0, 0, 0.04);
+  border: 1px solid rgb(var(--ink-rgb) / 0.04);
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -281,7 +281,7 @@
   white-space: nowrap;
 }
 .input-picker__category-pill:hover:not(.is-active) {
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--surface-hover);
   color: var(--text);
 }
 .input-picker__category-pill.is-active,
@@ -343,7 +343,7 @@
   background: var(--danger-soft);
   color: var(--danger);
   font-size: var(--font-size-caption);
-  border-bottom: 1px solid rgba(145, 61, 52, 0.15);
+  border-bottom: 1px solid color-mix(in srgb, var(--danger) 24%, transparent);
 }
 /* List & Items */
 .input-picker__list {
@@ -416,24 +416,24 @@
 }
 .input-picker__item-icon--file,
 .input-picker__item-icon--directory {
-  color: #2b5b84;
-  background: #e8f1f8;
+  color: var(--status-info);
+  background: var(--status-info-bg);
 }
 .input-picker__item-icon--skill {
-  color: #8a6723;
-  background: #fcf5e5;
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
 }
 .input-picker__item-icon--mcp {
-  color: #315f4a;
-  background: #dfe9e2;
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 .input-picker__item-icon--plugin {
-  color: #6b3ba6;
-  background: #f1eafc;
+  color: var(--status-violet);
+  background: var(--status-violet-bg);
 }
 .input-picker__item-icon--history {
-  color: #4a5568;
-  background: #edf2f7;
+  color: var(--status-neutral);
+  background: var(--status-neutral-bg);
 }
 .input-picker__item-icon--command {
   color: var(--text-secondary);
@@ -500,7 +500,7 @@
   opacity: 1;
 }
 .input-picker__drilldown-btn:hover {
-  background: rgba(0, 0, 0, 0.08);
+  background: rgb(var(--ink-rgb) / 0.08);
   color: var(--accent);
 }
 /* Empty State */

@@ -130,6 +130,7 @@ export interface EidosRuntimeAPI {
   restartRuntime(): Promise<RuntimeStatus>;
   readKeepAwake(): Promise<KeepAwakeSettings>;
   saveKeepAwake(settings: KeepAwakeSettings): Promise<KeepAwakeSettings>;
+  setThemeSource(source: "system" | "light" | "dark"): Promise<void>;
   exportDiagnostics(): Promise<boolean>;
 
   // Workspace

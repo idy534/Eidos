@@ -55,6 +55,8 @@ export interface InlineRichEditorProps {
   onEscape?: (() => void) | undefined;
   onPasteFiles?: ((files: File[]) => boolean) | undefined;
   onPasteQuery?: ((payload: QueryClipboardPayload, range: { start: number; end: number }) => boolean) | undefined;
+  /** Returns true when it took the plain-text paste, for example as a reference. Skipped for Shift paste. */
+  onPasteText?: ((text: string) => boolean) | undefined;
 }
 
 export function getInlineReferenceTitle(reference: InputReference): string {
@@ -432,6 +434,7 @@ export const InlineRichEditor = forwardRef<HTMLDivElement, InlineRichEditorProps
       onEscape,
       onPasteFiles,
       onPasteQuery,
+      onPasteText,
     },
     forwardedRef,
   ) {
@@ -792,6 +795,7 @@ export const InlineRichEditor = forwardRef<HTMLDivElement, InlineRichEditorProps
       event.preventDefault();
       const pasted = event.clipboardData?.getData("text/plain") ?? "";
       if (!pasted) return;
+      if (!preferPlainText && onPasteText?.(pasted)) return;
       const nextText = `${canonicalValue.slice(0, selection.start)}${pasted}${canonicalValue.slice(selection.end)}`;
       applyTextReplacement(nextText, selection.start + pasted.length);
     };

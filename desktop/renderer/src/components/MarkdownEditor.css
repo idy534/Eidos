@@ -141,7 +141,7 @@
 .markdown-editor__icon-btn:hover {
   background: var(--surface-hover);
   color: var(--text);
-  border-color: rgba(0, 0, 0, 0.16);
+  border-color: rgb(var(--ink-rgb) / 0.16);
 }
 
 .markdown-editor__icon-btn svg {
@@ -276,7 +276,7 @@
   justify-content: space-between;
   padding: 0.85rem 1.25rem;
   border-bottom: 1px solid var(--surface-muted);
-  background: rgba(246, 246, 248, 0.55);
+  background: rgb(var(--surface-rgb) / 0.55);
   flex-shrink: 0;
 }
 
@@ -338,7 +338,7 @@
 .markdown-editor-expanded-footer {
   padding: 0.75rem 1.25rem;
   border-top: 1px solid var(--line);
-  background: rgba(246, 246, 248, 0.6);
+  background: rgb(var(--surface-rgb) / 0.6);
   display: flex;
   justify-content: space-between;
   align-items: center;

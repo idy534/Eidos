@@ -24,7 +24,9 @@ from charset_normalizer import from_bytes
 from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.application.extensions import ExtensionApplication
 from eidos_runtime.db.storage import SessionStore
-from eidos_runtime.domain.input_reference import InputReference, InputSnapshot
+from eidos_runtime.domain.input_reference import (
+    MAX_PASTED_TEXT_BYTES, MAX_REFERENCE_TEXT_CHARS, PASTED_TEXT_SOURCE, InputReference, InputSnapshot,
+)
 from eidos_runtime.persistence.input_context import InputContextRepository
 from eidos_runtime.protocol.input_context import (
     DraftReadRequest, DraftWriteRequest, DraftResponse, InputPrepareRequest,
@@ -36,7 +38,8 @@ from eidos_runtime.tools.view_image import (
 )
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
-MAX_TEXT_CHARS = 65536
+# Previews cross the bounded JSON-RPC channel; the stored pasted text stays whole.
+PREVIEW_TRUNCATED_MARKER = '\n[预览已截断，完整内容已保存]'
 # Formats Pillow decodes without extra dependencies. Only clipboard pastes are
 # re-encoded; a selected file keeps its original bytes and hash.
 CLIPBOARD_CONVERTIBLE_FORMATS = frozenset({'WEBP', 'GIF', 'TIFF', 'BMP'})
@@ -138,7 +141,7 @@ class InputContextApplication:
                                 lines = lines[request.start_line - 1:request.end_line]
                                 label += f':{request.start_line}-{request.end_line}'
                             full_text = ''.join(lines)
-                            text = full_text[:MAX_TEXT_CHARS - 40]
+                            text = full_text[:MAX_REFERENCE_TEXT_CHARS - 40]
                             if len(full_text) > len(text):
                                 text += '\n[引用内容已截断]'
                         else:
@@ -165,6 +168,15 @@ class InputContextApplication:
                 trimmed_comment = request.comment.strip()
                 comment = trimmed_comment or None
             raw = text.encode() if comment is None else json.dumps([text, comment], ensure_ascii=False).encode()
+        elif kind == 'text':
+            text = request.text or ''
+            if not text.strip():
+                raise ValueError('empty_text')
+            if len(text.encode('utf-8')) > MAX_PASTED_TEXT_BYTES:
+                raise ValueError('text_too_large')
+            source = PASTED_TEXT_SOURCE
+            label = request.label or '粘贴文本.txt'
+            raw = text.encode()
         else:
             status, selection_id = 'selection', source
             if kind == 'agent':
@@ -222,7 +234,10 @@ class InputContextApplication:
                 buffer = io.BytesIO()
                 picture.convert('RGB').save(buffer, format='JPEG', quality=75)
                 thumbnail = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
-        return InputPreviewResponse(reference=snapshot.reference, text=snapshot.text, comment=snapshot.comment, thumbnail=thumbnail)
+        text = snapshot.text
+        if len(text) > MAX_REFERENCE_TEXT_CHARS:
+            text = text[:MAX_REFERENCE_TEXT_CHARS - len(PREVIEW_TRUNCATED_MARKER)] + PREVIEW_TRUNCATED_MARKER
+        return InputPreviewResponse(reference=snapshot.reference, text=text, comment=snapshot.comment, thumbnail=thumbnail)
 
     def read_asset(self, request: InputReadAssetRequest) -> InputReadAssetResponse:
         try:

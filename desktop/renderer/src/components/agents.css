@@ -83,7 +83,7 @@
 .agent-filter-pill:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text);
-  border-color: rgba(49, 95, 74, 0.2);
+  border-color: rgb(var(--accent-rgb) / 0.2);
   box-shadow: none;
 }
 
@@ -92,7 +92,7 @@
 .agent-filter-pill--active:hover:not(:disabled) {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: rgba(49, 95, 74, 0.3);
+  border-color: rgb(var(--accent-rgb) / 0.3);
   font-weight: 500;
   box-shadow: none;
 }
@@ -415,14 +415,14 @@
 .agent-role-badge--explorer {
   background: var(--status-info-bg);
   color: var(--status-info);
-  border: 1px solid rgba(43, 91, 132, 0.2);
+  border: 1px solid color-mix(in srgb, var(--status-info) 24%, transparent);
 }
 
 .agent-role-pill--worker,
 .agent-role-badge--worker {
   background: var(--status-success-bg);
   color: var(--status-success);
-  border: 1px solid rgba(38, 110, 74, 0.2);
+  border: 1px solid color-mix(in srgb, var(--status-success) 24%, transparent);
 }
 
 .agent-role-pill--verifier,
@@ -595,29 +595,29 @@
 
 .agent-status-dot--running,
 .agent-status-dot--finalizing {
-  background: #266e4a;
-  box-shadow: 0 0 0 0 rgba(38, 110, 74, 0.4);
+  background: var(--accent);
+  box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / 0.4);
   animation: agent-pulse 1.8s infinite cubic-bezier(0.4, 0, 0.6, 1);
 }
 
 .agent-status-dot--waiting_approval,
 .agent-status-dot--waiting_input,
 .agent-status-dot--waiting_agents {
-  background: #c67d0a;
+  background: var(--status-warning);
 }
 
 .agent-status-dot--succeeded {
-  background: #266e4a;
+  background: var(--accent);
 }
 
 .agent-status-dot--failed,
 .agent-status-dot--interrupted {
-  background: #b3392d;
+  background: var(--status-danger);
 }
 
 .agent-status-dot--stopped,
 .agent-status-dot--canceled {
-  background: #848a80;
+  background: var(--text-tertiary);
 }
 
 @keyframes agent-pulse {
@@ -690,7 +690,7 @@
 .agent-detail-back-btn:hover:not(:disabled) {
   background: var(--surface-hover);
   color: var(--text);
-  border-color: rgba(49, 95, 74, 0.2);
+  border-color: rgb(var(--accent-rgb) / 0.2);
   box-shadow: none;
 }
 
@@ -764,16 +764,16 @@
 
 .agent-stop-button:hover:not(:disabled),
 .agent-stop-btn:hover:not(:disabled) {
-  background: rgba(179, 57, 57, 0.12);
-  border-color: rgba(179, 57, 57, 0.38);
+  background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+  border-color: color-mix(in srgb, var(--status-danger) 38%, transparent);
   color: var(--danger);
   box-shadow: 0 1px 3px rgba(179, 57, 57, 0.1);
 }
 
 .agent-stop-button:active:not(:disabled),
 .agent-stop-btn:active:not(:disabled) {
-  background: rgba(179, 57, 57, 0.18);
-  border-color: rgba(179, 57, 57, 0.48);
+  background: color-mix(in srgb, var(--status-danger) 20%, transparent);
+  border-color: color-mix(in srgb, var(--status-danger) 48%, transparent);
   color: var(--danger);
   transform: scale(0.97);
 }
@@ -870,7 +870,7 @@
   margin: 6px 14px;
   padding: 9px 12px;
   background: var(--status-success-bg);
-  border: 1px solid rgba(38, 110, 74, 0.2);
+  border: 1px solid color-mix(in srgb, var(--status-success) 24%, transparent);
   border-radius: var(--radius);
   display: flex;
   flex-direction: column;
@@ -1016,7 +1016,7 @@
 }
 
 .agent-changes__danger {
-  color: var(--danger, #c0392b);
+  color: var(--status-danger);
 }
 
 .agent-changes__files {

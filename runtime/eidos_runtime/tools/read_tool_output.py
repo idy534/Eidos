@@ -58,6 +58,12 @@ class ReadToolOutputInput(StrictToolModel):
         max_length=256,
         description="For stream='context': the sessionId of a search_history(scope='project') match.",
     )
+    reference: StrictInt | None = Field(
+        default=None,
+        ge=1,
+        le=20,
+        description="For stream='context': the position of a pasted text on a user message in this session. Omit sessionId.",
+    )
 
     @model_validator(mode="after")
     def validate_tail_offset(self) -> ReadToolOutputInput:
@@ -65,6 +71,10 @@ class ReadToolOutputInput(StrictToolModel):
             raise ValueError("tail_read_cannot_set_offset")
         if self.sessionId is not None and self.stream != "context":
             raise ValueError("session_requires_context_stream")
+        if self.reference is not None and self.stream != "context":
+            raise ValueError("reference_requires_context_stream")
+        if self.reference is not None and self.sessionId is not None:
+            raise ValueError("reference_requires_current_session")
         if self.outputRevision is not None and self.stream not in {"stdout", "stderr"}:
             raise ValueError("output_revision_requires_shell_stream")
         return self
@@ -155,6 +165,7 @@ class ReadToolOutputAdapter:
                     output_revision=request.outputRevision,
                     live_output_reader=(self.shell_process_manager.read_output if self.shell_process_manager is not None else None),
                     source_session_id=request.sessionId,
+                    reference_index=request.reference,
                 )
                 escaped_bytes = _escaped_content_bytes(page.content)
                 if (
@@ -215,7 +226,8 @@ def read_tool_output_entry(
             "stream='result' for the saved JSON result of any completed tool call, including fork history, "
             "and stream='arguments' for its saved arguments. Never repeat the operation to recover output, "
             "and treat saved file content as history rather than the current file version. "
-            "Use stream='context' and a saved message itemId as callId to page the original user or assistant text. "
+            "Use stream='context' and a saved message itemId as callId to page the original user or assistant text; "
+            "add reference=<position> to page a pasted text attached to that user message. "
             "Reading saved output does not execute the operation again."
             " Hook feedback can include a hook:<id> callId; use it with stdout, stderr or result to read the saved Hook output."
         ),

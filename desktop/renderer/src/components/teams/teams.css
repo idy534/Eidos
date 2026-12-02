@@ -120,7 +120,7 @@
 
 .team-roster__summary-toggle:hover:not(:disabled),
 .team-roster__expand-btn:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   color: var(--text);
   box-shadow: none;
 }
@@ -290,7 +290,7 @@
 .team-roster__drawer {
   margin: 0 10px 8px 18px;
   padding: 4px 0 2px 14px;
-  border-left: 1.5px solid rgba(46, 98, 76, 0.24);
+  border-left: 1.5px solid rgb(var(--accent-rgb) / 0.24);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -458,7 +458,7 @@
 .team-roster__setting-chip--warn {
   background: var(--status-warning-bg);
   color: var(--status-warning);
-  border: 1px solid rgba(138, 103, 35, 0.22);
+  border: 1px solid color-mix(in srgb, var(--status-warning) 24%, transparent);
   font-weight: 500;
 }
 
@@ -484,11 +484,11 @@
 .team-role-pill--verifier {
   background: var(--status-info-bg);
   color: var(--status-info);
-  border: 1px solid rgba(35, 88, 130, 0.2);
+  border: 1px solid color-mix(in srgb, var(--status-info) 24%, transparent);
 }
 
 .team-dot--idle {
-  background: #b8bcc2;
+  background: var(--text-tertiary);
 }
 
 /* Team Panel Shell ------------------------------------------------------------- */
@@ -795,7 +795,7 @@
 }
 
 .team-filter-chip:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
   color: var(--text);
   box-shadow: none;
 }
@@ -827,7 +827,7 @@
 }
 
 .team-filter-chip__clear:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.08);
+  background: rgb(var(--ink-rgb) / 0.08);
   color: inherit;
   box-shadow: none;
 }
@@ -869,7 +869,7 @@
 }
 
 .team-filter-dropdown-trigger:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
   color: var(--text);
 }
 
@@ -934,7 +934,7 @@
 }
 
 .team-rail-body--direct {
-  border-left: 1.5px dashed rgba(46, 98, 76, 0.38);
+  border-left: 1.5px dashed rgb(var(--accent-rgb) / 0.38);
 }
 
 .team-rail-body--system {
@@ -967,7 +967,7 @@
 }
 
 .team-system-group__summary:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.035);
+  background: rgb(var(--ink-rgb) / 0.035);
   color: var(--text-secondary);
   box-shadow: none;
 }
@@ -976,7 +976,7 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #c5c8ce;
+  background: var(--text-tertiary);
   flex: none;
 }
 
@@ -1015,7 +1015,7 @@
 .team-user-bubble {
   max-width: min(86%, 36rem);
   padding: 9px 13px;
-  border: 1px solid rgba(46, 98, 76, 0.14);
+  border: 1px solid rgb(var(--accent-rgb) / 0.14);
   border-radius: 12px;
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-raised));
   color: var(--text);
@@ -1213,7 +1213,7 @@
   padding: 1px 6px;
   border: 0;
   border-radius: var(--radius-xs);
-  background: rgba(0, 0, 0, 0.045);
+  background: rgb(var(--ink-rgb) / 0.045);
   color: var(--text-secondary);
   box-shadow: none;
   font-family: var(--font-code);
@@ -1239,7 +1239,7 @@
 .team-post__capsule {
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(0, 0, 0, 0.09);
+  border: 1px solid rgb(var(--ink-rgb) / 0.09);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
@@ -1247,8 +1247,8 @@
 }
 
 .team-post__capsule:focus-within {
-  border-color: rgba(46, 98, 76, 0.42);
-  box-shadow: 0 4px 18px rgba(46, 98, 76, 0.06), 0 1px 3px rgba(0, 0, 0, 0.03);
+  border-color: rgb(var(--accent-rgb) / 0.42);
+  box-shadow: 0 4px 18px rgb(var(--accent-rgb) / 0.06), 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
 .team-post__capsule textarea {
@@ -1349,7 +1349,7 @@
 .team-post__direct-btn--active:hover:not(:disabled) {
   background: var(--accent-soft);
   color: var(--primary-action-text);
-  border-color: rgba(46, 98, 76, 0.22);
+  border-color: rgb(var(--accent-rgb) / 0.22);
   box-shadow: none;
 }
 
@@ -1406,15 +1406,15 @@
 
 .team-member:hover:not(:disabled) {
   background: var(--surface-raised);
-  border-color: rgba(0, 0, 0, 0.14);
+  border-color: rgb(var(--ink-rgb) / 0.14);
   box-shadow: var(--apple-shadow-sm);
 }
 
 .team-member--selected,
 .team-member--selected:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent-soft) 32%, var(--surface-raised));
-  border-color: rgba(46, 98, 76, 0.42);
-  box-shadow: 0 1px 4px rgba(46, 98, 76, 0.08);
+  border-color: rgb(var(--accent-rgb) / 0.42);
+  box-shadow: 0 1px 4px rgb(var(--accent-rgb) / 0.08);
 }
 
 .team-member--removed {
@@ -1854,7 +1854,7 @@
 .team-task--done,
 .team-task--canceled {
   background: color-mix(in srgb, var(--surface-raised) 65%, transparent);
-  border-color: rgba(0, 0, 0, 0.045);
+  border-color: rgb(var(--ink-rgb) / 0.045);
 }
 
 .team-task--done .team-task__title,

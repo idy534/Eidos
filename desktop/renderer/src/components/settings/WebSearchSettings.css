@@ -99,12 +99,12 @@
 }
 
 .web-search-card:hover {
-  border-color: rgba(0, 0, 0, 0.12);
+  border-color: rgb(var(--ink-rgb) / 0.12);
 }
 
 .web-search-card--selected {
-  border-color: rgba(46, 98, 76, 0.35);
-  box-shadow: 0 2px 8px rgba(46, 98, 76, 0.07);
+  border-color: rgb(var(--accent-rgb) / 0.35);
+  box-shadow: 0 2px 8px rgb(var(--accent-rgb) / 0.07);
 }
 
 /* 卡片头部 */
@@ -115,7 +115,7 @@
   gap: 1rem;
   padding: 0.9rem 1.15rem;
   border-bottom: 1px solid var(--surface-muted);
-  background: rgba(248, 249, 251, 0.5);
+  background: rgb(var(--surface-rgb) / 0.5);
 }
 
 .web-search-provider-identity {
@@ -136,13 +136,13 @@
 }
 
 .web-search-provider-icon--deepseek {
-  background: #eef4fe;
-  color: #1a64db;
+  background: var(--status-info-bg);
+  color: var(--status-info);
 }
 
 .web-search-provider-icon--langsearch {
-  background: #edf7f0;
-  color: #1e874b;
+  background: var(--status-success-bg);
+  color: var(--status-success);
 }
 
 .web-search-provider-icon--doubao {
@@ -200,8 +200,8 @@
 
 .web-search-default-toggle:hover {
   color: var(--text);
-  background: var(--surface-hover, rgba(0, 0, 0, 0.02));
-  border-color: rgba(0, 0, 0, 0.14);
+  background: var(--surface-hover, rgb(var(--ink-rgb) / 0.02));
+  border-color: rgb(var(--ink-rgb) / 0.14);
 }
 
 .web-search-default-toggle input[type="checkbox"] {
@@ -215,14 +215,14 @@
 
 .web-search-default-toggle--checked {
   background: var(--accent-soft);
-  border-color: rgba(46, 98, 76, 0.3);
+  border-color: rgb(var(--accent-rgb) / 0.3);
   color: var(--accent);
   font-weight: 600;
 }
 
 .web-search-default-toggle--checked:hover {
   background: var(--accent-soft);
-  border-color: rgba(46, 98, 76, 0.4);
+  border-color: rgb(var(--accent-rgb) / 0.4);
 }
 
 .web-search-toggle-label {
@@ -274,7 +274,7 @@
 }
 
 .web-search-link-btn.btn--ghost:hover {
-  background: rgba(0, 0, 0, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
   text-decoration: underline;
   color: var(--link-hover);
 }
@@ -494,7 +494,7 @@
 }
 
 .web-search-field-item select:hover:not(:disabled) {
-  border-color: rgba(0, 0, 0, 0.18);
+  border-color: rgb(var(--ink-rgb) / 0.18);
 }
 
 .web-search-field-item select:focus {

@@ -778,11 +778,13 @@ class SessionStore:
         item_id: str | None = None,
         output_revision: int | None = None,
         source_session_id: str | None = None,
+        reference_index: int | None = None,
     ) -> ToolOutputPage:
         return self._repository(self._execution).read_tool_output(
             run_id,
             output_revision=output_revision,
             source_session_id=source_session_id,
+            reference_index=reference_index,
             tool_call_id=tool_call_id,
             stream=stream,
             offset_bytes=offset_bytes,

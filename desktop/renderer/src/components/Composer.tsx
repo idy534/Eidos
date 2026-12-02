@@ -1,4 +1,4 @@
-import type { InputReference, InputPrepareRequest } from "../../../shared/input-context.js";
+import { isLongPastedText, type InputReference, type InputPrepareRequest } from "../../../shared/input-context.js";
 import { canonicalizeInlineText } from "../../../shared/inline-references.js";
 import { InputReferenceCards, isInlineReference, isShelfReference, useInputContext, useReferenceActivation } from "./InputContext.js";
 import { InlineRichEditor } from "./InlineRichEditor.js";
@@ -316,6 +316,13 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     return false;
   }, [context]);
 
+  const handlePasteText = useCallback((text: string): boolean => {
+    if (!context || !isLongPastedText(text)) return false;
+    setPicker(undefined);
+    void context.pasteText(text);
+    return true;
+  }, [context]);
+
   const placeholder = modelLoading
     ? "正在加载模型配置…"
     : isReadOnly
@@ -579,6 +586,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
               if (!isSubmitDisabled) onSubmit();
             }}
             onPasteFiles={handlePasteFiles}
+            onPasteText={handlePasteText}
             onPasteQuery={context?.pasteQuery ? (payload, range) => {
               setPicker(undefined);
               void context.pasteQuery!(payload, range);
@@ -655,6 +663,10 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 start: event.currentTarget.selectionStart,
                 end: event.currentTarget.selectionEnd,
               });
+              return;
+            }
+            if (!preferPlainText && handlePasteText(event.clipboardData?.getData("text/plain") ?? "")) {
+              event.preventDefault();
             }
           }}
           onKeyDown={(e) => {

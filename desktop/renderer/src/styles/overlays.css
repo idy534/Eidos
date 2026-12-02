@@ -3,10 +3,10 @@
 .dropdown-menu {
   min-width: max-content;
   width: max-content;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid rgb(var(--ink-rgb) / 0.1);
   border-radius: var(--radius-menu);
   padding: 4px;
-  background: rgba(255, 255, 255, 0.75);
+  background: rgb(var(--paper-rgb) / 0.75);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   backdrop-filter: blur(28px) saturate(190%);
   box-shadow:
@@ -52,13 +52,13 @@
 .session-menu-popover button.is-submenu-open,
 .task-context-menu button.is-submenu-open,
 .dropdown-menu button.is-submenu-open {
-  background: rgba(0, 0, 0, 0.055);
+  background: rgb(var(--ink-rgb) / 0.055);
   color: var(--text);
 }
 .session-menu-popover button:active:not(:disabled),
 .task-context-menu button:active:not(:disabled),
 .dropdown-menu button:active:not(:disabled) {
-  background: rgba(0, 0, 0, 0.09);
+  background: rgb(var(--ink-rgb) / 0.09);
 }
 .session-menu-popover .danger-action:hover:not(:disabled),
 .task-context-menu .danger-action:hover:not(:disabled),
@@ -152,7 +152,7 @@
 .dropdown-menu-separator {
   height: 1px;
   margin: 3px 2px;
-  background: rgba(0, 0, 0, 0.08);
+  background: rgb(var(--ink-rgb) / 0.08);
 }
 @keyframes apple-popover-in {
   from { opacity: 0; transform: scale(0.96) translateY(-2px); }
@@ -216,7 +216,7 @@
   gap: 0.5rem;
   padding: 0.85rem 1.35rem;
   border-top: 1px solid var(--surface-muted);
-  background: rgba(246, 246, 248, 0.7);
+  background: rgb(var(--surface-rgb) / 0.7);
 }
 @media (prefers-reduced-motion: reduce) {
   .session-menu-popover,
@@ -252,9 +252,9 @@ select::picker(select) {
   max-height: min(20rem, calc(100vh - 32px));
   margin-block: 4px;
   padding: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid rgb(var(--ink-rgb) / 0.1);
   border-radius: var(--radius-menu);
-  background: rgba(255, 255, 255, 0.75);
+  background: rgb(var(--paper-rgb) / 0.75);
   -webkit-backdrop-filter: blur(28px) saturate(190%);
   backdrop-filter: blur(28px) saturate(190%);
   box-shadow: var(--shadow-menu);
@@ -292,7 +292,7 @@ select::picker(select) {
 }
 
 :root[data-platform="windows"] select::picker(select) {
-  background: rgba(255, 255, 255, 0.94);
+  background: rgb(var(--paper-rgb) / 0.94);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   backdrop-filter: blur(24px) saturate(180%);
 }
@@ -338,12 +338,12 @@ select option {
 
 select option:not(:checked):hover:not(:disabled),
 select option:focus-visible:not(:disabled) {
-  background: rgba(0, 0, 0, 0.055);
+  background: rgb(var(--ink-rgb) / 0.055);
   outline: none;
 }
 
 select option:active:not(:disabled) {
-  background: rgba(0, 0, 0, 0.09);
+  background: rgb(var(--ink-rgb) / 0.09);
 }
 
 select option:checked {

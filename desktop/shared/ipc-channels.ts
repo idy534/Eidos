@@ -29,6 +29,7 @@ export const IPC = {
   RUNTIME_RESTART: "runtime:restart",
   KEEP_AWAKE_READ: "keep-awake:read",
   KEEP_AWAKE_SAVE: "keep-awake:save",
+  THEME_SET_SOURCE: "theme:set-source",
   DIAGNOSTICS_EXPORT: "diagnostics:export",
   RUNTIME_STATUS_EVENT: "runtime:status",
   RUNTIME_NOTIFICATION_EVENT: "runtime:notification",

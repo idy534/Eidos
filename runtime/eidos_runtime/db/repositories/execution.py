@@ -378,11 +378,15 @@ class ExecutionRepository(Repository):
         item_id: str | None = None,
         output_revision: int | None = None,
         source_session_id: str | None = None,
+        reference_index: int | None = None,
     ) -> ToolOutputPage:
         """Page saved output. ``source_session_id`` reads a message of another
-        Session; the caller has already authorized it."""
+        Session; the caller has already authorized it. ``reference_index``
+        selects a pasted text attached to a context user message."""
         if stream not in {"stdout", "stderr", "result", "context", "arguments"}:
             raise ToolOutputReadError("invalid_output_stream")
+        if reference_index is not None and (stream != "context" or source_session_id is not None):
+            raise ToolOutputReadError("tool_output_not_available")
         if (
             offset_bytes < 0
             or max_bytes < 4
@@ -419,19 +423,24 @@ class ExecutionRepository(Repository):
                     current = {"session_id": source_session_id}
                 else:
                     row = self._connection().execute(
-                        "SELECT i.content FROM items i JOIN runs r ON r.session_id=i.session_id "
+                        "SELECT i.kind, i.content, i.input_references_json FROM items i JOIN runs r ON r.session_id=i.session_id "
                         "WHERE r.id=? AND i.id=? AND i.kind IN ('user_message','assistant_message')",
                         (run_id, item_id or tool_call_id),
                     ).fetchone()
                     current = self._connection().execute("SELECT session_id FROM runs WHERE id=?", (run_id,)).fetchone()
             if row is not None:
                 content = row["content"] or ""
+                if reference_index is not None:
+                    references = json.loads(row["input_references_json"] or "[]")
+                    content = self._pasted_text(row["kind"], [value["id"] for value in references], reference_index)
             elif current is not None:
                 from eidos_runtime.persistence.session_history import SessionHistoryRepository
                 record = SessionHistoryRepository(self.database).item_record(current["session_id"], item_id or tool_call_id)
                 if record is None or record.item.kind not in {"user_message", "assistant_message"}:
                     raise ToolOutputReadError("tool_output_not_available")
                 content = record.item.content or ""
+                if reference_index is not None:
+                    content = self._pasted_text(record.item.kind, [value.id for value in record.item.references], reference_index)
             else:
                 raise ToolOutputReadError("tool_output_not_available")
             return _output_page(tool_call_id, stream, content, offset_bytes, max_bytes, from_end,
@@ -514,6 +523,21 @@ class ExecutionRepository(Repository):
                             offset_bytes, max_bytes, from_end, raw_truncated=raw_truncated,
                             raw_omitted_bytes=raw_omitted_bytes, output_complete=output_complete)
         return page.model_copy(update={"output_revision": revision})
+
+    def _pasted_text(self, kind: str, reference_ids: list[str], reference_index: int) -> str:
+        """Saved text of the pasted reference at a 1-based message position."""
+        if kind != "user_message" or not 1 <= reference_index <= len(reference_ids):
+            raise ToolOutputReadError("tool_output_not_available")
+        from eidos_runtime.persistence.input_context import InputContextRepository
+        try:
+            snapshot = InputContextRepository(self.database).read(reference_ids[reference_index - 1])
+        except ValueError:
+            raise ToolOutputReadError("tool_output_not_available") from None
+        # Other kinds keep their own projection rules (an agent definition
+        # body, for example, belongs only to the child Run).
+        if snapshot.reference.kind != "text":
+            raise ToolOutputReadError("tool_output_not_available")
+        return snapshot.text
 
     def _historical_context_result(self, run_id: str, call_id: str, item_id: str | None, *, arguments: bool = False) -> str:
         """The saved result, or with ``arguments`` the saved call arguments."""

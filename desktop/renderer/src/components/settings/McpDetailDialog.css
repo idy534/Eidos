@@ -24,8 +24,8 @@
   flex: none;
   display: grid;
   place-items: center;
-  color: var(--accent, #0072f5);
-  background: rgba(0, 114, 245, 0.08);
+  color: var(--status-info);
+  background: var(--status-info-bg);
   border-radius: var(--radius-md, 12px);
 }
 
@@ -246,7 +246,7 @@
   border: 0;
   background: transparent;
   padding: 0;
-  color: #059669;
+  color: var(--status-success);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -255,7 +255,7 @@
 }
 
 .mcp-tool-row__schema-link:hover {
-  color: #047857;
+  color: var(--accent-text);
   text-decoration: underline;
 }
 
@@ -294,7 +294,7 @@
 }
 
 .mcp-tool-parameters th {
-  background: rgba(0, 0, 0, 0.03);
+  background: rgb(var(--ink-rgb) / 0.03);
   color: var(--muted);
   font-weight: 600;
   font-size: 11.5px;

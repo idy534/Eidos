@@ -30,7 +30,13 @@ from eidos_runtime.persistence.tool_content import ToolContentRepository
 from eidos_runtime.domain.tool_content import MAX_CONTEXT_CONTENT_BYTES, ToolContentSnapshot
 from eidos_runtime.context.facts import ContextFacts
 from eidos_runtime.tools.contracts import SHELL_DISPLAY_INTENT_FIELD
-from eidos_runtime.context.input_references import inline_reference_mention, project_input_mentions
+from eidos_runtime.context.input_references import (
+    inline_reference_mention,
+    pasted_text_body,
+    pasted_text_inline_limit,
+    project_input_mentions,
+)
+from eidos_runtime.context.tokens import estimate_text_tokens
 from eidos_runtime.infrastructure.automation_time import local_timezone
 from eidos_runtime.domain.automation import AutomationError
 from eidos_runtime.context.tool_history import (
@@ -329,6 +335,7 @@ class ContextBuilder:
         read_result_fingerprints: dict[tuple[str, str, str, int], str] = {}
         reference_characters = 0
         input_repository = InputContextRepository(self.store.database)
+        pasted_text_tokens_left = pasted_text_inline_limit(profile.context_window_tokens, profile.max_output_tokens)
         current_image_bytes = sum(len(value.image or "") for value in input_repository.for_run(run_id))
         historical_image_budget = max(0, MAX_CONTEXT_CONTENT_BYTES - current_image_bytes)
         content_repository = ToolContentRepository(self.store.database)
@@ -381,13 +388,27 @@ class ContextBuilder:
                     })
                 context.append({"type": "user", "content": project_input_mentions(item.content or "", item.input_references), "sourceItemId": item.item_id,
                                 **({"isCurrentInput": item.item_id == facts.current_user_goal_id} if profile.wire_api == "qoder_sdk" else {})})
-                for selected_reference in item.input_references:
+                for reference_index, selected_reference in enumerate(item.input_references, start=1):
                     identifier = selected_reference.id
                     snapshot = input_repository.read(identifier)
                     reference = snapshot.reference
                     mention = inline_reference_mention(reference)
                     if reference.kind == "agent":
                         body = "Selected subagent type: " + (snapshot.selection_id or reference.label) + ". The parent delegates through spawn_agent; the definition body applies only inside the child."
+                    elif reference.kind == "text":
+                        # Pasted text is whole only in the Run it was attached
+                        # to, and only within the inline budget. Later Runs
+                        # keep a bounded preview and a paging handle.
+                        historical = item.run_id != run_id
+                        inline_tokens = (
+                            estimate_text_tokens(snapshot.text)
+                            if not historical and pasted_text_tokens_left else None
+                        )
+                        if inline_tokens is not None and inline_tokens <= pasted_text_tokens_left:
+                            body = snapshot.text
+                            pasted_text_tokens_left -= inline_tokens
+                        else:
+                            body = pasted_text_body(snapshot.text, item_id=item.item_id, index=reference_index, historical=historical)
                     elif reference.kind == "excerpt" and snapshot.comment:
                         body = f"Selected text:\n{snapshot.text}\n\nUser comment on this selection:\n{snapshot.comment}"
                     else:

@@ -1430,4 +1430,93 @@ describe("Composer structured query copy and paste", () => {
       expect(richEditor.textContent).toBe("researcher 纯文本片段researcherresearcher");
     });
   });
+
+  describe("long pasted text", () => {
+    const longText = Array.from({ length: 201 }, (_, index) => `日志第 ${index + 1} 行`).join("\n");
+    const pastedReference: InputReference = {
+      ...composerReference,
+      id: "9".repeat(64),
+      kind: "text",
+      label: "粘贴文本 1.txt",
+      source: "clipboard:text",
+      size: new TextEncoder().encode(longText).byteLength,
+    };
+    const plainClipboard = (text: string) => ({
+      getData: (type: string) => type === "text/plain" ? text : "",
+      setData: vi.fn(),
+      files: [],
+    });
+
+    it("keeps a long textarea paste as a pasted text card instead of message text", async () => {
+      const prepareInput = vi.fn().mockResolvedValue(pastedReference);
+      renderDraftComposer({ prepareInput }, [pastedReference]);
+      const textarea = await waitFor(() => screen.getByRole("textbox")) as HTMLTextAreaElement;
+
+      const accepted = fireEvent.paste(textarea, { clipboardData: plainClipboard(longText) });
+
+      expect(accepted).toBe(false);
+      await waitFor(() => expect(screen.getByRole("button", { name: "移除 粘贴文本 1.txt" })).toBeInTheDocument());
+      expect(prepareInput).toHaveBeenCalledWith({
+        kind: "text",
+        source: "clipboard:text",
+        origin: "clipboard",
+        label: "粘贴文本 1.txt",
+        text: longText,
+        sessionId: "session-1",
+      });
+      expect(textarea.value).toBe("");
+    });
+
+    it("keeps short pastes and Shift paste as message text", async () => {
+      const prepareInput = vi.fn().mockResolvedValue(pastedReference);
+      renderDraftComposer({ prepareInput });
+      const textarea = await waitFor(() => screen.getByRole("textbox")) as HTMLTextAreaElement;
+
+      expect(fireEvent.paste(textarea, { clipboardData: plainClipboard("短文本") })).toBe(true);
+      fireEvent.keyDown(textarea, { key: "V", metaKey: true, shiftKey: true });
+      expect(fireEvent.paste(textarea, { clipboardData: plainClipboard(longText) })).toBe(true);
+      expect(prepareInput).not.toHaveBeenCalled();
+    });
+
+    it("converts a long paste in the inline editor without changing its text", async () => {
+      const agentRef: InputReference = {
+        ...composerReference,
+        id: "abab1212cdcd" + "0".repeat(52),
+        kind: "agent",
+        label: "researcher",
+        source: "researcher",
+        status: "selection",
+      };
+      const initial = `[@researcher](ref:${agentRef.id.slice(0, 12)}) 分析`;
+      const prepareInput = vi.fn().mockResolvedValue(pastedReference);
+      const { container } = renderDraftComposer({
+        prepareInput,
+        readInputDraft: vi.fn().mockResolvedValue({ text: initial, references: [agentRef] }),
+      }, [agentRef, pastedReference]);
+      const richEditor = await waitFor(() => {
+        const el = container.querySelector(".composer .composer-rich-editor") as HTMLDivElement | null;
+        expect(el).not.toBeNull();
+        return el!;
+      });
+      setInlineEditorSelectionOffsets(richEditor, initial.length, initial.length);
+
+      fireEvent.paste(richEditor, { clipboardData: plainClipboard(longText) });
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "移除 粘贴文本 1.txt" })).toBeInTheDocument());
+      expect(prepareInput).toHaveBeenCalledWith(expect.objectContaining({ kind: "text", text: longText }));
+      expect(richEditor.textContent).toBe("researcher 分析");
+    });
+
+    it("refuses a paste over the reference size limit with a visible error", async () => {
+      const prepareInput = vi.fn().mockResolvedValue(pastedReference);
+      renderDraftComposer({ prepareInput });
+      const textarea = await waitFor(() => screen.getByRole("textbox")) as HTMLTextAreaElement;
+
+      fireEvent.paste(textarea, { clipboardData: plainClipboard("界".repeat(200_000)) });
+
+      expect(await screen.findByText("粘贴的文本太长，请保存为文件后再添加。")).toBeInTheDocument();
+      expect(prepareInput).not.toHaveBeenCalled();
+      expect(textarea.value).toBe("");
+    });
+  });
 });

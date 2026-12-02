@@ -76,7 +76,7 @@
   font-weight: 600;
 }
 .diff-stat-del {
-  color: #ef4444;
+  color: var(--status-danger);
   font-weight: 600;
 }
 .diff-file-card pre.diff-file-body,
@@ -147,11 +147,11 @@
 }
 /* Deletions: 3px solid red indicator + soft red tint */
 .diff-row--del {
-  border-left-color: #ef4444;
+  border-left-color: var(--status-danger);
   background: rgba(239, 68, 68, 0.08);
 }
 .diff-row--del .diff-line-number {
-  color: #ef4444;
+  color: var(--status-danger);
 }
 /* Context lines */
 .diff-row--context {
