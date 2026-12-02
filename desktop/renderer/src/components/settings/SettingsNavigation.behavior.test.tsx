@@ -36,6 +36,7 @@ describe("SettingsNavigation", () => {
       title: "工作环境",
       items: [
         { id: "worktrees", label: "Git 工作树" },
+        { id: "remote_connections", label: "连接" },
         { id: "runtime", label: "运行环境" },
       ],
     },
@@ -120,6 +121,11 @@ describe("SettingsNavigation", () => {
     const mcpButton = screen.getByRole("tab", { name: /MCP 服务/ });
     const mcpSvg = mcpButton.querySelector(".settings-nav-icon svg");
     expect(mcpSvg?.getAttribute("viewBox")).toBe("0 0 180 180");
+
+    const sshButton = screen.getByRole("tab", { name: /连接/ });
+    const sshSvg = sshButton.querySelector(".settings-nav-icon svg");
+    expect(sshSvg?.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(sshSvg?.innerHTML).not.toBe(mcpSvg?.innerHTML);
   });
 
   it("calls onSelectCategory when clicking an item in any group", () => {

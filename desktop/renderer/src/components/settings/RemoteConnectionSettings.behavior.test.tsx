@@ -23,14 +23,19 @@ it("adds a server, tests it and confirms removal", async () => {
   });
   const user = userEvent.setup();
   render(<RemoteConnectionSettings ready />);
+  expect(screen.getByRole("tab", { name: /SSH 连接/ })).toHaveAttribute("aria-selected", "true");
   expect(await screen.findByText("暂无 SSH 连接。")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "新增连接" }));
+  const addDialog = screen.getByRole("dialog", { name: "新增 SSH 连接" });
+  expect(addDialog).toBeVisible();
+  await waitFor(() => expect(screen.getByLabelText("名称")).toHaveFocus());
   await user.type(screen.getByLabelText("名称"), entry.name);
   await user.type(screen.getByLabelText("主机"), entry.host);
   await user.type(screen.getByLabelText("SSH 用户名"), entry.username);
   await user.type(screen.getByLabelText("远端起始目录"), entry.directory);
   await user.type(screen.getByLabelText("主机公钥"), "ssh-ed25519 trusted-key");
   await user.click(screen.getByRole("button", { name: "保存" }));
+  expect(screen.queryByRole("dialog", { name: "新增 SSH 连接" })).not.toBeInTheDocument();
   expect(await screen.findByText(entry.name)).toBeVisible();
   expect(add).toHaveBeenCalledWith({ connection: {
     name: entry.name, host: entry.host, username: entry.username, port: entry.port,
@@ -64,4 +69,23 @@ it("shows waiting and host-key failure without interrupting settings", async () 
   rejectTest!(new Error("EIDOS_RUNTIME_ERROR:SSH_HOST_KEY_MISMATCH"));
   expect(await screen.findByRole("alert")).toHaveTextContent("主机密钥与已保存的公钥不匹配");
   await waitFor(() => expect(button).toBeEnabled());
+});
+
+it("keeps draft open when clicking the dialog backdrop", async () => {
+  vi.stubGlobal("eidosRuntime", {
+    listRemoteConnections: vi.fn().mockResolvedValue({ connections: [] }),
+  });
+  const user = userEvent.setup();
+  render(<RemoteConnectionSettings ready />);
+  expect(await screen.findByText("暂无 SSH 连接。")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "新增连接" }));
+  const dialog = screen.getByRole("dialog", { name: "新增 SSH 连接" });
+  await user.type(screen.getByLabelText("名称"), "Draft Server");
+  await user.type(screen.getByLabelText("主机"), "10.0.0.8");
+  await user.click(dialog.closest(".modal-backdrop")!);
+  expect(dialog).toBeInTheDocument();
+  expect(screen.getByLabelText("名称")).toHaveValue("Draft Server");
+  expect(screen.getByLabelText("主机")).toHaveValue("10.0.0.8");
+  await user.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.queryByRole("dialog", { name: "新增 SSH 连接" })).not.toBeInTheDocument();
 });
