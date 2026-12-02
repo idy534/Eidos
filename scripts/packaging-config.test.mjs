@@ -47,6 +47,10 @@ test("packaging commands and pinned electron-builder are declared", async () => 
   assert.equal(packageJson.scripts.postinstall, "node scripts/prepare-node-pty.mjs");
   assert.equal(packageJson.scripts["package:mac"], "bash scripts/package-macos.sh local");
   assert.equal(
+    packageJson.scripts["package:mac:selfsigned"],
+    "bash scripts/package-macos.sh selfsigned",
+  );
+  assert.equal(
     packageJson.scripts["package:mac:release"],
     "bash scripts/package-macos.sh release",
   );
@@ -126,6 +130,48 @@ test("electron-builder keeps Runtime outside ASAR and targets only arm64 DMG", a
   assert.match(builderConfig, /!dist\/renderer-test\/\*\*/);
   assert.doesNotMatch(builderConfig, /runtime\/eidos_runtime/);
   assert.match(builderConfig, /^mac:[\s\S]*^  sign:\s+scripts\/macos-sign\.mjs\s*$/m);
+});
+
+
+test("in-app updates read the same GitHub feed the build publishes, from a zip", async () => {
+  const { packageJson, builderConfig } = await readPackagingFiles();
+  const updaterSource = await readFile(path.join(root, "desktop", "main", "app-update.ts"), "utf8");
+  const repository = updaterSource.match(/APP_UPDATE_REPOSITORY = \{ owner: "([^"]+)", repo: "([^"]+)" \}/);
+  assert.ok(repository, "APP_UPDATE_REPOSITORY must stay a literal owner/repo pair");
+  const [, owner, repo] = repository;
+  assert.match(builderConfig, new RegExp(`^publish:\\s*\\n\\s+provider: github\\s*\\n\\s+owner: ${owner}\\s*\\n\\s+repo: ${repo}\\s*\\n\\s+releaseType: release\\s*$`, "m"));
+  assert.match(builderConfig, /^artifactName:\s+Eidos-\$\{version\}-mac-\$\{arch\}\.\$\{ext\}\s*$/m);
+  assert.match(builderConfig, /^\s+- target: zip\s*\n\s+arch:\s*\n\s+- arm64\s*$/m);
+
+  // electron-updater must share builder-util-runtime with the pinned electron-builder.
+  assert.equal(packageJson.dependencies["electron-updater"], "6.8.11");
+  const require = createRequire(import.meta.url);
+  const updaterRuntime = JSON.parse(await readFile(
+    require.resolve("builder-util-runtime/package.json", { paths: [path.dirname(require.resolve("electron-updater/package.json"))] }),
+    "utf8",
+  ));
+  const builderRuntime = JSON.parse(await readFile(
+    require.resolve("builder-util-runtime/package.json", { paths: [path.dirname(require.resolve("app-builder-lib/package.json", { paths: [path.dirname(require.resolve("electron-builder/package.json"))] }))] }),
+    "utf8",
+  ));
+  assert.equal(updaterRuntime.version, builderRuntime.version);
+});
+
+
+test("only self-signed and Developer ID packages produce update artifacts", async () => {
+  const { packageScript } = await readPackagingFiles();
+  const localBuild = packageScript.match(/if \[\[ "\$MODE" == "local" \]\]; then[\s\S]*?\nelif /)?.[0] ?? "";
+  assert.match(localBuild, /--mac dmg \\\n/);
+  assert.match(localBuild, /--config\.mac\.identity=null/);
+  const selfSignedBuild = packageScript.match(/elif \[\[ "\$MODE" == "selfsigned" \]\]; then[\s\S]*?\nelse/)?.[0] ?? "";
+  assert.match(selfSignedBuild, /CSC_NAME="\$SIGN_IDENTITY"/);
+  assert.match(selfSignedBuild, /--mac dmg zip \\\n/);
+  assert.match(selfSignedBuild, /--config\.forceCodeSigning=true/);
+  // A self-signed build has no trusted timestamp to gain; skip one Apple TSA request per signed file.
+  assert.match(selfSignedBuild, /--config\.mac\.timestamp=none/);
+  assert.match(packageScript, /verify_designated_requirement "\$APP_PATH"\n\s+verify_update_feed/);
+  assert.match(packageScript, /verify_designated_requirement "\$ZIP_CHECK\/Eidos\.app"/);
+  assert.match(packageScript, /certificate leaf = H\\"\$SIGN_REQUIREMENT_LEAF\\"/);
 });
 
 

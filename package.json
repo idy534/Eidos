@@ -53,6 +53,7 @@
     "test:runtime:bundled": "node scripts/bundled-runtime-smoke.mjs",
     "test:runtime:bundled-seatbelt": "node scripts/bundled-seatbelt-smoke.mjs",
     "package:mac": "bash scripts/package-macos.sh local",
+    "package:mac:selfsigned": "bash scripts/package-macos.sh selfsigned",
     "package:mac:release": "bash scripts/package-macos.sh release",
     "package:win": "pnpm build && pnpm build:runtime:win && electron-builder --config electron-builder.windows.yml --win nsis --x64 --publish never",
     "test:electron-packaged": "node scripts/packaged-electron-smoke.mjs",
