@@ -26,7 +26,8 @@ describe("welcome conversation", () => {
     const { container } = renderShell();
     const input = await screen.findByRole("textbox");
     await waitFor(() => expect(input).toBeEnabled());
-    expect(screen.getByRole("heading", { name: "让思考抵达现实" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
+    expect(container.querySelector(".welcome-greeting")).not.toBeNull();
     expect(screen.queryByRole("heading", { name: "新会话" })).not.toBeInTheDocument();
     expect(screen.queryByText(/还没有执行记录/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "选择项目" })).toBeInTheDocument();
@@ -40,7 +41,7 @@ describe("welcome conversation", () => {
     expect(create).toHaveBeenCalledExactlyOnceWith(null, { executionMode: "local", workspaceNameHint: "帮我整理任务" });
     expect(submit.mock.calls[0]?.slice(1, 3)).toEqual(["帮我整理任务", "welcome-model"]);
     expect(screen.getByRole("textbox")).toBe(input);
-    expect(screen.queryByRole("heading", { name: "让思考抵达现实" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "取消 Run" })).toBeInTheDocument();
   });
 
@@ -101,7 +102,8 @@ describe("welcome conversation", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "取消 Run" })).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
     expect(container.querySelector(".session-canvas--welcome")).not.toBeNull();
-    expect(screen.getByRole("heading", { name: "让思考抵达现实" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
+    expect(container.querySelector(".welcome-greeting")).not.toBeNull();
     expect(screen.queryByRole("heading", { name: "新会话" })).not.toBeInTheDocument();
     expect(screen.queryByText(/还没有执行记录/)).not.toBeInTheDocument();
   });
@@ -117,6 +119,7 @@ describe("welcome conversation", () => {
     fireEvent.click(await screen.findByRole("option", { name: "示例项目" }));
     expect(container.querySelector(".session-canvas--welcome")).not.toBeNull();
     expect(container.querySelector(".composer-context-project")).toHaveTextContent("示例项目");
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("示例项目");
     expect(screen.queryByRole("heading", { name: "新会话" })).not.toBeInTheDocument();
   });
 });

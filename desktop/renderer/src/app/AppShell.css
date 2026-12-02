@@ -196,31 +196,68 @@
   text-align: center;
 }
 .empty-hero {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.4rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.empty-hero:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 .empty-logo {
-  width: 5.5rem;
-  height: 5.5rem;
+  width: 5.25rem;
+  height: 5.25rem;
   filter: drop-shadow(0 12px 24px rgba(15, 23, 42, 0.28));
   transition: transform 300ms var(--apple-spring);
 }
-.empty-state:hover .empty-logo {
+.empty-hero:hover .empty-logo {
   transform: scale(1.04) translateY(-2px);
 }
-.empty-state h2 {
-  margin-bottom: 0.5rem;
-  color: var(--text);
-  font-family: ui-serif, Georgia, "Times New Roman", serif;
-  font-size: 1.85rem;
-  font-weight: 550;
-  letter-spacing: -0.025em;
+.empty-hero:active .empty-logo {
+  transform: scale(0.97);
 }
-.empty-subtitle {
-  margin-bottom: 2rem;
-  color: var(--muted);
-  font-size: 0.92rem;
-  line-height: 1.6;
-  max-width: 28rem;
+.empty-state h2.welcome-greeting {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 1.65rem;
+  font-weight: 560;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  animation: welcome-greeting-enter 320ms var(--apple-spring) both;
+}
+.welcome-project-token {
+  display: inline-block;
+  margin: 0 0.22em;
+  padding: 0.04em 0.45em 0.08em;
+  border-radius: 0.45em;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 0.92em;
+  font-weight: 620;
+  vertical-align: 0.03em;
+}
+@keyframes welcome-greeting-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .empty-state h2.welcome-greeting {
+    animation: none;
+  }
 }
 /* Splash Screen Gate */
 .runtime-gate {

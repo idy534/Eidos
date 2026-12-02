@@ -2315,6 +2315,7 @@ export function AppShell({ runtime }: AppShellProps) {
                 <InputDropZone>
                 <SessionCanvas
                   sessionId={currentSnapshot.session.id}
+                  projectName={currentSnapshot.session.project?.name ?? null}
                   welcome={showWelcome}
                   feed={<ExecutionFeed
                   key={currentSnapshot.session.id}
