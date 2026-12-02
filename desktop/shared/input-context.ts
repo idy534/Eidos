@@ -72,11 +72,10 @@ export function isInputDraft(value: unknown): value is InputDraft {
 export function isInputPreview(value: unknown): value is InputPreview {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
-  return Object.keys(v).every((key) => ["reference", "text", "comment", "thumbnail", "overRange"].includes(key))
+  return Object.keys(v).every((key) => ["reference", "text", "comment", "thumbnail"].includes(key))
     && isInputReference(v.reference) && typeof v.text === "string" && fitsPreview(v.text)
     && (v.comment === undefined || (typeof v.comment === "string" && v.comment.length <= 16384))
-    && (v.thumbnail === undefined || (typeof v.thumbnail === "string" && v.thumbnail.startsWith("data:image/jpeg;base64,") && v.thumbnail.length <= 512 * 1024))
-    && (v.overRange === undefined || (v.overRange === true && (v.reference as InputReference).kind === "file" && (v.reference as InputReference).status === "location"));
+    && (v.thumbnail === undefined || (typeof v.thumbnail === "string" && v.thumbnail.startsWith("data:image/jpeg;base64,") && v.thumbnail.length <= 512 * 1024));
 }
 export function isInputPrepareRequest(value: unknown): value is InputPrepareRequest {
   if (!value || typeof value !== "object") return false;

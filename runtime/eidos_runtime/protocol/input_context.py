@@ -56,7 +56,6 @@ class InputPreviewResponse(ClosedModel):
     text: StrictStr = Field(max_length=MAX_REFERENCE_TEXT_CHARS)
     comment: StrictStr | None = None
     thumbnail: StrictStr | None = None
-    over_range: bool = Field(default=False, alias="overRange")
 
 
 class InputReadAssetResponse(ClosedModel):

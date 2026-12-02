@@ -20,18 +20,5 @@
       "size": 21
     },
     "text": "第一行\nSecond line"
-  },
-  "overRangePreview": {
-    "reference": {
-      "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-      "kind": "file",
-      "label": "large.log",
-      "source": "/workspace/large.log",
-      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-      "status": "location",
-      "size": 20100
-    },
-    "text": "文件共 201 行、20100 字符，超过可引用范围（20000 字符），只提供文件位置和版本。需要内容时请读取该文件的相关部分；后续读取仍遵循当前 Run 权限。",
-    "overRange": true
   }
 }

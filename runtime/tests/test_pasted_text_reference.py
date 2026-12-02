@@ -91,8 +91,6 @@ def test_protocol_uses_the_shared_input_fixture():
         with pytest.raises(ValidationError):
             InputPrepareRequest.model_validate(request)
     assert InputPreviewResponse.model_validate(fixture["pastedPreview"]).reference.kind == "text"
-    over_range = InputPreviewResponse.model_validate(fixture["overRangePreview"])
-    assert over_range.over_range is True and over_range.to_json_value() == fixture["overRangePreview"]
 
 
 def test_other_reference_kinds_keep_the_previous_text_bound():
