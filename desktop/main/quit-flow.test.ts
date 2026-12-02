@@ -19,6 +19,7 @@ function createHarness(options: {
     canceledRunIds: [] as string[],
     shutdownCalls: 0,
     finalQuitCalls: 0,
+    abortedCalls: 0,
     logs: [] as { level: string; msg: string; meta?: unknown }[],
   };
 
@@ -55,6 +56,9 @@ function createHarness(options: {
     },
     requestFinalQuit: () => {
       calls.finalQuitCalls++;
+    },
+    onQuitAborted: () => {
+      calls.abortedCalls++;
     },
     log: (level, msg, meta) => {
       calls.logs.push({ level, msg, meta });
@@ -135,6 +139,7 @@ test("Return to Eidos resets quit state, sends no cancellation and no shutdown",
   assert.equal(h.calls.canceledRunIds.length, 0);
   assert.equal(h.calls.shutdownCalls, 0);
   assert.equal(h.calls.finalQuitCalls, 0);
+  assert.equal(h.calls.abortedCalls, 1);
 });
 
 test("Stop Tasks cancels all active run IDs, shuts down runtime and requests final quit once", async () => {
@@ -197,6 +202,7 @@ test("dialog rejection safely cancels quit", async () => {
   assert.equal(h.controller.getState().quitCommitted, false);
   assert.equal(h.calls.shutdownCalls, 0);
   assert.equal(h.calls.finalQuitCalls, 0);
+  assert.equal(h.calls.abortedCalls, 1);
 });
 
 test("onQuitCommitted runs once before shutdown when idle and before cancelRun when confirmed", async () => {

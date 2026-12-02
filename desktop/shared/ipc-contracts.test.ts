@@ -33,6 +33,10 @@ void test("IPC channel object provides central authoritative channels", () => {
   assert.equal(IPC.RUNTIME_HEALTH, "runtime:health");
   assert.equal(IPC.KEEP_AWAKE_READ, "keep-awake:read");
   assert.equal(IPC.KEEP_AWAKE_SAVE, "keep-awake:save");
+  assert.equal(IPC.APP_UPDATE_GET_STATE, "app-update:get-state");
+  assert.equal(IPC.APP_UPDATE_DOWNLOAD, "app-update:download");
+  assert.equal(IPC.APP_UPDATE_INSTALL, "app-update:install");
+  assert.equal(IPC.APP_UPDATE_STATE_EVENT, "app-update:state");
   assert.equal(IPC.RUN_START, "run:start");
   assert.equal(IPC.RUN_CANCEL, "run:cancel");
   assert.equal(IPC.RUN_REVISE, "run:revise");
