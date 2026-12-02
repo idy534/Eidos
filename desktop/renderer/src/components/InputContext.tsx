@@ -748,6 +748,7 @@ export function InputReferenceCards({
                   <>
                     <InputTextSnippet
                       id={reference.id}
+                      kind={reference.kind}
                       status={reference.status}
                       category={cat}
                       label={reference.label}
@@ -1099,25 +1100,31 @@ function InputThumbnail({ id, label }: { id: string; label: string }) {
 
 function InputTextSnippet({
   id,
+  kind,
   status,
   category,
   label,
 }: {
   id: string;
+  kind: InputReference["kind"];
   status: InputReference["status"];
   category: string;
   label: string;
 }) {
   const root = useRef<HTMLSpanElement>(null);
   const [snippet, setSnippet] = useState<string>();
+  const [overRange, setOverRange] = useState(false);
+  // A file location may mean the text exceeded the referable range; only the
+  // Runtime preview knows, so location files load it as well.
+  const loadsPreview = status === "content" || status === "selection" || (status === "location" && kind === "file");
   useEffect(() => {
-    if ((status !== "content" && status !== "selection") || typeof window.eidosRuntime?.readInput !== "function") return;
+    if (!loadsPreview || typeof window.eidosRuntime?.readInput !== "function") return;
     let active = true;
     const load = () => {
       void window.eidosRuntime.readInput(id).then((value) => {
-        if (active && value.text) {
-          setSnippet(value.text.slice(0, 320));
-        }
+        if (!active) return;
+        if (value.overRange) setOverRange(true);
+        else if (value.text && status !== "location") setSnippet(value.text.slice(0, 320));
       }, () => {});
     };
     if (typeof IntersectionObserver === "undefined") {
@@ -1131,19 +1138,23 @@ function InputTextSnippet({
     });
     if (root.current) observer.observe(root.current);
     return () => { active = false; observer.disconnect(); };
-  }, [id, status]);
+  }, [id, status, loadsPreview]);
 
   const dotIndex = label.lastIndexOf(".");
   const ext = dotIndex > 0 && dotIndex < label.length - 1 ? label.slice(dotIndex + 1).toUpperCase().slice(0, 6) : category.toUpperCase();
 
   return (
+    <>
     <span
       ref={root}
       className={`input-reference__mini-preview${snippet ? "" : " input-reference__mini-preview--placeholder"}`}
       aria-hidden="true"
+      {...(overRange ? { title: "超出可引用范围：模型只获得文件位置，需要时自行读取" } : {})}
     >
       {snippet ? (
         <span className="input-reference__mini-doc">{snippet}</span>
+      ) : overRange ? (
+        <span className="input-reference__mini-note">超出可引用范围</span>
       ) : status === "location" ? (
         <span className="input-reference__mini-badge">{ext}</span>
       ) : (
@@ -1155,6 +1166,8 @@ function InputTextSnippet({
         </span>
       )}
     </span>
+    {overRange && <span className="sr-only">超出可引用范围</span>}
+    </>
   );
 }
 

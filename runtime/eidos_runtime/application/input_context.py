@@ -25,7 +25,8 @@ from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.application.extensions import ExtensionApplication
 from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.domain.input_reference import (
-    MAX_PASTED_TEXT_BYTES, MAX_REFERENCE_TEXT_CHARS, PASTED_TEXT_SOURCE, InputReference, InputSnapshot,
+    MAX_FILE_REFERENCE_CHARS, MAX_PASTED_TEXT_BYTES, MAX_REFERENCE_TEXT_CHARS, PASTED_TEXT_SOURCE,
+    InputReference, InputSnapshot,
 )
 from eidos_runtime.persistence.input_context import InputContextRepository
 from eidos_runtime.protocol.input_context import (
@@ -77,6 +78,7 @@ class InputContextApplication:
         text, comment, image, mime, selection_id, plugin_id = '', None, None, None, None, request.plugin_id
         image_tokens = 0
         status = 'content'
+        over_range = False
         raw = b''
         agent_definition = None
         if kind in {'file', 'directory', 'image'}:
@@ -141,14 +143,22 @@ class InputContextApplication:
                                 lines = lines[request.start_line - 1:request.end_line]
                                 label += f':{request.start_line}-{request.end_line}'
                             full_text = ''.join(lines)
-                            text = full_text[:MAX_REFERENCE_TEXT_CHARS - 40]
-                            if len(full_text) > len(text):
-                                text += '\n[引用内容已截断]'
+                            if len(full_text) > MAX_FILE_REFERENCE_CHARS:
+                                # Over the referable range: keep the location
+                                # instead of a truncated copy that looks whole.
+                                status, over_range = 'location', True
+                                scope = '所选范围' if request.start_line is not None else '文件'
+                                text = (
+                                    f'{scope}共 {len(lines)} 行、{len(full_text)} 字符，超过可引用范围（{MAX_FILE_REFERENCE_CHARS} 字符），'
+                                    '只提供文件位置和版本。需要内容时请读取该文件的相关部分；后续读取仍遵循当前 Run 权限。'
+                                )
+                            else:
+                                text = full_text
                         else:
                             status = 'location'
                     else:
                         status = 'location'
-                    if status == 'location':
+                    if status == 'location' and not text:
                         text = '仅提供文件位置和版本；文件未被解析。后续读取仍遵循当前 Run 权限。'
             finally:
                 os.close(descriptor)
@@ -220,7 +230,7 @@ class InputContextApplication:
             id_parts.append(comment)
         identifier = hashlib.sha256(json.dumps(id_parts, ensure_ascii=False).encode()).hexdigest()
         reference = InputReference(id=identifier, kind=kind, label=label, source=source, sha256=digest, status=status, size=len(raw))
-        return InputSnapshot(reference=reference, text=text, comment=comment, image=image, mime=mime, image_token_estimate=image_tokens, selection_id=selection_id, plugin_id=plugin_id, agent_definition=agent_definition)
+        return InputSnapshot(reference=reference, text=text, comment=comment, image=image, mime=mime, image_token_estimate=image_tokens, selection_id=selection_id, plugin_id=plugin_id, agent_definition=agent_definition, over_range=over_range)
 
     def read(self, request: InputReadRequest) -> InputPreviewResponse:
         try:
@@ -237,7 +247,8 @@ class InputContextApplication:
         text = snapshot.text
         if len(text) > MAX_REFERENCE_TEXT_CHARS:
             text = text[:MAX_REFERENCE_TEXT_CHARS - len(PREVIEW_TRUNCATED_MARKER)] + PREVIEW_TRUNCATED_MARKER
-        return InputPreviewResponse(reference=snapshot.reference, text=text, comment=snapshot.comment, thumbnail=thumbnail)
+        return InputPreviewResponse(reference=snapshot.reference, text=text, comment=snapshot.comment, thumbnail=thumbnail,
+                                    overRange=snapshot.over_range)
 
     def read_asset(self, request: InputReadAssetRequest) -> InputReadAssetResponse:
         try:

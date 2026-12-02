@@ -81,6 +81,7 @@ void test("long pasted text thresholds and size bounds", () => {
 void test("input contracts agree with the shared Runtime fixture", () => {
   const fixture = JSON.parse(readFileSync("protocol/fixtures/input-context-v1.json", "utf8")) as {
     validRequests: unknown[]; invalidRequests: unknown[]; pastedPreview: { reference: unknown; text: string };
+    overRangePreview: { reference: Record<string, unknown>; text: string; overRange: boolean };
   };
   for (const request of fixture.validRequests) assert.equal(isInputPrepareRequest(request), true);
   for (const request of fixture.invalidRequests) assert.equal(isInputPrepareRequest(request), false);
@@ -88,6 +89,9 @@ void test("input contracts agree with the shared Runtime fixture", () => {
   const unicode = "🙂".repeat(65_536);
   assert.equal(isInputPreview({ ...fixture.pastedPreview, text: unicode }), true);
   assert.equal(isInputPreview({ ...fixture.pastedPreview, text: `${unicode}x` }), false);
+  assert.equal(isInputPreview(fixture.overRangePreview), true);
+  assert.equal(isInputPreview({ ...fixture.overRangePreview, overRange: false }), false);
+  assert.equal(isInputPreview({ ...fixture.overRangePreview, reference: { ...fixture.overRangePreview.reference, status: "content" } }), false);
 });
 
 void test("excerpt anchor helpers encode, parse, normalize labels, and detect overlaps", () => {

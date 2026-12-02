@@ -272,6 +272,24 @@ describe("InputContext behavior", () => {
     fireEvent.click(removeBtn);
     expect(onRemove).toHaveBeenCalledWith("code-1");
   });
+  it("marks a file card whose text exceeded the referable range", async () => {
+    const large: InputReference = { ...fileReference, id: "e".repeat(64), label: "large.log", source: "/workspace/large.log", status: "location", size: 20100 };
+    const pdf: InputReference = { ...fileReference, id: "f".repeat(64), label: "spec.pdf", source: "/workspace/spec.pdf", status: "location" };
+    setupRuntime({
+      readInput: vi.fn(async (id: string) => id === large.id
+        ? { reference: large, text: "文件共 201 行", overRange: true }
+        : { reference: pdf, text: "仅提供文件位置和版本；文件未被解析。" }),
+    });
+    const { container } = render(<InputReferenceCards references={[large, pdf]} />);
+
+    const largeCard = container.querySelector(`[data-shelf-ref-id="${large.id}"]`) as HTMLElement;
+    const pdfCard = container.querySelector(`[data-shelf-ref-id="${pdf.id}"]`) as HTMLElement;
+    await waitFor(() => expect(largeCard.querySelector(".input-reference__mini-note")).toHaveTextContent("超出可引用范围"));
+    expect(largeCard.querySelector(".sr-only")).toHaveTextContent("超出可引用范围");
+    expect(largeCard.querySelector(".input-reference__mini-badge")).toBeNull();
+    expect(pdfCard.querySelector(".input-reference__mini-note")).toBeNull();
+    expect(pdfCard.querySelector(".input-reference__mini-badge")).toHaveTextContent("PDF");
+  });
   it("previews frozen Agent instructions and restores focus when dismissed", async () => {
     const reference: InputReference = { ...fileReference, kind: "agent", label: "luna-work", source: "luna-work", status: "selection" };
     setupRuntime({ readInput: vi.fn().mockResolvedValue({ reference, text: "提供商：volcengine\n你需要保留其他 Agent 的修改。" }) });

@@ -26,6 +26,7 @@ export type Endline = number | null;
 export type Text1 = string;
 export type Comment1 = string | null;
 export type Thumbnail = string | null;
+export type Overrange = boolean;
 export type Text2 = string;
 export type References = InputReference[];
 export type Id1 = string;
@@ -72,6 +73,7 @@ export interface InputPreviewResponse {
   text: Text1;
   comment?: Comment1;
   thumbnail?: Thumbnail;
+  overRange?: Overrange;
 }
 export interface DraftResponse {
   text: Text2;

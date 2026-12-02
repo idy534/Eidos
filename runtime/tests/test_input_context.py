@@ -386,3 +386,47 @@ def test_excerpt_comment_round_trip_and_model_context_projection(tmp_path: Path)
             )
     finally:
         store.close()
+
+
+def test_file_reference_over_the_referable_range_keeps_only_its_location(tmp_path: Path) -> None:
+    from eidos_runtime.domain.input_reference import MAX_FILE_REFERENCE_CHARS
+
+    store, application, session_id, workspace = _application(tmp_path)
+    try:
+        at_limit = workspace / "at-limit.txt"
+        at_limit.write_text("a" * MAX_FILE_REFERENCE_CHARS, encoding="utf-8")
+        line = "x" * 99 + "\n"
+        large = workspace / "large.log"
+        large.write_text(line * (MAX_FILE_REFERENCE_CHARS // 100 + 1), encoding="utf-8")
+
+        whole = application.prepare(InputPrepareRequest(sessionId=session_id, kind="file", source=str(at_limit))).reference
+        over = application.prepare(InputPrepareRequest(sessionId=session_id, kind="file", source=str(large))).reference
+        narrowed = application.prepare(InputPrepareRequest(
+            sessionId=session_id, kind="file", source=str(large), startLine=10, endLine=20,
+        )).reference
+        wide = application.prepare(InputPrepareRequest(
+            sessionId=session_id, kind="file", source=str(large), startLine=1, endLine=201,
+        )).reference
+
+        assert whole.status == "content"
+        assert application.read(InputReadRequest(id=whole.id)).text == "a" * MAX_FILE_REFERENCE_CHARS
+        assert narrowed.status == "content"
+        assert application.read(InputReadRequest(id=narrowed.id)).text == line * 11
+        assert (over.status, over.label, over.size) == ("location", "large.log", large.stat().st_size)
+        assert application.read(InputReadRequest(id=over.id)).text.startswith(
+            f"文件共 201 行、{len(line) * 201} 字符，超过可引用范围（{MAX_FILE_REFERENCE_CHARS} 字符）")
+        assert (wide.status, wide.label) == ("location", "large.log:1-201")
+        assert application.read(InputReadRequest(id=wide.id)).text.startswith("所选范围共 201 行")
+        assert [application.read(InputReadRequest(id=value.id)).over_range for value in (whole, narrowed, over, wide)] == [
+            False, False, True, True]
+        assert "overRange" not in application.read(InputReadRequest(id=whole.id)).to_json_value()
+
+        run, _ = store.create_run(session_id, "看日志", references=[over])
+        section = next(
+            str(item["content"]) for item in ContextBuilder(store).build(run["id"]).model_context
+            if item.get("sectionId") == f"input-reference:{over.id}"
+        )
+        assert f"Source: {large}; status: location" in section
+        assert "超过可引用范围" in section and line not in section
+    finally:
+        store.close()
