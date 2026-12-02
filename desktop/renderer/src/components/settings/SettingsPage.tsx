@@ -201,7 +201,7 @@ export function SettingsPage({
       title: "工作环境",
       items: [
         { id: "worktrees", label: "Git 工作树" },
-        { id: "remote_connections", label: "SSH 连接" },
+        { id: "remote_connections", label: "连接" },
         { id: "runtime", label: "运行环境" },
       ],
     },

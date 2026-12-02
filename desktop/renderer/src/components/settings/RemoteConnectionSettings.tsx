@@ -5,30 +5,34 @@ import { userFacingError } from "../../session-state.js";
 import { Button } from "../Button.js";
 import { FieldError } from "../FieldError.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
-import { SettingSection } from "./SettingSection.js";
+import { RemoteConnectionDialog, type RemoteConnectionDraft } from "./RemoteConnectionDialog.js";
+import { RemoteConnectionsSettingsIcon } from "./SettingsIcons.js";
 
-const EMPTY_CONNECTION = {
-  name: "", host: "", username: "", port: "22", directory: "", hostPublicKey: "",
+const EMPTY_CONNECTION: RemoteConnectionDraft = {
+  name: "",
+  host: "",
+  username: "",
+  port: "22",
+  directory: "",
+  hostPublicKey: "",
 };
-const FIELDS = [
-  { key: "name", label: "名称", maxLength: 100 },
-  { key: "host", label: "主机", placeholder: "dev.example.com", maxLength: 253 },
-  { key: "username", label: "SSH 用户名", maxLength: 64 },
-  { key: "port", label: "端口" },
-  { key: "directory", label: "远端起始目录", placeholder: "/home/dev/project", maxLength: 1024 },
-] as const;
+
+type ConnectionTab = "ssh";
+type TestOutcome = "ok" | "error";
 
 export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
   const addButton = useRef<HTMLButtonElement>(null);
   const getFallbackFocus = useCallback(() => addButton.current, []);
+  const [activeTab, setActiveTab] = useState<ConnectionTab>("ssh");
   const [connections, setConnections] = useState<RemoteConnectionTarget[]>();
-  const [draft, setDraft] = useState<typeof EMPTY_CONNECTION>();
+  const [draft, setDraft] = useState<RemoteConnectionDraft>();
   const [removing, setRemoving] = useState<RemoteConnectionTarget>();
   const [busy, setBusy] = useState<string>();
   const [loadRevision, setLoadRevision] = useState(0);
   const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
   const [status, setStatus] = useState<string>();
+  const [testResults, setTestResults] = useState<Record<string, TestOutcome>>({});
 
   useEffect(() => {
     if (!ready) return;
@@ -50,8 +54,11 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
     try {
       const result = await window.eidosRuntime.addRemoteConnection({
         connection: {
-          name: draft.name.trim(), host: draft.host.trim(), username: draft.username.trim(),
-          port: Number(draft.port), directory: draft.directory,
+          name: draft.name.trim(),
+          host: draft.host.trim(),
+          username: draft.username.trim(),
+          port: Number(draft.port),
+          directory: draft.directory,
           hostPublicKey: draft.hostPublicKey.trim(),
         },
       });
@@ -70,8 +77,10 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
     setBusy(target.id);
     try {
       await window.eidosRuntime.testRemoteConnection({ id: target.id });
+      setTestResults((prev) => ({ ...prev, [target.id]: "ok" }));
       setStatus(`已连接「${target.name}」并进入起始目录。`);
     } catch (cause) {
+      setTestResults((prev) => ({ ...prev, [target.id]: "error" }));
       setError(`${target.name} · ${userFacingError(cause)}`);
     } finally {
       setBusy(undefined);
@@ -85,6 +94,12 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
     try {
       const result = await window.eidosRuntime.removeRemoteConnection({ id: target.id });
       setConnections(result.connections);
+      setTestResults((prev) => {
+        if (!(target.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[target.id];
+        return next;
+      });
       setRemoving(undefined);
     } catch (cause) {
       setError(userFacingError(cause));
@@ -93,72 +108,179 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
     }
   }
 
+  const closeAddDialog = useCallback(() => {
+    setDraft(undefined);
+    setError(undefined);
+  }, []);
+
   return (
-    <SettingSection title="SSH 连接" headerAction={
-      <Button ref={addButton} size="small" disabled={!ready || !connections || Boolean(draft) || Boolean(busy)}
-        onClick={() => { setError(undefined); setDraft(EMPTY_CONNECTION); }}>新增连接</Button>
-    }>
-      <div className="remote-connection-settings">
-        {!ready && <p role="status">Runtime 就绪后可管理连接。</p>}
-        {ready && !connections && !loadError && <p role="status">正在读取连接…</p>}
-        <FieldError error={loadError} />
-        {loadError && <Button size="small" onClick={() => setLoadRevision((value) => value + 1)}>重试</Button>}
-        {connections?.length === 0 && !draft && <p>暂无 SSH 连接。</p>}
+    <section className="remote-connection-page" aria-label="连接">
+      <div className="remote-connection-toolbar">
+        <div className="remote-connection-tabs" role="tablist" aria-label="连接类型">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "ssh"}
+            className={`remote-connection-tab${activeTab === "ssh" ? " remote-connection-tab--active" : ""}`}
+            onClick={() => setActiveTab("ssh")}
+          >
+            <span>SSH 连接</span>
+            {connections && (
+              <span className="remote-connection-tab-count">{connections.length}</span>
+            )}
+          </button>
+        </div>
+
+        <Button
+          ref={addButton}
+          size="small"
+          disabled={!ready || !connections || Boolean(draft) || Boolean(busy)}
+          onClick={() => {
+            setError(undefined);
+            setDraft({ ...EMPTY_CONNECTION });
+          }}
+        >
+          新增连接
+        </Button>
+      </div>
+
+      <div className="remote-connection-card" role="tabpanel" aria-label="SSH 连接">
+        {!ready && (
+          <div className="remote-connection-state">
+            <p role="status">Runtime 就绪后可管理连接。</p>
+          </div>
+        )}
+
+        {ready && !connections && !loadError && (
+          <div className="remote-connection-state">
+            <p role="status">正在读取连接…</p>
+          </div>
+        )}
+
+        {loadError && (
+          <div className="remote-connection-state">
+            <FieldError error={loadError} />
+            <Button size="small" onClick={() => setLoadRevision((value) => value + 1)}>
+              重试
+            </Button>
+          </div>
+        )}
+
+        {connections?.length === 0 && (
+          <div className="remote-connection-empty">
+            <div className="remote-connection-empty-icon" aria-hidden="true">
+              <RemoteConnectionsSettingsIcon />
+            </div>
+            <p>暂无 SSH 连接。</p>
+          </div>
+        )}
+
         {connections && connections.length > 0 && (
           <ul className="remote-connection-list">
-            {connections.map((target) => (
-              <li key={target.id}>
-                <div className="remote-connection-identity">
-                  <strong>{target.name}</strong>
-                  <span>{target.username}@{target.host} · {target.port} · {target.directory}</span>
-                </div>
-                <div className="remote-connection-actions">
-                  <Button size="small" aria-label={`测试 ${target.name}`} loading={busy === target.id}
-                    disabled={!ready || Boolean(busy) || Boolean(draft)} onClick={() => void test(target)}>测试</Button>
-                  <Button size="small" variant="ghost" aria-label={`移除 ${target.name}`}
-                    disabled={!ready || Boolean(busy) || Boolean(draft)}
-                    onClick={() => { setError(undefined); setRemoving(target); }}>移除</Button>
-                </div>
-              </li>
-            ))}
+            {connections.map((target) => {
+              const endpoint =
+                target.port === 22
+                  ? `${target.username}@${target.host}`
+                  : `${target.username}@${target.host}:${target.port}`;
+              const outcome = testResults[target.id];
+              return (
+                <li key={target.id} className="remote-connection-row">
+                  <div className="remote-connection-main">
+                    <div className="remote-connection-avatar" aria-hidden="true">
+                      <RemoteConnectionsSettingsIcon />
+                    </div>
+                    <div className="remote-connection-identity">
+                      <div className="remote-connection-title-line">
+                        <strong>{target.name}</strong>
+                        {outcome === "ok" && (
+                          <span className="remote-connection-badge remote-connection-badge--ok">
+                            <span className="remote-connection-badge-dot" aria-hidden="true" />
+                            已连通
+                          </span>
+                        )}
+                        {outcome === "error" && (
+                          <span className="remote-connection-badge remote-connection-badge--error">
+                            <span className="remote-connection-badge-dot" aria-hidden="true" />
+                            连接失败
+                          </span>
+                        )}
+                      </div>
+                      <div className="remote-connection-meta">
+                        <span className="remote-connection-endpoint">{endpoint}</span>
+                        <span className="remote-connection-meta-sep" aria-hidden="true">·</span>
+                        <span className="remote-connection-dir" title={target.directory}>
+                          {target.directory}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="remote-connection-actions">
+                    <Button
+                      size="small"
+                      aria-label={`测试 ${target.name}`}
+                      loading={busy === target.id}
+                      disabled={!ready || Boolean(busy) || Boolean(draft)}
+                      onClick={() => void test(target)}
+                    >
+                      测试
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="ghost"
+                      className="remote-connection-remove-btn"
+                      aria-label={`移除 ${target.name}`}
+                      disabled={!ready || Boolean(busy) || Boolean(draft)}
+                      onClick={() => {
+                        setError(undefined);
+                        setRemoving(target);
+                      }}
+                    >
+                      移除
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
-        {status && <p role="status">{status}</p>}
-        {draft && (
-          <form className="remote-connection-form" onSubmit={(event) => void save(event)}>
-            <div className="remote-connection-fields">
-              {FIELDS.map((field) => (
-                <label key={field.key}>
-                  <span>{field.label}</span>
-                  <input className="settings-input" required disabled={!ready || busy === "save"}
-                    {...(field.key === "port" ? { type: "number", min: 1, max: 65535 } : {
-                      type: "text", maxLength: field.maxLength, placeholder: "placeholder" in field ? field.placeholder : undefined,
-                    })}
-                    autoComplete="off" spellCheck={false}
-                    value={draft[field.key]} onChange={(event) => setDraft({ ...draft, [field.key]: event.target.value })} />
-                </label>
-              ))}
-            </div>
-            <label>
-              <span>主机公钥</span>
-              <textarea className="settings-input" rows={2} required maxLength={8192} disabled={!ready || busy === "save"}
-                spellCheck={false} value={draft.hostPublicKey} placeholder="ssh-ed25519 …"
-                onChange={(event) => setDraft({ ...draft, hostPublicKey: event.target.value })} />
-            </label>
-            <p>请从管理员或可信终端取得主机公钥，并在本机 SSH Agent 中加载登录密钥。</p>
-            <div className="remote-connection-actions">
-              <Button variant="primary" size="small" type="submit" disabled={!ready} loading={busy === "save"}>保存</Button>
-              <Button variant="ghost" size="small" disabled={busy === "save"} onClick={() => { setDraft(undefined); setError(undefined); }}>取消</Button>
-            </div>
-          </form>
-        )}
-        {!removing && <FieldError error={error} />}
       </div>
-      <ConfirmDialog open={Boolean(removing)} title="移除 SSH 连接"
+
+      {status && (
+        <p className="remote-connection-feedback" role="status">
+          {status}
+        </p>
+      )}
+      {!removing && !draft && <FieldError error={error} />}
+
+      <RemoteConnectionDialog
+        open={Boolean(draft)}
+        draft={draft ?? EMPTY_CONNECTION}
+        ready={ready}
+        busy={busy === "save"}
+        error={error}
+        getFallbackFocus={getFallbackFocus}
+        onChange={setDraft}
+        onSubmit={(event) => void save(event)}
+        onClose={closeAddDialog}
+      />
+
+      <ConfirmDialog
+        open={Boolean(removing)}
+        title="移除 SSH 连接"
         description={`移除「${removing?.name ?? ""}」后，已关联的会话将保留历史，并停止使用这个连接发起新命令。`}
-        isDestructive confirmLabel="移除" busy={busy === "remove"} error={error} getFallbackFocus={getFallbackFocus}
-        onConfirm={() => { if (removing) void remove(removing); }}
-        onCancel={() => { setRemoving(undefined); setError(undefined); }} />
-    </SettingSection>
+        isDestructive
+        confirmLabel="移除"
+        busy={busy === "remove"}
+        error={error}
+        getFallbackFocus={getFallbackFocus}
+        onConfirm={() => {
+          if (removing) void remove(removing);
+        }}
+        onCancel={() => {
+          setRemoving(undefined);
+          setError(undefined);
+        }}
+      />
+    </section>
   );
 }

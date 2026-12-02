@@ -168,6 +168,29 @@ export function RuntimeSettingsIcon(props: IconProps) {
   );
 }
 
+export function RemoteConnectionsSettingsIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="3" y="4" width="18" height="8" rx="2" />
+      <circle cx="7" cy="8" r="0.75" fill="currentColor" stroke="none" />
+      <path d="M11 8h6" />
+      <path d="M12 12v5" />
+      <path d="M4 19h6" />
+      <path d="M14 19h6" />
+      <circle cx="12" cy="19" r="2" />
+    </svg>
+  );
+}
+
 export function SettingsCategoryIcon({
   category,
   className,
@@ -201,7 +224,7 @@ export function SettingsCategoryIcon({
     case "worktrees":
       return <WorktreeIcon strokeWidth={1.6} {...iconProps} />;
     case "remote_connections":
-      return <McpSettingsIcon {...iconProps} />;
+      return <RemoteConnectionsSettingsIcon {...iconProps} />;
     case "runtime":
       return <RuntimeSettingsIcon {...iconProps} />;
     default:
