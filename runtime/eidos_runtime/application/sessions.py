@@ -165,6 +165,8 @@ from eidos_runtime.protocol.schemas import (
     SessionProjectDto,
     SessionWorktreeDto,
 )
+from eidos_runtime.domain.remote_connections import RemoteConnectionUnavailable
+from eidos_runtime.persistence.remote_connections import RemoteConnectionRepository
 from eidos_runtime.sandbox.sensitive import (
     SensitiveContentDenied,
     SensitiveScanError,
@@ -195,6 +197,7 @@ class TypedSessionRepositoryPort(Protocol):
         session_id: str | None = None,
         projectless: bool = False,
         projectless_creation_id: str | None = None,
+        remote_connection_id: str | None = None,
     ) -> CommittedMutation[Session]: ...
 
     def projectless_workspaces(self) -> ProjectlessWorkspaceRepository: ...
@@ -623,6 +626,12 @@ class SessionApplication:
 
     def _create_with_binding(self, request: SessionCreateRequestDto) -> SessionCreateResponseDto:
         selected_project: Project | None = None
+        if request.remote_connection_id is not None and (
+            request.project_id is not None or request.workspace_root is not None
+            or request.execution_mode != "local" or request.base_ref is not None
+            or request.include_local_changes
+        ):
+            raise ApplicationInvalidParamsError("INVALID_PARAMS", "SSH requires a new projectless Session")
         if request.workspace_name_hint is not None and (request.workspace_root is not None or request.project_id is not None):
             raise ApplicationInvalidParamsError("INVALID_PARAMS", "workspaceNameHint only applies to projectless Sessions")
         execution_mode = SessionExecutionMode(request.execution_mode)
@@ -688,6 +697,8 @@ class SessionApplication:
                 )
             try:
                 session_id = self._create_projectless_session(request)
+            except RemoteConnectionUnavailable as error:
+                raise ApplicationError("REMOTE_CONNECTION_UNAVAILABLE", str(error)) from error
             except WorkspaceBoundaryError as error:
                 raise ApplicationError(
                     "WORKSPACE_BOUNDARY_VIOLATION", str(error)
@@ -788,6 +799,7 @@ class SessionApplication:
             creation = repository.prepare(
                 operation_id, name, projectless_root(),
                 earlier_names=(legacy_readable_workspace_name(request.workspace_name_hint),),
+                remote_connection_id=request.remote_connection_id,
             )
             if creation.status == "completed":
                 # A deleted Session must never be recreated by replaying its old operation.
@@ -814,6 +826,7 @@ class SessionApplication:
                     creation.workspace_root, session_id=creation.session_id,
                     operation_id=creation.operation_id,
                     projectless=True, projectless_creation_id=creation.operation_id,
+                    remote_connection_id=request.remote_connection_id,
                 )
             except Exception:
                 if self._repository.read_session(creation.session_id) is None:
@@ -3370,6 +3383,11 @@ class SessionApplication:
     def _project_session(self, projection: SessionProjection) -> dict[str, object]:
         session = projection.session
         value = session_to_legacy_dict(session)
+        if session.remote_connection_id is not None:
+            remote = RemoteConnectionRepository(self._store.database).read(session.remote_connection_id)
+            if remote is None:
+                raise StorageError("remote connection binding is missing")
+            value["remoteConnection"] = remote.target()
         if session.forked_from is not None:
             value["forkedFrom"] = session.forked_from.to_wire_dict()
         value["executionMode"] = session.execution_mode.value

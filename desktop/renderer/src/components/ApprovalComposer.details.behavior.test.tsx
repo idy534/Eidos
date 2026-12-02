@@ -17,6 +17,23 @@ function show(approval: ApprovalRequest) {
 }
 
 describe("Approval decision details", () => {
+  it("shows the exact remote target, command and account permissions for SSH approval", () => {
+    show({
+      ...command, cwd: "/home/dev/project", timeoutSeconds: 60, requiresHumanConfirmation: true,
+      riskWarning: "远端命令可使用该账号的文件和网络权限。起始目录不限制访问范围。",
+      remoteTarget: {
+        id: "7a76f089-5b2e-444d-880c-4198ec37a694", name: "Build Box", host: "build.example.test",
+        username: "dev", port: 2222, directory: "/home/dev/project",
+      },
+    });
+    expect(screen.getByText("SSH 命令")).toBeVisible();
+    expect(screen.getByText("Build Box · dev@build.example.test · 2222")).toBeVisible();
+    expect(screen.getByLabelText("完整命令")).toHaveTextContent(command.command);
+    expect(screen.getByText("远端账号权限")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("起始目录不限制访问范围");
+    expect(screen.queryByText("默认沙盒")).not.toBeInTheDocument();
+  });
+
   it("shows the model's intent next to the command, and hides blank intents", () => {
     const { rerender } = show({ ...command, displayIntent: "检查网页能否访问" });
     expect(screen.getByText("模型说明")).toBeVisible();

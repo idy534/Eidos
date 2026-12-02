@@ -42,6 +42,15 @@ from eidos_runtime import __version__
 from eidos_runtime.application.channels import ChannelApplication
 from eidos_runtime.domain.channels import ChannelError
 from eidos_runtime.application.shell_environment import ShellEnvironmentApplication
+from eidos_runtime.application.remote_connections import RemoteConnectionsApplication
+from eidos_runtime.persistence.remote_connections import RemoteConnectionRepository
+from eidos_runtime.protocol.remote_connections import (
+    RemoteConnectionAddRequest,
+    RemoteConnectionRequest,
+    RemoteConnectionsListRequest,
+    RemoteConnectionsResponse,
+    RemoteConnectionTestResponse,
+)
 from eidos_runtime.application.personalization import PersonalizationApplication
 from eidos_runtime.persistence.browser_grants import BrowserGrantRepository
 from eidos_runtime.persistence.personalization import PersonalizationRepository
@@ -659,6 +668,30 @@ class _CustomProviderAdapter:
         return DeferredMethodResult()
 
 
+class _RemoteConnectionTestAdapter:
+    def __init__(self, server: "RuntimeServer") -> None:
+        self._server = server
+
+    def __call__(self, request_id: str, request: RemoteConnectionRequest) -> DeferredMethodResult:
+        application = self._server._remote_connections_application()
+
+        def complete(cancel: threading.Event) -> None:
+            try:
+                result = application.test(request, cancel)
+            except ApplicationError as error:
+                self._server.send(business_error(request_id, error.code))
+                return
+            except Exception:
+                logger.warning("SSH connection test failed")
+                self._server.send(business_error(request_id, "INTERNAL_ERROR"))
+                return
+            self._server.send(response(request_id, result.to_json_value()))
+
+        if not self._server.supervisor.start_managed_task("ssh-connection-test", complete):
+            raise ApplicationError("RUNTIME_DRAINING")
+        return DeferredMethodResult()
+
+
 class _DeferredGitCommitMessageAdapter:
     """Run commit message generation, which may wait on a model, off the input loop."""
 
@@ -1135,6 +1168,12 @@ class RuntimeServer:
             ("shellEnvironment/read", ShellEnvironmentReadRequest, ShellEnvironmentResponse, lambda _id, _request: self._shell_environment_application().read()),
             ("shellEnvironment/save", ShellEnvironmentSaveRequest, ShellEnvironmentResponse, lambda _id, request: self._shell_environment_save(request)),
             ("shellEnvironment/refresh", ShellEnvironmentRefreshRequest, ShellEnvironmentResponse, lambda _id, _request: self._shell_environment_application().refresh()),
+            ("remoteConnections/list", RemoteConnectionsListRequest, RemoteConnectionsResponse,
+             lambda _id, _request: self._remote_connections_application().list()),
+            ("remoteConnections/add", RemoteConnectionAddRequest, RemoteConnectionsResponse,
+             lambda _id, request: self._remote_connections_application().add(request)),
+            ("remoteConnections/remove", RemoteConnectionRequest, RemoteConnectionsResponse,
+             lambda _id, request: self._remote_connections_application().remove(request)),
             ("guardrails/read", GuardrailsReadRequest, GuardrailsResponse, lambda _id, _request: self._guardrails_application().read()),
             ("guardrails/save", GuardrailsSaveRequest, GuardrailsResponse, lambda _id, request: self._guardrails_save(request)),
             ("webSearch/read", WebSearchReadRequest, WebSearchResponse, lambda _id, _request: self._web_search_application().read()),
@@ -1865,6 +1904,11 @@ class RuntimeServer:
                 )
             )
         registry.register(MethodRegistration(
+            name="remoteConnections/test", request_type=RemoteConnectionRequest, response_type=RemoteConnectionTestResponse,
+            handler=_RemoteConnectionTestAdapter(self), allowed_when_draining=False,
+            allowed_during_reconfiguration=False, error_mapper=_application_error_mapping,
+        ))
+        registry.register(MethodRegistration(
             name="hook/configuration", request_type=HookConfigurationRequest, response_type=HookSourceList,
             handler=_ApplicationMethodAdapter(lambda _id, request: self._applications_or_error().extensions.hook_configuration(request), HookSourceList),
             allowed_when_draining=False, allowed_during_reconfiguration=False, error_mapper=_application_error_mapping,
@@ -2056,6 +2100,11 @@ class RuntimeServer:
     def _planning_application(self) -> PlanningApplication:
         return PlanningApplication(self.store, self.supervisor.schedule_next,
                                    self.supervisor.events.deliver_pending, self._scan_text)
+
+    def _remote_connections_application(self) -> RemoteConnectionsApplication:
+        return RemoteConnectionsApplication(
+            RemoteConnectionRepository(self.store.database), self._required_async_kernel(),
+        )
 
     def _shell_environment_application(self) -> ShellEnvironmentApplication:
         return ShellEnvironmentApplication(ShellEnvironmentRepository(self.store.database))

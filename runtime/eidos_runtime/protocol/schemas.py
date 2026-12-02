@@ -26,6 +26,7 @@ from pydantic import (
 
 from eidos_runtime.domain.input_reference import InputReference
 from eidos_runtime.domain.hooks import HookActivity, HookBinding, PluginCompatibility, PluginHookReview
+from eidos_runtime.domain.remote_connections import RemoteConnectionTarget
 from eidos_runtime.domain.plugins import PluginPresentation
 
 
@@ -109,6 +110,7 @@ class ProjectDto(ClosedModel):
 
 
 class SessionDto(ClosedModel):
+    remote_connection: RemoteConnectionTarget | None = Field(default=None, alias="remoteConnection")
     roots: list[ProjectRootDto] = Field(default_factory=list)
     forked_from: SessionForkSource | None = Field(default=None, alias="forkedFrom")
     automation_origin: AutomationOrigin | None = Field(default=None, alias="automationOrigin")

@@ -39,6 +39,7 @@ from eidos_runtime.db.schema import (
     V55_SCHEMA_VERSION,
     V56_SCHEMA_VERSION,
     V57_SCHEMA_VERSION,
+    V58_SCHEMA_VERSION,
 )
 from eidos_runtime.memory.publication import MemoryFiles
 from eidos_runtime.memory.repository import MemoryRejected
@@ -211,6 +212,7 @@ def restore(archive_path: Path, destination: Path) -> None:
                 V55_SCHEMA_VERSION,
                 V56_SCHEMA_VERSION,
                 V57_SCHEMA_VERSION,
+                V58_SCHEMA_VERSION,
                 SCHEMA_VERSION,
             }:
                 raise MemoryRejected("data_restore_format_unsupported")
@@ -322,6 +324,9 @@ def restore(archive_path: Path, destination: Path) -> None:
             if connection.execute("PRAGMA user_version").fetchone()[0] == V57_SCHEMA_VERSION:
                 from eidos_runtime.db.tool_attempt_sandbox_migration import migrate_tool_attempt_sandbox
                 migrate_tool_attempt_sandbox(connection)
+            if connection.execute("PRAGMA user_version").fetchone()[0] == V58_SCHEMA_VERSION:
+                from eidos_runtime.db.remote_connections_migration import migrate_remote_connections
+                migrate_remote_connections(connection)
             connection.execute("UPDATE memory_scopes SET mode='read',privacy_epoch=privacy_epoch+1")
             connection.execute(
                 "UPDATE memory_metadata SET value='0' WHERE key='legacy_cleanup_pending'"

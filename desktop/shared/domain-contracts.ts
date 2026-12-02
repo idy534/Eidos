@@ -50,6 +50,7 @@ export interface SessionProject {
 export type Project = Omit<GeneratedProject, "name"> & { name?: string };
 
 export interface Session {
+  remoteConnection?: import("./remote-connections.generated.js").RemoteConnectionTarget;
   roots?: ProjectRootDto[];
   forkedFrom?: SessionForkSource;
   automationOrigin?: import("./automation.generated.js").AutomationOrigin;
@@ -625,6 +626,7 @@ export interface FileApprovalRequest extends ApprovalRequestBase {
 }
 
 export interface CommandApprovalRequest extends ApprovalRequestBase {
+  remoteTarget?: import("./remote-connections.generated.js").RemoteConnectionTarget | undefined;
   kind: "command_execution";
   command: string;
   displayIntent?: string | undefined;

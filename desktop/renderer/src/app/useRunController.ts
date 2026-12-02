@@ -54,6 +54,7 @@ export interface RunControllerActions {
     selectedModelId: ModelId;
     reasoningSelection?: ModelReasoningSelection | undefined;
     approvalMode?: ApprovalMode | undefined;
+    remoteFullAccessConnectionId?: string | undefined;
     planning?: RunPlanningOptions | undefined;
     isStorageReady: boolean;
     inputOverride?: string;
@@ -64,6 +65,7 @@ export interface RunControllerActions {
     snapshot: SessionSnapshot;
     sourceRunId: string;
     approvalMode?: ApprovalMode;
+    remoteFullAccessConnectionId?: string | undefined;
     userInput?: string;
     references?: string[];
     isStorageReady: boolean;
@@ -153,6 +155,7 @@ export function useRunController(
     selectedModelId,
     reasoningSelection,
     approvalMode,
+    remoteFullAccessConnectionId,
     planning,
     isStorageReady: storageReady,
     inputOverride,
@@ -163,6 +166,7 @@ export function useRunController(
     selectedModelId: ModelId;
     reasoningSelection?: ModelReasoningSelection | undefined;
     approvalMode?: ApprovalMode | undefined;
+    remoteFullAccessConnectionId?: string | undefined;
     planning?: RunPlanningOptions | undefined;
     isStorageReady: boolean;
     inputOverride?: string;
@@ -202,6 +206,7 @@ export function useRunController(
       const returnedRun = await window.eidosRuntime.startRun(
         sessionId, /^\/(plan|goal|team)(?:\s|$)/.test(sessionInput.trim()) ? sessionInput.trim().replace(/^\/(plan|goal|team)(?:\s+|$)/, "").trim() || "请先制定计划。" : sessionInput.trim(), selectedModelId, reasoningSelection, approvalMode, submittedReferences.map((value) => value.id),
         /^\/plan(?:\s|$)/.test(sessionInput.trim()) ? { workMode: "plan" } : planning,
+        remoteFullAccessConnectionId,
       );
 
       if (returnedRun.sessionId === sessionId) {
@@ -234,6 +239,7 @@ export function useRunController(
     snapshot: currentSnapshot,
     sourceRunId,
     approvalMode,
+    remoteFullAccessConnectionId,
     userInput,
     references,
     isStorageReady: storageReady,
@@ -244,6 +250,7 @@ export function useRunController(
     snapshot: SessionSnapshot;
     sourceRunId: string;
     approvalMode?: ApprovalMode;
+    remoteFullAccessConnectionId?: string | undefined;
     userInput?: string;
     references?: string[];
     isStorageReady: boolean;
@@ -273,6 +280,7 @@ export function useRunController(
         userInput?.trim(),
         references,
         approvalMode,
+        remoteFullAccessConnectionId,
       );
       if (revision.run.sessionId !== sessionId) return false;
       onRevisionProjected?.(revision);

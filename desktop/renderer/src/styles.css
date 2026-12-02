@@ -51,6 +51,7 @@
 @import "./components/settings/HookSettings.css";
 @import "./components/settings/WorktreeSettings.css";
 @import "./components/settings/ShellEnvironmentSettings.css";
+@import "./components/settings/RemoteConnectionSettings.css";
 @import "./components/planning.css";
 @import "./components/goals/goals.css";
 @import "./components/todos/todos.css";

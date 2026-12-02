@@ -5,6 +5,7 @@ from typing import ClassVar, Literal
 
 from eidos_runtime.domain.approval_policy import ApprovalMode, FULL_ACCESS_WARNING_VERSION
 from eidos_runtime.domain.input_reference import InputReferenceId
+from eidos_runtime.domain.remote_connections import RemoteConnectionId
 
 from pydantic import Field, StrictStr, model_validator
 
@@ -45,6 +46,9 @@ class RunReviseRequestDto(_CanonicalRequest):
     full_access_confirmation: Literal["full-access-v1"] | None = Field(
         default=None, alias="fullAccessConfirmation"
     )
+    remote_full_access_connection_id: RemoteConnectionId | None = Field(
+        default=None, alias="remoteFullAccessConnectionId"
+    )
     references: list[InputReferenceId] | None = Field(default=None, max_length=20)
     source_run_id: StrictStr = Field(alias="sourceRunId")
     user_input: StrictStr | None = Field(
@@ -62,7 +66,9 @@ class RunReviseRequestDto(_CanonicalRequest):
     def _validate_revision_input(self) -> "RunReviseRequestDto":
         if self.approval_mode == "full_access" and self.full_access_confirmation != FULL_ACCESS_WARNING_VERSION:
             raise ValueError("full access requires explicit confirmation")
-        if self.approval_mode != "full_access" and self.full_access_confirmation is not None:
+        if self.approval_mode != "full_access" and (
+            self.full_access_confirmation is not None or self.remote_full_access_connection_id is not None
+        ):
             raise ValueError("full access confirmation does not match approval mode")
         if self.user_input is not None and not self.user_input.strip() and not self.references:
             raise ValueError("userInput must not be blank")

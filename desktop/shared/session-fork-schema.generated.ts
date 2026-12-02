@@ -930,6 +930,57 @@ export const sessionForkSchema = {
       "title": "ProjectRootDto",
       "type": "object"
     },
+    "RemoteConnectionTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "minLength": 1,
+          "title": "Host",
+          "type": "string"
+        },
+        "username": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@-]*$",
+          "title": "Username",
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "directory": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Directory",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "host",
+        "username",
+        "port",
+        "directory",
+        "id"
+      ],
+      "title": "RemoteConnectionTarget",
+      "type": "object"
+    },
     "RunDto": {
       "additionalProperties": false,
       "properties": {
@@ -1476,6 +1527,17 @@ export const sessionForkSchema = {
     "SessionDto": {
       "additionalProperties": false,
       "properties": {
+        "remoteConnection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RemoteConnectionTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "roots": {
           "items": {
             "$ref": "#/$defs/ProjectRootDto"

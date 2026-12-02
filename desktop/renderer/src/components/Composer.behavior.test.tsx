@@ -63,6 +63,30 @@ const composerReference: InputReference = {
 };
 
 describe("Composer DOM interaction & state behavior", () => {
+  it("chooses an SSH target only in the projectless draft and shows the bound connection", () => {
+    const target = {
+      id: "7a76f089-5b2e-444d-880c-4198ec37a694",
+      name: "Build Box", host: "build.example.test", username: "dev", port: 22, directory: "/home/dev/project",
+    };
+    const onChange = vi.fn();
+    const onSettings = vi.fn();
+    const draftRemote = { connections: [target], selected: undefined, onChange, onSettings };
+    const { rerender } = render(
+      <Composer {...defaultProps} projectless draftRemote={draftRemote} onSelectProject={vi.fn()} />,
+    );
+    const select = screen.getByLabelText("会话执行位置");
+    expect(select).toHaveValue("local");
+    fireEvent.change(select, { target: { value: "settings" } });
+    expect(onSettings).toHaveBeenCalledOnce();
+    fireEvent.change(select, { target: { value: target.id } });
+    expect(onChange).toHaveBeenCalledWith(target.id);
+    rerender(<Composer {...defaultProps} projectless draftRemote={{ ...draftRemote, selected: target }} onSelectProject={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "选择项目" })).toBeNull();
+    rerender(<Composer {...defaultProps} projectless showSessionContext={false} remoteConnection={target} />);
+    expect(screen.getByText("SSH · Build Box")).toBeVisible();
+    expect(screen.queryByLabelText("会话执行位置")).toBeNull();
+  });
+
   it("creates and references an agent without sending or discarding the existing draft", async () => {
     const saved = { source: "/data/agents/new-agent.toml", version: "b".repeat(64), text: "", definition: { schemaVersion: 1, name: "new-agent", description: "负责调查", instructions: "报告源码证据。" } };
     const add = vi.fn(); const settings = vi.fn(); const submit = vi.fn();

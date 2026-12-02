@@ -210,6 +210,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
 .composer-context-branch select { field-sizing: content; }
 
 .composer-context-mode select { max-width: 8rem; flex: 0 1 auto; }
+.composer-context-mode--ssh select { max-width: 13rem; }
 
 .composer-context-branch select { max-width: 8.5rem; flex: 0 1 auto; }
 
@@ -316,6 +317,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
 .approval-mode-selector__trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .approval-mode-selector__trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .approval-mode-selector__trigger:disabled { cursor: default; opacity: var(--control-disabled-opacity); }
+.approval-mode-selector__remote-target { overflow-wrap: anywhere; }
 .approval-mode-selector__panel {
   position: absolute;
   z-index: 20;

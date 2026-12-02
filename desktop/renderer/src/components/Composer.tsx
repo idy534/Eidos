@@ -14,6 +14,7 @@ import type { ComposerMode } from "../session-state.js";
 import { ApprovalModeSelector } from "./ApprovalModeSelector.js";
 import { Button } from "./Button.js";
 import { ContextIndicator, type ContextIndicatorHandle } from "./ContextIndicator.js";
+import type { RemoteConnectionTarget } from "../../../shared/remote-connections.js";
 import type { ContextDetails } from "../../../shared/context-management.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { ModelSelector } from "./ModelSelector.js";
@@ -64,6 +65,13 @@ export interface ComposerProps {
   showSessionContext?: boolean;
   project?: Session["project"] | null;
   projectless?: boolean;
+  remoteConnection?: RemoteConnectionTarget | undefined;
+  draftRemote?: {
+    connections: readonly RemoteConnectionTarget[];
+    selected: RemoteConnectionTarget | undefined;
+    onChange: (id: string) => void;
+    onSettings: () => void;
+  } | undefined;
   executionMode?: "local" | "worktree" | undefined;
   branch?: string | null | undefined;
   branches?: string[] | undefined;
@@ -112,6 +120,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   showSessionContext = true,
   project,
   projectless = false,
+  remoteConnection,
+  draftRemote,
   executionMode,
   branch,
   branches,
@@ -361,7 +371,10 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     || (executionMode === "worktree" && Boolean(draftGit?.context && !draftGit.context.head))
     || (!input.trim() && references.length === 0);
 
-  const hasProjectContext = showSessionContext && (project !== undefined || projectless);
+  const hasProjectContext = Boolean(remoteConnection || (showSessionContext && (project !== undefined || projectless)));
+  const draftConnection = draftRemote?.selected;
+  const selectedRemoteIsMissing = draftConnection
+    && !draftRemote.connections.some((target) => target.id === draftConnection.id);
   const selectedModel = modelList?.models.find((model) => model.id === selectedModelId);
   const modelReasoning = selectedModel?.reasoning ?? undefined;
   const selectedReasoning = reasoningSelection ?? modelReasoning?.defaultSelection ?? undefined;
@@ -376,7 +389,12 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     >
       {hasProjectContext && (
         <div className="composer-context" aria-label="会话上下文">
-          {project ? (
+          {remoteConnection ? (
+            <span className="composer-context-project" title={`${remoteConnection.username}@${remoteConnection.host} · ${remoteConnection.directory}`}>
+              <FolderIcon />
+              <span>SSH · {remoteConnection.name}</span>
+            </span>
+          ) : project ? (
             <>
               <span className="composer-context-project" title={project.workspaceRoot}>
                 {onLeaveProject ? (
@@ -440,7 +458,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
               )}
             </>
           ) : (
-            onSelectProject ? (
+            draftConnection ? null : onSelectProject ? (
               <button
                 type="button"
                 className="composer-context-project composer-context-project--empty"
@@ -456,6 +474,24 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 <span>无项目</span>
               </span>
             )
+          )}
+          {!project && draftRemote && (
+            <label className="composer-context-mode composer-context-mode--ssh" title={draftConnection?.directory}>
+              {draftConnection ? <FolderIcon /> : <LocalIcon />}
+              <span className="sr-only">会话执行位置</span>
+              <Select aria-label="会话执行位置" value={draftConnection?.id ?? "local"}
+                disabled={isSubmitting}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "settings") draftRemote.onSettings();
+                  else draftRemote.onChange(value);
+                }}>
+                <option value="local">本地</option>
+                {draftRemote.connections.map((target) => <option key={target.id} value={target.id}>SSH · {target.name}</option>)}
+                {selectedRemoteIsMissing && <option value={draftConnection.id} disabled>已移除 · {draftConnection.name}</option>}
+                <option value="settings">管理 SSH 连接…</option>
+              </Select>
+            </label>
           )}
         </div>
       )}
@@ -678,6 +714,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           </Tooltip>
           {onApprovalModeChange && (
             <ApprovalModeSelector
+              key={remoteConnection?.id ?? draftConnection?.id ?? "local"}
+              remoteTarget={remoteConnection ?? draftConnection}
               mode={approvalMode}
               disabled={isSubmitting}
               onChange={onApprovalModeChange}

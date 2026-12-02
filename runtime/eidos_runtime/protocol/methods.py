@@ -16,6 +16,7 @@ import re
 from typing import ClassVar, Literal
 
 from eidos_runtime.domain.input_reference import InputReferenceId
+from eidos_runtime.domain.remote_connections import RemoteConnectionId
 from eidos_runtime.domain.context_management import ContextCompactionActivity
 from eidos_runtime.domain.model_retry import ModelRetryActivity
 from eidos_runtime.domain.todos import TodoListSnapshot
@@ -125,6 +126,7 @@ class _GitRootRequest(MethodRequestDto):
 
 
 class SessionCreateRequestDto(_OperationRequest):
+    remote_connection_id: RemoteConnectionId | None = Field(default=None, alias="remoteConnectionId")
     project_id: StrictStr | None = Field(default=None, alias="projectId", min_length=1, max_length=256)
     workspace_name_hint: StrictStr | None = Field(
         default=None, alias="workspaceNameHint", max_length=512
@@ -520,6 +522,9 @@ class RunStartRequestDto(_OperationRequest):
     full_access_confirmation: Literal["full-access-v1"] | None = Field(
         default=None, alias="fullAccessConfirmation"
     )
+    remote_full_access_connection_id: RemoteConnectionId | None = Field(
+        default=None, alias="remoteFullAccessConnectionId"
+    )
     session_id: StrictStr = Field(alias="sessionId")
     user_input: StrictStr = Field(alias="userInput", max_length=64 * 1024)
     model_id: StrictStr = Field(alias="modelId", min_length=1, max_length=256)
@@ -533,7 +538,9 @@ class RunStartRequestDto(_OperationRequest):
         super()._validate_canonical_ids()
         if self.approval_mode == "full_access" and self.full_access_confirmation != FULL_ACCESS_WARNING_VERSION:
             raise ValueError("full access requires explicit confirmation")
-        if self.approval_mode != "full_access" and self.full_access_confirmation is not None:
+        if self.approval_mode != "full_access" and (
+            self.full_access_confirmation is not None or self.remote_full_access_connection_id is not None
+        ):
             raise ValueError("full access confirmation does not match approval mode")
         if not self.user_input.strip() and not self.references:
             raise ValueError("userInput must not be blank")

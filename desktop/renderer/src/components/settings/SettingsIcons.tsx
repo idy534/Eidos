@@ -200,6 +200,8 @@ export function SettingsCategoryIcon({
       return <McpSettingsIcon {...iconProps} />;
     case "worktrees":
       return <WorktreeIcon strokeWidth={1.6} {...iconProps} />;
+    case "remote_connections":
+      return <McpSettingsIcon {...iconProps} />;
     case "runtime":
       return <RuntimeSettingsIcon {...iconProps} />;
     default:

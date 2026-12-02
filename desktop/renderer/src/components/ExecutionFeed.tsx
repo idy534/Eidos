@@ -1010,6 +1010,9 @@ function activeToolText(
   waitingApproval = false,
   searchQueries: ReadonlyMap<string, SearchTextQuery> = NO_SEARCH_TEXT_QUERIES,
 ): string {
+  if (toolCall.toolName === "run_remote_shell" && (waitingApproval || toolCall.approvalStatus === "pending")) {
+    return "等待批准 · SSH 命令";
+  }
   if (toolCall.toolName === "run_shell") {
     const args = parseObject(toolCall.argumentsJson);
     const intent = toolCall.displayIntent?.trim();
@@ -3809,6 +3812,8 @@ const ToolItem = memo(function ToolItem({
             />
             {toolCall.resultHash && <ToolTextView key={toolCall.resultHash} sessionId={item.sessionId} toolCallId={toolCall.id} field="result" sha256={toolCall.resultHash} totalBytes={toolCall.resultBytes!} />}
           </>
+        ) : toolCall.toolName === "run_remote_shell" ? (
+          <RemoteShellResult item={item} toolCall={toolCall} result={result} />
         ) : isUpdateGoal ? (
           <GoalUpdateBody
             toolCall={toolCall}
@@ -3863,6 +3868,29 @@ const ToolItem = memo(function ToolItem({
     </details>
   );
 });
+
+function RemoteShellResult({ item, toolCall, result }: {
+  item: Item; toolCall: ToolCall; result: Record<string, unknown>;
+}) {
+  const command = stringField(parseObject(toolCall.argumentsJson), "command");
+  const data = objectField(result, "data");
+  const stdout = stringField(data, "stdout");
+  const stderr = stringField(data, "stderr");
+  const exitCode = numberField(data, "exitCode");
+  return <>
+    {command && <pre className="shell-output" aria-label="远端命令">{command}</pre>}
+    {result.reconciliationRequired === true
+      ? <p className="tool-summary--error">SSH 没有确认命令如何退出，远端可能已发生变更。</p>
+      : exitCode !== undefined
+        ? <p>退出码 {exitCode}</p>
+        : <p>{safeToolSummary(toolCall.resultJson, item.status)}</p>}
+    {stdout && <pre className="shell-output" aria-label="远端标准输出">{stdout}</pre>}
+    {stderr && <pre className="shell-output shell-output--error" aria-label="远端标准错误">{stderr}</pre>}
+    {data.truncated === true && <p>输出已截断。</p>}
+    {toolCall.resultHash && <ToolTextView sessionId={item.sessionId} toolCallId={toolCall.id}
+      field="result" sha256={toolCall.resultHash} totalBytes={toolCall.resultBytes!} />}
+  </>;
+}
 
 function ProcessLabel({ run }: { run: Run }) {
   const now = useCurrentTime(!TERMINAL_RUN_STATUSES.has(run.status));
@@ -4321,6 +4349,10 @@ function toolSummary(
     return status === "completed" || status === "in_progress" ? label : `${statusLabel(status)} ${label}`;
   }
   const args = parseObject(toolCall.argumentsJson);
+  if (toolCall.toolName === "run_remote_shell") {
+    const command = stringField(args, "command").trim().split("\n", 1)[0]?.slice(0, 96);
+    return [statusLabel(status), "SSH 命令", command].filter(Boolean).join(" · ");
+  }
   const taskName = stringField(args, "name") || stringField(objectField(args, "changes"), "name");
   const result = parseObject(toolCall.resultJson);
   const data = objectField(result, "data");
@@ -4624,7 +4656,7 @@ function toolIcon(name: string, argumentsJson?: string, resultJson?: string): Re
   if (name === "web_search") return <WebSearchIcon />;
   if (name === "declare_outputs") return <DeclareOutputsIcon />;
   if (name === "request_permissions") return <ShieldQuestionIcon />;
-  if (name === "run_shell" || name === "read_tool_output") return <ShellIcon />;
+  if (["run_shell", "run_remote_shell", "read_tool_output"].includes(name)) return <ShellIcon />;
   if (name === "list_files") return <FileListIcon />;
   if (["read_file", "read_file_range"].includes(name)) return <FileReadIcon />;
   if (name === "view_image") return <ImageIcon />;

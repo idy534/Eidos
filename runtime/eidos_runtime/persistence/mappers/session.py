@@ -99,6 +99,7 @@ def session_from_row(row: RowValues | Mapping[str, object]) -> Session:
             forked_from=(SessionForkSource.model_validate_json(values.text("fork_source_json"))
                          if "fork_source_json" in row.keys() and row["fork_source_json"] is not None else None),
             workspace_root=workspace_root,
+            remote_connection_id=values.optional_text("remote_connection_id") if "remote_connection_id" in row.keys() else None,
             execution_mode=execution_mode,
             worktree_id=worktree_id,
             associated_worktree_id=associated_worktree_id,
@@ -142,6 +143,7 @@ def session_from_legacy_dict(value: object) -> Session:
         "project_id": reader.optional_text("projectId") if "projectId" in value else None,
         "workspace_roots_json": json.dumps(roots_value),
         "workspace_root": reader.text("workspaceRoot"),
+        "remote_connection_id": reader.optional_text("remoteConnectionId") if "remoteConnectionId" in value else None,
         "worktree_id": (
             reader.optional_text("worktreeId")
             if "worktreeId" in value
@@ -260,6 +262,8 @@ def session_to_operation_dict(session: Session) -> dict[str, object]:
     if session.associated_worktree_id is not None:
         value["associatedWorktreeId"] = session.associated_worktree_id
     value["executionMode"] = session.execution_mode.value
+    if session.remote_connection_id is not None:
+        value["remoteConnectionId"] = session.remote_connection_id
     return value
 
 

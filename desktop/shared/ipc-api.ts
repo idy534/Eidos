@@ -2,6 +2,9 @@ import type { QoderConnectionRequest, QoderConnectionState } from "./qoder.js";
 import type { KeepAwakeSettings } from "./keep-awake.js";
 import type { ProjectUpdateRequest, ProjectCreateFoldersRequest, GitWorkspaceRequest, GitWorkspaceContract, ProjectGitContextBinding } from "./project-workspaces.js";
 import type { ResourceCleanupResponse, ResourceStatus, ResourceRetryRequest, ResourceRetryResponse } from "./managed-resources.js";
+import type {
+  RemoteConnectionAddRequest, RemoteConnectionRequest, RemoteConnectionsResponse, RemoteConnectionTestResponse,
+} from "./remote-connections.js";
 import type { ShellEnvironmentReadRequest, ShellEnvironmentRefreshRequest, ShellEnvironmentSaveRequest, ShellEnvironmentResponse } from "./shell-environment.js";
 import type { GuardrailsReadRequest, GuardrailsSaveRequest, GuardrailsResponse } from "./guardrails.js";
 import type { PersonalizationReadRequest, PersonalizationSaveRequest, PersonalizationResponse } from "./personalization.js";
@@ -102,6 +105,10 @@ export interface EidosRuntimeAPI {
   readWorkspaceFileForFind(request: import("./search.js").FileFindRequest): Promise<WorkspaceFilePreview>;
   searchSessions(request: import("./search.js").SearchRequest): Promise<import("./search.js").SearchResponse>;
   readSessionAround(request: import("./search.js").ReadAroundRequest): Promise<SessionSnapshot>;
+  listRemoteConnections(): Promise<RemoteConnectionsResponse>;
+  addRemoteConnection(request: RemoteConnectionAddRequest): Promise<RemoteConnectionsResponse>;
+  removeRemoteConnection(request: RemoteConnectionRequest): Promise<RemoteConnectionsResponse>;
+  testRemoteConnection(request: RemoteConnectionRequest): Promise<RemoteConnectionTestResponse>;
   readShellEnvironment(request?: ShellEnvironmentReadRequest): Promise<ShellEnvironmentResponse>;
   readGuardrails(request?: GuardrailsReadRequest): Promise<GuardrailsResponse>;
   saveGuardrails(request: GuardrailsSaveRequest): Promise<GuardrailsResponse>;
@@ -211,6 +218,7 @@ export interface EidosRuntimeAPI {
     options?: {
       projectId?: string;
       workspaceNameHint?: string;
+      remoteConnectionId?: string;
       executionMode?: "local" | "worktree";
       baseRef?: string;
       includeLocalChanges?: boolean;
@@ -374,13 +382,15 @@ export interface EidosRuntimeAPI {
     approvalMode?: ApprovalMode,
     references?: string[],
     planning?: RunPlanningOptions,
+    remoteFullAccessConnectionId?: string,
   ): Promise<Run>;
   cancelRun(runId: string): Promise<Run>;
   resumeRun(runId: string): Promise<Run>;
   readContextUsage(runId: string): Promise<ContextUsage | null>;
   readContextDetails(runId: string): Promise<ContextDetails>;
   requestContextCompaction(runId: string): Promise<ContextCompactionRecord>;
-  reviseRun(sourceRunId: string, userInput?: string, references?: string[], approvalMode?: ApprovalMode): Promise<RunRevisionResult>;
+  reviseRun(sourceRunId: string, userInput?: string, references?: string[], approvalMode?: ApprovalMode,
+    remoteFullAccessConnectionId?: string): Promise<RunRevisionResult>;
 
   // Response actions
   readResponseActionState(sessionId: string): Promise<ResponseActionState>;

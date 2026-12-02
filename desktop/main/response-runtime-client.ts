@@ -33,6 +33,7 @@ declare module "./runtime-client.js" {
       references?: string[],
       approvalMode?: ApprovalMode,
       fullAccessConfirmation?: "full-access-v1",
+      remoteFullAccessConnectionId?: string,
     ): Promise<RunRevisionResult>;
   }
 }
@@ -71,6 +72,7 @@ RuntimeClient.prototype.reviseRun = function reviseRun(
   references?: string[],
   approvalMode?: ApprovalMode,
   fullAccessConfirmation?: "full-access-v1",
+  remoteFullAccessConnectionId?: string,
 ): Promise<RunRevisionResult> {
   return requestBoundary(this).validatedRequest(
     "run/revise",
@@ -80,6 +82,7 @@ RuntimeClient.prototype.reviseRun = function reviseRun(
       ...(references === undefined ? {} : { references }),
       ...(approvalMode === undefined ? {} : { approvalMode }),
       ...(fullAccessConfirmation === undefined ? {} : { fullAccessConfirmation }),
+      ...(remoteFullAccessConnectionId === undefined ? {} : { remoteFullAccessConnectionId }),
       operationId,
     },
     isRunRevisionResult,

@@ -24,6 +24,7 @@ from eidos_runtime.extensions.skill_access import (
     SkillAccess,
 )
 from eidos_runtime.extensions.skills import SkillCreation
+from eidos_runtime.infrastructure.remote_ssh import SSHCommandResult
 from eidos_runtime.file_limits import MAX_PATCH_BYTES, MAX_SKILL_FILE_BYTES
 from eidos_runtime.model.client import (
     CustomToolPayload,
@@ -37,10 +38,12 @@ from eidos_runtime.runtime.approval import (
     ApprovalCoordinator,
     ApprovalOutcome,
 )
+from eidos_runtime.tools.remote_shell import RemoteShellAdapter, RemoteShellInput, RemoteShellResultData
 from eidos_runtime.tools.web_search import WebSearchToolRuntime
 from eidos_runtime.runtime.async_kernel import (
     AsyncKernelClosedError,
     RuntimeAsyncKernel,
+    RuntimeAsyncTask,
 )
 from eidos_runtime.runtime.contracts import (
     RuntimeCancelled,
@@ -2017,6 +2020,22 @@ class EidosStateToolHandler:
         return HandlerOutcome(result, status, status)
 
 
+_REMOTE_SHELL_SUMMARIES = {
+    "ok": "Remote command exited successfully.",
+    "ssh_command_failed": "Remote command reported an unsuccessful exit.",
+    "ssh_connection_unavailable": "The SSH connection was removed.",
+    "ssh_canceled": "The SSH request was canceled.",
+    "ssh_timeout": "The SSH request timed out.",
+    "ssh_host_key_mismatch": "The server did not prove the configured SSH host key.",
+    "ssh_authentication_failed": "The SSH server rejected authentication.",
+    "ssh_disconnected": "SSH disconnected during the remote command.",
+    "ssh_exit_missing": "The SSH channel closed without a command exit report.",
+    "ssh_exec_unconfirmed": "SSH did not confirm the remote command request.",
+    "ssh_connection_failed": "The SSH connection failed before starting a command.",
+    "ssh_agent_unavailable": "No usable keys are available in the local SSH agent.",
+}
+
+
 class ToolCallRuntime:
     """Owns validated ToolCall execution for one immutable Step."""
 
@@ -2094,6 +2113,74 @@ class ToolCallRuntime:
         self.external_runtime = ExternalToolHandler(dependencies)
         self.eidos_state_runtime = EidosStateToolHandler(dependencies)
 
+
+    def invoke_remote_shell(
+        self, adapter: RemoteShellAdapter, run_id: str, item: dict[str, object],
+        call: ModelToolCall, cancel: threading.Event,
+    ) -> HandlerOutcome:
+        request = RemoteShellInput.model_validate(call.arguments)
+        target = adapter.target
+        pending = self.store.typed_runtime_repository().read_pending_approval(run_id)
+        if not adapter.is_active() and (pending is None or pending.item_id != str(item["id"])):
+            return HandlerOutcome(
+                tool_error(call.name, "ssh_connection_unavailable", "The SSH connection was removed."),
+                "failed", "failed", execution_skipped=True,
+            )
+        description = {
+            "kind": "command_execution", "summary": "批准远端 SSH 命令",
+            "command": request.command, "cwd": target.directory,
+            "timeoutSeconds": request.timeout_seconds, "networkEnabled": True,
+            "remoteTarget": target.target().model_dump(mode="json", by_alias=True),
+            "requiresHumanConfirmation": True,
+            "riskWarning": "远端命令可使用该账号的文件和网络权限。起始目录不限制访问范围。",
+        }
+        approval = self.controller.authorize_side_effect(
+            run_id=run_id, item=item, cancel=cancel,
+            prepared=PreparedToolExecution(
+                approval_description=description, transition_reason="remote_ssh_approval",
+                intent_preconditions={"remoteConnectionId": target.id, "remoteDirectory": target.directory},
+            ),
+        )
+        if approval.decision != "approve":
+            return HandlerOutcome(
+                tool_result(call.name, "declined", "user_rejected",
+                            approval.feedback or APPROVAL_REJECTION_GUIDANCE),
+                "declined", "failed",
+            )
+        if cancel.is_set():
+            raise RuntimeCancelled
+
+        def launch() -> RuntimeAsyncTask[SSHCommandResult]:
+            if cancel.is_set():
+                raise RuntimeCancelled
+            return adapter.launch(run_id, request, cancel)
+
+        task = self.controller.run_exclusive_side_effect(cancel, launch)
+        task.wait()
+        try:
+            result = task.result()
+        except Exception:
+            self.controller.mark_execution_started()
+            raise
+        if result.started:
+            self.controller.mark_execution_started()
+        code = result.code
+        outcome = "success" if code == "ok" else "interrupted" if code == "ssh_canceled" else "error"
+        if result.unknown:
+            summary = "SSH did not confirm how the remote command ended. Effects may exist. Inspect remote state before any new action."
+        else:
+            summary = _REMOTE_SHELL_SUMMARIES[code]
+        status = "completed" if outcome == "success" else "canceled" if outcome == "interrupted" else "failed"
+        return HandlerOutcome(
+            tool_result(
+                call.name, outcome, code, summary,
+                {"exitCode": result.exit_status, "termination": result.exit_signal,
+                 "stdout": result.stdout, "stderr": result.stderr, "truncated": result.output_truncated},
+                data_model=RemoteShellResultData, side_effects_may_exist=result.started,
+                reconciliation_required=result.unknown,
+            ),
+            status, status,
+        )
 
     def invoke_read(
         self, runtime: AdapterToolRuntime, run_id: str,
