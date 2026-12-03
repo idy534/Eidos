@@ -70,8 +70,10 @@ def test_custom_reasoning_overrides_catalog_and_builtin_keys_stay_required(tmp_p
     custom = configs.create(provider_id="custom", model_id="deepseek-flash", api_key="", custom=settings(reasoning=reasoning, reasoningControl="configured"))
     assert MODEL_CATALOG.reasoning_selection(custom.id, None, config=custom) == "xhigh"
     assert MODEL_CATALOG.reasoning_selection(custom.id, "none", config=custom) == "none"
+    assert MODEL_CATALOG.lightest_reasoning_selection(custom.id, config=custom) == "none"
     configs.update(custom.id, provider_id="custom", model_id="deepseek-flash", api_key="", custom=settings())
     assert MODEL_CATALOG.reasoning_selection(custom.id, None, config=configs.get(custom.id)) is None
+    assert MODEL_CATALOG.lightest_reasoning_selection(custom.id, config=configs.get(custom.id)) is None
 
 
 def test_custom_explicit_reasoning_and_legacy_null_default_normalization(tmp_path):
@@ -85,6 +87,7 @@ def test_custom_explicit_reasoning_and_legacy_null_default_normalization(tmp_pat
     assert reloaded.reasoning.selections == ("low", "high", "max")
     assert MODEL_CATALOG.reasoning_selection(created.id, None, config=reloaded) == "high"
     assert MODEL_CATALOG.reasoning_selection(created.id, "max", config=reloaded) == "max"
+    assert MODEL_CATALOG.lightest_reasoning_selection(created.id, config=reloaded) == "low"
     for unsupported in ("none", "medium"):
         with pytest.raises(ValueError, match="unsupported"):
             MODEL_CATALOG.reasoning_selection(created.id, unsupported, config=reloaded)

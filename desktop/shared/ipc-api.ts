@@ -1,5 +1,6 @@
 import type { QoderConnectionRequest, QoderConnectionState } from "./qoder.js";
 import type { KeepAwakeSettings } from "./keep-awake.js";
+import type { AppUpdateState } from "./app-update.js";
 import type { ProjectUpdateRequest, ProjectCreateFoldersRequest, GitWorkspaceRequest, GitWorkspaceContract, ProjectGitContextBinding } from "./project-workspaces.js";
 import type { ResourceCleanupResponse, ResourceStatus, ResourceRetryRequest, ResourceRetryResponse } from "./managed-resources.js";
 import type {
@@ -137,6 +138,15 @@ export interface EidosRuntimeAPI {
   restartRuntime(): Promise<RuntimeStatus>;
   readKeepAwake(): Promise<KeepAwakeSettings>;
   saveKeepAwake(settings: KeepAwakeSettings): Promise<KeepAwakeSettings>;
+
+  // Application update
+  getAppUpdateState(): Promise<AppUpdateState>;
+  checkAppUpdate(): Promise<AppUpdateState>;
+  downloadAppUpdate(): Promise<AppUpdateState>;
+  cancelAppUpdate(): Promise<AppUpdateState>;
+  installAppUpdate(): Promise<AppUpdateState>;
+  openAppUpdateRelease(): Promise<void>;
+  onAppUpdateState(callback: (state: AppUpdateState) => void): Unsubscribe;
   setThemeSource(source: "system" | "light" | "dark"): Promise<void>;
   exportDiagnostics(): Promise<boolean>;
 
@@ -364,6 +374,8 @@ export interface EidosRuntimeAPI {
   removeAgentDefinition(request: AgentDefinitionRemoveRequest): Promise<AgentCatalogResponse>;
   readAgents(sessionId: string): Promise<CollaborationState>;
   stopAgent(parentRunId: string, agentId: string): Promise<CollaborationState>;
+  readBackgroundTasks(sessionId: string, cursor?: string): Promise<import("./background-tasks.js").BackgroundTaskList>;
+  stopBackgroundTask(runId: string, toolCallId: string): Promise<import("./background-tasks.js").BackgroundTaskSummary>;
   messageAgent(request: AgentMessageFromUserRequest): Promise<CollaborationState>;
   readAgentChanges(request: AgentChangesRequest): Promise<AgentChanges>;
   discardAgentWorkspace(parentRunId: string, agentId: string): Promise<CollaborationState>;

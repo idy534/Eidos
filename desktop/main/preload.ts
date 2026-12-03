@@ -12,6 +12,7 @@ import type { AgentCatalogResponse, AgentChanges, AgentChangesRequest, AgentMess
 import type { AgentDefinitionSaveRequest, AgentDefinitionRemoveRequest } from "../shared/collaboration.generated.js";
 import type { RunPlanningOptions, PlanningReadResponse, AnswerInputRequest, UserInputRequest, PlanDocument, PlanEditRequest } from "../shared/planning.generated.js";
 import type { InputDraft, InputPrepareRequest } from "../shared/input-context.js";
+import type { AppUpdateState } from "../shared/app-update.js";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { IPC } from "../shared/index.js";
 import type { EidosRuntimeAPI, Unsubscribe } from "../shared/ipc-api.js";
@@ -101,6 +102,17 @@ const api: EidosRuntimeAPI = {
   restartRuntime: (): Promise<RuntimeStatus> => ipcRenderer.invoke(IPC.RUNTIME_RESTART),
   readKeepAwake: () => ipcRenderer.invoke(IPC.KEEP_AWAKE_READ),
   saveKeepAwake: (settings) => ipcRenderer.invoke(IPC.KEEP_AWAKE_SAVE, settings),
+  getAppUpdateState: () => ipcRenderer.invoke(IPC.APP_UPDATE_GET_STATE),
+  checkAppUpdate: () => ipcRenderer.invoke(IPC.APP_UPDATE_CHECK),
+  downloadAppUpdate: () => ipcRenderer.invoke(IPC.APP_UPDATE_DOWNLOAD),
+  cancelAppUpdate: () => ipcRenderer.invoke(IPC.APP_UPDATE_CANCEL),
+  installAppUpdate: () => ipcRenderer.invoke(IPC.APP_UPDATE_INSTALL),
+  openAppUpdateRelease: () => ipcRenderer.invoke(IPC.APP_UPDATE_OPEN_RELEASE),
+  onAppUpdateState: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: AppUpdateState) => callback(state);
+    ipcRenderer.on(IPC.APP_UPDATE_STATE_EVENT, listener);
+    return () => ipcRenderer.removeListener(IPC.APP_UPDATE_STATE_EVENT, listener);
+  },
   setThemeSource: (source) => ipcRenderer.invoke(IPC.THEME_SET_SOURCE, source),
   exportDiagnostics: (): Promise<boolean> => ipcRenderer.invoke(IPC.DIAGNOSTICS_EXPORT),
   onStatus: (callback: (status: RuntimeStatus) => void): Unsubscribe => {
@@ -425,6 +437,8 @@ const api: EidosRuntimeAPI = {
   removeAgentDefinition: (request: AgentDefinitionRemoveRequest) => ipcRenderer.invoke(IPC.AGENT_DEFINITION_REMOVE, request),
   readAgents: (sessionId: string): Promise<CollaborationState> => ipcRenderer.invoke(IPC.AGENT_READ, sessionId),
   stopAgent: (parentRunId: string, agentId: string): Promise<CollaborationState> => ipcRenderer.invoke(IPC.AGENT_STOP, parentRunId, agentId),
+  readBackgroundTasks: (sessionId: string, cursor?: string) => ipcRenderer.invoke(IPC.BACKGROUND_TASK_LIST, sessionId, cursor),
+  stopBackgroundTask: (runId: string, toolCallId: string) => ipcRenderer.invoke(IPC.BACKGROUND_TASK_STOP, runId, toolCallId),
   messageAgent: (request: AgentMessageFromUserRequest): Promise<CollaborationState> => ipcRenderer.invoke(IPC.AGENT_MESSAGE, request),
   readAgentChanges: (request: AgentChangesRequest): Promise<AgentChanges> => ipcRenderer.invoke(IPC.AGENT_CHANGES, request),
   discardAgentWorkspace: (parentRunId: string, agentId: string): Promise<CollaborationState> => ipcRenderer.invoke(IPC.AGENT_DISCARD_WORKSPACE, parentRunId, agentId),

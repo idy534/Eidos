@@ -192,8 +192,10 @@ def test_run_end_still_marks_an_interrupted_foreground_command_uncertain(tmp_pat
     session = store.create_session(str(workspace))
     run, _ = store.create_run(session["id"], "Start a long command", approval_mode="full_access")
     try:
+        # A PIPE command would continue in the background. A terminal session
+        # usually waits for input, so it stays a foreground command.
         model = ScriptedModel([
-            ModelResponse(tool_calls=(ModelToolCall("long", "run_shell", {"command": "sleep 30", "yieldTimeMs": 250}),)),
+            ModelResponse(tool_calls=(ModelToolCall("long", "run_shell", {"command": "sleep 30", "yieldTimeMs": 250, "tty": True}),)),
             ModelResponse(text="Stopped waiting"),
         ])
         RuntimeEngine(store, model, lambda _: None).run(run["id"], threading.Event())

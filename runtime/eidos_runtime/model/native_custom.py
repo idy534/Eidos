@@ -396,14 +396,16 @@ class OpenAIResponsesModelClient:
     def profile_snapshot(self) -> ModelProfileSnapshot:
         return self._profile_snapshot
 
-    def generate_title(self, user_input: str, cancel: threading.Event) -> str:
-        from eidos_runtime.model.prompts import TITLE_PROMPT, TITLE_SYSTEM_INSTRUCTIONS
+    def generate_title(
+        self, user_input: str, cancel: threading.Event, *, language: str | None = None
+    ) -> str:
+        from eidos_runtime.model.prompts import TITLE_PROMPT, title_instructions
 
         return self.complete(
             ({"type": "user", "content": TITLE_PROMPT.format(task=user_input)},),
             cancel,
             lambda _delta: None,
-            instructions=TITLE_SYSTEM_INSTRUCTIONS,
+            instructions=title_instructions(language),
             allow_tools=False,
         ).text
 

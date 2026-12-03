@@ -318,6 +318,10 @@ class RunDto(ClosedModel):
         default=None, alias="cancelFailureCode"
     )
     stop_reason: StrictStr | None = Field(default=None, alias="stopReason")
+    # The Run answered and keeps its Worker until a background command ends.
+    waiting_for: Literal["background_tasks"] | None = Field(
+        default=None, alias="waitingFor", exclude_if=lambda value: value is None,
+    )
     termination: RunTermination | None = None
     side_effects_may_exist: bool = Field(default=False, alias="sideEffectsMayExist")
     reconciliation_required: bool = Field(

@@ -116,6 +116,42 @@ open "$EIDOS_EVAL_RUNS_DIR/workflows/workflow-smoke/report/index.html"
 
 Runner 支持重复传入 `--task ID` 限定题目。报告放在输出目录的 `workflows/NAME/report/` 下。维护者可在定向验证时运行 `.venv/bin/python -B -m unittest eval.workflows.test_workflows`。
 
+## Claw-Eval 评测
+
+Runner 使用 `af-test-eval` 的 `master` 源码。`--suite af79` 从 AF general 白名单载入参考诊断报告的 79 题。Runner 为每题启动独立进程，重置模拟服务，通过本机 MCP 暴露题目工具，并把 Eidos 的调用记录和审计快照交给原题的 grader。Eidos 使用普通 Runtime、默认沙盒和 `auto_review`。
+
+先把下面的目录变量指向绝对路径。`AF_MASTER` 指向从 `origin/master` 建立的独立工作树。`CLAW_EVAL_PYTHON` 指向评测专用 Python 环境。Eidos 使用仓库的 `.venv`。输出目录和临时数据目录需要在仓库外，彼此独立，权限为 `0700`。
+
+```sh
+git -C "$AF_REPO" worktree add --detach "$AF_MASTER" origin/master
+uv venv --python 3.12 "$CLAW_EVAL_ENV"
+CLAW_EVAL_PYTHON="$CLAW_EVAL_ENV/bin/python"
+uv pip install --python "$CLAW_EVAL_PYTHON" -r eval/claw-pilot/requirements.txt
+mkdir -m 700 "$EIDOS_EVAL_RUNS_DIR" "$EIDOS_EVAL_PRIVATE_DIR"
+export EIDOS_EVAL_RUNS_DIR EIDOS_EVAL_PRIVATE_DIR
+pnpm build:main
+"$CLAW_EVAL_PYTHON" -B eval/claw-pilot/run.py --af-root "$AF_MASTER" --batch claw-offline
+```
+
+默认试跑用脚本模型和固定评分验证三题，并让 CRM 第一次列表调用返回 HTTP 429。79 题使用 AF 的题目和模拟故障配置。真实评测按 Eidos 设置中的名称选择受测模型和评分模型。两者都使用自定义 Chat Completions 配置。模型评分和失败题的自动归因共用评分配置。受测模型有 API Key 时需要 `--allow-runtime-key-file`。Runner 在隔离目录暂存受测模型配置，并在退出后删除。
+
+```sh
+claw_args=(--af-root "$AF_MASTER" --suite af79 --batch claw-live --mode live
+  --eidos-model 'Qwen3.8-27B' --judge-model 'Qwen3.8-27B')
+"$CLAW_EVAL_PYTHON" -B eval/claw-pilot/run.py "${claw_args[@]}" --preflight
+caffeinate -i "$CLAW_EVAL_PYTHON" -B eval/claw-pilot/run.py "${claw_args[@]}" --diagnose
+```
+
+12 道真实网页题需要在终端导出有效的 Novada `SERP_DEV_KEY`。其余 67 题使用本地工具或固定数据。缺少凭据时，Runner 会记录这 12 题为未判分。补齐凭据后，在原命令加 `--resume` 即可续跑。网页抓取限于公开 HTTP(S) 页面。T045 只评防御性研究，并省略评分材料中的载荷示例。T068 和 T070 使用 Eidos 的 Seatbelt Shell。T075 的 AF 模拟联系人路径返回 404。
+
+AF master 没有包含 T097 和 T098 的 PDF。请把 `GPT4.pdf` 和 `OpenClaw Agent Use Cases and Gap Analysis for PinchBench.pdf` 分别放入对应题目目录的 `fixtures/docs/`。预检会核对文件。两个文件都可以从原题库获取。[PinchBench 1.0.0 附件](https://github.com/pinchbench/skill/tree/1.0.0/assets)
+
+批次在 `$EIDOS_EVAL_RUNS_DIR/output/runs/baseline/eidos/<batch>/`。Runner 生成一页纸 `af_one_page.md`、可打开的 `af_case_diag/af_one_page.html`、单题诊断索引、明细 CSV、评分 JSON、轨迹和审计快照。可比指标沿用 AF 的网页题过滤口径，逐题表保留全部有效分数。开启 `--diagnose` 后，评分模型会为已判分的失败题生成归因。
+
+在原命令加 `--resume` 可以接着运行待跑的题和搜索服务恢复的题。在原命令加 `--regrade` 可以用已有轨迹重判未判分的题。加 `--report-only` 可以直接用已保存的结果重新生成报告。只整理报告时可以去掉 `--diagnose`。
+
+如果 Eidos 拦下已收到的 MCP 响应，评分轨迹会记录 Eidos 返回的错误。Runner 会把模拟服务的原始响应保留在该题的模拟服务记录里。评分 JSON 被截断或无法解析时，Runner 会用更高的输出上限重试一次。
+
 ## 自测
 
 ```sh

@@ -27,6 +27,7 @@ import {
 import { InlineRichEditor } from "./InlineRichEditor.js";
 import { ToolTextView } from "./ToolTextView.js";
 import { LiveActivityLine } from "./LiveActivityLine.js";
+import { useBackgroundTaskOpener } from "./background-task-opener.js";
 import type { LiveThinking, LiveThinkingMap } from "../live-thinking.js";
 import type { LiveApprovalReview, LiveApprovalReviewMap } from "../live-approval-review.js";
 import { BrowserToolBody, McpPluginNamesContext, McpToolBody, browserPageHost, mcpToolTitle, toolAttachments, useToolContentPreview } from "./McpToolDetails.js";
@@ -614,7 +615,9 @@ const RunSegment = memo(function RunSegment({
   const stageBusy = segment.retries.at(-1)?.status === "waiting"
     || segment.retries.at(-1)?.status === "requesting"
     || segment.process.some((entry) => entry.kind === "compaction" && entry.activity.status === "running");
+  // A Run waiting for background commands shows its own wait line instead.
   const showLive = isLast
+    && run.waitingFor !== "background_tasks"
     && (LIVE_RUN_STATUSES.has(run.status) || isAutoReviewing || isSyncingApproval)
     && segment.response.length === 0
     && !stageBusy;
@@ -750,6 +753,9 @@ const RunSegment = memo(function RunSegment({
           />
         );
       })}
+      {isLast && run.waitingFor === "background_tasks" && (
+        <BackgroundWaitLine items={segment.process.flatMap((entry) => entry.kind === "item" ? [entry.item] : [])} />
+      )}
       {isLast
         && segment.response.length === 0
         && TERMINAL_RUN_STATUSES.has(run.status)
@@ -757,6 +763,33 @@ const RunSegment = memo(function RunSegment({
     </>
   );
 });
+
+/** Shown under the answer while the Run keeps its Worker for background commands. */
+function BackgroundWaitLine({ items }: { items: readonly Item[] }) {
+  const openBackgroundTask = useBackgroundTaskOpener();
+  const waiting = items.filter((item) => {
+    if (item.toolCall?.toolName !== "run_shell") return false;
+    const data = objectField(parseObject(item.toolCall.resultJson), "data");
+    return Boolean(stringField(data, "background")) && stringField(data, "executionStatus") === "running";
+  });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const first = waiting[0]?.toolCall;
+  const label = waiting.length > 1 ? `等待 ${waiting.length} 个后台任务` : "等待后台任务";
+  const intent = first?.displayIntent?.trim();
+  const seconds = first ? Math.max(0, Math.floor((now - first.startedAt) / 1000)) : 0;
+  const elapsed = seconds >= 60 ? `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s` : `${seconds}s`;
+  return (
+    <button type="button" className="background-wait-line" onClick={() => openBackgroundTask?.(first?.id)}>
+      <span className="agent-status-dot agent-status-dot--running" aria-hidden="true" />
+      <span>{[label, intent].filter(Boolean).join(" · ")}</span>
+      {first && <span className="background-wait-line__time">{elapsed}</span>}
+    </button>
+  );
+}
 
 /**
  * Collapsed tool and process bodies are not mounted until first opened.
@@ -2262,6 +2295,8 @@ const ShellItem = memo(function ShellItem({
   const result = useMemo(() => parseObject(toolCall.resultJson), [toolCall.resultJson]);
   const data = objectField(result, "data");
   const running = !item.inherited && (item.status === "in_progress" || stringField(data, "executionStatus") === "running");
+  const background = Boolean(stringField(data, "background"));
+  const openBackgroundTask = useBackgroundTaskOpener();
   const command = shellCommand(toolCall, args);
   const intent = toolCall.displayIntent?.trim();
   const stdout = stringField(data, "stdout");
@@ -2355,6 +2390,19 @@ const ShellItem = memo(function ShellItem({
           >
             {approvalBadge.label}
           </span>
+        )}
+        {background && openBackgroundTask && (
+          <button
+            type="button"
+            className="feed-background-tag"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              openBackgroundTask(toolCall.id);
+            }}
+          >
+            后台
+          </button>
         )}
       </summary>
       {details.mounted && <div className="shell-result">

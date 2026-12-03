@@ -129,6 +129,19 @@
   padding-right: 0.875rem;
   overflow-x: hidden;
   overflow-y: auto;
+  transition: --scrollbar-thumb 180ms ease;
+}
+
+.sidebar nav:not(.is-scrolling) {
+  --scrollbar-thumb: transparent;
+}
+
+.sidebar nav::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+
+.sidebar nav:not(.is-scrolling)::-webkit-scrollbar-thumb:hover {
+  background: transparent;
 }
 
 .nav-label {
@@ -1003,6 +1016,9 @@
 /* Sidebar Footer & Settings Entry */
 
 .sidebar-footer {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
   margin-top: auto;
   padding-top: 0.5rem;
   border-top: 1px solid rgb(var(--ink-rgb) / 0.06);
@@ -1012,6 +1028,8 @@
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  flex: 1;
+  min-width: 0;
   width: 100%;
   border-color: transparent;
   border-radius: var(--radius-sm);
@@ -1058,6 +1076,7 @@
 @media (prefers-reduced-motion: reduce) {
   .task-indicator--spinning { animation: none; }
   .sidebar-chevron { transition: none; }
+  .sidebar nav { transition: none; }
 }
 
 :root[data-platform="windows"] .sidebar {

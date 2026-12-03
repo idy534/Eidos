@@ -7,6 +7,8 @@ export interface QuitFlowDependencies {
   hasRuntimeClient(): boolean;
   showQuitDialog(activeRunCount: number): Promise<"return_to_eidos" | "stop_and_exit">;
   onQuitCommitted?(): void;
+  /** The user dismissed the active-run dialog; any pending quit intent is withdrawn. */
+  onQuitAborted?(): void;
   cancelRun(runId: string): Promise<unknown>;
   shutdownRuntime(): Promise<unknown>;
   requestFinalQuit(): void;
@@ -95,6 +97,7 @@ export class QuitFlowController {
         if (choice === "return_to_eidos") {
           this.deps.log("info", "User chose to return to Eidos");
           this.isQuitting = false;
+          this.deps.onQuitAborted?.();
         } else {
           this.deps.log("info", "User confirmed quit with active runs", {
             activeRunCount: activeCount,
@@ -122,6 +125,7 @@ export class QuitFlowController {
           error: err instanceof Error ? err.message : String(err),
         });
         this.isQuitting = false;
+        this.deps.onQuitAborted?.();
       });
   }
 

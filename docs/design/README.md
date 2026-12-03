@@ -47,6 +47,7 @@
 
 - [实时活动行](live-activity-line-design.md)：Run 末尾的一行实时状态与思考摘要，取代“正在思考”，含 [交互设计稿](live-activity-line-mockup.html)；P1、P2 已实施。
 - [步骤清单](todo-progress-design.md)：`update_todos` 工具、上下文投影、按模型开关，以及输入框上方唯一的进度托盘，含 [交互设计稿](todo-progress-mockup.html)；P0 已实施。
+- [后台任务](background-tasks-design.html)：长 Shell 自动转入后台、结果送达模型并唤醒原 Run，以及查看运行中和已完成任务的「后台任务」面板；含交互稿与 Claude Code、Pydantic AI 的对照；已实施，当前行为见 [Agent Shell](../current/features/agent-shell.md#后台任务)。
 
 ## 文档资源
 
@@ -54,6 +55,7 @@
 
 ## 评测
 
+- [Claw-Eval 结果驱动的 Eidos 优化方案](claw-eval-improvement-plan-2026-12-03.md) 根据 79 题复核与复跑证据，给出审批、评分、长文取证和运行恢复的分级优化与验收方案。
 - [Eidos 评测程序与执行方案（macOS）](evaluation-system-design.md)：只在 macOS 上实施的评测规格，包括三档隔离通道、带答案的题库、生产协议驱动、DeepSeek Harness 一次性同模型对照、外部判分、分层运行、机制消融和分阶段实施；当前为设计方案，评测程序尚未实现。
 
 ## 缺陷与改进追踪

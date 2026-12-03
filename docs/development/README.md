@@ -101,6 +101,8 @@ F 批次启动与续跑前会检查系统 DNS 和三次无凭据的方舟 HTTP 4
 
 工具工作流评测支持合成 MCP 题集、已配置模型、重判和合并报告。开发者可以先用脚本模型运行示例。[工具工作流评测](../../eval/README.md#工具工作流评测)
 
+Claw-Eval 使用独立的 Python 环境、本机 MCP 和 Eidos Runtime。开发者可以先用脚本模型验证三题，再用 AF master 的 79 题清单、已配置的受测和评分模型生成 Claw-Eval 报告。[Claw-Eval 评测](../../eval/README.md#claw-eval-评测)
+
 ### 目标模式
 
 目标模式的 Runtime、双端协议、Renderer 和隔离 Electron 页面定向命令见[当前目标模式](../current/features/goals.md#当前范围与验证入口)。数据库升级还需验证 `test_storage_schema.py`、`test_persistence_layout.py` 和 `test_data_backup.py`。目标数据使用 Schema v52，普通启动、旧数据分库和备份恢复使用同一目标迁移。v51 的旧预算字段会在升级时移除。隔离页面可通过 `EIDOS_GOAL_SCREENSHOTS` 保存菜单、输入框标签和目标状态截图。
@@ -620,6 +622,42 @@ EIDOS_PACKAGE_SKIP_TESTS=1 pnpm package:mac
 ```text
 release/Eidos-<version>-mac-arm64-local.dmg
 ```
+
+本地模式只生成 DMG，签名要求绑定单次构建的 cdhash。这样的 App 不能接受应用内更新，也不能用来发布支持更新的版本。
+
+### 自签名发布
+
+没有 Apple Developer ID 时，发布版本使用一张固定的自签名代码签名证书。应用内更新要求新版本与已安装版本使用同一张证书签名，见 [应用内更新](../current/features/app-updates.md)。
+
+一次性准备（维护者在自己的 Mac 上执行，不要把证书或私钥放进仓库）：
+
+1. 在「钥匙串访问 → 证书助理 → 创建证书」中创建证书：身份类型选「自签名根证书」，证书类型选「代码签名」，名称用 `Eidos Release` 之类的中性名称。
+2. 打开该证书，在「信任 → 代码签名」中选「始终信任」。不信任时 `security find-identity -v -p codesigning` 不会列出它，electron-builder 也找不到它。
+3. 记下证书的 SHA-1：`security find-identity -v -p codesigning`。
+4. 把证书和私钥导出为 `.p12`，保存在密码管理器和离线备份中。私钥丢失后，已安装的用户必须手动重装一次。
+
+打包：
+
+```bash
+EIDOS_MAC_SIGN_IDENTITY=<证书 SHA-1> pnpm package:mac:selfsigned
+```
+
+该模式与本地模式执行相同的验证，`EIDOS_PACKAGE_SKIP_TESTS=1` 同样可用。它用指定证书签名，不启用 hardened runtime、notarization 和安全时间戳。自签名证书没有可信时间戳可用，关闭时间戳也避免了为每个签名文件请求一次 Apple 时间戳服务器。它还额外检查：
+
+- App 和 zip 内的 App 都通过 `codesign --verify --deep --strict`，签名要求为 `identifier "com.idy.eidos" and certificate leaf = H"<SHA-1>"`；
+- `latest-mac.yml` 声明当前版本，并列出 DMG 和 zip；
+- App 内存在 `Contents/Resources/app-update.yml`。
+
+产物：
+
+```text
+release/Eidos-<version>-mac-arm64.dmg
+release/Eidos-<version>-mac-arm64.zip
+release/Eidos-<version>-mac-arm64.zip.blockmap
+release/latest-mac.yml
+```
+
+GitHub Release 必须原名上传这四个文件，并成为 Latest Release。改名会让 `latest-mac.yml` 中的 URL 失效。
 
 ### 签名发布
 

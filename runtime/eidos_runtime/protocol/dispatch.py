@@ -56,6 +56,7 @@ BROWSER = "browser"
 # Reads of one Session: they observe writes to that Session only.
 SESSION_READS = frozenset({
     "agent/read",
+    "backgroundTask/list",
     "checkpoint/list",
     "event/list",
     "goal/get",
@@ -244,6 +245,7 @@ RUN_WRITES: Mapping[str, str] = {
     "agent/discardWorkspace": "parentRunId",
     "agent/message": "parentRunId",
     "agent/stop": "parentRunId",
+    "backgroundTask/stop": "runId",
     "context/compact": "runId",
     "run/cancel": "runId",
     "run/resume": "runId",

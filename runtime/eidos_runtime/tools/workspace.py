@@ -213,7 +213,9 @@ _RUN_SHELL_DESCRIPTION = (
     "Set cwd to start in another directory. "
     "Return output or a sessionId for ongoing interaction. "
     "Use tty=true for commands that need a terminal; PIPE is the default. "
-    "Use write_stdin to read new output or send input, and control_shell to resize or stop the command. "
+    "A PIPE command still running when run_shell returns continues in the background: Runtime delivers its result "
+    "when it exits, so do not poll it; continue with independent work or end your turn, and this Run resumes then. "
+    "Use write_stdin to send input, and control_shell to resize or stop the command. "
     "A service may run in the foreground or with &: background processes stay in the returned session "
     "until they exit, control_shell terminates them, or the Run ends. "
     "Do not detach with setsid or daemon modes; detached processes leave Run ownership. "
@@ -238,8 +240,8 @@ _BUILTIN_CONTRACTS = (
     ("search_text_wait", "Wait for additional results from a running search_text session.", "none", False, 65, "single", SearchTextWaitInput, SearchTextResultData, "search_text"),
     ("apply_patch", _APPLY_PATCH_DESCRIPTION, "workspace", False, 120, "single", ApplyPatchInput, ApplyPatchResultData, "file_change"),
     ("run_shell", _RUN_SHELL_DESCRIPTION, "shell", False, 600, "single", RunShellInput, RunShellResultData, "run_shell"),
-    ("write_stdin", "Write input to a running shell session and return recent output.", "none", False, 600, "single", WriteStdinInput, WriteStdinResultData, "run_shell"),
-    ("control_shell", "Resize a PTY, stop a command, or close PIPE stdin in this Run. PTY Ctrl-D is terminal input, not a stdin half-close.", "none", False, 600, "single", ControlShellInput, ControlShellResultData, "run_shell"),
+    ("write_stdin", "Write input to a running shell session and return recent output. Polling a background session is unnecessary; its result is delivered automatically.", "none", False, 600, "single", WriteStdinInput, WriteStdinResultData, "run_shell"),
+    ("control_shell", "Resize a PTY, stop a command, close PIPE stdin, or move a running session to the background in this Run. PTY Ctrl-D is terminal input, not a stdin half-close.", "none", False, 600, "single", ControlShellInput, ControlShellResultData, "run_shell"),
 )
 TOOL_SPECS = tuple(ToolSpec.model_validate({
     "name": name,

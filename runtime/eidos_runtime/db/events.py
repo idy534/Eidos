@@ -67,6 +67,12 @@ class TeamChangedPayload(ClosedModel):
     kind: Literal["proposal", "team", "member", "task", "message", "status"] = "team"
 
 
+class BackgroundTaskChangedPayload(ClosedModel):
+    session_id: str = Field(alias="sessionId")
+    run_id: str = Field(alias="runId")
+    tool_call_id: str = Field(alias="toolCallId")
+
+
 class SessionCreatedPayload(ClosedModel):
     session: SessionDto
 
@@ -260,6 +266,7 @@ EVENT_PAYLOADS: dict[EventType, type[ClosedModel]] = {
     EventType.BROWSER_SETTINGS_CHANGED: AutomationChangedPayload,
     EventType.GOAL_CHANGED: GoalChangedPayload,
     EventType.TEAM_CHANGED: TeamChangedPayload,
+    EventType.BACKGROUND_TASK_CHANGED: BackgroundTaskChangedPayload,
 }
 
 

@@ -54,6 +54,8 @@ from eidos_runtime.model.context_projection import (
 from eidos_runtime.context.policy import CONTINUITY_SECTION_ID, context_thresholds
 from eidos_runtime.context.summary_evidence import continuity_context
 from eidos_runtime.context.agent_evidence import build_agent_evidence, message_page_delivery
+from eidos_runtime.context.background_tasks import build_background_section
+from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
 from eidos_runtime.domain.collaboration import AgentTextPage
 from eidos_runtime.persistence.context_snapshots import ContextSnapshotRepository
 from eidos_runtime.context.repository import RunRepositoryContext
@@ -81,6 +83,8 @@ class ContextBuild(BaseModel):
     budget: ContextBudget
     facts: ContextFacts
     agent_message_ids: tuple[str, ...] = ()
+    # Background results this request carries; a successful request records them as seen.
+    background_task_ids: tuple[str, ...] = ()
     goal_sample: GoalSample | None = None
 
 
@@ -579,6 +583,14 @@ class ContextBuilder:
                 context.append(todo_context)
         if agent_evidence is not None:
             context.append(agent_evidence)
+        # Background command results change while the Run works, so they join
+        # the request tail. The section is rebuilt from SQLite every Step and
+        # therefore survives compaction.
+        background = build_background_section(
+            BackgroundTaskRepository(self.store.database).notices(run_id), time.time_ns() // 1_000_000,
+        )
+        if background is not None:
+            context.append(background)
         if team_context is not None:
             section = team_section(team_context)
             if section is not None:
@@ -743,6 +755,8 @@ class ContextBuilder:
             goal_sample=goal.sample() if goal_mode else None,
             agent_message_ids=tuple('agent-message:' + identifier for item in context
                 for identifier in item.get('agentMessageIds', []) if isinstance(identifier, str)),
+            background_task_ids=tuple('background-task:' + identifier for item in context
+                for identifier in item.get('backgroundTaskIds', []) if isinstance(identifier, str)),
         )
 
 

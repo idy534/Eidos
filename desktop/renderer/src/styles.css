@@ -8,6 +8,7 @@
 @import "./components/common.css";
 @import "./app/AppShell.css";
 @import "./components/SessionSidebar.css";
+@import "./components/AppUpdateIndicator.css";
 @import "./components/Search.css";
 @import "./components/WorkspaceExplorer.css";
 @import "./components/GitReview.css";
@@ -18,6 +19,7 @@
 @import "./components/ProjectDialogs.css";
 @import "./components/ExecutionFeed.css";
 @import "./components/LiveActivityLine.css";
+@import "./components/BackgroundTasks.css";
 @import "./components/MarkdownContent.css";
 @import "./components/MarkdownEditor.css";
 @import "./components/CodeBlock.css";

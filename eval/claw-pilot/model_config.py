@@ -1,0 +1,36 @@
+"""Read an existing Desktop model profile without writing credentials to the batch."""
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+@dataclass(frozen=True)
+class ModelProfile:
+    name: str
+    model_id: str
+    base_url: str
+    max_output_tokens: int
+    api_key: str = field(repr=False)
+
+
+def load_chat_profile(selector, *, require_tools=False):
+    path = Path.home() / ".eidos" / "models.json"
+    profiles = json.loads(path.read_text(encoding="utf-8"))
+    matches = [p for p in profiles if selector in (p.get("name"), p.get("id"))]
+    if len(matches) != 1:
+        raise ValueError(f"Eidos 模型配置需要唯一匹配 {selector}")
+    profile, = matches
+    custom = profile.get("custom") or {}
+    if custom.get("wireApi") != "chat_completions" or (require_tools and not profile.get("supportsToolCall")):
+        raise ValueError(f"{selector} 需要使用支持本次评测的 Chat Completions 配置")
+    endpoint = urlsplit(profile["url"])
+    if endpoint.scheme not in ("http", "https") or not endpoint.hostname or (
+        endpoint.username or endpoint.password or endpoint.query or endpoint.fragment
+    ):
+        raise ValueError("评测模型需要使用普通 HTTP 或 HTTPS 地址")
+    return ModelProfile(
+        profile["name"], profile["modelId"], profile["url"].rstrip("/").removesuffix("/chat/completions"),
+        custom.get("maxOutputTokens") or 8192, profile.get("apiKey") or "",
+    )

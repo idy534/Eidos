@@ -26,10 +26,10 @@ trap cleanup EXIT
 
 MODE="${1:-}"
 case "$MODE" in
-  local|release)
+  local|selfsigned|release)
     ;;
   *)
-    fail "invalid mode '$MODE'; expected local or release"
+    fail "invalid mode '$MODE'; expected local, selfsigned or release"
     ;;
 esac
 
@@ -64,6 +64,20 @@ if [[ "$MODE" == "release" ]]; then
   if [[ "${EIDOS_PACKAGE_SKIP_TESTS:-0}" == "1" ]]; then
     fail "EIDOS_PACKAGE_SKIP_TESTS=1 is not allowed for release packaging"
   fi
+fi
+
+if [[ "$MODE" == "selfsigned" ]]; then
+  # In-app updates only install a bundle signed by the same certificate as the
+  # running App, so every published build must use one pinned identity.
+  SIGN_IDENTITY="${EIDOS_MAC_SIGN_IDENTITY:-}"
+  if [[ ! "$SIGN_IDENTITY" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+    fail "EIDOS_MAC_SIGN_IDENTITY must be the 40-character SHA-1 of the Eidos release code-signing certificate"
+  fi
+  SIGN_IDENTITY="$(printf '%s' "$SIGN_IDENTITY" | tr '[:lower:]' '[:upper:]')"
+  if ! security find-identity -v -p codesigning 2>/dev/null | grep -q "$SIGN_IDENTITY"; then
+    fail "code-signing identity $SIGN_IDENTITY is not a valid identity in the keychain; import it and set its trust to Always Trust for Code Signing"
+  fi
+  SIGN_REQUIREMENT_LEAF="$(printf '%s' "$SIGN_IDENTITY" | tr '[:upper:]' '[:lower:]')"
 fi
 
 VERSION="$(node -e 'const fs = require("node:fs"); process.stdout.write(JSON.parse(fs.readFileSync("package.json", "utf8")).version);')"
@@ -140,18 +154,29 @@ if [[ "$MODE" == "local" ]]; then
     --config.mac.notarize=false \
     --config.forceCodeSigning=false \
     --config.artifactName="$ARTIFACT_NAME"
+elif [[ "$MODE" == "selfsigned" ]]; then
+  ARTIFACT_NAME="Eidos-${VERSION}-mac-arm64.dmg"
+  log "building self-signed DMG and update zip with electron-builder 26.15.3"
+  CSC_IDENTITY_AUTO_DISCOVERY=false CSC_NAME="$SIGN_IDENTITY" pnpm exec electron-builder \
+    --config electron-builder.yml \
+    --mac dmg zip \
+    --arm64 \
+    --publish never \
+    --config.mac.hardenedRuntime=false \
+    --config.mac.notarize=false \
+    --config.mac.timestamp=none \
+    --config.forceCodeSigning=true
 else
   ARTIFACT_NAME="Eidos-${VERSION}-mac-arm64.dmg"
   log "building signed and notarized release DMG with electron-builder 26.15.3"
   CSC_IDENTITY_AUTO_DISCOVERY=true pnpm exec electron-builder \
     --config electron-builder.yml \
-    --mac dmg \
+    --mac dmg zip \
     --arm64 \
     --publish never \
     --config.mac.hardenedRuntime=true \
     --config.mac.notarize=true \
-    --config.forceCodeSigning=true \
-    --config.artifactName="$ARTIFACT_NAME"
+    --config.forceCodeSigning=true
 fi
 
 DMG_PATH="$RELEASE_DIR/$ARTIFACT_NAME"
@@ -182,12 +207,48 @@ hdiutil detach "$DMG_MOUNT" >/dev/null
 MOUNTED=0
 node "$ROOT_DIR/scripts/packaged-electron-smoke.mjs" "$COPIED_APP"
 
+verify_update_feed() {
+  local zip_name="Eidos-${VERSION}-mac-arm64.zip"
+  local feed="$RELEASE_DIR/latest-mac.yml"
+  [[ -s "$RELEASE_DIR/$zip_name" ]] || fail "expected update zip was not created: $RELEASE_DIR/$zip_name"
+  [[ -s "$RELEASE_DIR/$zip_name.blockmap" ]] || fail "expected update blockmap was not created: $zip_name.blockmap"
+  [[ -s "$feed" ]] || fail "expected update feed was not created: $feed"
+  grep -qx "version: $VERSION" "$feed" || fail "latest-mac.yml does not declare version $VERSION"
+  grep -q "url: $zip_name\$" "$feed" || fail "latest-mac.yml does not list $zip_name"
+  grep -q "url: $ARTIFACT_NAME\$" "$feed" || fail "latest-mac.yml does not list $ARTIFACT_NAME"
+  [[ -s "$APP_PATH/Contents/Resources/app-update.yml" ]] || fail "Eidos.app is missing Contents/Resources/app-update.yml"
+}
+
+verify_designated_requirement() {
+  local app="$1"
+  local requirement
+  requirement="$(codesign -d -r- "$app" 2>&1)"
+  if ! printf '%s\n' "$requirement" | grep -Eq "^designated => identifier \"com\.idy\.eidos\" and certificate leaf = H\"$SIGN_REQUIREMENT_LEAF\"\$"; then
+    printf '%s\n' "$requirement" >&2
+    fail "$app is not pinned to certificate $SIGN_IDENTITY; in-app updates would reject it"
+  fi
+}
+
+if [[ "$MODE" == "selfsigned" ]]; then
+  log "verifying the self-signed App, its update zip and the update feed"
+  codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+  verify_designated_requirement "$APP_PATH"
+  verify_update_feed
+  ZIP_CHECK="$PACKAGE_TEMP_ROOT/zip-check"
+  mkdir -p "$ZIP_CHECK"
+  ditto -x -k "$RELEASE_DIR/Eidos-${VERSION}-mac-arm64.zip" "$ZIP_CHECK"
+  [[ -d "$ZIP_CHECK/Eidos.app" ]] || fail "update zip does not contain Eidos.app at its root"
+  codesign --verify --deep --strict "$ZIP_CHECK/Eidos.app"
+  verify_designated_requirement "$ZIP_CHECK/Eidos.app"
+fi
+
 if [[ "$MODE" == "release" ]]; then
   log "verifying signed release App and stapled artifacts"
   codesign --verify --deep --strict --verbose=2 "$APP_PATH"
   spctl --assess --type execute --verbose=2 "$APP_PATH"
   xcrun stapler validate "$APP_PATH"
   xcrun stapler validate "$DMG_PATH"
+  verify_update_feed
 fi
 
 APP_ABSOLUTE_PATH="$(cd -- "$(dirname -- "$APP_PATH")" && pwd -P)/$(basename -- "$APP_PATH")"

@@ -30,6 +30,10 @@ import { isSidebarPinsResponse } from "../shared/sidebar.js";
 import { isAutomationResponse, isAutomationOrigin, type AutomationExecuteRequest, type AutomationHistoryRequest, type AutomationRunNowRequest, type AutomationResponse } from "../shared/automation.js";
 import { isGoalView, isGoalChangedNotice, isGoalRunOrigin, type GoalRequest, type GoalView } from "../shared/goals.js";
 import { isTeamChangedNotice, isTeamRequest, isTeamResponse, isTeamRunOrigin, type TeamMethods } from "../shared/teams.js";
+import {
+  isBackgroundTaskChangedNotice, isBackgroundTaskList, isBackgroundTaskSummary,
+  type BackgroundTaskList, type BackgroundTaskSummary,
+} from "../shared/background-tasks.js";
 import { isQueuedRunChangeResponse, isQueuedRunListResponse } from "../shared/queued-runs.js";
 import type { QueuedRunChangeResponse, QueuedRunDeleteRequest, QueuedRunSteerRequest, QueuedRunUpdateRequest, QueuedRunListRequest, QueuedRunListResponse } from "../shared/queued-runs.js";
 import type { SidebarPinsResponse, SidebarSetPinnedRequest } from "../shared/sidebar.js";
@@ -1258,6 +1262,12 @@ export class RuntimeClient {
   stopAgent(parentRunId: string, agentId: string): Promise<CollaborationState> {
     return this.validatedRequest("agent/stop", { parentRunId, agentId }, isCollaborationState);
   }
+  readBackgroundTasks(sessionId: string, cursor?: string): Promise<BackgroundTaskList> {
+    return this.validatedRequest("backgroundTask/list", cursor === undefined ? { sessionId } : { sessionId, cursor }, isBackgroundTaskList);
+  }
+  stopBackgroundTask(runId: string, toolCallId: string): Promise<BackgroundTaskSummary> {
+    return this.validatedRequest("backgroundTask/stop", { runId, toolCallId }, isBackgroundTaskSummary);
+  }
   messageAgent(request: AgentMessageFromUserRequest): Promise<CollaborationState> {
     return this.validatedRequest("agent/message", { ...request }, isCollaborationState);
   }
@@ -1827,6 +1837,7 @@ function isNotification(value: unknown): value is RuntimeNotification {
   const params = value.params;
   if (value.method === "goal/updated") return isGoalChangedNotice(params);
   if (value.method === "team/updated") return isTeamChangedNotice(params);
+  if (value.method === "backgroundTask/changed") return isBackgroundTaskChangedNotice(params);
   if (value.method === "memory/changed") {
     return isMemoryChangedNotice(params);
   }
@@ -2681,6 +2692,7 @@ function isRun(value: unknown): value is Run {
       "cancelCompletedAt",
       "cancelFailureCode",
       "stopReason",
+      "waitingFor",
       "termination",
       "sideEffectsMayExist",
       "reconciliationRequired",
@@ -2746,6 +2758,7 @@ function isRun(value: unknown): value is Run {
       || typeof value.cancelFailureCode === "string"
     )
     && (value.stopReason === undefined || typeof value.stopReason === "string")
+    && (value.waitingFor === undefined || value.waitingFor === "background_tasks")
     && (value.termination === undefined || isRunTermination(value.termination))
     && (value.sideEffectsMayExist === undefined || typeof value.sideEffectsMayExist === "boolean")
     && (value.reconciliationRequired === undefined || typeof value.reconciliationRequired === "boolean")

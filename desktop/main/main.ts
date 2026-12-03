@@ -18,11 +18,12 @@ import { isSearchRequest, isReadAroundRequest, isFileFindRequest } from "../shar
 import { isSidebarSetPinnedRequest } from "../shared/sidebar.js";
 import { isQueuedRunSteerRequest, isQueuedRunDeleteRequest, isQueuedRunUpdateRequest, isQueuedRunListRequest } from "../shared/queued-runs.js";
 import type { RunPlanningOptions } from "../shared/planning.generated.js";
-import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, shell as electronShell, Tray } from "electron";
-import { existsSync } from "node:fs";
+import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, powerMonitor, powerSaveBlocker, screen, shell as electronShell, Tray } from "electron";
+import electronUpdater from "electron-updater";
+import { constants as fsConstants, existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { realpath, stat, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { access, realpath, stat, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { clipboardFilePaths, MAX_PASTED_IMAGE_BYTES, readPastedImageFile, windowsClipboardFilePaths } from "./clipboard-image.js";
 import os from "node:os";
 import { isInputPrepareRequest, isInputDraft } from "../shared/input-context.js";
@@ -36,6 +37,13 @@ import { clearRuntimeState, trackApprovalWait, updateActiveRunProjection, type R
 import { KeepAwakeController, loadKeepAwakePreference, parseKeepAwakeSaveInput, saveKeepAwakePreference } from "./keep-awake.js";
 import { desktopLogDirectory, exportDiagnosticBundle, RotatingFileLogger } from "./app-logger.js";
 import { restoreDataBackup } from "./data-restore.js";
+import {
+  AppUpdateController,
+  hasStableSigningRequirement,
+  isReadOnlyAppLocation,
+  type AppUpdaterPort,
+} from "./app-update.js";
+import type { AppUpdateManualReason, AppUpdateState } from "../shared/app-update.js";
 import { isMcpToolsRequest } from "../shared/mcp-details.js";
 import {
   PLAYWRIGHT_EXTENSION_STORE_URL, isBrowserExtensionTokenRequest, isBrowserGrantRevokeRequest, isBrowserStatusRequest,
@@ -178,12 +186,14 @@ const quitFlowDeps: QuitFlowDependencies = {
     const window = BrowserWindow.getAllWindows()[0];
     const options: Electron.MessageBoxOptions = {
       type: "question",
-      buttons: ["返回 Eidos", "停止任务并退出"],
+      buttons: ["返回 Eidos", updateInstallRequested ? "停止任务并更新" : "停止任务并退出"],
       defaultId: 0,
       cancelId: 0,
-      title: "退出 Eidos",
+      title: updateInstallRequested ? "重启并更新 Eidos" : "退出 Eidos",
       message: "当前有任务正在执行",
-      detail: `有 ${activeCount} 个活动任务正在运行。\n退出前将请求取消这些任务，数据可能不完整。`,
+      detail: updateInstallRequested
+        ? `有 ${activeCount} 个活动任务正在运行。\n更新前将请求取消这些任务，数据可能不完整。`
+        : `有 ${activeCount} 个活动任务正在运行。\n退出前将请求取消这些任务，数据可能不完整。`,
     };
     const { response } = window
       ? await dialog.showMessageBox(window, options)
@@ -197,6 +207,7 @@ const quitFlowDeps: QuitFlowDependencies = {
     }
   },
   onQuitCommitted: () => {
+    appUpdate.stop();
     keepAwake.dispose();
     // Drop UI-side pending approval entries without sending synthetic reject
     // decisions; Runtime's run/cancel and supervisor.shutdown settle them as canceled.
@@ -224,12 +235,104 @@ const quitFlowDeps: QuitFlowDependencies = {
     }
   },
   requestFinalQuit: () => {
+    if (updateInstallRequested) {
+      try {
+        appUpdate.quitAndInstall();
+        return;
+      } catch (error) {
+        // Squirrel.Mac still installs a staged update on a plain quit.
+        log("error", "update", "Restart to install failed; quitting instead", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     app.quit();
+  },
+  onQuitAborted: () => {
+    updateInstallRequested = false;
   },
   log: (level, message, meta) => log(level, "quit", message, meta),
 };
 
 const quitFlowController = new QuitFlowController(activeRunProjection, quitFlowDeps);
+
+// ---------------------------------------------------------------------------
+// Application updates (macOS, packaged builds only)
+// ---------------------------------------------------------------------------
+
+let updateInstallRequested = false;
+
+function electronUpdaterPort(): AppUpdaterPort {
+  const updater = electronUpdater.autoUpdater;
+  updater.autoDownload = false;
+  updater.autoInstallOnAppQuit = true;
+  updater.allowPrerelease = false;
+  updater.allowDowngrade = false;
+  updater.logger = {
+    info: (message?: unknown) => log("info", "update", String(message)),
+    warn: (message?: unknown) => log("warn", "update", String(message)),
+    error: (message?: unknown) => log("error", "update", String(message)),
+  };
+  return {
+    checkForUpdates: () => updater.checkForUpdates(),
+    downloadUpdate: (token) => updater.downloadUpdate(token as InstanceType<typeof electronUpdater.CancellationToken>),
+    quitAndInstall: () => updater.quitAndInstall(),
+    onDownloadProgress: (listener) => { updater.on("download-progress", listener); },
+    onNativeDownloaded: (listener) => { nativeAutoUpdater.on("update-downloaded", listener); },
+    onNativeError: (listener) => { nativeAutoUpdater.on("error", listener); },
+  };
+}
+
+async function appUpdateEligibility(): Promise<"ok" | AppUpdateManualReason> {
+  // .../Eidos.app/Contents/MacOS/Eidos → .../Eidos.app
+  const bundle = path.resolve(path.dirname(app.getPath("exe")), "..", "..");
+  if (isReadOnlyAppLocation(bundle)) return "read_only_location";
+  try {
+    await access(path.dirname(bundle), fsConstants.W_OK);
+    await access(bundle, fsConstants.W_OK);
+  } catch {
+    return "read_only_location";
+  }
+  try {
+    const { stdout, stderr } = await execFileAsync("/usr/bin/codesign", ["-d", "-r-", bundle], {
+      timeout: 10_000,
+      maxBuffer: 64 * 1024,
+    });
+    return hasStableSigningRequirement(`${stdout}\n${stderr}`) ? "ok" : "unsigned_build";
+  } catch {
+    return "unsigned_build";
+  }
+}
+
+function publishAppUpdateState(state: AppUpdateState): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+      window.webContents.send(IPC.APP_UPDATE_STATE_EVENT, state);
+    }
+  }
+}
+
+function requestUpdateInstall(): void {
+  updateInstallRequested = true;
+  if (!runtimeClient) {
+    // No Runtime means QuitFlowController lets the quit through without calling requestFinalQuit.
+    appUpdate.quitAndInstall();
+    return;
+  }
+  app.quit();
+}
+
+const appUpdate = new AppUpdateController({
+  enabled: app.isPackaged && process.platform === "darwin" && process.env.EIDOS_DISABLE_UPDATE_CHECK !== "1",
+  currentVersion: app.getVersion(),
+  updater: electronUpdaterPort,
+  createCancellation: () => new electronUpdater.CancellationToken(),
+  installEligibility: appUpdateEligibility,
+  requestInstall: requestUpdateInstall,
+  openExternal: (url) => electronShell.openExternal(url),
+  publish: publishAppUpdateState,
+  log: (level, message, meta) => log(level, "update", message, meta),
+});
 
 // ---------------------------------------------------------------------------
 // IPC helpers
@@ -789,6 +892,32 @@ handleIpc(IPC.KEEP_AWAKE_SAVE, (event, input: unknown) => {
   saveKeepAwakePreference(desktopPreferencesPath(), enabled);
   keepAwake.setEnabled(enabled);
   return { enabled: keepAwake.isEnabled() };
+});
+handleIpc(IPC.APP_UPDATE_GET_STATE, (event) => {
+  inputOwner(event);
+  return appUpdate.getState();
+});
+handleIpc(IPC.APP_UPDATE_CHECK, (event) => {
+  inputOwner(event);
+  return appUpdate.check({ background: false });
+});
+handleIpc(IPC.APP_UPDATE_DOWNLOAD, (event) => {
+  inputOwner(event);
+  // The download outlives this request; progress arrives through APP_UPDATE_STATE_EVENT.
+  void appUpdate.download();
+  return appUpdate.getState();
+});
+handleIpc(IPC.APP_UPDATE_CANCEL, (event) => {
+  inputOwner(event);
+  return appUpdate.cancelDownload();
+});
+handleIpc(IPC.APP_UPDATE_INSTALL, (event) => {
+  inputOwner(event);
+  return appUpdate.install();
+});
+handleIpc(IPC.APP_UPDATE_OPEN_RELEASE, async (event) => {
+  inputOwner(event);
+  await appUpdate.openReleasePage();
 });
 handleIpc(IPC.THEME_SET_SOURCE, (event, input: unknown) => {
   inputOwner(event);
@@ -1778,6 +1907,15 @@ handleIpc(IPC.AGENT_STOP, (event, parentRunId: unknown, agentId: unknown) => {
   inputOwner(event);
   return clientOrThrow().stopAgent(inputKey(parentRunId), inputKey(agentId));
 });
+handleIpc(IPC.BACKGROUND_TASK_LIST, (event, sessionId: unknown, cursor: unknown) => {
+  inputOwner(event);
+  if (cursor !== undefined && (typeof cursor !== "string" || !cursor || cursor.length > 64)) throw new Error("Invalid background task cursor.");
+  return clientOrThrow().readBackgroundTasks(inputKey(sessionId), cursor);
+});
+handleIpc(IPC.BACKGROUND_TASK_STOP, (event, runId: unknown, toolCallId: unknown) => {
+  inputOwner(event);
+  return clientOrThrow().stopBackgroundTask(inputKey(runId), inputKey(toolCallId));
+});
 handleIpc(IPC.AGENT_MESSAGE, (event, request: unknown) => {
   inputOwner(event);
   if (!isAgentMessageFromUserRequest(request)) throw new Error("Invalid agent message request.");
@@ -2242,6 +2380,7 @@ if (!hasSingleInstanceLock) {
     powerMonitor.on("resume", () => {
       if (quitFlowController.getState().quitCommitted) return;
       void runtimeClient?.refreshAutomationSchedule().catch(() => undefined);
+      void appUpdate.check({ background: true });
     });
     artifactPreview.install();
     buildMenu();
@@ -2249,6 +2388,7 @@ if (!hasSingleInstanceLock) {
     keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
     createWindow();
     void startRuntime();
+    appUpdate.start();
 
     app.on("activate", () => {
       if (!quitFlowController.getState().quitCommitted && BrowserWindow.getAllWindows().length === 0) {

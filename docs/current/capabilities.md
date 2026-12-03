@@ -298,6 +298,8 @@ Non-Git Project 不提供 Git status、Git diff、Managed Worktree 或 Git-based
 - Runtime 会投影未决 Intent 的对账来源。未知结果不设核验门；有效 Shell 空输入等待保持中性。系统不会通过删除缓存、申请新权限或换一条命令解除未知 Shell Intent。
 
 - Agent Shell 同时支持 PIPE 和可选 PTY。`run_shell(tty=true)` 提供控制终端，`control_shell` 提供尺寸调整、停止和 PIPE EOF。PTY 合并 stdout/stderr；Runtime 保持原有权限和恢复规则。工具示例和限制见 [Agent Shell](features/agent-shell.md)。
+- 长 Shell 可以转为后台任务：PIPE 命令到 `yieldTimeMs` 仍在运行时自动转入，模型也可以用 `runInBackground` 直接在后台启动，或用 `control_shell` 的 `background` 转入运行中的会话。结果作为上下文末尾的来源标注区块送达模型，成功请求后才算送达。模型可以并行继续其他工作；它结束本轮时，Run 保留 Worker 等待，命令结束、用户引导、子任务结果或取消会唤醒同一个 Run。任务仍属于启动它的 Run，Runtime 重启后结果记为未知、不接回进程。具体规则见 [Agent Shell](features/agent-shell.md#后台任务)。
+- Desktop 的 Workspace Dock 在会话有后台任务时提供“后台任务”工具：按本轮和更早分组，运行中的在前，可按全部、运行中、已完成筛选；详情显示命令、目录、开始时间、时长、结果、模型是否已收到、来源和输出，运行中的任务可以停止，也可以在对话中定位。环境信息浮层列出运行中的任务和最近 2 条已完成任务，有运行中任务时入口图标显示圆点。Feed 的后台 Shell 行带“后台”标记；Run 等待后台任务时，回答下方显示“等待后台任务 · 说明 · 已运行时长”，点击打开面板。等待期间发送的消息进入队列后会自动引导当前 Run 并立即唤醒它，后台任务继续运行。
 - `HostShellResolver` 先使用账户 login shell，再使用 `SHELL`，最后使用 `/bin/zsh`、`/bin/bash`、`/bin/sh`。Resolver 只接受有效的绝对可执行 shell 路径。
 - `ShellEnvironmentSnapshotProvider` 按 shell executable、canonical cwd、capture launch identity 和环境策略标识缓存 `-lc` 环境捕获。缓存最多 64 项，捕获失败的回退结果只复用 1 秒。默认 attempt 会在同一个 effective Seatbelt 边界内运行 trusted capture script。捕获使用 NUL 分隔格式，限制为 10 秒和 512 KiB。
 - 普通 `run_shell` 命令使用 resolved shell 的 `-c`。Snapshot 捕获失败时使用 sanitized parent environment，并记录有界的稳定 warning。Snapshot 不恢复 aliases、functions 或其他 shell state。
