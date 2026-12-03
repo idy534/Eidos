@@ -4,7 +4,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 // A bounded loopback test fixture. The production Runtime owns all client
 // behavior, including parsing the provider response and dispatching tools.
-export async function withLocalModel(script, exercise, { rateLimited = false, disconnectAfterMs = 0, disconnectCount = Infinity } = {}) {
+export async function withLocalModel(script, exercise, { rateLimited = false, disconnectAfterMs = 0, disconnectCount = Infinity,
+  finalText = "Script finished.", approveMockActions = false } = {}) {
   const modelId = "eval-local-script";
   const server = createServer(async (request, response) => {
     try {
@@ -37,10 +38,13 @@ export async function withLocalModel(script, exercise, { rateLimited = false, di
         return;
       }
       const results = new Set((payload.messages ?? []).filter(message => message.role === "tool").map(message => message.tool_call_id));
-      const next = advertised.size ? script.find(action => !results.has(action.id)) : null;
+      const approval = approveMockActions && advertised.size === 1 && advertised.has("submit_approval_assessment");
+      const next = approval ? { id: "fixture-review", name: "submit_approval_assessment", args: {
+        outcome: "allow", risk: "low", rationale: "The task authorizes this action on the isolated mock service.",
+      } } : advertised.size ? script.find(action => !results.has(action.id)) : null;
       if (next && !advertised.has(next.name)) throw new Error("fixture tool was not advertised");
       const toolCalls = next ? [{ id: next.id, type: "function", function: { name: next.name, arguments: JSON.stringify(next.args) } }] : undefined;
-      const result = next ? { role: "assistant", content: null, tool_calls: toolCalls } : { role: "assistant", content: "Script finished." };
+      const result = next ? { role: "assistant", content: null, tool_calls: toolCalls } : { role: "assistant", content: finalText };
       const finish = next ? "tool_calls" : "stop";
       const base = { id: "chatcmpl-eval-fixture", model: modelId, created: Math.floor(Date.now() / 1000) };
       if (payload.stream) {
@@ -67,7 +71,7 @@ export async function withLocalModel(script, exercise, { rateLimited = false, di
       model: { provider: "custom", modelId, custom: { providerId: "EvalLocal", providerName: "Local fixture",
         name: "Scripted local fixture", baseUrl, wireApi: "chat_completions", contextWindowTokens: 65536, maxOutputTokens: 1024,
         outputTokenField: "max_tokens", supportsToolCall: true, supportsImages: false, reasoningControl: "unsupported" } },
-      approvalMode: "manual", approvalResponsePolicy: "reject_escalations", shellEnvironmentPolicy: "core",
+      approvalMode: approveMockActions ? "auto_review" : "manual", approvalResponsePolicy: "reject_escalations", shellEnvironmentPolicy: "core",
     });
   } finally {
     server.closeAllConnections();

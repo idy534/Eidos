@@ -97,7 +97,7 @@ async function withJudge(roots, material, config, signal, action) {
     const env = isolatedEnvironment(work, work);
     const upstream = await upstreamPrompts(prepared.python, env, material.fixture);
     const request = path.join(work, "request.json");
-    const judge = path.join(evalRoot, "lib", "judge-request.py");
+    const judge = path.join(evalRoot, "lib", "judge_request.py");
     const send = (problem, answer, date) => async criterion => {
       const input = renderJudgePrompt(upstream.user_prompt_template, problem, answer, date, criterion);
       await writeJson(request, { baseUrl: config.baseUrl, modelId: config.modelId, maxOutputTokens: config.maxOutputTokens,
