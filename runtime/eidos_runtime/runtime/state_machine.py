@@ -81,6 +81,7 @@ class EventType(StrEnum):
     AUTOMATION_CHANGED = "automation.changed"
     GOAL_CHANGED = "goal.changed"
     TEAM_CHANGED = "team.changed"
+    BACKGROUND_TASK_CHANGED = "background_task.changed"
     PROJECT_UPDATED = "project.updated"
     SIDEBAR_PINS_CHANGED = "sidebar.pins_changed"
     SESSION_CREATED = "session.created"

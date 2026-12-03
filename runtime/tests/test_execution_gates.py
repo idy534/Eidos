@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -129,8 +130,10 @@ def test_successful_completion_stops_owned_shell_without_failing_run(execution, 
     e = execution
     if unknown_result:
         _uncertain(e)
+    # A terminal session stays in the foreground; a PIPE command would move
+    # to the background and keep the Run waiting.
     result = _execute(e, (
-        ModelToolCall("owned-shell", "run_shell", {"command": "sleep 30", "yieldTimeMs": 250}),
+        ModelToolCall("owned-shell", "run_shell", {"command": "sleep 30", "yieldTimeMs": 250, "tty": True}),
     ), threading.Event())
     assert not result.error_fingerprints, _results(e)
     command = next(item for item in e.store.read_session_snapshot(e.run["sessionId"])["items"]
@@ -243,6 +246,22 @@ def test_wait_tool_timeout_does_not_suspend_or_kill_its_shell(execution):
     model_result = json.loads(e.store.connection.execute(
         "SELECT model_result_json FROM tool_calls WHERE tool_name='wait_agents'").fetchone()[0])
     assert model_result["data"]["wait"] == {"reason": "timeout", "pendingAgentIds": [agent.id for agent in agents]}
+
+
+def test_wait_tool_returns_when_a_background_command_ends(execution):
+    e = execution
+    agents = _spawn(e)
+    result = _execute(e, (
+        ModelToolCall("build", "run_shell", {"command": "sleep 1; echo built", "yieldTimeMs": 250}),
+    ), threading.Event())
+    assert not result.error_fingerprints, _results(e)
+    started = time.monotonic()
+    result = _execute(e, (ModelToolCall("wait", "wait_agents", {"timeoutMs": 60000}),), threading.Event())
+    assert not result.error_fingerprints, _results(e)
+    assert time.monotonic() - started < 30
+    model_result = json.loads(e.store.connection.execute(
+        "SELECT model_result_json FROM tool_calls WHERE tool_name='wait_agents'").fetchone()[0])
+    assert model_result["data"]["wait"] == {"reason": "background_task", "pendingAgentIds": [agents[0].id]}
 
 
 def test_resource_owning_wait_returns_for_input_unless_its_loop_cannot_consume_it(execution):

@@ -93,6 +93,10 @@ def recover_runtime_facts(connection: sqlite3.Connection) -> None:
         connection.execute("UPDATE hook_invocations SET completion_event_id=? "
             "WHERE run_id=? AND status='unknown' AND completion_event_id IS NULL", (event["eventId"], row["run_id"]))
     _recover_completed_shell_cleanup(connection, now)
+    # Background commands belonged to the previous Worker and are not
+    # reattached. Their Shell results become unknown below; observed_at stays
+    # empty so a continued Run still receives that result.
+    connection.execute("UPDATE runs SET waiting_for = NULL WHERE waiting_for IS NOT NULL")
     from eidos_runtime.persistence.automation_recovery import recover_automation_results
     recover_automation_results(connection, now)
     legacy_paused = connection.execute(

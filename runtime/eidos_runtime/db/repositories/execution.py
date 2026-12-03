@@ -1642,6 +1642,10 @@ class ExecutionRepository(Repository):
                 (run_id, json.dumps(ACTIVE_STATUSES)),
             ).fetchone():
                 raise RunCompletionDeferred("active_children")
+            from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
+            if BackgroundTaskRepository.has_undelivered_in_connection(connection, run_id):
+                # A background command ended after the context of this answer.
+                raise RunCompletionDeferred("background_task")
             from eidos_runtime.persistence.teams import TeamRepository
             if TeamRepository.has_undelivered_in_connection(connection, run_id):
                 # Messages addressed to this team role arrived after the last context.
@@ -1996,6 +2000,10 @@ class ExecutionRepository(Repository):
                 session_id=fact["session_id"],
                 run_id=fact["run_id"],
             ))
+            events.extend(_background_task_facts(
+                connection, fact["tool_name"], str(fact["tool_call_id"]), str(fact["run_id"]),
+                str(fact["session_id"]), result, managed_running, now,
+            ))
             # An empty poll observes the original Shell intent; it does not
             # create a second uncertainty epoch for that same terminal result.
             observed_shell_origin = False
@@ -2095,6 +2103,10 @@ class ExecutionRepository(Repository):
                     session_id=fact["session_id"], run_id=fact["run_id"]))
             events.append(append_event(connection, EventType.ITEM_COMPLETED, now, {"item_id": item_id},
                 session_id=fact["session_id"], run_id=fact["run_id"]))
+            if connection.execute("SELECT 1 FROM background_tasks WHERE tool_call_id = ?", (fact["id"],)).fetchone():
+                from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
+                events.append(BackgroundTaskRepository.changed_event(
+                    connection, fact["run_id"], fact["session_id"], fact["id"], now))
         return CommittedMutation(self.read_item(item_id), tuple(events))
 
     def complete_tool_item_once_committed(
@@ -2701,3 +2713,39 @@ class ExecutionRepository(Repository):
                 run_id=fact["run_id"],
             )
         return CommittedMutation(self.read_item(item_id), (event,))
+
+
+def _background_task_facts(
+    connection: sqlite3.Connection, tool_name: str, tool_call_id: str, run_id: str,
+    session_id: str, result: dict[str, object], managed_running: bool, now: int,
+) -> list[dict[str, object]]:
+    """Background facts committed with the ToolCall result that produced them."""
+    from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
+
+    data = result.get("data")
+    if not isinstance(data, dict):
+        return []
+    events: list[dict[str, object] | None] = []
+    origin = data.get("background")
+    if tool_name == "run_shell":
+        if managed_running and origin in {"auto", "explicit"}:
+            events.append(BackgroundTaskRepository.record_in_connection(
+                connection, run_id, session_id, tool_call_id, origin, now))
+        return [event for event in events if event is not None]
+    shell_session_id = data.get("sessionId")
+    if tool_name not in {"write_stdin", "control_shell"} or not isinstance(shell_session_id, str):
+        return []
+    origin_call = BackgroundTaskRepository.shell_tool_call(connection, run_id, shell_session_id)
+    if origin_call is None:
+        return []
+    if origin == "promoted" and data.get("executionStatus") == "running":
+        events.append(BackgroundTaskRepository.record_in_connection(
+            connection, run_id, session_id, origin_call, "promoted", now))
+    # The command may still be stopping when control_shell returns.
+    if data.get("controlAction") == "terminate" and data.get("termination") in {"terminated", "running"}:
+        events.append(BackgroundTaskRepository.stopped_in_connection(
+            connection, run_id, session_id, origin_call, "model", now))
+    if data.get("executionStatus") == "exited" or data.get("backgroundProcesses") is True:
+        events.append(BackgroundTaskRepository.observe_poll_in_connection(
+            connection, run_id, session_id, shell_session_id, now))
+    return [event for event in events if event is not None]

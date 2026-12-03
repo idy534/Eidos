@@ -99,6 +99,10 @@ from eidos_runtime.application.goals import GoalApplication
 from eidos_runtime.domain.goal import GoalError, GoalView
 from eidos_runtime.persistence.goals import GoalRepository
 from eidos_runtime.protocol.goals import GoalClearRequest, GoalGetRequest, GoalRequest, GoalUpdateRequest
+from eidos_runtime.application.background_tasks import BackgroundTaskApplication
+from eidos_runtime.protocol.background_tasks import (
+    BackgroundTaskList, BackgroundTaskListRequest, BackgroundTaskStopRequest, BackgroundTaskSummary,
+)
 from eidos_runtime.domain.automation import AutomationError, AutomationResponse
 from eidos_runtime.protocol.automations import AutomationExecuteRequest, AutomationHistoryRequest, AutomationRunNowRequest, AutomationRefreshRequest
 from eidos_runtime.runtime.automation_scheduler import AutomationScheduler
@@ -1577,6 +1581,10 @@ class RuntimeServer:
              lambda _id, request: self._agent_definitions().remove(request)),
             ("agent/read", AgentReadRequest, CollaborationState,
              lambda _id, request: self.supervisor.collaboration.read_session(request.session_id)),
+            ("backgroundTask/list", BackgroundTaskListRequest, BackgroundTaskList,
+             lambda _id, request: self._background_tasks().list(request)),
+            ("backgroundTask/stop", BackgroundTaskStopRequest, BackgroundTaskSummary,
+             lambda _id, request: self._background_tasks().stop(request)),
             ("agent/stop", AgentStopRequest, CollaborationState,
              lambda _id, request: self.supervisor.collaboration.stop_from_desktop(request.parent_run_id, request.agent_id)),
             ("agent/changes", AgentChangesRequest, AgentChanges,
@@ -1862,6 +1870,7 @@ class RuntimeServer:
             "input/draftWrite",
             "planning/answer",
             "agent/stop",
+            "backgroundTask/stop",
             "agent/message",
             "agent/discardWorkspace",
             "team/confirmRoster",
@@ -2168,6 +2177,12 @@ class RuntimeServer:
                 publish=self._publish_automation_change, launch=self._launch_automation,
                 scan_text=self._scan_text)
         return self.store.automations
+
+    def _background_tasks(self) -> BackgroundTaskApplication:
+        return BackgroundTaskApplication(
+            self.store, stop_command=self.supervisor.stop_background_command,
+            publish=self.supervisor.events.publish,
+        )
 
     def _goal_request(self, request: GoalRequest) -> GoalView:
         # Each method's request type only accepts its own actions.
@@ -3078,6 +3093,16 @@ def _model_from_environment() -> ModelClient | None:
                 "evidence": [{"requirement": "返回完成状态", "proof": "隔离测试模型已返回结构化声明。"}],
             }),)),
             ModelResponse(text="目标测试已完成。"),
+        ])
+    if fixture == "background":
+        # Start a background command, end the turn, then answer once its result is delivered.
+        return ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall("fake-background-shell", "run_shell", {
+                "command": "sleep 2; echo built", "runInBackground": True,
+                "display_intent": "构建测试产物",
+            }),)),
+            ModelResponse(text="构建在后台运行，结束后继续。"),
+            ModelResponse(text="后台构建已完成。"),
         ])
     if fixture == "todos":
         return ScriptedModel([

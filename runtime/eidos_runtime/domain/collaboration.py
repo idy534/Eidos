@@ -107,7 +107,7 @@ class AgentTextPage(EidosFrozenStrictModel):
 
 
 WaitMode = Literal["all", "any"]
-WaitReason = Literal["agents_finished", "agent_message", "user_input", "timeout"]
+WaitReason = Literal["agents_finished", "agent_message", "user_input", "timeout", "background_task"]
 
 
 class WaitAgents(EidosFrozenStrictModel):

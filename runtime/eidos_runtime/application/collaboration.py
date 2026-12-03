@@ -20,6 +20,7 @@ from eidos_runtime.domain.collaboration import (
     AgentChangedFile, AgentChanges, ReviewAgentChanges, CollaborationRejected, AgentMessageRequest, AgentSummary, AgentSuspended, AgentWaitOutcome,
     CollaborationState, SpawnAgent, WaitAgents,
 )
+from eidos_runtime.domain.collaboration import ACTIVE_STATUSES
 from eidos_runtime.persistence.collaboration import CollaborationRepository
 from eidos_runtime.runtime.contracts import RuntimeCancelled
 
@@ -176,11 +177,15 @@ class CollaborationApplication:
 
     def wait(self, run_id: str, item_id: str | None, request: WaitAgents, *,
              cancel: Event | None = None, keep_worker: bool = False,
-             interruptible: bool = True) -> tuple[CollaborationState, AgentWaitOutcome]:
+             interruptible: bool = True,
+             background_arrived: Callable[[], bool] | None = None,
+             activity: Event | None = None) -> tuple[CollaborationState, AgentWaitOutcome]:
         """Wait for children, or return early for a parent message or user input.
 
         Internal loops that cannot consume messages or input pass
         interruptible=False so they do not return to the same wait at once.
+        A resource-owning wait also returns when a background command's result
+        arrives; activity wakes it as soon as a command exits.
         """
         if keep_worker:
             # A live Shell belongs to this Worker. Durable suspension would
@@ -198,10 +203,18 @@ class CollaborationApplication:
                 remaining = deadline - time.monotonic()
                 state, outcome = self.repository.inspect_wait(
                     run_id, item_id, targets, request.mode, remaining <= 0, interruptible)
+                if outcome is None and interruptible and background_arrived is not None and background_arrived():
+                    outcome = AgentWaitOutcome(reason='background_task', pending_agent_ids=[
+                        agent_id for agent_id in targets
+                        if any(agent.id == agent_id and agent.status.value in ACTIVE_STATUSES for agent in state.agents)])
                 if outcome is not None:
                     logger.info("Resource-owning agent wait finished run_id=%s reason=%s", run_id, outcome.reason)
                     return state, outcome
-                cancel.wait(min(0.1, remaining))
+                if activity is not None:
+                    activity.wait(min(0.1, max(0.0, remaining)))
+                    activity.clear()
+                else:
+                    cancel.wait(min(0.1, remaining))
         outcome = self.repository.wait(run_id, item_id, request)
         if outcome is None:
             self.publish()

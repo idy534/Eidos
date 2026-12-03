@@ -67,6 +67,11 @@ class EventProjector:
             return (self._notification("goal/updated", {"sessionId": payload["sessionId"]}),)
         if event_type == "team.changed" and isinstance(payload, dict):
             return (self._notification("team/updated", {"sessionId": payload["sessionId"]}),)
+        if event_type == "background_task.changed" and isinstance(payload, dict):
+            return (self._notification("backgroundTask/changed", {
+                "sessionId": payload["sessionId"], "runId": payload["runId"],
+                "toolCallId": payload["toolCallId"],
+            }),)
         if event_type == "browser.grant_changed" and isinstance(payload, dict):
             return (self._notification("browser/grantChanged", {
                 "sessionId": payload["sessionId"], "active": payload["active"] is True,

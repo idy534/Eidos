@@ -5,11 +5,13 @@ from eidos_runtime.infrastructure import local_files
 from eidos_runtime.memory.repository import MemoryRejected
 
 from eidos_runtime.domain.planning import PlanningSuspended
-from eidos_runtime.domain.collaboration import AgentSuspended, CollaborationState, WaitAgents
+from eidos_runtime.domain.collaboration import AgentSuspended, CollaborationRejected, CollaborationState, WaitAgents
 from eidos_runtime.db.errors import RunCompletionDeferred
 from eidos_runtime.persistence.planning import PlanningRepository
 from eidos_runtime.persistence.context_management import ContextManagementRepository
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import logging
 import json
 from pathlib import Path
@@ -64,6 +66,8 @@ from eidos_runtime.runtime.hook_lifecycle import HookLifecycle
 from eidos_runtime.domain.hooks import HookBinding, HookStopRequested
 from eidos_runtime.tools.registry import ToolConcurrencyPolicy
 from eidos_runtime.persistence.collaboration import CollaborationRepository
+from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
+from eidos_runtime.runtime.background_tasks import sync_background
 from eidos_runtime.runtime.loop_guard import (
     LoopGuard,
     context_fact_frontier_hash,
@@ -76,7 +80,7 @@ from eidos_runtime.runtime.lifecycle import (
 )
 from eidos_runtime.runtime.protocol_diagnostics import ProtocolDiagnostic, undeclared_tool_feedback
 from eidos_runtime.runtime.run_resources import RunResourceError, RunResources
-from eidos_runtime.runtime.shell_process_manager import ShellSessionFinalizationError
+from eidos_runtime.runtime.shell_process_manager import ShellProcessManager, ShellSessionFinalizationError
 from eidos_runtime.runtime.resource_registry import ResourceRegistry
 from eidos_runtime.infrastructure.browser_host import BrowserHost
 from eidos_runtime.runtime.runtime_dependencies import RuntimeDependencyCatalog
@@ -169,6 +173,9 @@ class RuntimeEngine:
         self.sensitive = sensitive or default_scanner()
         self.mcp_sandbox = mcp_sandbox
         self.terminalize_cancel = terminalize_cancel
+        # Lets the Supervisor stop one background command of this Run for the
+        # user. It receives this Run's Shell manager, then None when it closes.
+        self.on_shell_manager: Callable[[str, ShellProcessManager | None], None] | None = None
         self.async_kernel = async_kernel
         self.resources = resource_registry or ResourceRegistry()
         self.state_machine = RuntimePhaseTracker()
@@ -315,7 +322,7 @@ class RuntimeEngine:
                 runtime_dependency_catalog=self.runtime_dependency_catalog,
                 collaboration=self.collaboration,
                 browser_host=self.browser_host,
-            ) as resources:
+            ) as resources, self._shell_manager_registered(run_id, resources):
                 if extension_snapshot.get("hooks"):
                     resources.hooks = HookService(self.store, run_id, resources=self.resources,
                         sensitive=self.sensitive, events=self.events, async_kernel=self.async_kernel,
@@ -572,6 +579,9 @@ class RuntimeEngine:
             # A recovered request still uses its original input. Leave steering
             # unread until that request finishes and the next normal Step begins.
             injected = () if self.store.has_recovered_model_retry(run.run_id) else self.store.consume_pending_input_facts(run.run_id)
+            # Record commands that exited while the model worked, so this Step
+            # carries their results.
+            self._sync_background(run.run_id, resources)
             if injected:
                 goals.invalidate_candidate(run.run_id)
             if resources.hooks is not None and not CollaborationRepository(self.store.database).child_for_run(run.run_id):
@@ -1169,6 +1179,8 @@ class RuntimeEngine:
                     self.collaboration.repository.record_model_delivery(run.run_id, step.model_attempt_id)
                 from eidos_runtime.persistence.teams import TeamRepository
                 TeamRepository(self.store.database).record_model_delivery(run.run_id, step.model_attempt_id)
+                self.events.publish(BackgroundTaskRepository(self.store.database).record_model_delivery(
+                    run.run_id, step.model_attempt_id))
                 break
 
             if context_recovered:
@@ -1231,7 +1243,7 @@ class RuntimeEngine:
                 validation.tool_calls,
                 step.workspace_version,
                 step.reconciliation_epoch,
-                context_fact_frontier_hash=canonical_sha256([context_fact_frontier_hash(built.facts), permission_frontier, built.agent_message_ids]),
+                context_fact_frontier_hash=canonical_sha256([context_fact_frontier_hash(built.facts), permission_frontier, built.agent_message_ids, built.background_task_ids]),
                 active_error_fingerprints=built.facts.active_error_fingerprints,
             )
             if repeated == "recover_repeated_tool_call":
@@ -1290,6 +1302,16 @@ class RuntimeEngine:
                         self.store.complete_current_step(run.run_id, "completed")
                         run = run.model_copy(update={"model_context": ()})
                         continue
+                    if self._sync_background(run.run_id, resources):
+                        # Let background commands finish before the plan ends
+                        # this Run. An earlier wake (input, a child) must not
+                        # clean up a command that still runs: sample again.
+                        self._await_background(run.run_id, resources, cancel)
+                        if (self._sync_background(run.run_id, resources)
+                                or BackgroundTaskRepository(self.store.database).has_undelivered(run.run_id)):
+                            self.store.complete_current_step(run.run_id, "completed")
+                            run = run.model_copy(update={"model_context": ()})
+                            continue
                     resources.shell_process_manager.cleanup(close=False)
                     self.store.complete_current_step(run.run_id, "completed")
                     assistant = self.store.create_assistant_item(run.run_id, step.step_index)
@@ -1327,7 +1349,7 @@ class RuntimeEngine:
                     validation.tool_calls,
                     outcome.workspace_version,
                     outcome.reconciliation_epoch,
-                    context_fact_frontier_hash=canonical_sha256([context_fact_frontier_hash(post_facts), permission_frontier, built.agent_message_ids]),
+                    context_fact_frontier_hash=canonical_sha256([context_fact_frontier_hash(post_facts), permission_frontier, built.agent_message_ids, built.background_task_ids]),
                     active_error_fingerprints=outcome.error_fingerprints,
                 )
                 signature = guard.make_signature(
@@ -1336,7 +1358,7 @@ class RuntimeEngine:
                     successful_tool_result_hashes=(
                         outcome.successful_tool_result_hashes
                     ),
-                    context_fact_ids=(*outcome.context_fact_ids, *built.agent_message_ids),
+                    context_fact_ids=(*outcome.context_fact_ids, *built.agent_message_ids, *built.background_task_ids),
                     error_fingerprints=outcome.error_fingerprints,
                     reconciliation_epoch=outcome.reconciliation_epoch,
                     reconciliation_required=post_facts.reconciliation_required,
@@ -1448,6 +1470,14 @@ class RuntimeEngine:
                     self.events.publish(mutation, item=mutation.value)
                 self.store.complete_current_step(run_id, 'completed')
                 return SampleBoundaryAction.REBUILD_CONTEXT
+            awaited_background = self._sync_background(run_id, resources)
+            if BackgroundTaskRepository(self.store.database).has_undelivered(run_id):
+                # A background command ended while this answer was sampled.
+                if sampled.assistant_item is not None:
+                    mutation = self.store.complete_assistant_item_committed(str(sampled.assistant_item['id']))
+                    self.events.publish(mutation, item=mutation.value)
+                self.store.complete_current_step(run_id, 'completed')
+                return SampleBoundaryAction.REBUILD_CONTEXT
             if self.collaboration:
                 self.collaboration.stop_optional(run_id)
                 if self.collaboration.repository.has_unread_messages(run_id):
@@ -1466,10 +1496,22 @@ class RuntimeEngine:
                     )
                     self.events.publish(mutation, item=mutation.value)
                 self.store.complete_current_step(run_id, "completed")
-                self.collaboration.wait(
-                    run_id, None, WaitAgents(timeout_ms=300000), cancel=cancel,
-                    keep_worker=resources.shell_process_manager.has_running(),
-                )
+                if awaited_background:
+                    self._await_background(run_id, resources, cancel)
+                else:
+                    self.collaboration.wait(
+                        run_id, None, WaitAgents(timeout_ms=300000), cancel=cancel,
+                        keep_worker=resources.shell_process_manager.has_running(),
+                    )
+                return SampleBoundaryAction.REBUILD_CONTEXT
+            if awaited_background:
+                # The answer stands; the Run keeps its Worker and resumes when
+                # a background command ends or the user steers it.
+                if sampled.assistant_item is not None:
+                    mutation = self.store.complete_assistant_item_committed(str(sampled.assistant_item["id"]))
+                    self.events.publish(mutation, item=mutation.value)
+                self.store.complete_current_step(run_id, "completed")
+                self._await_background(run_id, resources, cancel)
                 return SampleBoundaryAction.REBUILD_CONTEXT
             assert sampled.assistant_item is not None
             resources.shell_process_manager.cleanup(close=False)
@@ -1611,6 +1653,78 @@ class RuntimeEngine:
             )
         if delay > 0 and cancel.wait(delay):
             raise RuntimeCancelled
+
+    @contextmanager
+    def _shell_manager_registered(self, run_id: str, resources: RunResources) -> Iterator[None]:
+        if self.on_shell_manager is None:
+            yield
+            return
+        self.on_shell_manager(run_id, resources.shell_process_manager)
+        try:
+            yield
+        finally:
+            self.on_shell_manager(run_id, None)
+
+    def _sync_background(self, run_id: str, resources: RunResources) -> dict[str, str]:
+        return sync_background(
+            BackgroundTaskRepository(self.store.database), self.events.publish,
+            run_id, resources.shell_process_manager,
+        )
+
+    def _await_background(self, run_id: str, resources: RunResources, cancel: threading.Event) -> str:
+        """Keep the Worker until a background command ends or the model is needed.
+
+        Background processes belong to this Worker, so the Run never suspends
+        durably here. The wait holds no transaction or execution permit and has
+        no deadline; the user can stop the command or the Run. Required
+        children are waited for in the same loop.
+        """
+        background = BackgroundTaskRepository(self.store.database)
+        manager = resources.shell_process_manager
+        targets: list[str] = []
+        if self.collaboration is not None:
+            try:
+                targets = self.collaboration.repository.wait_targets(run_id, WaitAgents(timeout_ms=300000))
+            except CollaborationRejected:
+                self._check_cancel(run_id, cancel)
+                raise
+        mutation = background.set_waiting(run_id, True)
+        if mutation.value:
+            self.events.publish(mutation, run=self.store.read_run(run_id))
+        logger.info("Run waits for background commands run_id=%s", run_id)
+        reason = "idle"
+        try:
+            while True:
+                if cancel.is_set():
+                    raise RuntimeCancelled
+                manager.activity.clear()
+                awaited = self._sync_background(run_id, resources)
+                if background.has_undelivered(run_id):
+                    reason = "background_task"
+                elif self.store.has_pending_input(run_id):
+                    reason = "user_input"
+                elif self.collaboration is not None and self.collaboration.repository.has_unread_messages(run_id):
+                    reason = "agent_message"
+                elif targets and self.collaboration is not None:
+                    try:
+                        _state, outcome = self.collaboration.repository.inspect_wait(
+                            run_id, None, targets, "all", False, True)
+                    except CollaborationRejected:
+                        self._check_cancel(run_id, cancel)
+                        raise
+                    reason = outcome.reason if outcome is not None else "idle"
+                if reason == "idle":
+                    from eidos_runtime.persistence.teams import TeamRepository
+                    if TeamRepository(self.store.database).has_undelivered_for_run(run_id):
+                        reason = "team_message"
+                if reason != "idle" or (not awaited and not targets):
+                    logger.info("Background wait finished run_id=%s reason=%s", run_id, reason)
+                    return reason
+                manager.activity.wait(0.1)
+        finally:
+            mutation = background.set_waiting(run_id, False)
+            if mutation.value:
+                self.events.publish(mutation, run=self.store.read_run(run_id))
 
     def _check_cancel(self, run_id: str, cancel: threading.Event) -> None:
         if cancel.is_set() or self.store.read_run(run_id)["status"] in {

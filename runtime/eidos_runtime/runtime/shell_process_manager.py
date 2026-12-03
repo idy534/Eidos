@@ -148,6 +148,9 @@ class ShellProcessManager:
         self._sessions: dict[str, ShellProcessSession] = {}
         self._lock = threading.RLock()
         self._closed = False
+        # Set when any command exits or ends its session, so a Run waiting for
+        # background commands rechecks durable facts without polling delay.
+        self.activity = threading.Event()
 
     def start(
         self,
@@ -335,7 +338,11 @@ class ShellProcessManager:
                 # the command itself exited, so the session state decides.
                 if session.execution_status != "running":
                     raise RuntimeError("shell_session_exited")
-                if action == "resize":
+                if action == "background":
+                    # Nothing changes in the process; Runtime now delivers
+                    # its result when it exits.
+                    pass
+                elif action == "resize":
                     if columns is None or rows is None or not (2 <= columns <= 500 and 2 <= rows <= 500):
                         raise RuntimeError("shell_invalid_terminal_size")
                     if not transport.is_terminal:
@@ -384,6 +391,33 @@ class ShellProcessManager:
     def has_running(self) -> bool:
         with self._lock:
             return any(session.execution_status == "running" for session in self._sessions.values())
+
+    def stop(self, session_id: str) -> bool:
+        """Stop a command for the user without waiting; its drain commits the result."""
+        session = self._session(session_id)
+        if session.execution_status != "running":
+            return False
+        return self._terminate(session, termination="terminated")
+
+    def leader_exit(self, session_id: str) -> tuple[bool, int | None]:
+        """Whether the started command exited, and its code, while the session lives."""
+        try:
+            session = self._session(session_id)
+        except ShellProcessSessionNotFound:
+            return False, None
+        with session.lock:
+            return session.leader_exited.is_set(), session.exit_code
+
+    def awaiting(self, session_id: str) -> bool:
+        """The started command runs, or its committed result is still being written."""
+        try:
+            session = self._session(session_id)
+        except ShellProcessSessionNotFound:
+            return False
+        if session.execution_status == "running":
+            return not session.leader_exited.is_set()
+        return (session.committed and session.on_exit is not None
+                and not session.finalized and session.finalization_error is None)
 
     def _finalize(self, session: ShellProcessSession) -> None:
         with session.observer_lock:
@@ -666,8 +700,10 @@ class ShellProcessManager:
                             # owned by this session. The result stays open until
                             # they exit, control_shell stops them or the Run ends,
                             # so nothing can change the workspace after it.
-                            session.leader_exited.set()
-                            session.wake.set()
+                            if not session.leader_exited.is_set():
+                                session.leader_exited.set()
+                                session.wake.set()
+                                self.activity.set()
                         elif termination_started_at is None:
                             termination_started_at = time.monotonic()
                             _terminate_owned_process(session)
@@ -745,6 +781,7 @@ class ShellProcessManager:
             session.done.set()
             session.wake.set()
             self._finalize(session)
+            self.activity.set()
 
     @staticmethod
     def _capture(
