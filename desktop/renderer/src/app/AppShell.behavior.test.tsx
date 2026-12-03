@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApprovalMode, Item, Run, RuntimeNotification, SessionSnapshot } from "../contracts.js";
 import { applyNotifications, deriveRuntimePresentation } from "../session-state.js";
 import { AppShell } from "./AppShell.js";
@@ -857,4 +857,58 @@ it("sends active-goal feedback with its expected version and keeps the original 
   fireEvent.click(screen.getByRole("button", { name: "发送输入" }));
   await waitFor(() => expect(fixture.submitInput).toHaveBeenCalledWith(expect.objectContaining({ planning: { workMode: "execute", goalRevision: 3 } })));
   expect(window.eidosRuntime.goal).toHaveBeenCalledTimes(1);
+});
+
+describe("AppShell sidebar resizing", () => {
+  beforeEach(() => {
+    window.localStorage.removeItem("eidos.sidebarWidth");
+    window.localStorage.removeItem("eidos.sidebarOpen");
+  });
+
+  afterEach(() => {
+    window.localStorage.removeItem("eidos.sidebarWidth");
+    window.localStorage.removeItem("eidos.sidebarOpen");
+  });
+
+  it("resizes the sidebar by dragging, clamps to bounds, persists width, and resets on double click", () => {
+    const { container } = renderShell();
+    const workbench = container.querySelector<HTMLElement>("main.workbench")!;
+    const handle = screen.getByRole("separator", { name: "调整侧边栏宽度" });
+
+    fireEvent.pointerDown(handle, { pointerId: 1, clientX: 280 });
+    expect(workbench).toHaveClass("workbench--sidebar-resizing");
+
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 340 });
+    expect(workbench.style.getPropertyValue("--sidebar-width")).toBe("340px");
+
+    // Exceeding max clamps to 440px
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 700 });
+    expect(workbench.style.getPropertyValue("--sidebar-width")).toBe("440px");
+
+    // Below min clamps to 220px
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 100 });
+    expect(workbench.style.getPropertyValue("--sidebar-width")).toBe("220px");
+
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 320 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 320 });
+    expect(workbench).not.toHaveClass("workbench--sidebar-resizing");
+    expect(window.localStorage.getItem("eidos.sidebarWidth")).toBe("320");
+
+    // Keyboard adjustment
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(workbench.style.getPropertyValue("--sidebar-width")).toBe("336px");
+    expect(window.localStorage.getItem("eidos.sidebarWidth")).toBe("336");
+
+    // Double click resets to default CSS variable
+    fireEvent.doubleClick(handle);
+    expect(workbench.style.getPropertyValue("--sidebar-width")).toBe("");
+    expect(window.localStorage.getItem("eidos.sidebarWidth")).toBeNull();
+  });
+
+  it("restores persisted sidebar width from localStorage on mount", () => {
+    window.localStorage.setItem("eidos.sidebarWidth", "350");
+    const { container } = renderShell();
+    const workbench = container.querySelector<HTMLElement>("main.workbench")!;
+    expect(workbench.style.getPropertyValue("--sidebar-width")).toBe("350px");
+  });
 });

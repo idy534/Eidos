@@ -107,6 +107,10 @@ interface AppShellProps {
 type CreateBranchMode = "local" | "worktree";
 
 const SIDEBAR_OPEN_KEY = "eidos.sidebarOpen";
+const SIDEBAR_WIDTH_KEY = "eidos.sidebarWidth";
+const SIDEBAR_DEFAULT_WIDTH = 280;
+const SIDEBAR_MIN_WIDTH = 220;
+const SIDEBAR_MAX_WIDTH = 440;
 const LAST_ACTIVE_SESSION_KEY = "eidos.lastActiveSessionId";
 
 function loadSidebarOpen(): boolean {
@@ -115,6 +119,18 @@ function loadSidebarOpen(): boolean {
     return raw !== null ? raw === "true" : true;
   } catch {
     return true;
+  }
+}
+
+function loadSidebarWidth(): number | undefined {
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_WIDTH_KEY);
+    if (raw === null) return undefined;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+    return Math.round(parsed);
+  } catch {
+    return undefined;
   }
 }
 
@@ -326,6 +342,8 @@ export function AppShell({ runtime }: AppShellProps) {
   const [rewindBusy, setRewindBusy] = useState(false);
   const [rewindError, setRewindError] = useState<string | undefined>(undefined);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
+  const [sidebarWidth, setSidebarWidth] = useState<number | undefined>(loadSidebarWidth);
+  const [sidebarResizing, setSidebarResizing] = useState(false);
   const [browserRequest, setBrowserRequest] = useState<{ browserId: string; url: string; id: number }>();
   const [reviewRequest, setReviewRequest] = useState<{
     runId: string;
@@ -490,9 +508,16 @@ export function AppShell({ runtime }: AppShellProps) {
   const [workflowOpenRequest, setWorkflowOpenRequest] = useState(0);
   const [explorerOpenRequest, setExplorerOpenRequest] = useState<WorkspaceFileOpenRequest | undefined>(undefined);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const workbenchRef = useRef<HTMLElement>(null);
   const workspaceRef = useRef<HTMLElement>(null);
   const workspaceBodyRef = useRef<HTMLDivElement>(null);
   const environmentPopoverRef = useRef<HTMLDetailsElement>(null);
+  const sidebarResizeRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startWidth: number;
+    latestWidth: number;
+  } | undefined>(undefined);
   const dockResizeRef = useRef<{
     pointerId: number;
     startX: number;
@@ -1722,6 +1747,103 @@ export function AppShell({ runtime }: AppShellProps) {
     setWorkflowOpenRequest(0);
   }, [currentSnapshot?.session.id]);
 
+  function getSidebarResizeBounds(): { min: number; max: number } {
+    const workbenchWidth = workbenchRef.current?.getBoundingClientRect().width || window.innerWidth;
+    const availableMax = workbenchWidth > 0
+      ? Math.max(SIDEBAR_MIN_WIDTH, workbenchWidth - MAIN_MIN_WIDTH)
+      : SIDEBAR_MAX_WIDTH;
+    const max = Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, availableMax));
+    return { min: SIDEBAR_MIN_WIDTH, max };
+  }
+
+  function clampSidebarWidth(width: number): number {
+    const { min, max } = getSidebarResizeBounds();
+    return Math.min(max, Math.max(min, Math.round(width)));
+  }
+
+  function getCurrentSidebarWidth(): number {
+    if (sidebarWidth !== undefined) return clampSidebarWidth(sidebarWidth);
+    const sidebar = workbenchRef.current?.querySelector<HTMLElement>(".sidebar");
+    const measured = sidebar?.getBoundingClientRect().width ?? 0;
+    return clampSidebarWidth(measured || SIDEBAR_DEFAULT_WIDTH);
+  }
+
+  function persistSidebarWidth(width: number | undefined): void {
+    try {
+      if (width === undefined) {
+        window.localStorage.removeItem(SIDEBAR_WIDTH_KEY);
+      } else {
+        window.localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function handleSidebarResizePointerDown(event: ReactPointerEvent<HTMLDivElement>): void {
+    if (!sidebarOpen || settingsOpen || automationsOpen) return;
+    const startWidth = getCurrentSidebarWidth();
+    sidebarResizeRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth,
+      latestWidth: startWidth,
+    };
+    setSidebarResizing(true);
+    workbenchRef.current?.classList.add("workbench--sidebar-resizing");
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    event.preventDefault();
+  }
+
+  function handleSidebarResizePointerMove(event: ReactPointerEvent<HTMLDivElement>): void {
+    const drag = sidebarResizeRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const nextWidth = clampSidebarWidth(drag.startWidth + (event.clientX - drag.startX));
+    drag.latestWidth = nextWidth;
+    setSidebarWidth(nextWidth);
+  }
+
+  function finishSidebarResize(event: ReactPointerEvent<HTMLDivElement>): void {
+    const drag = sidebarResizeRef.current;
+    if (drag?.pointerId === event.pointerId) {
+      sidebarResizeRef.current = undefined;
+      setSidebarResizing(false);
+      workbenchRef.current?.classList.remove("workbench--sidebar-resizing");
+      if (drag.latestWidth !== drag.startWidth || sidebarWidth !== undefined) {
+        persistSidebarWidth(drag.latestWidth);
+      }
+    }
+  }
+
+  function handleSidebarResizeDoubleClick(): void {
+    setSidebarWidth(undefined);
+    persistSidebarWidth(undefined);
+  }
+
+  function handleSidebarResizeKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      const next = clampSidebarWidth(getCurrentSidebarWidth() + 16);
+      setSidebarWidth(next);
+      persistSidebarWidth(next);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next = clampSidebarWidth(getCurrentSidebarWidth() - 16);
+      setSidebarWidth(next);
+      persistSidebarWidth(next);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      const next = getSidebarResizeBounds().min;
+      setSidebarWidth(next);
+      persistSidebarWidth(next);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      const next = getSidebarResizeBounds().max;
+      setSidebarWidth(next);
+      persistSidebarWidth(next);
+    }
+  }
+
   function getDockResizeBounds(): { min: number; max: number } {
     const bodyWidth = workspaceBodyRef.current?.getBoundingClientRect().width || window.innerWidth;
     const availableWidth = Math.max(MAIN_MIN_WIDTH, bodyWidth - MAIN_MIN_WIDTH);
@@ -2153,7 +2275,13 @@ export function AppShell({ runtime }: AppShellProps) {
       currentReferences={runState.references}
       onAdd={runActions.addReference} onReplace={runActions.replaceReference} onInsert={runActions.insertReference} onPasteQuery={runActions.pasteDraftContent} onSettings={handleInputSettings}
       onNavigateToSession={handleInputNavigateToSession}>
-    <main className={`workbench${sidebarOpen && !settingsOpen && !automationsOpen ? "" : " workbench--sidebar-collapsed"}${settingsOpen ? " workbench--settings" : ""}${automationsOpen ? " workbench--settings workbench--automations" : ""}`}>
+    <main
+      ref={workbenchRef}
+      className={`workbench${sidebarOpen && !settingsOpen && !automationsOpen ? "" : " workbench--sidebar-collapsed"}${sidebarResizing ? " workbench--sidebar-resizing" : ""}${settingsOpen ? " workbench--settings" : ""}${automationsOpen ? " workbench--settings workbench--automations" : ""}`}
+      style={sidebarWidth === undefined ? undefined : {
+        "--sidebar-width": `${clampSidebarWidth(sidebarWidth)}px`,
+      } as CSSProperties}
+    >
       <ToastContainer toasts={toasts} onDismiss={dismissToast} portal={false} />
       <SessionSidebar
         onSearch={sidebarHandlers.onSearch}
@@ -2185,6 +2313,24 @@ export function AppShell({ runtime }: AppShellProps) {
         navigationSlot={sidebarNavigationSlot}
         footerAccessory={sidebarFooterAccessory}
       />
+      {sidebarOpen && !settingsOpen && !automationsOpen && (
+        <div
+          className={`sidebar-resize-handle${sidebarResizing ? " is-resizing" : ""}`}
+          role="separator"
+          aria-label="调整侧边栏宽度"
+          aria-orientation="vertical"
+          aria-valuemin={getSidebarResizeBounds().min}
+          aria-valuemax={getSidebarResizeBounds().max}
+          aria-valuenow={getCurrentSidebarWidth()}
+          tabIndex={0}
+          onPointerDown={handleSidebarResizePointerDown}
+          onPointerMove={handleSidebarResizePointerMove}
+          onPointerUp={finishSidebarResize}
+          onPointerCancel={finishSidebarResize}
+          onDoubleClick={handleSidebarResizeDoubleClick}
+          onKeyDown={handleSidebarResizeKeyDown}
+        />
+      )}
 
       {searchMode === "global" && <ChatSearch key="global-search" mode="global" onClear={clearSearchTarget} projects={sessionState.projects} sessions={sessionState.sessions} onClose={() => { setSearchMode(undefined); setSearchTarget(undefined); }} onSelect={handleSearchSelect} />}
       <section ref={workspaceRef} className="workspace" aria-label="Agent 工作区" tabIndex={-1}>

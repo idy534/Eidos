@@ -169,8 +169,15 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/\.runtime-gate\s*\{[^}]*-webkit-app-region:\s*drag;/s);
     expect(styles).toMatch(/\.runtime-gate button,/s);
   });
-  it("places the sidebar scrollbar against the divider", () => {
-    expect(styles).toMatch(/\.sidebar nav\s*\{[^}]*margin-right:\s*-0\.875rem;[^}]*padding-right:\s*0\.875rem;/s);
+  it("places the sidebar scrollbar against the divider and hides it when idle", () => {
+    expect(styles).toMatch(/\.sidebar nav\s*\{[^}]*margin-right:\s*-0\.875rem;[^}]*padding-right:\s*0\.875rem;[^}]*transition:\s*--scrollbar-thumb 180ms ease;/s);
+    expect(styles).toMatch(/\.sidebar nav:not\(\.is-scrolling\)\s*\{[^}]*--scrollbar-thumb:\s*transparent;/s);
+    expect(styles).toMatch(/\.sidebar nav:not\(\.is-scrolling\)::-webkit-scrollbar-thumb:hover\s*\{[^}]*background:\s*transparent;/s);
+  });
+
+  it("styles the sidebar resize handle and disables workbench transitions while dragging", () => {
+    expect(styles).toMatch(/\.workbench--sidebar-resizing,\s*\.workbench--sidebar-resizing \.sidebar\s*\{[^}]*transition:\s*none;/s);
+    expect(styles).toMatch(/\.sidebar-resize-handle\s*\{[^}]*cursor:\s*col-resize;[^}]*-webkit-app-region:\s*no-drag\s*!important;/s);
   });
 
   it("places the settings content scrollbar flush against the window edge", () => {

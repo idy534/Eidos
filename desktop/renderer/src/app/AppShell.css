@@ -19,6 +19,28 @@
   transform: translateX(-100%);
   visibility: hidden;
 }
+.workbench--sidebar-resizing,
+.workbench--sidebar-resizing .sidebar {
+  transition: none;
+}
+.sidebar-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sidebar-width) - 2px);
+  width: 6px;
+  z-index: 35;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-app-region: no-drag !important;
+}
+.sidebar-resize-handle:hover,
+.sidebar-resize-handle:focus-visible,
+.sidebar-resize-handle.is-resizing {
+  background: color-mix(in srgb, var(--accent-soft) 70%, transparent);
+  outline: none;
+}
 /* Collapsed Top-Left Bar */
 .collapsed-navigation-bar {
   position: absolute;
