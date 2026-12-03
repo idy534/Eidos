@@ -1,0 +1,139 @@
+"""Generate the AF report and diagnostic browser from saved Eidos records."""
+
+import json
+import os
+from urllib.parse import quote
+from unittest.mock import patch
+
+from eval_runner.config import Settings
+from eval_runner.reporters import claw_case_diag
+from eval_runner.reporters.claw_summary import (
+    aggregate_claw_metrics,
+    build_af_coverage,
+    write_claw_detail_csvs,
+    write_claw_metrics_json,
+    write_claw_one_page,
+    write_claw_summary_csv,
+)
+from eval_runner.reporters.diag_browser import write_diag_browser
+from eval_runner.reporters.one_page_html import write_one_page_html_from_md
+
+from grade import LiveJudge
+from task_scope import CVE_TASK, DEFENSE_SCOPE, defensive_text
+
+_build_case_diag = claw_case_diag.build_case_diag
+
+
+def build_case_diag(settings, batch, case_id):
+    diag = _build_case_diag(settings, batch, case_id)
+    if case_id == CVE_TASK:
+        diag.user_prompt += "\n\n" + DEFENSE_SCOPE
+        diag.judge_rubric = defensive_text(diag.judge_rubric)
+        diag.reference_solution = defensive_text(diag.reference_solution)
+    return diag
+
+
+def write_reports(runs, tasks, batch, manifest, records, diagnosis_profile):
+    planned = manifest["tasks"]
+    scored = [record for record in records if record.claw_eval_score is not None]
+    pending = len(planned) - len(records)
+    settings = Settings(CLAW_EVAL_TASKS_DIR=tasks, _env_file=None)
+    settings.jaeger_trace_base_url = ""
+    settings.detail_analysis_base_url = ""
+    settings.detail_analysis_model = ""
+    if diagnosis_profile:
+        settings.judge_base_url = diagnosis_profile.base_url
+        settings.judge_model = diagnosis_profile.model_id
+
+    write_claw_summary_csv(batch / "af_summary.csv", records)
+    write_claw_detail_csvs(batch, records)
+    coverage = build_af_coverage(records, whitelist_ids=planned, whitelist_label="本批次题目清单")
+    excluded = coverage["tool_excluded_ids"]
+    write_claw_metrics_json(batch / "af_metrics.json", records, tool_excluded_ids=excluded)
+    metrics = aggregate_claw_metrics(records, tool_excluded_ids=excluded)
+    passed = sum(record.claw_eval_score.passed for record in scored)
+    title = "Eidos Claw-Eval · 基线评测一页纸"
+    judge = manifest["judgeModel"]
+    one_page = batch / "af_one_page.md"
+    diag_dir = batch / "af_case_diag"
+    summary_html = diag_dir / "af_one_page.html"
+    browser_dir = runs / "output" / "reports" / "browser"
+    browser_href = os.path.relpath(browser_dir / "index.html", diag_dir)
+    browser_href += "?batch=" + quote(batch.relative_to(runs).as_posix(), safe="")
+    status = (
+        f"计划 {len(planned)} 题，已有判分 {len(scored)} 题，其中通过 {passed} 题。"
+        f"已有记录但未判分 {len(records) - len(scored)} 题，待运行 {pending} 题。"
+    )
+
+    write_claw_one_page(
+        one_page, records, title=f"# {title}", coverage=coverage,
+        env_info={"test_env": "本机 Eidos Runtime 与 AF 模拟服务",
+                  "model": f"{manifest['eidosModel']}（受测）、{judge}（评分）",
+                  "batch_id": batch.name},
+        positioning=f"> {status} 可比口径沿用 AF 报告的网页题过滤规则。"
+                    "全量有分结果含成功评分的网页题。",
+        related_extra=["- 逐题状态见 [批次清单](report.md)。",
+                       "- 单题证据见 [诊断索引](af_case_diag/index.html)。"],
+    )
+    write_one_page_html_from_md(
+        one_page, summary_html, title=title, md_href="../af_one_page.md",
+        kpi={
+            "pass_rate": metrics.get("pass_at_1"), "pass_n": metrics.get("passed"),
+            "kpi_n": metrics.get("capability_cases"), "other_n": len(records) - metrics.get("capability_cases", 0),
+            "env_n": len(coverage["env_excluded_ids"]), "tool_n": len(excluded),
+            "tool_label": "AF 口径排除的网页题", "total_n": len(records), "planned_n": len(planned),
+        } if metrics.get("capability_cases") else None,
+    )
+
+    for record in records:
+        case_id = record.case_id
+        metadata = diag_dir / f"{case_id}.json"
+        try:
+            existing = json.loads(metadata.read_text(encoding="utf-8")) if metadata.is_file() else {}
+        except json.JSONDecodeError:
+            existing = {}
+        score = record.claw_eval_score
+        if diagnosis_profile and score and not score.passed and not existing.get("llm_used"):
+            print(f"归因 {case_id}", flush=True)
+            client = LiveJudge(diagnosis_profile, batch / case_id / "diagnosis.jsonl", json_response=False)
+            with patch.object(claw_case_diag, "build_case_diag", build_case_diag), patch.object(
+                claw_case_diag, "InternalLLMJudgeClient", return_value=client,
+            ):
+                claw_case_diag.write_case_diag_html(settings, batch, case_id, with_llm=True)
+        else:
+            with patch.object(claw_case_diag, "build_case_diag", build_case_diag):
+                claw_case_diag.write_case_diag_html(settings, batch, case_id, with_llm=False)
+
+    index = claw_case_diag.write_batch_index_html(
+        batch, browser_href=browser_href, one_page_href=summary_html.name,
+    )
+    browser = write_diag_browser(browser_dir, runner=runs)
+    rows = [
+        f"# {title}", "", status, "",
+        f"受测模型为 {manifest['eidosModel']}，评分模型为 {judge}。", "",
+        "报告中的可比指标沿用 AF 的网页题过滤规则。下表保留每道网页题的实际分数。", "",
+        "[一页纸](af_case_diag/af_one_page.html) · [单题诊断](af_case_diag/index.html)", "",
+        "| 题目 | 状态 | 得分 | 说明 |", "|---|---|---|---|",
+    ]
+    if manifest["suite"] == "af79":
+        rows[6:6] = [
+            "网页工具只访问公开 HTTP(S) 页面。T045 使用防御性研究范围，评分材料省略载荷示例。"
+            "有两题使用 Eidos 的 Seatbelt Shell，按 AF 的 Bash 记录进入评分。", "",
+            "T075 的 contacts_search 路径在 AF master 模拟服务中缺失。"
+            "该调用沿用服务原有的 404 响应。", "",
+            "T097 和 T098 使用 PinchBench 1.0.0 的 PDF 输入。"
+            "参考批次对这两份文件的读取返回了 404。", "",
+        ]
+    by_id = {record.case_id: record for record in records}
+    for case_id in planned:
+        record = by_id.get(case_id)
+        if record is None:
+            rows.append(f"| {case_id} | 待运行 | — | |")
+            continue
+        score = record.claw_eval_score
+        label = "通过" if score and score.passed else "未通过" if score else "未判分"
+        reason = " ".join(" ".join(record.run_failure_modes).split()).replace("|", "\\|")
+        rows.append(f"| [{case_id}](af_case_diag/{case_id}.html) | {label} | "
+                    f"{score.task_score if score else '—'} | {reason} |")
+    (batch / "report.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    return summary_html, index, browser

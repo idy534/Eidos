@@ -61,7 +61,7 @@ async function deadline(promise, milliseconds, message) {
 }
 
 export async function attempt({ trial, task, agent, python, runtimeRoot, apiKey, fake, signal, evidence, budgetMs, scenario,
-  sessionBinding = "project", liveBuildAccessRoots }) {
+  sessionBinding = "project", liveBuildAccessRoots, mcpPlugin, exportItems = false }) {
   const { RuntimeClient } = await import(new URL("../../dist/main/runtime-client.js", import.meta.url));
   await import(new URL("../../dist/main/response-runtime-client.js", import.meta.url));
   const { shutdownRuntime } = await import(new URL("../../dist/main/runtime-shutdown.js", import.meta.url));
@@ -152,6 +152,20 @@ export async function attempt({ trial, task, agent, python, runtimeRoot, apiKey,
       const web = await rpc("webSearch/read", {}, () => client.readWebSearch());
       if (extensions.plugins.some(plugin => plugin.enabled) || extensions.servers.some(server => server.enabled)
         || Object.values(web.credentials).some(state => state !== "missing") || web.config.defaultProvider) throw new Error("试验环境启用了联网扩展");
+    }
+    if (mcpPlugin) {
+      const { sourcePath, serverId } = mcpPlugin;
+      const plugin = await rpc("plugin/import", { sourcePath }, () => client.importPlugin(sourcePath));
+      const selector = { pluginId: plugin.id, serverId };
+      await rpc("plugin/setEnabled", { pluginId: plugin.id, enabled: true }, () => client.setPluginEnabled(plugin.id, true));
+      const connect = { ...selector, action: "connect", operationId: randomUUID() };
+      let state = await rpc("mcp/connection", connect, () => client.mcpConnection(connect));
+      const untilConnected = performance.now() + 10_000;
+      while (state.status === "connecting" && performance.now() < untilConnected && !signal?.aborted) {
+        await delay(100);
+        state = await rpc("mcp/connection", selector, () => client.mcpConnection(selector), value => value);
+      }
+      if (state.status !== "connected") throw new Error(`评测 MCP 连接失败: ${state.errorCode ?? state.status}`);
     }
     const shell = await rpc("shellEnvironment/read", {}, () => client.readShellEnvironment());
     if (shell.policy.inherit !== agent.shellEnvironmentPolicy) {
@@ -274,7 +288,7 @@ export async function attempt({ trial, task, agent, python, runtimeRoot, apiKey,
     phases.agentMs = Math.round(performance.now() - started);
     if (exited) throw new Error("Runtime 在采集结束前退出");
     await drain();
-    const snapshot = await collectSession(session.id, run.id, rpc, client, evidence);
+    const snapshot = await collectSession(session.id, run.id, rpc, client, evidence, exportItems);
     status = snapshot.runs.find(candidate => candidate.id === run.id) ?? status;
     runInfo.run = status;
     runInfo.completed = terminal.has(status.status);
@@ -304,7 +318,7 @@ function readSession(sessionId, rpc, client, options) {
   return rpc("session/read", { sessionId, ...options }, () => client.readSession(sessionId, options));
 }
 
-async function collectSession(sessionId, runId, rpc, client, evidence) {
+async function collectSession(sessionId, runId, rpc, client, evidence, exportItems) {
   const snapshot = await readSession(sessionId, rpc, client, { itemLimit: 100 });
   const items = new Map();
   let current = snapshot;
@@ -318,6 +332,7 @@ async function collectSession(sessionId, runId, rpc, client, evidence) {
     current = await readSession(sessionId, rpc, client, { itemLimit: 100, beforeItemId: current.previousItemId });
   }
   const sorted = [...items.values()].sort((left, right) => left.ordinal - right.ordinal);
+  if (exportItems) await evidence.bytes("items.json", Buffer.from(evidence.redact.json(sorted)));
   const answer = sorted.findLast(item => item.kind === "assistant_message" && item.status === "completed" && item.content);
   if (answer) await evidence.text("answer.md", `${answer.content}\n`);
   if (answer?.contentHash) evidence.incomplete.add("answer.md");

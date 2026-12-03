@@ -99,6 +99,8 @@ pnpm build
 
 F 批次启动与续跑前会检查系统 DNS 和三次无凭据的方舟 HTTP 401 响应。运行中的探测结果保存在批次证据目录的 `network-probe.jsonl`。评测工具会根据连接失败和服务退化情况暂停批次。[网络检查和暂停规则](../../eval/README.md#运行判分和报告)
 
+Claw-Eval 使用独立的 Python 环境、本机 MCP 和 Eidos Runtime。开发者可以先用脚本模型验证三题，再用 AF master 的 79 题清单、已配置的受测和评分模型生成 Claw-Eval 报告。[Claw-Eval 评测](../../eval/README.md#claw-eval-评测)
+
 ### 目标模式
 
 目标模式的 Runtime、双端协议、Renderer 和隔离 Electron 页面定向命令见[当前目标模式](../current/features/goals.md#当前范围与验证入口)。数据库升级还需验证 `test_storage_schema.py`、`test_persistence_layout.py` 和 `test_data_backup.py`。目标数据使用 Schema v52，普通启动、旧数据分库和备份恢复使用同一目标迁移。v51 的旧预算字段会在升级时移除。隔离页面可通过 `EIDOS_GOAL_SCREENSHOTS` 保存菜单、输入框标签和目标状态截图。
