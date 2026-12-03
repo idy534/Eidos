@@ -26,11 +26,12 @@ export function TodoStateIcon({ status, still = false }: { status: TodoDisplaySt
     }
   }, [moving]);
   return <span className="todo-state" data-status={status} data-still={still || undefined} aria-hidden="true">
-    <svg viewBox="0 0 14 14">
-      <circle className="todo-state__disc" cx="7" cy="7" r="6" />
-      <circle ref={trace} className="todo-state__trace" cx="7" cy="7" r="6" pathLength={100} />
-      <path className="todo-state__tick" d="M4.2 7.2 6.2 9.1 9.9 5" />
-      <path className="todo-state__dash" d="M4.6 7h4.8" />
+    <svg viewBox="0 0 16 16">
+      <circle className="todo-state__disc" cx="8" cy="8" r="6" />
+      <circle className="todo-state__fill" cx="8" cy="8" r="6.5" />
+      <circle ref={trace} className="todo-state__trace" cx="8" cy="8" r="6" pathLength={100} />
+      <path className="todo-state__tick" d="M5.1 8.2 7.1 10.2 11.1 6" />
+      <path className="todo-state__dash" d="M5.4 8h5.2" />
     </svg>
   </span>;
 }
