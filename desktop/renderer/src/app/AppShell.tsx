@@ -2036,6 +2036,7 @@ export function AppShell({ runtime }: AppShellProps) {
     },
     onOpenSettings: () => {
       setAutomationsOpen(false);
+      setSettingsCategory("model");
       setSettingsOpen(true);
       setDockOpen(false);
       setDockExpanded(false);
@@ -2489,11 +2490,7 @@ export function AppShell({ runtime }: AppShellProps) {
                       modelActions.setReasoningSelection(modelState.selectedModelId, selection);
                     }
                   }}
-                  onOpenModelSettings={() => {
-                    setSettingsOpen(true);
-                    setDockOpen(false);
-                    setDockExpanded(false);
-                  }}
+                  onOpenModelSettings={handleOpenModelSettings}
                   showSessionContext={showSessionSetup}
                   project={sessionProject ?? null}
                   projectless={currentSnapshot.session.projectless === true}
