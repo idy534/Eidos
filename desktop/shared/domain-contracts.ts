@@ -339,6 +339,8 @@ export interface Run {
   cancelCompletedAt?: number;
   cancelFailureCode?: string;
   stopReason?: string;
+  /** The Run answered and keeps working when a background command ends. */
+  waitingFor?: "background_tasks";
   termination?: RunTermination;
   sideEffectsMayExist?: boolean;
   reconciliationRequired?: boolean;
@@ -836,6 +838,7 @@ export interface RunApprovalReviewProgressParams {
 export type RuntimeNotification =
   | { method: "goal/updated"; params: import("./goals.generated.js").GoalChangedNotice }
   | { method: "team/updated"; params: import("./teams.generated.js").TeamChangedNotice }
+  | { method: "backgroundTask/changed"; params: import("./background-tasks.generated.js").BackgroundTaskChangedNotice }
   | { method: "memory/changed"; params: import("./memory.generated.js").MemoryChangedNotice }
   | { method: "channel/updated"; params: { channel: "dingtalk" | "feishu" | "wecom" } }
   | { method: "context/compactionUpdated"; params: { sessionId: string; activity: ContextCompactionActivity } }

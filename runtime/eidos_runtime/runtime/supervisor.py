@@ -32,6 +32,7 @@ from eidos_runtime.runtime.async_kernel import (
     RuntimeAsyncTask,
 )
 from eidos_runtime.runtime.contracts import RuntimeCancelled
+from eidos_runtime.runtime.shell_process_manager import ShellProcessManager, ShellProcessSessionNotFound
 from eidos_runtime.runtime.engine import (
     RepositoryWorkspaceRuntimePort,
     RuntimeEngine,
@@ -101,6 +102,8 @@ class RunHandle:
     state: RunWorkerState
     model_lease: ModelClientLease | None = None
     resource: RuntimeResource | None = None
+    # The Worker's Shell manager while its RunResources are open.
+    shell_manager: ShellProcessManager | None = None
 
 
 @dataclass
@@ -354,6 +357,24 @@ class RunSupervisor:
     def _cancel_orphan_agents(self) -> None:
         for run_id in self.collaboration.repository.orphan_runs():
             self.cancel_agent(run_id)
+
+    def _register_shell_manager(self, run_id: str, manager: ShellProcessManager | None) -> None:
+        with self.lock:
+            handle = self._handles.get(run_id)
+            if handle is not None:
+                handle.shell_manager = manager
+
+    def stop_background_command(self, run_id: str, shell_session_id: str) -> bool:
+        """Stop one Shell command of a live Run for the user; the Run continues."""
+        with self.lock:
+            handle = self._handles.get(run_id)
+            manager = handle.shell_manager if handle is not None else None
+        if manager is None:
+            return False
+        try:
+            return manager.stop(shell_session_id)
+        except ShellProcessSessionNotFound:
+            return False
 
     def cancel_agent(self, run_id: str) -> None:
         if self.store.read_run(run_id)["status"] not in ACTIVE_STATUSES:
@@ -1095,6 +1116,7 @@ class RunSupervisor:
             )
             if isinstance(engine, RuntimeEngine):
                 engine.terminalize_cancel = False
+                engine.on_shell_manager = self._register_shell_manager
             engine.run(run_id, cancellation)
         except RuntimeCancelled:
             with self.lock:

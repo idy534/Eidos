@@ -563,7 +563,8 @@ class ToolContractTests(unittest.TestCase):
         )
         self.assertEqual(
             stdin_description,
-            "Write input to a running shell session and return recent output.",
+            "Write input to a running shell session and return recent output. "
+            "Polling a background session is unnecessary; its result is delivered automatically.",
         )
         stdin_properties = WriteStdinInput.model_json_schema(by_alias=True)[
             "properties"

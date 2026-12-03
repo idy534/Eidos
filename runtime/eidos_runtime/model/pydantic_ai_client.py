@@ -76,7 +76,7 @@ from eidos_runtime.model.config import (
     MODEL_CATALOG,
     ModelProfileSpec,
 )
-from eidos_runtime.model.prompts import TITLE_PROMPT, TITLE_SYSTEM_INSTRUCTIONS
+from eidos_runtime.model.prompts import TITLE_PROMPT, title_instructions
 from eidos_runtime.model.reminders import (
     TurnKind, join_user_content, plan_user_turns, reminder_content, render_reminder, user_turn_kind, user_turn_text,
 )
@@ -268,12 +268,14 @@ class PydanticAIModelClient:
             self._model.profile.get("thinking_always_enabled", False)
         )
 
-    def generate_title(self, user_input: str, cancel: threading.Event) -> str:
+    def generate_title(
+        self, user_input: str, cancel: threading.Event, *, language: str | None = None
+    ) -> str:
         return self.complete(
             ({"type": "user", "content": TITLE_PROMPT.format(task=user_input)},),
             cancel,
             lambda _delta: None,
-            instructions=TITLE_SYSTEM_INSTRUCTIONS,
+            instructions=title_instructions(language),
             allow_tools=False,
         ).text
 

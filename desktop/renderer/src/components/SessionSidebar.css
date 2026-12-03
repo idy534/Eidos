@@ -129,6 +129,19 @@
   padding-right: 0.875rem;
   overflow-x: hidden;
   overflow-y: auto;
+  transition: --scrollbar-thumb 180ms ease;
+}
+
+.sidebar nav:not(.is-scrolling) {
+  --scrollbar-thumb: transparent;
+}
+
+.sidebar nav::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+
+.sidebar nav:not(.is-scrolling)::-webkit-scrollbar-thumb:hover {
+  background: transparent;
 }
 
 .nav-label {
@@ -1063,6 +1076,7 @@
 @media (prefers-reduced-motion: reduce) {
   .task-indicator--spinning { animation: none; }
   .sidebar-chevron { transition: none; }
+  .sidebar nav { transition: none; }
 }
 
 :root[data-platform="windows"] .sidebar {

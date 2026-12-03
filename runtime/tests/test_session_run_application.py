@@ -275,7 +275,7 @@ class _RuntimePort:
 
 class _RunStartEnvironment:
     def __init__(self) -> None:
-        self.title_requests: list[tuple[str, str, str]] = []
+        self.title_requests: list[tuple[str, str, str, str]] = []
 
     def model_is_configured(self) -> bool:
         return True
@@ -302,9 +302,9 @@ class _RunStartEnvironment:
         }
 
     def schedule_title_generation(
-        self, session_id: str, user_input: str, model_id: str
+        self, session_id: str, user_input: str, model_id: str, run_id: str
     ) -> None:
-        self.title_requests.append((session_id, user_input, model_id))
+        self.title_requests.append((session_id, user_input, model_id, run_id))
 
 
 class _LegacyModel:
@@ -477,7 +477,12 @@ def test_run_application_start_defers_worker_release_until_response_delivery(
         outcome.mark_response_delivered()
         assert runtime.released == runtime.prepared
         assert environment.title_requests == [
-            (str(session["id"]), "inspect the workspace", "deepseek-v4-flash")
+            (
+                str(session["id"]),
+                "inspect the workspace",
+                "deepseek-v4-flash",
+                outcome.response.root["id"],
+            )
         ]
 
         replay = application.start(request)

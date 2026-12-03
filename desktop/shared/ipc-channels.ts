@@ -145,6 +145,8 @@ export const IPC = {
   AGENT_DEFINITION_REMOVE: "agent:definition-remove",
   AGENT_READ: "agent:read",
   AGENT_STOP: "agent:stop",
+  BACKGROUND_TASK_LIST: "background-task:list",
+  BACKGROUND_TASK_STOP: "background-task:stop",
   AGENT_MESSAGE: "agent:message",
   AGENT_CHANGES: "agent:changes",
   AGENT_DISCARD_WORKSPACE: "agent:discardWorkspace",

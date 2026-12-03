@@ -7,6 +7,7 @@ import { QUERY_CLIPBOARD_MIME, buildQueryClipboardPayload, serializeQueryClipboa
 import { clearQueryClipboardMirror, readQueryFromClipboardEvent, writeQueryToClipboard } from "../query-clipboard.js";
 import { ArtifactProvider } from "./ArtifactContext.js";
 import { ExecutionFeed } from "./ExecutionFeed.js";
+import { BackgroundTaskOpener } from "./background-task-opener.js";
 import { InputContextProvider } from "./InputContext.js";
 import { expandDetails } from "../../test/expand-details.js";
 
@@ -55,6 +56,53 @@ function renderFeed(item: Item, run: Run = baseRun) {
     />,
   );
 }
+
+describe("background commands in the Feed", () => {
+  function backgroundShell(): Item {
+    const shell = shellItem({ status: "completed" });
+    return {
+      ...shell,
+      toolCall: {
+        ...shell.toolCall!,
+        status: "completed",
+        displayIntent: "构建测试产物",
+        startedAt: Date.now() - 65_000,
+        resultJson: JSON.stringify({
+          outcome: "success", code: "shell_running", summary: "running",
+          data: { sessionId: "shell-1", executionStatus: "running", background: "auto", stdout: "", stderr: "" },
+        }),
+      },
+    };
+  }
+
+  it("tags the row and shows the wait line while the Run waits", () => {
+    const open = vi.fn();
+    const answer: Item = {
+      id: "answer", sessionId: baseRun.sessionId, runId: baseRun.id, ordinal: 2, kind: "assistant_message",
+      status: "completed", createdAt: 2_000, content: "构建在后台运行。",
+    };
+    render(
+      <BackgroundTaskOpener.Provider value={open}>
+        <ExecutionFeed items={[backgroundShell(), answer]} runs={[{ ...baseRun, waitingFor: "background_tasks" }]} approvals={[]} />
+      </BackgroundTaskOpener.Provider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "后台" }));
+    expect(open).toHaveBeenCalledWith("tool-shell-feed");
+    const line = screen.getByRole("button", { name: /等待后台任务 · 构建测试产物/ });
+    expect(line).toHaveTextContent(/1m0[5-9]s/);
+    fireEvent.click(line);
+    expect(open).toHaveBeenLastCalledWith("tool-shell-feed");
+  });
+
+  it("shows no wait line once the Run stops waiting", () => {
+    render(
+      <BackgroundTaskOpener.Provider value={vi.fn()}>
+        <ExecutionFeed items={[backgroundShell()]} runs={[baseRun]} approvals={[]} />
+      </BackgroundTaskOpener.Provider>,
+    );
+    expect(screen.queryByRole("button", { name: /等待后台任务/ })).not.toBeInTheDocument();
+  });
+});
 
 describe("Shell display intent", () => {
   it("shows the intent with real status and keeps the command inside details", async () => {

@@ -53,7 +53,7 @@ class ContextRejectingModel:
         self.success = success
         self.calls = 0
 
-    def generate_title(self, _user_input: str, _cancel: threading.Event) -> str:
+    def generate_title(self, _user_input: str, _cancel: threading.Event, *, language: str | None = None) -> str:
         return "Fixture task"
 
     def complete(self, _context, _cancel, on_text_delta, **_options):

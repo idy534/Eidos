@@ -1241,6 +1241,19 @@ export const sessionForkSchema = {
           "default": null,
           "title": "Stopreason"
         },
+        "waitingFor": {
+          "anyOf": [
+            {
+              "const": "background_tasks",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Waitingfor"
+        },
         "termination": {
           "anyOf": [
             {

@@ -332,6 +332,16 @@ class RunShellInput(StrictToolModel):
             "A running command continues and returns sessionId for write_stdin."
         ),
     )
+    runInBackground: StrictBool = Field(
+        default=False,
+        validation_alias=AliasChoices("runInBackground", "run_in_background"),
+        exclude_if=lambda value: value is False,
+        description=(
+            "Start the command and return right away. Runtime reports its result when it exits. "
+            "Use it for builds, tests and installs that take more than a few seconds. "
+            "Do not use it for servers or watchers that never exit; start those with & or stop them before you finish."
+        ),
+    )
     dependencyBindingId: StrictStr | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
@@ -537,7 +547,12 @@ class ControlShellInput(StrictToolModel):
         validation_alias=AliasChoices("sessionId", "session_id"),
         description="Shell session returned by run_shell in this Run.",
     )
-    action: Literal["resize", "terminate", "close_stdin"]
+    action: Literal["resize", "terminate", "close_stdin", "background"] = Field(
+        description=(
+            "resize a PTY, terminate the command, close PIPE stdin, or background: move a running "
+            "session to the background so its result is delivered when it exits."
+        ),
+    )
     columns: StrictInt | None = Field(default=None, ge=2, le=500)
     rows: StrictInt | None = Field(default=None, ge=2, le=500)
     yieldTimeMs: Annotated[
@@ -889,7 +904,9 @@ class RunShellResultData(WorkspaceResultData):
     columns: StrictInt | None = Field(default=None, ge=2, le=500)
     rows: StrictInt | None = Field(default=None, ge=2, le=500)
     outputRevision: StrictInt | None = Field(default=None, ge=0, le=9_007_199_254_740_991)
-    controlAction: Literal["resize", "terminate", "close_stdin"] | None = None
+    controlAction: Literal["resize", "terminate", "close_stdin", "background"] | None = None
+    # How a running command became a background command whose result Runtime delivers.
+    background: Literal["auto", "explicit", "promoted"] | None = None
     outputCallId: StrictStr | None = Field(default=None, max_length=256)
     outputComplete: bool | None = None
     outputCaptureError: Literal[
@@ -1234,7 +1251,7 @@ _SHELL_MODEL_FACT_FIELDS = frozenset({
     "outputCallId", "outputComplete", "outputCaptureError",
     "sessionId", "executionStatus", "exitCode", "termination", "truncated", "truncationReason",
     "originalBytes", "omittedBytes", "attemptCount", "escalated", "sandboxed",
-    "backgroundProcesses", "leaderExitCode",
+    "backgroundProcesses", "leaderExitCode", "background",
     "modelProjectionTruncated", "modelProjectionContinuation",
     "modelProjectionOmittedBytes",
 })
@@ -1401,7 +1418,7 @@ def _project_shell_data(
         "outputCallId", "outputComplete", "outputCaptureError",
         "sessionId", "executionStatus", "exitCode", "termination", "truncated", "truncationReason",
         "originalBytes", "omittedBytes", "attemptCount", "escalated", "sandboxed",
-        "backgroundProcesses", "leaderExitCode",
+        "backgroundProcesses", "leaderExitCode", "background",
     ):
         if key not in safe_data:
             continue

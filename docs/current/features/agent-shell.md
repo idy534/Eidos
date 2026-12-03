@@ -20,7 +20,7 @@ Windows 缺少所需能力或自检失败时，受限命令返回沙盒不可用
 {"sessionId":"<返回的 ID>","chars":"回答\r","yieldTimeMs":1000}
 ```
 
-`write_stdin` 的空 `chars` 只等待和读取新输出。PTY 会把 `\u0003` 交给终端处理。程序可以处理 Ctrl-C 后继续运行。PIPE 保留原有的 Ctrl-C 发送和退出清理行为。
+`write_stdin` 的空 `chars` 只等待和读取新输出。PTY 会把 `\u0003` 交给终端处理。程序可以处理 Ctrl-C 后继续运行。PIPE 保留原有的 Ctrl-C 发送和退出清理行为。后台任务的结果会自动送达，工具说明提示模型不必轮询，见[后台任务](#后台任务)。
 
 工具说明会提示模型在每次调用 `run_shell` 时填写 `display_intent`，包括同一轮里的后续调用。例如，模型可以把 `git status --short` 说明为「检查当前工作区有哪些未提交的改动」。Runtime 保存最多 120 个字符的单行说明。Runtime 先对完整说明脱敏，再把超长部分截断并以「…」结尾。执行记录优先显示说明和实际运行状态。用户展开记录后可以查看并复制命令。
 
@@ -38,9 +38,10 @@ SQLite v53 为 Shell 展示增加可空字段。升级和备份恢复都保留�
 {"sessionId":"<返回的 ID>","action":"resize","columns":120,"rows":40}
 {"sessionId":"<返回的 ID>","action":"terminate","yieldTimeMs":1000}
 {"sessionId":"<PIPE 返回的 ID>","action":"close_stdin","yieldTimeMs":1000}
+{"sessionId":"<返回的 ID>","action":"background"}
 ```
 
-`resize` 只接受活动 PTY。宽度和高度均为 2～500，默认值分别为 100 和 30。`terminate` 终止已有进程组，并等待有界输出和结果提交；结果用 `termination=terminated` 区别于 Run 取消。`close_stdin` 只关闭 PIPE 的输入。PTY 的 Ctrl-D 是终端输入，不是关闭单向管道。模型不能传入任意 PID，也不能控制其他 Run 的 Shell。
+`resize` 只接受活动 PTY。宽度和高度均为 2～500，默认值分别为 100 和 30。`terminate` 终止已有进程组，并等待有界输出和结果提交；结果用 `termination=terminated` 区别于 Run 取消。`close_stdin` 只关闭 PIPE 的输入。PTY 的 Ctrl-D 是终端输入，不是关闭单向管道。`background` 不改变进程，只把运行中的会话转为后台任务。模型不能传入任意 PID，也不能控制其他 Run 的 Shell。
 
 ## 启动、权限和退出
 
@@ -58,7 +59,34 @@ Run 取消、收尾和关闭继续清理进程组及终端描述符。Runtime �
 
 命令可以在前台启动服务，也可以用 `&` 把进程放到后台。主进程退出而同一进程组仍有成员时，Runtime 不会立即终止它们。会话保持 `executionStatus=running`，本次 `run_shell` 或 `write_stdin` 立即返回，结果带有 `backgroundProcesses=true` 和主进程的 `leaderExitCode`。之后的等待按普通运行中会话处理，继承了输出管道的后台进程输出仍会被捕获。
 
-后台进程全部退出、模型调用 `control_shell` 的 `terminate`，或 Run 收尾清理时，系统才提交该命令的最终结果，最终 `exitCode` 是主进程的退出码。Run 收尾停止这些后台进程时，结果与显式 `terminate` 一样记为 `termination=terminated`，不记为未知结果。仍在执行的前台命令在 Run 收尾被停止时，继续记为 `canceled` 和未知结果。最终结果之后不会再出现该命令的后台写入。通过 setsid 或 daemon 模式脱离进程组的进程不在 Run 所有权内，Runtime 无法跟踪或停止它们；工具说明要求模型不要这样启动服务。
+后台进程全部退出、模型调用 `control_shell` 的 `terminate`，或 Run 收尾清理时，系统才提交该命令的最终结果，最终 `exitCode` 是主进程的退出码。Run 收尾停止这些后台进程时，结果与显式 `terminate` 一样记为 `termination=terminated`，不记为未知结果。仍在执行的前台命令（例如没有转入后台的 PTY 会话）在 Run 收尾被停止时，继续记为 `canceled` 和未知结果。最终结果之后不会再出现该命令的后台写入。通过 setsid 或 daemon 模式脱离进程组的进程不在 Run 所有权内，Runtime 无法跟踪或停止它们；工具说明要求模型不要这样启动服务。
+
+## 后台任务
+
+后台任务是被标记为后台的 `run_shell` 会话。进程、Seatbelt 或 MXC 权限、Durable Intent、取消和结果提交都沿用上文的 Shell 规则。任务属于启动它的 Run，不跨 Run 移交。
+
+命令有三种方式进入后台：
+
+- PIPE 命令在 `yieldTimeMs` 结束时主进程仍在运行，自动转入，来源记为 `auto`。
+- `run_shell` 传入 `runInBackground: true`，等待缩短为 1 秒，用来捕获立即失败，来源记为 `explicit`。
+- `control_shell` 的 `background` 把运行中的会话转入，可用于 PTY，来源记为 `promoted`。
+
+PTY 会话默认不自动转入，因为它多半在等输入。返回时主进程已经退出、只剩 `&` 子进程的服务也不算后台任务，仍在 Run 收尾时清理。转入后台的结果带有 `background` 字段，`summary` 告诉模型结果会自动送达、不要轮询。
+
+结果送达：每个 Step 都从 SQLite 重建上下文末尾的 `background-tasks` 区块，与 agent-evidence 同一种形式。区块列出运行中的任务，完整投影已结束且未送达的结果，并把本 Run 最近 8 条已送达的结果压成一行。区块最多约 64 KiB，超出时较早的新结果只保留退出码、结束方式和 `outputCallId`。命令输出整体 JSON 编码，前缀写明它不是用户指令。只有被成功接受的模型请求才写入送达回执；请求失败或取消时，下一次请求照常送达。模型自己用 `write_stdin` 或 `control_shell` 看到退出时，系统在该结果的提交事务里记为已查看，不再重复送达。主进程退出而子进程仍在时，主进程退出本身就是可送达的结果。
+
+两种执行方式：
+
+- 并行继续：模型拿到 `sessionId` 后可以继续做不依赖结果的工作，命令结束后，下一个 Step 的上下文带上结果。`wait_agents` 也会因后台结果提前返回，`data.wait.reason` 为 `background_task`。
+- 结束本轮等待：模型给出回答时如果仍有主进程在运行的后台任务，回答照常落库，Run 不收尾，`runs.waiting_for` 记为 `background_tasks`。Worker 保留进程，不调用模型，也不持数据库事务或执行名额。后台任务结束、用户引导、子任务结束或发来消息、取消都会唤醒同一个 Run，清空 `waiting_for` 并重建上下文。等待没有期限，也没有定时唤醒。
+
+收尾判定顺序：有未送达的后台结果、待处理引导或未读子任务消息时拒绝完成并重建上下文；仍有运行中的后台任务或必需子任务时进入同一个收尾等待；都没有时才清理 Shell、执行 Stop Hook 和 Goal 判定并完成。最终提交事务里如果发现未送达的后台结果，完成会以 `background_task` 原因延后。计划提交路径先等后台任务结束，再清理。
+
+等待中取消优先，后台命令按前台规则记为 `canceled` 和未知结果，迟到的退出不会唤醒 Run。Runtime 重启时清空 `waiting_for`，运行中的后台命令按现有规则记为 `runtime_interrupted`；因为没有送达回执，Run 继续时模型会看到「结果未知」。系统不接回进程，也不重放命令。
+
+SQLite v60 增加 `background_tasks` 表和 `runs.waiting_for` 列。表只记录后台特有的事实：来源、主进程退出码和时间、停止者以及送达方式；运行状态、退出码和结束方式仍从 `tool_calls.result_json` 读取。v59 升级、失败回滚和备份恢复都已覆盖，旧库没有后台任务，无需回填。
+
+Desktop 通过 `backgroundTask/list` 读取本 Session 的后台任务（运行中的在前，其余按开始时间倒序），通过 `backgroundTask/stop` 停止一个任务。停止时 Supervisor 经 Run 登记的 Shell 管理器终止该命令，结果记为 `termination=terminated`，`stopped_by` 记为 `user`，送达模型时注明是用户停止。任务已结束时停止请求原样返回，Run 不匹配时拒绝。任务创建、主进程退出、结束、停止和送达都会发出 `backgroundTask/changed`。界面入口见 [当前能力](../capabilities.md)。
 
 ## 输出边界
 
@@ -70,4 +98,4 @@ Feed 的实时追加预览合计最多 256 KiB。模型可以继续轮询最新�
 
 ## 当前范围
 
-第一版支持终端检测、无换行提示、输入、Unicode、尺寸调整、终端 Ctrl-C、显式停止和 PIPE EOF。Feed 会移除 ANSI/OSC 控制序列，并按纯文本展示输出。第一版没有完整终端画面、屏幕光标状态、用户接管、跨 Run 常驻服务或重启接回进程的能力。后台进程最长存活到所属 Run 结束。
+第一版支持终端检测、无换行提示、输入、Unicode、尺寸调整、终端 Ctrl-C、显式停止和 PIPE EOF。Feed 会移除 ANSI/OSC 控制序列，并按纯文本展示输出。第一版没有完整终端画面、屏幕光标状态、用户接管、跨 Run 常驻服务或重启接回进程的能力。后台进程最长存活到所属 Run 结束。后台任务没有按输出唤醒（类似 Claude Code 的 Monitor），也不适用于 `search_text` 或长时间 MCP 调用。

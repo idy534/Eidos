@@ -1235,3 +1235,46 @@ describe("SessionSidebar brand header", () => {
     expect(badge).toHaveTextContent("Desktop");
   });
 });
+
+describe("SessionSidebar scrollbar visibility", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows the scrollbar only while scrolling and hides it after scrolling stops", async () => {
+    vi.useFakeTimers();
+    render(
+      <SessionSidebar
+        sessions={[]}
+        projects={[]}
+        disabled={false}
+        readCompletedSessions={new Set()}
+        runtimePresentation={{ tone: "success", label: "Ready" }}
+        onCreate={vi.fn()}
+        onCreateInProject={vi.fn()}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onDeleteProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "项目与最近" });
+    expect(nav).not.toHaveClass("is-scrolling");
+
+    fireEvent.scroll(nav);
+    expect(nav).toHaveClass("is-scrolling");
+
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(nav).toHaveClass("is-scrolling");
+
+    // Another scroll resets the idle timer
+    fireEvent.scroll(nav);
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(nav).toHaveClass("is-scrolling");
+
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(nav).not.toHaveClass("is-scrolling");
+  });
+});

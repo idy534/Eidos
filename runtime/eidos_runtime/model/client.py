@@ -212,7 +212,9 @@ class ModelClient(Protocol):
     @property
     def profile_snapshot(self) -> ModelProfileSnapshot: ...
 
-    def generate_title(self, user_input: str, cancel: threading.Event) -> str: ...
+    def generate_title(
+        self, user_input: str, cancel: threading.Event, *, language: str | None = None
+    ) -> str: ...
 
     def complete(
         self,
@@ -239,12 +241,16 @@ class ScriptedModel:
         default_factory=list
     )
     title_inputs: list[str] = field(default_factory=list)
+    title_languages: list[str | None] = field(default_factory=list)
     _index: int = 0
 
-    def generate_title(self, user_input: str, cancel: threading.Event) -> str:
+    def generate_title(
+        self, user_input: str, cancel: threading.Event, *, language: str | None = None
+    ) -> str:
         if cancel.is_set():
             return ""
         self.title_inputs.append(user_input)
+        self.title_languages.append(language)
         return self.generated_title
 
     def complete(

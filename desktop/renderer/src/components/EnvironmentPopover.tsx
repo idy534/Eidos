@@ -1,9 +1,11 @@
 import type { RefObject } from "react";
 
 import type { AgentSummary } from "../../../shared/collaboration.generated.js";
+import type { BackgroundTaskSummary } from "../../../shared/background-tasks.js";
 import type { PlanDocument } from "../../../shared/planning.generated.js";
 import type { ModelOption } from "../contracts.js";
 import { AgentList } from "./AgentPanel.js";
+import { BackgroundTaskRows, isRunning, useNow } from "./BackgroundTasks.js";
 import { Button, Spinner } from "./Button.js";
 import { LocalIcon, WorktreeIcon } from "./ExecutionModeIcons.js";
 import { OutputContent, type TurnArtifact } from "./TurnResults.js";
@@ -23,6 +25,8 @@ export interface EnvironmentPopoverProps {
   agentApprovalCounts: Readonly<Record<string, number>>;
   models?: readonly ModelOption[] | undefined;
   onOpenAgent: (agent: AgentSummary) => void;
+  backgroundTasks?: readonly BackgroundTaskSummary[] | undefined;
+  onOpenBackgroundTask?: ((toolCallId?: string) => void) | undefined;
   hasGit: boolean;
   isLocal: boolean;
   branch: string | null;
@@ -56,6 +60,8 @@ export function EnvironmentPopover({
   agentApprovalCounts,
   models,
   onOpenAgent,
+  backgroundTasks = [],
+  onOpenBackgroundTask,
   hasGit,
   isLocal,
   branch,
@@ -74,7 +80,12 @@ export function EnvironmentPopover({
   const showOutputs = outputArtifacts.length > 0 || outputLoading || Boolean(outputError);
   const showPlan = plans.length > 0;
   const showAgents = agents.length > 0 || Boolean(agentsError);
-  const showEmpty = !showOutputs && !showPlan && !showAgents && !hasGit;
+  // Running commands, then the two most recent finished ones.
+  const runningTasks = backgroundTasks.filter(isRunning);
+  const shownTasks = [...runningTasks, ...backgroundTasks.filter((task) => !isRunning(task)).slice(0, 2)];
+  const showTasks = shownTasks.length > 0 && onOpenBackgroundTask !== undefined;
+  const now = useNow(open && runningTasks.length > 0);
+  const showEmpty = !showOutputs && !showPlan && !showAgents && !showTasks && !hasGit;
   const cleanDiff = additions === 0 && deletions === 0 && conflictCount === 0;
   const detachedLabel = `分离状态 @ ${(head ?? "").slice(0, 7)}`;
 
@@ -102,6 +113,9 @@ export function EnvironmentPopover({
           </svg>
           {pendingAgentApprovals > 0 && (
             <span className="agent-approval-badge" aria-hidden="true">{pendingAgentApprovals}</span>
+          )}
+          {pendingAgentApprovals === 0 && runningTasks.length > 0 && (
+            <span className="environment-popover__running-dot" aria-hidden="true" />
           )}
         </summary>
         <section
@@ -173,6 +187,22 @@ export function EnvironmentPopover({
                     compact
                   />
                 )}
+              </section>
+            )}
+            {showTasks && (
+              <section className="environment-popover__section" aria-label="后台任务">
+                <div className="environment-popover__eyebrow">
+                  <span className="environment-popover__eyebrow-label">后台任务</span>
+                  <span className="environment-popover__eyebrow-meta">
+                    <span className="environment-popover__count">{backgroundTasks.length}</span>
+                  </span>
+                </div>
+                <BackgroundTaskRows
+                  tasks={shownTasks}
+                  now={now}
+                  onOpen={(task) => onOpenBackgroundTask?.(task.toolCallId)}
+                  compact
+                />
               </section>
             )}
             {hasGit && (

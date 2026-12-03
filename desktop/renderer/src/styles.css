@@ -19,6 +19,7 @@
 @import "./components/ProjectDialogs.css";
 @import "./components/ExecutionFeed.css";
 @import "./components/LiveActivityLine.css";
+@import "./components/BackgroundTasks.css";
 @import "./components/MarkdownContent.css";
 @import "./components/MarkdownEditor.css";
 @import "./components/CodeBlock.css";

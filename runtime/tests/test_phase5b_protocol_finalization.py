@@ -41,8 +41,12 @@ class _BlockingTitleModel:
     def __init__(self) -> None:
         self.entered = threading.Event()
         self.release = threading.Event()
+        self.languages: list[str | None] = []
 
-    def generate_title(self, _user_input: str, cancel: threading.Event) -> str:
+    def generate_title(
+        self, _user_input: str, cancel: threading.Event, *, language: str | None = None
+    ) -> str:
+        self.languages.append(language)
         self.entered.set()
         while not self.release.is_set():
             if cancel.wait(0.01):
@@ -204,6 +208,7 @@ class AsyncTitleTests(unittest.TestCase):
         self.assertEqual(title_updates[-1]["params"]["title"], "后台标题")
         persisted = self.server.store.read_session(self.session["id"])
         self.assertEqual(persisted["title"], "后台标题")
+        self.assertEqual(self.model.languages, [None])
 
     def test_plugin_import_copy_does_not_block_health(self) -> None:
         plugins = _BlockingPluginCatalog()

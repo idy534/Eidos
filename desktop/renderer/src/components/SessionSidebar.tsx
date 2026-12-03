@@ -126,6 +126,8 @@ export const SessionSidebar = memo(function SessionSidebar({
   const [activeTooltip, setActiveTooltip] = useState<SidebarTooltipState | null>(null);
   const enterTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollHideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [isNavScrolling, setIsNavScrolling] = useState(false);
   const isHoveringTriggerRef = useRef(false);
   const isHoveringTooltipRef = useRef(false);
   const navRef = useRef<HTMLElement | null>(null);
@@ -370,6 +372,18 @@ export const SessionSidebar = memo(function SessionSidebar({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [contextMenu, dismissTooltipImmediately]);
 
+  const handleNavScroll = useCallback(() => {
+    dismissTooltipImmediately();
+    setIsNavScrolling(true);
+    if (scrollHideTimeoutRef.current) {
+      clearTimeout(scrollHideTimeoutRef.current);
+    }
+    scrollHideTimeoutRef.current = setTimeout(() => {
+      scrollHideTimeoutRef.current = null;
+      setIsNavScrolling(false);
+    }, 900);
+  }, [dismissTooltipImmediately]);
+
   useEffect(() => {
     return () => {
       if (enterTimeoutRef.current) {
@@ -377,6 +391,9 @@ export const SessionSidebar = memo(function SessionSidebar({
       }
       if (leaveTimeoutRef.current) {
         clearTimeout(leaveTimeoutRef.current);
+      }
+      if (scrollHideTimeoutRef.current) {
+        clearTimeout(scrollHideTimeoutRef.current);
       }
     };
   }, []);
@@ -636,7 +653,12 @@ export const SessionSidebar = memo(function SessionSidebar({
           onCreate();
         }}
       />
-      <nav ref={navRef} aria-label="项目与最近" onScroll={dismissTooltipImmediately}>
+      <nav
+        ref={navRef}
+        className={isNavScrolling ? "is-scrolling" : undefined}
+        aria-label="项目与最近"
+        onScroll={handleNavScroll}
+      >
         {onOpenAutomations && (
           <div className="sidebar-automation-section">
             <button

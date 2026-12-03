@@ -50,6 +50,7 @@ class RunCompletionDeferred(InvalidRunStateError):
 
     def __init__(self, reason: Literal[
         "pending_input", "active_children", "collaboration_changed", "cancel_requested",
+        "team_messages", "pending_agent_messages", "background_task",
     ]) -> None:
         self.reason = reason
         super().__init__(reason)

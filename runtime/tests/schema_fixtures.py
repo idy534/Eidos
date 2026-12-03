@@ -4,6 +4,11 @@ from __future__ import annotations
 import sqlite3
 
 
+def remove_background_tasks_schema(connection: sqlite3.Connection) -> None:
+    connection.execute("DROP TABLE background_tasks")
+    connection.execute("ALTER TABLE runs DROP COLUMN waiting_for")
+
+
 def remove_remote_connections_schema(connection: sqlite3.Connection) -> None:
     connection.execute("ALTER TABLE sessions DROP COLUMN remote_connection_id")
     connection.execute("DROP TABLE remote_connections")

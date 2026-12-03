@@ -58,6 +58,11 @@ from eidos_runtime.runtime.errors import (
     tool_result,
 )
 from eidos_runtime.runtime.events import RuntimeEvents
+from eidos_runtime.runtime.background_tasks import (
+    EXPLICIT_BACKGROUND_YIELD_MS,
+    background_origin,
+    mark_background,
+)
 from eidos_runtime.runtime.resource_registry import ResourceRegistry
 from eidos_runtime.runtime.runtime_dependencies import (
     RuntimeDependencyCatalogError,
@@ -741,14 +746,16 @@ class ShellToolHandler:
             manager.require_session(arguments.sessionId)
         except ShellProcessSessionNotFound:
             return HandlerOutcome(tool_error(call.name, "shell_session_not_found", "Shell session is unavailable in this Run"), "failed", "failed")
-        self.dependencies.authorize_workspace_side_effect(
-            item=item,
-            prepared=PreparedToolExecution(
-                approval_description={"kind": "command_input", "summary": f"Control the existing command: {arguments.action}"},
-                transition_reason="shell_session_control",
-                intent_preconditions={"sessionId": arguments.sessionId, "operation": arguments.action},
-            ),
-        )
+        if arguments.action != "background":
+            # Moving a command to the background changes no process.
+            self.dependencies.authorize_workspace_side_effect(
+                item=item,
+                prepared=PreparedToolExecution(
+                    approval_description={"kind": "command_input", "summary": f"Control the existing command: {arguments.action}"},
+                    transition_reason="shell_session_control",
+                    intent_preconditions={"sessionId": arguments.sessionId, "operation": arguments.action},
+                ),
+            )
         try:
             result = manager.control(
                 arguments.sessionId, arguments.action, columns=arguments.columns,
@@ -762,6 +769,10 @@ class ShellToolHandler:
             started = self.dependencies.execution_started()
             result = tool_result(call.name, "error", "shell_control_failed", "Shell control failed; use resize only for a live PTY and close_stdin only for PIPE", side_effects_may_exist=started, reconciliation_required=started)
             logger.warning("Shell control failed: %s", type(error).__name__)
+        if arguments.action == "background" and result.get("code") == "shell_control_failed":
+            result = {**result, "summary": "The command already ended; its result is in the session output"}
+        if arguments.action == "background" and result.get("data", {}).get("executionStatus") == "running":
+            result = mark_background(result, "promoted")
         result = safe_tool_result(self.dependencies.sensitive, call.name,
                                   bounded_tool_result(call.name, result), scan_output=False)
         return HandlerOutcome(result, "completed" if result.get("outcome") == "success" else "failed", "completed")
@@ -810,7 +821,12 @@ class ShellToolHandler:
             )
         command = shell_input.command
         cwd_value = shell_input.cwd
-        yield_time_ms = shell_input.yieldTimeMs
+        # An explicit background command waits only long enough to catch an
+        # immediate failure.
+        yield_time_ms = (
+            min(shell_input.yieldTimeMs, EXPLICIT_BACKGROUND_YIELD_MS)
+            if shell_input.runInBackground else shell_input.yieldTimeMs
+        )
         display_command = self.dependencies.sensitive.redact_for_presentation(
             command
         ).text
@@ -1568,6 +1584,9 @@ class ShellToolHandler:
         if isinstance(result.get("data"), dict):
             result["data"]["outputCallId"] = call.provider_call_id
         if result.get("data", {}).get("executionStatus") == "running":
+            background = background_origin(result, explicit=shell_input.runInBackground)
+            if background is not None:
+                result = mark_background(result, background)
             manager = self.dependencies.shell_process_manager
             assert manager is not None
             session_id = str(result["data"]["sessionId"])
