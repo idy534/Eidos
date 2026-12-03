@@ -94,7 +94,7 @@ Runner 为每次尝试建立独立的工作区、数据、Projectless、HOME 和
 
 工作流 Runner 使用本机 MCP 模拟工具和 Eidos Runtime。开发者用 JSON 声明任务提示、模拟回复和检查规则。Runner 为每题准备独立的工作区与 Runtime 数据目录，并记录受测模型实际看到的工具结果。题集、评分标准和输出保存在开发者指定的目录。
 
-开发者按 [开发指南](../DEVELOPMENT.md) 准备依赖并运行 `pnpm build:main`。下面两道合成题可以离线验证工具错误后重试、自动审批、规则判分和报告。
+开发者按 [开发指南](../DEVELOPMENT.md) 准备依赖并运行 `pnpm build:main`。下面五道合成题可以离线验证直接回答、工具错误后重试、自动审批、跨工具对账、只读操作和分页查询。
 
 ```sh
 eval_dir=$(mktemp -d /Users/Shared/eidos-workflows.XXXXXXXX)
