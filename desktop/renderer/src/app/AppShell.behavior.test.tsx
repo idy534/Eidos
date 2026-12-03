@@ -59,7 +59,7 @@ vi.mock("../components/Composer.js", async () => {
     workMode: string; onWorkModeChange: (mode: "goal" | "plan" | "execute") => void; onSubmit: () => void;
     approvalMode: ApprovalMode; onApprovalModeChange: (mode: ApprovalMode) => void;
     remoteConnection?: RemoteConnectionTarget;
-    draftRemote?: { connections: RemoteConnectionTarget[]; selected?: RemoteConnectionTarget; onChange: (id: string) => void };
+    draftRemote?: { connections: RemoteConnectionTarget[]; selected?: RemoteConnectionTarget; onChange: (id: string) => void; onSettings?: () => void };
     onExecutionModeChange?: (mode: "local" | "worktree") => void;
   }) => <>
     <ApprovalModeSelector key={remoteConnection?.id ?? draftRemote?.selected?.id ?? "local"}
@@ -67,6 +67,7 @@ vi.mock("../components/Composer.js", async () => {
     {draftRemote?.connections.map((connection) =>
       <button key={connection.id} onClick={() => draftRemote.onChange(connection.id)}>{connection.name}</button>,
     )}
+    {draftRemote?.onSettings && <button onClick={draftRemote.onSettings}>管理 SSH 连接</button>}
     <span data-testid="composer-work-mode">{workMode}</span>
     <button onClick={() => onWorkModeChange("goal")}>选择目标模式</button>
     <button onClick={() => onWorkModeChange("plan")}>选择 Plan 模式</button>
@@ -363,6 +364,26 @@ describe("SSH Session full access", () => {
     } finally {
       localStorage.removeItem("eidos.runDefaults.v1");
     }
+  });
+
+  it("resets settings category back to 模型 when opening settings normally after jumping to 连接", async () => {
+    fixture.draft = {
+      ...fixture.snapshot!,
+      session: { id: "draft-settings", workspaceRoot: "", createdAt: 0, updatedAt: 0,
+        executionMode: "local", taskStatus: "new", projectless: true },
+    };
+    fixture.snapshot = undefined;
+    window.eidosRuntime.listModelPresets = vi.fn(async () => ({ providers: [] }));
+    vi.mocked(window.eidosRuntime.listRemoteConnections).mockResolvedValue({ connections: [] });
+    renderShell();
+
+    fireEvent.click(screen.getByRole("button", { name: "管理 SSH 连接" }));
+    expect(screen.getByRole("tab", { name: "连接" })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "返回 Eidos" }));
+    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
+    expect(screen.getByRole("tab", { name: "模型" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "连接" })).toHaveAttribute("aria-selected", "false");
   });
 
   it("adds a remote confirmation to a revision only after confirming the target", async () => {
