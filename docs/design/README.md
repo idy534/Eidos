@@ -55,6 +55,7 @@
 
 ## 评测
 
+- [Claw-Eval 结果驱动的 Eidos 优化方案](claw-eval-improvement-plan-2026-12-03.md) 根据 79 题复核与复跑证据，给出审批、评分、长文取证和运行恢复的分级优化与验收方案。
 - [Eidos 评测程序与执行方案（macOS）](evaluation-system-design.md)：只在 macOS 上实施的评测规格，包括三档隔离通道、带答案的题库、生产协议驱动、DeepSeek Harness 一次性同模型对照、外部判分、分层运行、机制消融和分阶段实施；当前为设计方案，评测程序尚未实现。
 
 ## 缺陷与改进追踪

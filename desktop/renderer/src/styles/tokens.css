@@ -112,7 +112,11 @@
   --tg-rail: rgba(0, 0, 0, 0.09);
 
   /* Step list tray */
-  --todo-pending: rgba(110, 110, 115, 0.55);
+  --todo-done-fill: var(--accent);
+  --todo-done-tick: #ffffff;
+  --todo-active-track: rgba(46, 98, 76, 0.2);
+  --todo-active-arc: var(--accent);
+  --todo-pending: rgba(110, 110, 115, 0.65);
   --todo-track: rgba(0, 0, 0, 0.09);
 
   /* Tooltip Tokens */
@@ -206,7 +210,11 @@
   --tg-text: #9aa0a6;
   --tg-text-strong: #d4d8de;
   --tg-rail: rgba(255, 255, 255, 0.12);
-  --todo-pending: rgba(154, 160, 166, 0.5);
+  --todo-done-fill: var(--accent);
+  --todo-done-tick: #0f1713;
+  --todo-active-track: rgba(61, 139, 107, 0.28);
+  --todo-active-arc: #5cc98f;
+  --todo-pending: rgba(154, 160, 166, 0.55);
   --todo-track: rgba(255, 255, 255, 0.14);
   --tooltip-bg: rgba(18, 20, 23, 0.96);
   --tooltip-text: #f3f4f6;
@@ -293,7 +301,11 @@
     --tg-text: #9aa0a6;
     --tg-text-strong: #d4d8de;
     --tg-rail: rgba(255, 255, 255, 0.12);
-    --todo-pending: rgba(154, 160, 166, 0.5);
+    --todo-done-fill: var(--accent);
+    --todo-done-tick: #0f1713;
+    --todo-active-track: rgba(61, 139, 107, 0.28);
+    --todo-active-arc: #5cc98f;
+    --todo-pending: rgba(154, 160, 166, 0.55);
     --todo-track: rgba(255, 255, 255, 0.14);
     --tooltip-bg: rgba(18, 20, 23, 0.96);
     --tooltip-text: #f3f4f6;

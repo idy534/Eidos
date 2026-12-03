@@ -52,34 +52,54 @@
 @container (max-width: 320px) { .todo-pips { display: none; } }
 
 /* State icon, shared by the summary row and the list. */
-.todo-state { flex: none; display: inline-grid; place-items: center; width: 14px; height: 14px; }
-.todo-state svg { width: 14px; height: 14px; overflow: visible; }
-.todo-state__disc { fill: transparent; stroke: var(--todo-pending); stroke-width: 1.3; transition: fill 240ms var(--apple-spring), stroke 240ms ease, stroke-opacity 240ms ease; }
-/* In progress: a faint ring with one segment travelling clockwise, like the live activity line. */
-.todo-state__trace { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 26 74; opacity: 0; transition: opacity 200ms ease; }
-.todo-state__tick { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 9; stroke-dashoffset: 9; transition: stroke-dashoffset 320ms var(--apple-spring) 60ms; }
-.todo-state__dash { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; opacity: 0; }
-.todo-state[data-status="in_progress"] .todo-state__disc { stroke: var(--accent); stroke-width: 1.5; }
-.todo-state[data-status="in_progress"]:not([data-still]) .todo-state__disc { stroke-opacity: 0.22; }
-.todo-state[data-status="in_progress"]:not([data-still]) .todo-state__trace {
-  opacity: 1;
-  animation: todo-trace 1.7s linear infinite;
+.todo-state { flex: none; display: inline-grid; place-items: center; width: 15px; height: 15px; }
+.todo-state svg { width: 15px; height: 15px; overflow: visible; }
+/* Pending: 8 evenly spaced dashes around r=6 (circumference ~37.7). */
+.todo-state__disc {
+  fill: none; stroke: var(--todo-pending); stroke-width: 1.4; stroke-linecap: round;
+  stroke-dasharray: 2.35 2.36;
+  transition: stroke 200ms ease, opacity 200ms ease;
 }
-.todo-state[data-status="completed"] .todo-state__disc { fill: var(--accent-soft); stroke: transparent; }
+/* Completed: solid forest-green disc with a crisp high-contrast tick. */
+.todo-state__fill {
+  fill: var(--todo-done-fill); opacity: 0;
+  transform-box: fill-box; transform-origin: center; transform: scale(0.72);
+  transition: opacity 200ms ease, transform 280ms var(--apple-spring), fill 200ms ease;
+}
+/* In progress: subtle track ring with one arc travelling clockwise, synced across icons. */
+.todo-state__trace {
+  fill: none; stroke: var(--todo-active-arc); stroke-width: 1.6; stroke-linecap: round;
+  stroke-dasharray: 28 72; opacity: 0;
+  transition: opacity 180ms ease, stroke 200ms ease;
+}
+.todo-state__tick {
+  fill: none; stroke: var(--todo-done-tick); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 10; stroke-dashoffset: 10;
+  transition: stroke-dashoffset 260ms var(--apple-spring) 60ms, stroke 200ms ease;
+}
+.todo-state__dash { fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; opacity: 0; }
+.todo-state[data-status="in_progress"] .todo-state__disc {
+  stroke: var(--todo-active-track); stroke-width: 1.5; stroke-dasharray: none;
+}
+.todo-state[data-status="in_progress"] .todo-state__trace { opacity: 1; }
+.todo-state[data-status="in_progress"]:not([data-still]) .todo-state__trace {
+  animation: todo-trace 1.15s linear infinite;
+}
+.todo-state[data-status="completed"] .todo-state__disc { opacity: 0; }
+.todo-state[data-status="completed"] .todo-state__fill { opacity: 1; transform: scale(1); }
 .todo-state[data-status="completed"] .todo-state__tick { stroke-dashoffset: 0; }
-.todo-state[data-status="interrupted"] .todo-state__disc { stroke: var(--muted); stroke-dasharray: 2.2 2; }
+.todo-state[data-status="interrupted"] .todo-state__disc { stroke: var(--muted); stroke-dasharray: none; }
 .todo-state[data-status="interrupted"] .todo-state__dash { opacity: 1; }
 
-.todo-list { display: grid; gap: 1px; margin: 0; padding: 0.125rem 0 0; border-top: 1px solid var(--line); list-style: none; }
+.todo-list { display: grid; gap: 2px; margin: 0; padding: 0.375rem 0 0.125rem; border-top: 1px solid var(--line); list-style: none; }
 .todo-list li {
   display: flex; align-items: flex-start; gap: 0.625rem; padding: 0.25rem 0;
-  color: var(--text-secondary); font-size: var(--font-size-sidebar); line-height: 20px;
+  color: var(--text-tertiary); font-size: var(--font-size-sidebar); line-height: 21px;
   animation: todo-row-in 260ms var(--apple-spring) both;
 }
-.todo-list li:first-child { padding-top: 0.5rem; }
 .todo-list li > .todo-state { margin-top: 3px; }
 .todo-list__text { min-width: 0; overflow-wrap: anywhere; transition: color 200ms ease; }
-.todo-list li[data-status="completed"] { color: var(--text-tertiary); }
+.todo-list li[data-status="completed"] { color: var(--text-secondary); opacity: 0.78; }
 .todo-list li[data-status="in_progress"] { color: var(--text); font-weight: 500; }
 .todo-list li[data-status="interrupted"] { color: var(--text); }
 .todo-list li[data-leaving] { animation: todo-row-out 180ms ease forwards; }
@@ -96,8 +116,8 @@
 @media (max-width: 760px) { .todo-tray { width: calc(100% - 2rem); } .todo-pips { width: min(calc(var(--todo-steps, 5) * 10px), 56px); } .todo-pips[data-continuous] { width: 56px; } }
 @media (prefers-reduced-motion: reduce) {
   .todo-tray, .todo-tray[data-leaving], .todo-tray__current, .todo-list li, .todo-list li[data-leaving] { animation: none; }
-  .todo-pips i, .todo-state__disc, .todo-state__tick, .todo-state__trace, .todo-list__text, .todo-tray__chevron { transition: none; }
+  .todo-pips i, .todo-state__disc, .todo-state__fill, .todo-state__tick, .todo-state__trace, .todo-list__text, .todo-tray__chevron { transition: none; }
   /* No travelling segment: the full accent ring marks the current step. */
   .todo-state[data-status="in_progress"]:not([data-still]) .todo-state__trace { animation: none; opacity: 0; }
-  .todo-state[data-status="in_progress"]:not([data-still]) .todo-state__disc { stroke-opacity: 1; }
+  .todo-state[data-status="in_progress"]:not([data-still]) .todo-state__disc { stroke: var(--todo-active-arc); }
 }
