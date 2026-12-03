@@ -743,7 +743,9 @@ class RuntimeLoopTests(unittest.TestCase):
                         if model._index > 30:
                             raise AssertionError("Managed command never finished")
                         model.poll_count += 1
-                        if model.poll_count == 3:
+                        # A poll of a background command waits until it ends,
+                        # so release the command before the first poll.
+                        if model.poll_count == 1:
                             completion_gate.touch()
                         response = ModelResponse(tool_calls=(ModelToolCall(f"poll-{model._index}", "write_stdin", {"sessionId": result["data"]["sessionId"], "yieldTimeMs": 250}),))
                     model.responses = (*model.responses, response)
@@ -761,9 +763,58 @@ class RuntimeLoopTests(unittest.TestCase):
         self.assertEqual(result["data"]["stdout"], "ready\ndone\n")
         self.assertEqual(result["data"]["executionStatus"], "exited")
         polls = [item for item in snapshot["items"] if item.get("toolCall", {}).get("toolName") == "write_stdin"]
-        self.assertGreaterEqual(len(polls), 3)
+        self.assertGreaterEqual(len(polls), 1)
         self.assertEqual(self.store.connection.execute("SELECT COUNT(*) FROM durable_intents WHERE run_id = ? AND status != 'completed'", (run["id"],)).fetchone()[0], 0)
 
+
+    def test_repeated_terminal_polls_stay_neutral_for_the_loop_guard(self) -> None:
+        if not is_seatbelt_ready():
+            self.skipTest("Seatbelt Shell integration requires a usable sandbox")
+        run, _ = self.store.create_run(self.session["id"], "Wait for the command")
+        store = self.store
+        session_id = self.session["id"]
+        completion_gate = self.workspace / "allow-command-finish"
+
+        class PollingModel(ScriptedModel):
+            poll_count = 0
+
+            def complete(model, *args, **kwargs):
+                if model._index:
+                    snapshot = store.read_session_snapshot(session_id)
+                    original = next(item for item in snapshot["items"] if item.get("toolCall", {}).get("providerCallId") == "start-command")
+                    result = json.loads(original["toolCall"]["resultJson"])
+                    if result["data"]["executionStatus"] == "exited":
+                        response = ModelResponse(text="Command finished.")
+                    elif model._index == 1:
+                        response = ModelResponse(tool_calls=(ModelToolCall("read-during-command", "read_file", {"path": "hello.txt"}),))
+                    elif model._index == 2:
+                        response = ModelResponse(tool_calls=(ModelToolCall("conflicting-command", "run_shell", {"command": "touch must-not-exist"}),))
+                    else:
+                        if model._index > 30:
+                            raise AssertionError("Managed command never finished")
+                        model.poll_count += 1
+                        # A terminal session stays in the foreground, so each
+                        # poll returns after its short wait.
+                        if model.poll_count == 3:
+                            completion_gate.touch()
+                        response = ModelResponse(tool_calls=(ModelToolCall(f"poll-{model._index}", "write_stdin", {"sessionId": result["data"]["sessionId"], "yieldTimeMs": 250}),))
+                    model.responses = (*model.responses, response)
+                return super().complete(*args, **kwargs)
+
+        model = PollingModel([ModelResponse(tool_calls=(ModelToolCall(
+            "start-command", "run_shell", {"command": "printf 'ready\\n'; i=0; while [ ! -e allow-command-finish ]; do i=$((i + 1)); [ \"$i\" -ge 200 ] && exit 1; sleep 0.05; done; printf 'done\\n'", "yieldTimeMs": 250, "tty": True},
+        ),))])
+        RuntimeEngine(self.store, model, lambda _message: None, shell_available=True).run(run["id"], threading.Event())
+        snapshot = self.store.read_session_snapshot(session_id)
+        self.assertEqual(self.store.read_run(run["id"])["status"], "succeeded")
+        self.assertTrue((self.workspace / "must-not-exist").exists())
+        original = next(item for item in snapshot["items"] if item.get("toolCall", {}).get("providerCallId") == "start-command")
+        result = json.loads(original["toolCall"]["resultJson"])
+        self.assertIn("done", result["data"]["stdout"])
+        self.assertEqual(result["data"]["executionStatus"], "exited")
+        polls = [item for item in snapshot["items"] if item.get("toolCall", {}).get("toolName") == "write_stdin"]
+        self.assertGreaterEqual(len(polls), 3)
+        self.assertEqual(self.store.connection.execute("SELECT COUNT(*) FROM durable_intents WHERE run_id = ? AND status != 'completed'", (run["id"],)).fetchone()[0], 0)
     def test_managed_search_polls_do_not_trigger_loop_guard(self) -> None:
         run, _ = self.store.create_run(self.session["id"], "Wait for search")
         store = self.store

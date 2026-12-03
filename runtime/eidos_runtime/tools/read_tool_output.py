@@ -152,6 +152,16 @@ class ReadToolOutputAdapter:
             request = ReadToolOutputInput.model_validate(arguments)
             if request.sessionId is not None:
                 HistorySearchRepository(self.store.database).assert_readable(self.run_id, request.sessionId)
+            elif request.callId is not None:
+                # Reading a running background command is a way of waiting for
+                # it; its result arrives on its own.
+                from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
+                from eidos_runtime.runtime.background_tasks import background_running_guidance
+
+                running = BackgroundTaskRepository(self.store.database).running_session_for_output(
+                    self.run_id, request.callId)
+                if running is not None:
+                    return _error("background_command_running", background_running_guidance(running))
             max_bytes = min(request.maxBytes, READ_TOOL_OUTPUT_MODEL_PAGE_BYTES)
             while True:
                 page = self.store.read_tool_output(

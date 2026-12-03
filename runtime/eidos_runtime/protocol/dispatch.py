@@ -246,6 +246,7 @@ RUN_WRITES: Mapping[str, str] = {
     "agent/message": "parentRunId",
     "agent/stop": "parentRunId",
     "backgroundTask/stop": "runId",
+    "backgroundTask/promote": "runId",
     "context/compact": "runId",
     "run/cancel": "runId",
     "run/resume": "runId",

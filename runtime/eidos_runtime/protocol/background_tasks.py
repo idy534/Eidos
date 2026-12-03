@@ -22,7 +22,20 @@ class BackgroundTaskStopRequest(EidosFrozenStrictModel):
     tool_call_id: str = Field(min_length=1, max_length=128)
 
 
+class BackgroundTaskPromoteRequest(EidosFrozenStrictModel):
+    """Move a command the Run is still waiting for into the background."""
+
+    run_id: str = Field(min_length=1, max_length=128)
+    tool_call_id: str = Field(min_length=1, max_length=128)
+
+
+class BackgroundTaskPromoteResult(EidosFrozenStrictModel):
+    # False when the wait already ended, for example because the command exited.
+    moved: bool
+
+
 __all__ = [
     "BackgroundTaskListRequest", "BackgroundTaskStopRequest",
+    "BackgroundTaskPromoteRequest", "BackgroundTaskPromoteResult",
     "BackgroundTaskList", "BackgroundTaskSummary", "BackgroundTaskChangedNotice",
 ]

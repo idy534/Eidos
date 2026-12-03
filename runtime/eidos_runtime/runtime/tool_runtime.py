@@ -59,10 +59,16 @@ from eidos_runtime.runtime.errors import (
 )
 from eidos_runtime.runtime.events import RuntimeEvents
 from eidos_runtime.runtime.background_tasks import (
+    BACKGROUND_POLL_WAIT_MS,
     EXPLICIT_BACKGROUND_YIELD_MS,
+    SLEEP_WAIT_GUIDANCE,
     background_origin,
+    background_running_guidance,
+    is_sleep_wait,
     mark_background,
+    new_input_arrived,
 )
+from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
 from eidos_runtime.runtime.resource_registry import ResourceRegistry
 from eidos_runtime.runtime.runtime_dependencies import (
     RuntimeDependencyCatalogError,
@@ -172,6 +178,7 @@ from eidos_runtime.tools.contracts import (
     MAX_SHELL_DISPLAY_INTENT_LENGTH,
     NetworkAccess,
     RunShellInput,
+    SHELL_TTY_WAIT_MS,
     WriteStdinInput,
     ControlShellInput,
     RuntimeDependencyBindingProvenance,
@@ -715,11 +722,24 @@ class ShellToolHandler:
                     intent_preconditions={"sessionId": arguments.sessionId, "operation": "interrupt" if arguments.chars == "\x03" else "write"},
                 ),
             )
+        # Polling a background command waits here until it ends or new input
+        # arrives, so a model that polls costs one call instead of a turn
+        # every few seconds.
+        # A command whose started process already exited has delivered its
+        # result; its leftover processes may run indefinitely.
+        background_poll = (not arguments.chars and manager.is_background(arguments.sessionId)
+                           and not manager.leader_exit(arguments.sessionId)[0])
         try:
             result = manager.write_stdin(arguments.sessionId, arguments.chars,
-                yield_time_ms=arguments.yieldTimeMs, cancel=cancel,
-                on_input=self.dependencies.mark_execution_started)
+                yield_time_ms=BACKGROUND_POLL_WAIT_MS if background_poll else arguments.yieldTimeMs,
+                cancel=cancel, on_input=self.dependencies.mark_execution_started,
+                should_release=new_input_arrived(BackgroundTaskRepository(self.dependencies.store.database), run_id)
+                if background_poll else None)
             self.dependencies.observe_execution_result(result)
+            data = result.get("data")
+            if background_poll and isinstance(data, dict) and data.get("executionStatus") == "running" \
+                    and data.get("backgroundProcesses") is not True:
+                result = {**result, "summary": background_running_guidance(arguments.sessionId)}
         except ShellSessionFinalizationError:
             result = tool_result(call.name, "error", "shell_result_commit_failed", "Command exit could not be persisted", side_effects_may_exist=True, reconciliation_required=True)
         except RuntimeError as error:
@@ -773,6 +793,7 @@ class ShellToolHandler:
             result = {**result, "summary": "The command already ended; its result is in the session output"}
         if arguments.action == "background" and result.get("data", {}).get("executionStatus") == "running":
             result = mark_background(result, "promoted")
+            manager.mark_background(arguments.sessionId)
         result = safe_tool_result(self.dependencies.sensitive, call.name,
                                   bounded_tool_result(call.name, result), scan_output=False)
         return HandlerOutcome(result, "completed" if result.get("outcome") == "success" else "failed", "completed")
@@ -821,12 +842,20 @@ class ShellToolHandler:
             )
         command = shell_input.command
         cwd_value = shell_input.cwd
-        # An explicit background command waits only long enough to catch an
-        # immediate failure.
+        # The command runs in the foreground like a terminal for up to two
+        # minutes. A terminal session usually waits for input, so it returns
+        # sooner; an explicit background command waits only long enough to
+        # catch an immediate failure.
         yield_time_ms = (
             min(shell_input.yieldTimeMs, EXPLICIT_BACKGROUND_YIELD_MS)
-            if shell_input.runInBackground else shell_input.yieldTimeMs
+            if shell_input.runInBackground
+            else shell_input.yieldTimeMs
+            if "yieldTimeMs" in shell_input.model_fields_set or not shell_input.tty
+            else SHELL_TTY_WAIT_MS
         )
+        if is_sleep_wait(command) and self.dependencies.shell_process_manager is not None \
+                and self.dependencies.shell_process_manager.has_background_running():
+            return HandlerOutcome(tool_error(call.name, "sleep_wait_rejected", SLEEP_WAIT_GUIDANCE), "failed", "failed")
         display_command = self.dependencies.sensitive.redact_for_presentation(
             command
         ).text
@@ -1205,6 +1234,10 @@ class ShellToolHandler:
                     on_output=stream_safe_output,
                     cancel=cancel,
                     on_started=self.dependencies.mark_execution_started,
+                    # The user can move the command to the background; new
+                    # input ends the wait so the model sees it promptly.
+                    release_key=str(item["toolCall"]["id"]),  # type: ignore[index]
+                    should_release=new_input_arrived(BackgroundTaskRepository(self.dependencies.store.database), run_id),
                 )
                 self.dependencies.observe_execution_result(raw_result)
                 if dependency_provenance is not None:
@@ -1584,11 +1617,15 @@ class ShellToolHandler:
         if isinstance(result.get("data"), dict):
             result["data"]["outputCallId"] = call.provider_call_id
         if result.get("data", {}).get("executionStatus") == "running":
-            background = background_origin(result, explicit=shell_input.runInBackground)
-            if background is not None:
-                result = mark_background(result, background)
             manager = self.dependencies.shell_process_manager
             assert manager is not None
+            background = background_origin(
+                result, explicit=shell_input.runInBackground,
+                moved_by_user=manager.release_reason(str(result["data"]["sessionId"])) == "user",
+            )
+            if background is not None:
+                result = mark_background(result, background)
+                manager.mark_background(str(result["data"]["sessionId"]))
             session_id = str(result["data"]["sessionId"])
             initial_result = result
 

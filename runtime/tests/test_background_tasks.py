@@ -85,6 +85,12 @@ def test_fixture_matches_python_contract():
             BackgroundTaskListRequest.model_validate(invalid)
     from eidos_runtime.protocol.schemas import RunDto
     assert RunDto.model_validate(fixture["waitingRun"]).waiting_for == "background_tasks"
+    from eidos_runtime.protocol.background_tasks import BackgroundTaskPromoteRequest, BackgroundTaskPromoteResult
+    BackgroundTaskPromoteRequest.model_validate(fixture["promoteRequest"])
+    assert BackgroundTaskPromoteResult.model_validate(fixture["promoteResult"]).to_wire_dict() == fixture["promoteResult"]
+    for invalid in fixture["invalidPromoteResults"]:
+        with pytest.raises(ValueError):
+            BackgroundTaskPromoteResult.model_validate(invalid)
 
 
 def test_v59_upgrade_adds_background_tasks_and_failure_rolls_back(tmp_path):
@@ -157,7 +163,7 @@ def test_parallel_work_receives_the_result_in_a_later_step(harness):
     (workspace / "notes.txt").write_text("hello\n")
     model = ScriptedModel([
         _shell("build", "sleep 1.5; echo built", runInBackground=True),
-        _shell("wait", "sleep 2.5"),
+        _shell("wait", "sleep 2.5; echo checked"),
         ModelResponse(text="Done."),
     ])
     started = time.monotonic()
@@ -463,7 +469,7 @@ def test_running_commands_filling_a_page_still_lead_to_finished_ones(harness):
     run = _run(store, session)
     RuntimeEngine(store, ScriptedModel([
         _shell("build", "sleep 1.5; echo built", runInBackground=True),
-        _shell("wait", "sleep 2.5"),
+        _shell("wait", "sleep 2.5; echo checked"),
         ModelResponse(text="Done."),
     ]), lambda _: None).run(run["id"], threading.Event())
     repository = BackgroundTaskRepository(store.database)
@@ -480,3 +486,181 @@ def test_running_commands_filling_a_page_still_lead_to_finished_ones(harness):
     assert [task.status for task in first.tasks] == ["running"] and first.next_cursor is not None
     second = repository.list_session(session["id"], cursor=first.next_cursor, limit=1)
     assert [task.status for task in second.tasks] == ["succeeded"] and second.next_cursor is None
+
+
+def test_run_shell_waits_two_minutes_by_default_and_caps_long_waits():
+    from eidos_runtime.tools.contracts import RunShellInput
+
+    assert RunShellInput.model_validate({"command": "make"}).yieldTimeMs == 120_000
+    assert RunShellInput.model_validate({"command": "make", "yieldTimeMs": 900_000}).yieldTimeMs == 300_000
+
+
+def _wait_for(predicate, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while not predicate() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return predicate()
+
+
+def test_user_can_move_a_waiting_command_to_the_background(tmp_path):
+    from eidos_runtime.runtime.resource_registry import ResourceRegistry
+    from eidos_runtime.runtime.shell_process_manager import ShellProcessManager
+    from eidos_runtime.sandbox.shell import ShellLaunchSpec
+
+    manager = ShellProcessManager(ResourceRegistry(), owner_run_id="move")
+    launch = ShellLaunchSpec(argv=("/bin/sh", "-c", "sleep 20"), cwd=tmp_path,
+                             environment={"PATH": "/usr/bin:/bin"}, sandboxed=False, tty=False)
+    results: list[dict[str, object]] = []
+    started = time.monotonic()
+    worker = threading.Thread(target=lambda: results.append(manager.start(
+        launch, yield_time_ms=60_000, cancel=threading.Event(), release_key="call-1")))
+    worker.start()
+    try:
+        assert _wait_for(lambda: manager.release("call-1"))
+        worker.join(5)
+        assert not worker.is_alive() and time.monotonic() - started < 5
+        [result] = results
+        session_id = str(result["data"]["sessionId"])
+        assert result["data"]["executionStatus"] == "running"
+        assert manager.release_reason(session_id) == "user"
+        # The wait is over; a second request finds nothing to move.
+        assert not manager.release("call-1")
+    finally:
+        manager.cleanup()
+
+
+def test_foreground_wait_returns_before_the_tool_deadline_without_stopping_the_command(tmp_path):
+    from eidos_runtime.runtime.cancellation import DeadlineCancellation
+    from eidos_runtime.runtime.resource_registry import ResourceRegistry
+    from eidos_runtime.runtime.shell_process_manager import ShellProcessManager
+    from eidos_runtime.sandbox.shell import ShellLaunchSpec
+
+    manager = ShellProcessManager(ResourceRegistry(), owner_run_id="deadline")
+    launch = ShellLaunchSpec(argv=("/bin/sh", "-c", "sleep 20"), cwd=tmp_path,
+                             environment={"PATH": "/usr/bin:/bin"}, sandboxed=False, tty=False)
+    try:
+        started = time.monotonic()
+        cancel = DeadlineCancellation(threading.Event(), time.monotonic() + 6.5, time.monotonic)
+        result = manager.start(launch, yield_time_ms=60_000, cancel=cancel)
+        assert time.monotonic() - started < 4
+        assert result["data"]["executionStatus"] == "running"
+        assert manager.is_running(str(result["data"]["sessionId"]))
+    finally:
+        manager.cleanup()
+
+
+def test_new_input_ends_the_foreground_wait_and_the_command_continues_in_the_background(harness):
+    store, session, _workspace = harness
+    run = _run(store, session)
+    model = ScriptedModel([
+        _shell("build", "sleep 4; echo built"),
+        ModelResponse(text="Waiting."),
+        ModelResponse(text="Done."),
+    ])
+    worker = threading.Thread(target=RuntimeEngine(store, model, lambda _: None).run, args=(run["id"], threading.Event()))
+    worker.start()
+    assert _wait_for(lambda: store.connection.execute(
+        "SELECT 1 FROM tool_calls WHERE provider_call_id='build' AND status='running'").fetchone() is not None)
+    time.sleep(0.5)
+    store.enqueue_input(run["id"], "Also check the docs")
+    worker.join(20)
+    assert not worker.is_alive()
+    first = json.loads(store.connection.execute(
+        "SELECT model_result_json FROM tool_calls WHERE provider_call_id='build'").fetchone()[0])
+    assert first["data"]["executionStatus"] == "running" and first["data"]["background"] == "auto"
+    assert any("Also check the docs" in json.dumps(item, ensure_ascii=False) for item in model.contexts[1])
+    assert _result(store, "build")["data"]["exitCode"] == 0
+    assert store.read_run(run["id"])["status"] == "succeeded"
+
+
+class _SessionAware(ScriptedModel):
+    """Fills the Shell sessionId of the first command into later tool calls."""
+
+    def complete(inner, context, *args, **kwargs):
+        rows = [row for row in inner.store.connection.execute(
+            "SELECT result_json FROM tool_calls WHERE provider_call_id='build'") if row[0]]
+        if rows:
+            session_id = json.loads(rows[0][0])["data"].get("sessionId")
+            inner.responses = tuple(
+                ModelResponse(tool_calls=tuple(
+                    ModelToolCall(call.provider_call_id, call.name,
+                                  {**call.arguments, "sessionId": session_id} if "sessionId" in call.arguments else call.arguments)
+                    for call in response.tool_calls), text=response.text) if response.tool_calls else response
+                for response in inner.responses)
+        return super().complete(context, *args, **kwargs)
+
+
+def test_polling_a_background_command_waits_for_it_in_one_call(harness):
+    store, session, _workspace = harness
+    run = _run(store, session)
+    model = _SessionAware([
+        _shell("build", "sleep 2; echo built", runInBackground=True),
+        ModelResponse(tool_calls=(ModelToolCall("poll", "write_stdin", {"sessionId": "", "yieldTimeMs": 1000}),)),
+        ModelResponse(text="Done."),
+    ])
+    model.store = store
+    RuntimeEngine(store, model, lambda _: None).run(run["id"], threading.Event())
+    poll = json.loads(store.connection.execute(
+        "SELECT model_result_json FROM tool_calls WHERE provider_call_id='poll'").fetchone()[0])
+    assert poll["data"]["executionStatus"] == "exited"
+    assert len(model.contexts) == 3
+    assert _task_row(store, "build")["observed_via"] == "poll"
+
+
+def test_reading_or_sleeping_on_a_running_background_command_is_redirected(harness):
+    store, session, _workspace = harness
+    run = _run(store, session)
+    model = ScriptedModel([
+        _shell("build", "sleep 3; echo built", runInBackground=True),
+        ModelResponse(tool_calls=(ModelToolCall("read", "read_tool_output", {"callId": "build", "fromEnd": True}),)),
+        _shell("nap", "sleep 2"),
+        ModelResponse(text="Waiting."),
+        ModelResponse(text="Done."),
+    ])
+    RuntimeEngine(store, model, lambda _: None).run(run["id"], threading.Event())
+    read = json.loads(store.connection.execute(
+        "SELECT model_result_json FROM tool_calls WHERE provider_call_id='read'").fetchone()[0])
+    assert read["code"] == "background_command_running" and "reply briefly without calling tools" in read["summary"]
+    assert _result(store, "nap")["code"] == "sleep_wait_rejected"
+    section = _section(model.contexts[3])
+    assert section is not None and section.get("running")
+    wait_prefix = next(item for item in model.contexts[3] if item.get("sectionId") == "background-tasks")["content"]
+    assert "reply briefly without calling tools" in wait_prefix
+    assert store.read_run(run["id"])["status"] == "succeeded"
+
+
+def test_desktop_moves_a_waiting_command_to_the_background(harness):
+    from eidos_runtime.application.background_tasks import BackgroundTaskApplication
+    from eidos_runtime.application.errors import ApplicationError
+    from eidos_runtime.protocol.background_tasks import BackgroundTaskPromoteRequest
+
+    store, session, _workspace = harness
+    run = _run(store, session)
+    managers: dict[str, object] = {}
+    application = BackgroundTaskApplication(
+        store, stop_command=lambda *_: False, publish=lambda _mutation: None,
+        release_command=lambda run_id, tool_call_id: managers[run_id].release(tool_call_id),
+    )
+    model = ScriptedModel([
+        _shell("build", "sleep 3; echo built"),
+        ModelResponse(text="Waiting."),
+        ModelResponse(text="Done."),
+    ])
+    engine = RuntimeEngine(store, model, lambda _: None)
+    engine.on_shell_manager = lambda run_id, manager: managers.__setitem__(run_id, manager) if manager else None
+    worker = threading.Thread(target=engine.run, args=(run["id"], threading.Event()))
+    worker.start()
+    assert _wait_for(lambda: store.connection.execute(
+        "SELECT 1 FROM tool_calls WHERE provider_call_id='build' AND status='running'").fetchone() is not None)
+    tool_call_id = store.connection.execute("SELECT id FROM tool_calls WHERE provider_call_id='build'").fetchone()[0]
+    with pytest.raises(ApplicationError):
+        application.promote(BackgroundTaskPromoteRequest(run_id="other-run", tool_call_id=tool_call_id))
+    assert _wait_for(lambda: application.promote(BackgroundTaskPromoteRequest(
+        run_id=run["id"], tool_call_id=tool_call_id)).moved, timeout=2)
+    worker.join(20)
+    assert not worker.is_alive()
+    first = json.loads(store.connection.execute(
+        "SELECT model_result_json FROM tool_calls WHERE provider_call_id='build'").fetchone()[0])
+    assert first["data"]["background"] == "promoted"
+    assert _result(store, "build")["data"]["exitCode"] == 0
+    assert store.read_run(run["id"])["status"] == "succeeded"

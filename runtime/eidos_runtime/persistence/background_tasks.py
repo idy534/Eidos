@@ -351,6 +351,33 @@ class BackgroundTaskRepository:
             ).fetchall()
         return {str(row["shell_session_id"]): str(row["tool_call_id"]) for row in rows if row["shell_session_id"]}
 
+    def pending_input_count(self, run_id: str) -> int:
+        with self.database.lock:
+            return int(self.database.connection().execute(
+                "SELECT COUNT(*) FROM input_mailbox WHERE run_id = ? AND status = 'pending'", (run_id,),
+            ).fetchone()[0])
+
+    def is_running_shell_call(self, run_id: str, tool_call_id: str) -> bool:
+        """A run_shell ToolCall of this Run whose command has not returned yet."""
+        with self.database.lock:
+            return self.database.connection().execute(
+                """SELECT 1 FROM tool_calls t JOIN items i ON i.id = t.item_id
+                   WHERE t.id = ? AND i.run_id = ? AND t.tool_name = 'run_shell' AND t.status = 'running'""",
+                (tool_call_id, run_id),
+            ).fetchone() is not None
+
+    def running_session_for_output(self, run_id: str, output_call_id: str) -> str | None:
+        """Shell session of a still-running background command of this Run, by outputCallId."""
+        with self.database.lock:
+            row = self.database.connection().execute(
+                f"""SELECT json_extract(t.result_json, '$.data.sessionId') AS shell_session_id {_TASK_FROM}
+                    WHERE b.run_id = ? AND t.provider_call_id = ? AND b.leader_exited_at IS NULL
+                      AND json_extract(t.result_json, '$.data.executionStatus') = 'running'
+                    LIMIT 1""",
+                (run_id, output_call_id),
+            ).fetchone()
+        return None if row is None or row["shell_session_id"] is None else str(row["shell_session_id"])
+
     def owner(self, tool_call_id: str) -> tuple[str, str, str | None]:
         """Run, Session and live Shell session of one background command."""
         with self.database.lock:
