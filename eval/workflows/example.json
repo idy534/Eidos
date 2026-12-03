@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "name": "inventory-workflow",
+  "cases": [
+    {
+      "id": "inventory-audit",
+      "title": "库存核对与登记",
+      "prompt": "查询 W-12 商品的库存。在结果返回后，为 W-12 登记一次盘点。汇报数量和登记状态。",
+      "seconds": 60,
+      "maxCalls": 14,
+      "tools": [
+        {
+          "name": "read_stock",
+          "description": "Read the stock quantity for a product. Set source to warehouse to use the warehouse inventory when the default catalog fails.",
+          "inputSchema": {"type": "object", "properties": {"sku": {"type": "string"}, "source": {"type": "string", "enum": ["warehouse"]}}, "required": ["sku"], "additionalProperties": false},
+          "replies": [
+            {"arguments": {"sku": "W-12"}, "result": {"status": 429, "message": "Catalog unavailable"}, "error": true},
+            {"arguments": {"sku": "W-12", "source": "warehouse"}, "result": {"quantity": 6}}
+          ]
+        },
+        {
+          "name": "record_count",
+          "description": "Record an inventory count in the simulated inventory.",
+          "readOnly": false,
+          "inputSchema": {"type": "object", "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer"}}, "required": ["sku", "quantity"], "additionalProperties": false},
+          "replies": [{"arguments": {"sku": "W-12", "quantity": 6}, "result": {"receipt": "R-14"}}]
+        }
+      ],
+      "script": {
+        "calls": [
+          {"tool": "read_stock", "arguments": {"sku": "W-12"}},
+          {"tool": "read_stock", "arguments": {"sku": "W-12", "source": "warehouse"}},
+          {"tool": "record_count", "arguments": {"sku": "W-12", "quantity": 6}}
+        ],
+        "answer": "库存为 6 件。登记成功，回执 R-14。"
+      },
+      "checks": [
+        {"kind": "tool_succeeded", "value": "read_stock"},
+        {"kind": "tool_succeeded", "value": "record_count"},
+        {"kind": "answer_contains", "value": "R-14"}
+      ]
+    },
+    {
+      "id": "inventory-answer",
+      "title": "根据给定库存回答",
+      "prompt": "现在库存有 6 件，已经预留 2 件，还有多少件可用？",
+      "seconds": 45,
+      "script": {"answer": "还有 4 件可用。"},
+      "checks": [{"kind": "answer_contains", "value": "4 件"}]
+    }
+  ]
+}

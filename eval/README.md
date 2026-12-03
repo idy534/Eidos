@@ -90,6 +90,32 @@ Runner 为每次尝试建立独立的工作区、数据、Projectless、HOME 和
 
 维护者用 `compare --baseline <旧批次> --candidate <新批次>` 按题配对。比较使用同版本的独立交付判分，并列出服务异常和未纳入配对的题。报告按任务做 bootstrap，给出新旧交付率差的 95% 置信区间。
 
+## 工具工作流评测
+
+工作流 Runner 使用本机 MCP 模拟工具和 Eidos Runtime。开发者用 JSON 声明任务提示、模拟回复和检查规则。Runner 为每题准备独立的工作区与 Runtime 数据目录，并记录受测模型实际看到的工具结果。题集、评分标准和输出保存在开发者指定的目录。
+
+开发者按 [开发指南](../DEVELOPMENT.md) 准备依赖并运行 `pnpm build:main`。下面两道合成题可以离线验证工具错误后重试、自动审批、规则判分和报告。
+
+```sh
+eval_dir=$(mktemp -d /Users/Shared/eidos-workflows.XXXXXXXX)
+export EIDOS_EVAL_RUNS_DIR="$eval_dir/runs"
+export EIDOS_EVAL_PRIVATE_DIR="$eval_dir/private"
+.venv/bin/python -B -m eval.workflows.run --suite eval/workflows/example.json --preflight
+.venv/bin/python -B -m eval.workflows.run --suite eval/workflows/example.json --batch workflow-smoke
+open "$EIDOS_EVAL_RUNS_DIR/workflows/workflow-smoke/report/index.html"
+```
+
+开发者可参考 [示例题集](workflows/example.json) 准备自己的题集。工具参数使用 Eidos 支持的 JSON Schema 范围。对象需要明确声明字段，并设置 `"additionalProperties": false`。模拟工具按参数匹配回复，同一参数的多条回复按声明顺序消费。每题重新初始化模拟回复，所有模拟工具只通过本机 MCP 提供。题目可以用 `allowShell` 开放默认沙盒内的 Shell。工作流评测使用合成数据和本机模型配置。
+
+真实评测在新批次命令中加入 `--model '模型显示名'`。题目有 `rubric` 时，还需提供 `--judge-model '评分模型显示名'`。两个选项按 Eidos 设置里的名称选择自定义 Chat Completions 模型。评分模型只接收脱敏证据。Runner 将规则结果和可选的模型评分等权取平均，再用题目的 `passThreshold` 判断是否通过。模型输出截断或无法解析时，Runner 最多重试一次。受测模型有 API Key 时，需要 `--allow-runtime-key-file` 确认隔离目录中的临时凭据文件。批次会记录受测模型和评分模型的配置，续跑、重判与合并会核对对应的模型配置。模型地址、模型 ID 或运行设置变化时，需要新建批次。
+
+- `--batch NAME --resume` 续跑中断的批次。Runner 会优先评分已采集的尝试，并重跑未留下 Runtime 证据的失败题。
+- `--batch NAME --regrade` 用已存证据重判未判分的题。
+- `--batch NAME --report-only` 读取已保存的结果，重新生成 HTML 和 CSV。
+- `--batch NAME --report-only --include-batch RETRY` 用同一题集和模型的补跑结果填补分数，并在逐题报告中写明成绩来源。
+
+Runner 支持重复传入 `--task ID` 限定题目。报告放在输出目录的 `workflows/NAME/report/` 下。维护者可在定向验证时运行 `.venv/bin/python -B -m unittest eval.workflows.test_workflows`。
+
 ## 自测
 
 ```sh
