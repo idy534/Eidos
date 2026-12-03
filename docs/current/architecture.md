@@ -55,6 +55,8 @@ Run 环境接口用 `None` 表示没有持久模型配置或注入模型。Appli
 
 网页搜索使用 `typed IPC → webSearch/read、webSearch/save → WebSearchApplication → WebSearchRepository / SecretFiles`。Schema v34 保存配置和 Run 搜索快照。RunResources 按用户明确选择的默认服务发布内置 `web_search`。用户配置提供该服务的调用授权，搜索不再逐次审批。搜索经过现有 Controller 的参数校验和 Durable Intent，再由 RuntimeAsyncKernel 托管官方 HTTPS 请求。网络等待不持有 Run 的提交窗口，搜索不增加 Shell 网络 Grant，也不自动切换服务。具体字段、迁移和结果边界见[当前网页搜索](features/web-search.md)。
 
+`web_fetch` 是独立的内置 URL 读取工具。Runtime 复用已有 `network_access` 审批与 Durable Intent，启动由当前 Run 拥有的异步请求。抓取层复核初始目标和每次同来源跳转，使用通过校验的公网 IP 建立连接。结果和事件沿用既有事务，正文通过通用模型投影和 `read_tool_output` 回读。具体范围见[网页抓取](features/web-fetch.md)。
+
 渠道支持钉钉、飞书和企业微信。各平台 SDK 将文字消息交给 `ChannelApplication → SQLite 接收记录 → SessionApplication / RunApplication → 普通 Run → 持久化回复`。钉钉和飞书通过 HTTPS API 回复，企业微信通过原长连接发送并等待回执。Desktop 通过“设置 → 助理”、typed IPC 和 stdio JSON-RPC 管理配置。渠道服务与准备任务由现有 AnyIO Kernel 和 Supervisor 管理。Schema v30 引入渠道表；三平台配置复用这些表，当前主库版本是 v57。具体边界见 [当前渠道接入](features/channels.md)。
 
 本地定时任务采用 `typed IPC → schedule/execute → AutomationApplication → AutomationRepository → SQLite → 普通 Run`。Schema v28 新增计划、触发与执行来源。调度由现有 AnyIO Kernel 和 Supervisor 管理，不增加常驻线程、额外执行器或全局 Run 配额。具体持久化、工具分类、恢复和来源规则见 [当前本地定时任务](features/automations.md)。

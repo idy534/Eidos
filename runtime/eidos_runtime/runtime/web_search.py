@@ -1,13 +1,10 @@
 from __future__ import annotations
 
-from concurrent.futures import CancelledError
 import threading
 from typing import TYPE_CHECKING, cast
 
 from eidos_runtime.domain.web_search import PROVIDER_NAMES
 from eidos_runtime.infrastructure.web_search import PROVIDER_HOSTS
-from eidos_runtime.runtime.contracts import RuntimeCancelled
-from eidos_runtime.runtime.async_kernel import RuntimeAsyncTask
 from eidos_runtime.runtime.tool_execution import PreparedToolExecution, HandlerOutcome
 from eidos_runtime.tools.web_search import (
     WebSearchAdapter,
@@ -80,31 +77,7 @@ def invoke_web_search(
             "completed",
         )
 
-    def start() -> RuntimeAsyncTask[dict[str, object]]:
-        if cancel.is_set():
-            raise RuntimeCancelled
-        context.controller.mark_execution_started()
-        return context.async_kernel.start_task(
-            adapter.search, call.arguments, owner_id=run_id
-        )
-
-    # Only commit/start uses the existing Run side-effect gate. Waiting for
-    # network IO never holds the gate or grants network access to Shell.
-    task = context.controller.run_exclusive_side_effect(cancel, start)
-    try:
-        while not task.wait(0.05):
-            if cancel.is_set():
-                task.cancel()
-                task.wait(5)
-                raise RuntimeCancelled
-        if cancel.is_set():
-            raise RuntimeCancelled
-        raw = task.result()
-        verified = runtime.verify(context, prepared, raw, cancel)
-        return HandlerOutcome(verified.result, "completed")
-    except CancelledError:
-        raise RuntimeCancelled from None
-    finally:
-        if not task.done():
-            task.cancel()
-        runtime.cleanup(context, "completed" if task.done() else "canceled")
+    raw = context.controller.run_async_side_effect(
+        cancel, lambda: context.async_kernel.start_task(adapter.search, call.arguments, owner_id=run_id),
+    )
+    return HandlerOutcome(runtime.verify(context, prepared, raw, cancel).result, "completed")

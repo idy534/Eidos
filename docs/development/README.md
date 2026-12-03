@@ -161,6 +161,15 @@ node --test dist/main/runtime-client-search.test.js
 
 Main 跨进程测试使用真实 Runtime、临时数据库和临时文件，检查共享 Fixture、搜索范围、分块读取、截断与文件版本校验。搜索 DTO 由 `node scripts/generate-search-contracts.mjs` 从 Python Schema 生成。
 
+### 网页抓取
+
+以下定向验证覆盖公开目标校验、同来源跳转、失败与超时、审批、Intent、取消、恢复和正文分页。测试使用模拟 DNS、HTTP 响应和临时 SQLite。
+
+```bash
+uv run --locked pytest -q runtime/tests/test_web_fetch.py runtime/tests/test_web_search.py
+uv run --locked pytest -q runtime/tests/test_memory.py -k external_tool_results
+```
+
 ### 上下文与压缩
 
 上下文清理与压缩的定向验证入口如下。测试使用隔离数据和脚本模型，不访问真实 Provider 或用户聊天。

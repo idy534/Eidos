@@ -65,6 +65,8 @@ HTTP Client 使用已有 `httpx2` 和 AnyIO。系统关闭重定向和环境代�
 
 ## 工具契约与结果
 
+Agent 可将有效来源 URL 交给 `web_fetch` 读取正文。抓取使用独立的网络审批，不使用搜索服务的 Key 或授权。处理范围见[网页抓取](web-fetch.md)。
+
 工具只有 `query` 和可选 `count`。模型不能填写 provider、URL、Key 或 Header。DeepSeek 使用独立的 128 字符输入 Schema，豆包使用 100 字符输入 Schema。Schema 进入现有工具内容 Hash 和参数校验。
 
 成功结果包含 `provider`、`query`、`requestedCount`、`retrievedAt`、`results` 和 `truncated`。每条来源包含 `title`、`url`、`excerpt`、`contentKind`、可选 `publishedAt` 和 `truncated`。LangSearch 的搜索用量单列在 `usage`，不计入聊天模型用量。
