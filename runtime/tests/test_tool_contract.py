@@ -400,10 +400,10 @@ class ToolContractTests(unittest.TestCase):
         self.assertNotIn("yield_time_ms", properties)
         self.assertEqual(
             RunShellInput.model_validate({"command": "true"}).yieldTimeMs,
-            10_000,
+            120_000,
         )
         self.assertEqual(properties["yieldTimeMs"]["minimum"], 250)
-        self.assertEqual(properties["yieldTimeMs"]["maximum"], 30_000)
+        self.assertEqual(properties["yieldTimeMs"]["maximum"], 300_000)
         for value in (0, 1, 249):
             with self.subTest(value=value):
                 self.assertEqual(
@@ -428,12 +428,12 @@ class ToolContractTests(unittest.TestCase):
 
     def test_polling_waits_cap_large_integers_without_relaxing_input_types(self) -> None:
         for contract, arguments, limit in (
-            (RunShellInput, {"command": "true"}, 30_000),
+            (RunShellInput, {"command": "true"}, 300_000),
             (SearchTextInput, {"query": "test"}, 30_000),
             (WriteStdinInput, {"sessionId": "shell"}, 60_000),
             (SearchTextWaitInput, {"sessionId": "search"}, 60_000),
         ):
-            for value in (limit + 1, 120_000):
+            for value in (limit + 1, 900_000):
                 with self.subTest(contract=contract.__name__, value=value):
                     self.assertEqual(contract.model_validate_json(json.dumps({
                         **arguments, "yieldTimeMs": value,
@@ -445,8 +445,8 @@ class ToolContractTests(unittest.TestCase):
                 with self.assertRaises(ValidationError):
                     contract.model_validate_json(json.dumps({**arguments, "yieldTimeMs": 249}))
         self.assertEqual(RunShellInput.model_validate_json(json.dumps({
-            "command": "true", "yield_time_ms": 120_000,
-        })).yieldTimeMs, 30_000)
+            "command": "true", "yield_time_ms": 900_000,
+        })).yieldTimeMs, 300_000)
 
     def test_run_shell_json_prefers_canonical_yield_and_ignores_unknown_fields(self) -> None:
         arguments = RunShellInput.model_validate_json(json.dumps({

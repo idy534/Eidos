@@ -8,7 +8,12 @@ from eidos_runtime.db.database import CommittedMutation
 from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.domain.background_tasks import BackgroundTaskList, BackgroundTaskSummary
 from eidos_runtime.persistence.background_tasks import BackgroundTaskNotFound, BackgroundTaskRepository
-from eidos_runtime.protocol.background_tasks import BackgroundTaskListRequest, BackgroundTaskStopRequest
+from eidos_runtime.protocol.background_tasks import (
+    BackgroundTaskListRequest,
+    BackgroundTaskPromoteRequest,
+    BackgroundTaskPromoteResult,
+    BackgroundTaskStopRequest,
+)
 
 
 class BackgroundTaskApplication:
@@ -18,10 +23,12 @@ class BackgroundTaskApplication:
         *,
         stop_command: Callable[[str, str], bool],
         publish: Callable[[CommittedMutation[None]], object],
+        release_command: Callable[[str, str], bool] | None = None,
     ) -> None:
         self.repository = BackgroundTaskRepository(store.database)
         self.stop_command = stop_command
         self.publish = publish
+        self.release_command = release_command
 
     def list(self, request: BackgroundTaskListRequest) -> BackgroundTaskList:
         try:
@@ -47,3 +54,10 @@ class BackgroundTaskApplication:
             else:
                 self.publish(self.repository.clear_stopped(run_id, request.tool_call_id, "user"))
         return self.repository.read(request.tool_call_id)
+
+    def promote(self, request: BackgroundTaskPromoteRequest) -> BackgroundTaskPromoteResult:
+        """End the foreground wait of a running command; it continues in the background."""
+        if not self.repository.is_running_shell_call(request.run_id, request.tool_call_id):
+            raise ApplicationError("RESOURCE_NOT_FOUND", "running command not found")
+        moved = self.release_command is not None and self.release_command(request.run_id, request.tool_call_id)
+        return BackgroundTaskPromoteResult(moved=moved)

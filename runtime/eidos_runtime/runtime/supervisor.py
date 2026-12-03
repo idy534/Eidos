@@ -364,6 +364,13 @@ class RunSupervisor:
             if handle is not None:
                 handle.shell_manager = manager
 
+    def release_foreground_command(self, run_id: str, tool_call_id: str) -> bool:
+        """Move a command the Run waits for into the background, like Ctrl+B."""
+        with self.lock:
+            handle = self._handles.get(run_id)
+            manager = handle.shell_manager if handle is not None else None
+        return manager is not None and manager.release(tool_call_id)
+
     def stop_background_command(self, run_id: str, shell_session_id: str) -> bool:
         """Stop one Shell command of a live Run for the user; the Run continues."""
         with self.lock:

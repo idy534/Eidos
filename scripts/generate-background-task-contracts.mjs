@@ -12,11 +12,13 @@ import json
 from eidos_runtime.models.base import EidosFrozenStrictModel
 from eidos_runtime.protocol.background_tasks import (
     BackgroundTaskChangedNotice, BackgroundTaskList, BackgroundTaskListRequest,
-    BackgroundTaskStopRequest, BackgroundTaskSummary,
+    BackgroundTaskPromoteRequest, BackgroundTaskPromoteResult, BackgroundTaskStopRequest, BackgroundTaskSummary,
 )
 class BackgroundTaskContract(EidosFrozenStrictModel):
     list_request: BackgroundTaskListRequest
     stop_request: BackgroundTaskStopRequest
+    promote_request: BackgroundTaskPromoteRequest
+    promote_result: BackgroundTaskPromoteResult
     list: BackgroundTaskList
     summary: BackgroundTaskSummary
     notice: BackgroundTaskChangedNotice
@@ -32,6 +34,7 @@ const definitions = {
   isBackgroundTaskList: "BackgroundTaskList",
   isBackgroundTaskSummary: "BackgroundTaskSummary",
   isBackgroundTaskChangedNotice: "BackgroundTaskChangedNotice",
+  isBackgroundTaskPromoteResult: "BackgroundTaskPromoteResult",
 };
 const generated = standaloneCode(ajv, Object.fromEntries(Object.entries(definitions).map(([name, definition]) => [name, `eidos:background-tasks#/$defs/${definition}`])));
 const browserCode = generated.replaceAll('require("ajv/dist/runtime/ucs2length").default', "ucs2length");

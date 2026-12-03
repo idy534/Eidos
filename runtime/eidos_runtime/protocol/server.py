@@ -101,7 +101,8 @@ from eidos_runtime.persistence.goals import GoalRepository
 from eidos_runtime.protocol.goals import GoalClearRequest, GoalGetRequest, GoalRequest, GoalUpdateRequest
 from eidos_runtime.application.background_tasks import BackgroundTaskApplication
 from eidos_runtime.protocol.background_tasks import (
-    BackgroundTaskList, BackgroundTaskListRequest, BackgroundTaskStopRequest, BackgroundTaskSummary,
+    BackgroundTaskList, BackgroundTaskListRequest, BackgroundTaskPromoteRequest, BackgroundTaskPromoteResult,
+    BackgroundTaskStopRequest, BackgroundTaskSummary,
 )
 from eidos_runtime.domain.automation import AutomationError, AutomationResponse
 from eidos_runtime.protocol.automations import AutomationExecuteRequest, AutomationHistoryRequest, AutomationRunNowRequest, AutomationRefreshRequest
@@ -1586,6 +1587,8 @@ class RuntimeServer:
              lambda _id, request: self._background_tasks().list(request)),
             ("backgroundTask/stop", BackgroundTaskStopRequest, BackgroundTaskSummary,
              lambda _id, request: self._background_tasks().stop(request)),
+            ("backgroundTask/promote", BackgroundTaskPromoteRequest, BackgroundTaskPromoteResult,
+             lambda _id, request: self._background_tasks().promote(request)),
             ("agent/stop", AgentStopRequest, CollaborationState,
              lambda _id, request: self.supervisor.collaboration.stop_from_desktop(request.parent_run_id, request.agent_id)),
             ("agent/changes", AgentChangesRequest, AgentChanges,
@@ -1872,6 +1875,7 @@ class RuntimeServer:
             "planning/answer",
             "agent/stop",
             "backgroundTask/stop",
+            "backgroundTask/promote",
             "agent/message",
             "agent/discardWorkspace",
             "team/confirmRoster",
@@ -2183,6 +2187,7 @@ class RuntimeServer:
         return BackgroundTaskApplication(
             self.store, stop_command=self.supervisor.stop_background_command,
             publish=self.supervisor.events.publish,
+            release_command=self.supervisor.release_foreground_command,
         )
 
     def _goal_request(self, request: GoalRequest) -> GoalView:

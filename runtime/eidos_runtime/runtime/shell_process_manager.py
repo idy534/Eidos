@@ -44,6 +44,12 @@ from eidos_runtime.runtime.shell_process_transport import ShellProcessTransport,
 BACKGROUND_POLL_SECONDS = 0.1
 # A wait that can be canceled checks the cancel event this often.
 CANCEL_POLL_SECONDS = 0.1
+# A wait asks whether something outside the command (new user input) needs
+# the model this often; the check reads SQLite.
+RELEASE_POLL_SECONDS = 0.5
+# A tool call is cancelled at its deadline, which would stop the command; a
+# wait returns this long before so the command can continue in the background.
+DEADLINE_MARGIN_SECONDS = 5.0
 
 
 class ShellProcessSessionNotFound(KeyError):
@@ -83,6 +89,13 @@ class ShellProcessSession:
     # The started command exited while its process group still has members.
     leader_exited: threading.Event = field(default_factory=threading.Event)
     background_reported: bool = False
+    # Runtime delivers this command's result when it exits.
+    background: bool = False
+    # Identifies the ToolCall waiting in the foreground, so the user can move
+    # this command to the background before the wait ends.
+    release_key: str | None = None
+    release: threading.Event = field(default_factory=threading.Event)
+    release_reason: str | None = None
     # Set when the command exits with background processes or the session ends.
     wake: threading.Event = field(default_factory=threading.Event)
     stop: threading.Event = field(default_factory=threading.Event)
@@ -162,6 +175,8 @@ class ShellProcessManager:
         cancel: threading.Event | None = None,
         sensitive: SensitiveScanner | None = None,
         on_started: Callable[[], None] | None = None,
+        release_key: str | None = None,
+        should_release: Callable[[], bool] | None = None,
     ) -> dict[str, object]:
         with self._lock:
             if self._closed:
@@ -182,6 +197,7 @@ class ShellProcessManager:
             transport=transport,
             columns=launch.columns if launch.tty else None,
             rows=launch.rows if launch.tty else None,
+            release_key=release_key,
         )
         try:
             session.on_output = on_output
@@ -249,7 +265,10 @@ class ShellProcessManager:
             yield_time_ms,
             "run_shell",
             cancel=cancel,
+            should_release=should_release,
         )
+        session.release_key = None
+        session.release.clear()
         if cancel is not None and cancel.is_set():
             self._terminate(session)
             session.done.wait(2)
@@ -283,6 +302,7 @@ class ShellProcessManager:
         yield_time_ms: int = 10_000,
         cancel: threading.Event | None = None,
         on_input: Callable[[], None] | None = None,
+        should_release: Callable[[], bool] | None = None,
     ) -> dict[str, object]:
         session = self._session(session_id)
         if chars == "\x03" and not session.launch.tty:
@@ -307,7 +327,9 @@ class ShellProcessManager:
                 if not session.done.wait(2):
                     session.drain_error = "process_termination_failed"
             yield_time_ms = 0
-        result = self._wait_and_snapshot(session, yield_time_ms, "write_stdin", cancel=cancel)
+        result = self._wait_and_snapshot(
+            session, yield_time_ms, "write_stdin", cancel=cancel, should_release=should_release,
+        )
         self._finalize(session)
         if session.finalization_error is not None:
             raise ShellSessionFinalizationError("shell_result_commit_failed") from session.finalization_error
@@ -391,6 +413,42 @@ class ShellProcessManager:
     def has_running(self) -> bool:
         with self._lock:
             return any(session.execution_status == "running" for session in self._sessions.values())
+
+    def mark_background(self, session_id: str) -> None:
+        self._session(session_id).background = True
+
+    def is_background(self, session_id: str) -> bool:
+        try:
+            return self._session(session_id).background
+        except ShellProcessSessionNotFound:
+            return False
+
+    def has_background_running(self) -> bool:
+        with self._lock:
+            return any(session.background and session.execution_status == "running"
+                       for session in self._sessions.values())
+
+    def release(self, release_key: str) -> bool:
+        """End the foreground wait of a running command, like Ctrl+B in a terminal.
+
+        The command keeps running; its ToolCall returns at once and the command
+        continues in the background.
+        """
+        with self._lock:
+            session = next((value for value in self._sessions.values()
+                            if value.release_key == release_key and value.execution_status == "running"), None)
+        if session is None:
+            return False
+        session.release_reason = "user"
+        # The foreground wait polls this flag; wake stays reserved for exits.
+        session.release.set()
+        return True
+
+    def release_reason(self, session_id: str) -> str | None:
+        try:
+            return self._session(session_id).release_reason
+        except ShellProcessSessionNotFound:
+            return None
 
     def stop(self, session_id: str) -> bool:
         """Stop a command for the user without waiting; its drain commits the result."""
@@ -489,11 +547,25 @@ class ShellProcessManager:
         *,
         cancel: threading.Event | None = None,
         cumulative: bool = False,
+        should_release: Callable[[], bool] | None = None,
     ) -> dict[str, object]:
         deadline = time.monotonic() + max(0.0, yield_time_ms / 1000.0)
+        tool_deadline = getattr(cancel, "deadline", None)
+        monotonic = getattr(cancel, "monotonic", None)
+        if isinstance(tool_deadline, (int, float)) and callable(monotonic) and getattr(cancel, "paused_at", None) is None:
+            # Return before the ToolCall deadline cancels, and so stops, the command.
+            deadline = min(deadline, time.monotonic() + max(0.0, tool_deadline - monotonic() - DEADLINE_MARGIN_SECONDS))
+        release_checked = time.monotonic()
         while not session.done.is_set():
             if cancel is not None and cancel.is_set():
                 break
+            if not cumulative and session.release.is_set():
+                break
+            if not cumulative and should_release is not None and time.monotonic() - release_checked >= RELEASE_POLL_SECONDS:
+                release_checked = time.monotonic()
+                if should_release():
+                    session.release_reason = session.release_reason or "input"
+                    break
             # Report once, without waiting out the yield, that the command
             # exited and left background processes running.
             if not cumulative and session.leader_exited.is_set() and not session.background_reported:
@@ -504,7 +576,8 @@ class ShellProcessManager:
             # Until a background exit is reported, a newly exited command also
             # ends the wait; afterwards only completion does.
             waiter = session.done if cumulative or session.background_reported else session.wake
-            waiter.wait(remaining if cancel is None else min(CANCEL_POLL_SECONDS, remaining))
+            polled = cancel is not None or should_release is not None or session.release_key is not None
+            waiter.wait(min(CANCEL_POLL_SECONDS, remaining) if polled else remaining)
         with session.lock:
             stdout = session.output["stdout"].read(0 if cumulative else session.stdout_cursor)
             stderr = session.output["stderr"].read(0 if cumulative else session.stderr_cursor)

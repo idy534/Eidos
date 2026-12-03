@@ -7,7 +7,7 @@ import { QUERY_CLIPBOARD_MIME, buildQueryClipboardPayload, serializeQueryClipboa
 import { clearQueryClipboardMirror, readQueryFromClipboardEvent, writeQueryToClipboard } from "../query-clipboard.js";
 import { ArtifactProvider } from "./ArtifactContext.js";
 import { ExecutionFeed } from "./ExecutionFeed.js";
-import { BackgroundTaskOpener } from "./background-task-opener.js";
+import { BackgroundTaskOpener, ShellBackgroundMover } from "./background-task-opener.js";
 import { InputContextProvider } from "./InputContext.js";
 import { expandDetails } from "../../test/expand-details.js";
 
@@ -92,6 +92,27 @@ describe("background commands in the Feed", () => {
     expect(line).toHaveTextContent(/1m0[5-9]s/);
     fireEvent.click(line);
     expect(open).toHaveBeenLastCalledWith("tool-shell-feed");
+  });
+
+  it("moves a command the Run still waits for into the background", async () => {
+    const move = vi.fn(async () => undefined);
+    render(
+      <ShellBackgroundMover.Provider value={move}>
+        <ExecutionFeed items={[shellItem()]} runs={[baseRun]} approvals={[]} />
+      </ShellBackgroundMover.Provider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "转入后台" }));
+    expect(move).toHaveBeenCalledWith(baseRun.id, "tool-shell-feed");
+    await waitFor(() => expect(screen.getByRole("button", { name: "转入后台" })).not.toBeDisabled());
+  });
+
+  it("offers no move once the command has returned", () => {
+    render(
+      <ShellBackgroundMover.Provider value={vi.fn(async () => undefined)}>
+        <ExecutionFeed items={[backgroundShell()]} runs={[baseRun]} approvals={[]} />
+      </ShellBackgroundMover.Provider>,
+    );
+    expect(screen.queryByRole("button", { name: "转入后台" })).not.toBeInTheDocument();
   });
 
   it("shows no wait line once the Run stops waiting", () => {

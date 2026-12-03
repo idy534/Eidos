@@ -57,8 +57,22 @@ SEARCH_TEXT_MAX_RESULTS = 100
 SEARCH_TEXT_MAX_INCLUDE_GLOBS = 32
 
 
+# run_shell waits in the tool call, like a terminal, before a still-running
+# PIPE command moves to the background. Most checks finish inside this wait,
+# so the model needs no extra turn. A terminal session usually waits for
+# input, so it returns sooner.
+SHELL_FOREGROUND_WAIT_MS = 120_000
+SHELL_TTY_WAIT_MS = 10_000
+# Stays well inside the ToolCall deadline.
+MAX_SHELL_FOREGROUND_WAIT_MS = 300_000
+
+
 def _cap_initial_wait(value: object) -> object:
     return min(value, 30_000) if type(value) is int else value
+
+
+def _cap_shell_foreground_wait(value: object) -> object:
+    return min(value, MAX_SHELL_FOREGROUND_WAIT_MS) if type(value) is int else value
 
 
 def _cap_followup_wait(value: object) -> object:
@@ -321,15 +335,17 @@ class RunShellInput(StrictToolModel):
     columns: StrictInt = Field(default=100, ge=2, le=500, description="Initial terminal width; used only with tty=true.")
     rows: StrictInt = Field(default=30, ge=2, le=500, description="Initial terminal height; used only with tty=true.")
     yieldTimeMs: Annotated[
-        StrictInt, BeforeValidator(_cap_initial_wait), BeforeValidator(_floor_shell_wait)
+        StrictInt, BeforeValidator(_cap_shell_foreground_wait), BeforeValidator(_floor_shell_wait)
     ] = Field(
-        default=10_000,
+        default=SHELL_FOREGROUND_WAIT_MS,
         validation_alias=AliasChoices("yieldTimeMs", "yield_time_ms"),
         ge=250,
-        le=30_000,
+        le=MAX_SHELL_FOREGROUND_WAIT_MS,
         description=(
-            "Wait before returning output. Defaults to 10000 ms; effective range is 250-30000 ms. "
-            "A running command continues and returns sessionId for write_stdin."
+            "How long to wait for the command before returning. Defaults to 120000 ms "
+            "(10000 ms with tty=true); effective range is 250-300000 ms. A PIPE command still running "
+            "then continues in the background and its result is delivered when it exits. A running session "
+            "returns sessionId; use write_stdin only to send it input."
         ),
     )
     runInBackground: StrictBool = Field(
@@ -337,9 +353,11 @@ class RunShellInput(StrictToolModel):
         validation_alias=AliasChoices("runInBackground", "run_in_background"),
         exclude_if=lambda value: value is False,
         description=(
-            "Start the command and return right away. Runtime reports its result when it exits. "
-            "Use it for builds, tests and installs that take more than a few seconds. "
-            "Do not use it for servers or watchers that never exit; start those with & or stop them before you finish."
+            "Return right away instead of waiting; Runtime delivers the result when the command exits. "
+            "Use it only for long work you do not need for your next step, or to start several long "
+            "commands together. Otherwise omit it: a command still running after the wait moves to the "
+            "background on its own. Do not use it for servers or watchers that never exit; start those "
+            "with & or stop them before you finish."
         ),
     )
     dependencyBindingId: StrictStr | None = Field(

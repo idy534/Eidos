@@ -65,13 +65,22 @@ Run 取消、收尾和关闭继续清理进程组及终端描述符。Runtime �
 
 后台任务是被标记为后台的 `run_shell` 会话。进程、Seatbelt 或 MXC 权限、Durable Intent、取消和结果提交都沿用上文的 Shell 规则。任务属于启动它的 Run，不跨 Run 移交。
 
+`run_shell` 像终端一样在工具调用里等待命令，参照 Claude Code：PIPE 命令默认等 2 分钟（`yieldTimeMs` 默认 120000，最多 300000），PTY 会话默认仍等 10 秒，因为它多半在等输入。等待期间模型不出 token、不轮询，测试和检查大多在这段时间内直接返回结果。等待在工具截止时间前 5 秒结束，不会因截止取消而停止命令。新的用户输入（引导）会提前结束等待，让模型及时看到。
+
 命令有三种方式进入后台：
 
-- PIPE 命令在 `yieldTimeMs` 结束时主进程仍在运行，自动转入，来源记为 `auto`。
-- `run_shell` 传入 `runInBackground: true`，等待缩短为 1 秒，用来捕获立即失败，来源记为 `explicit`。
-- `control_shell` 的 `background` 把运行中的会话转入，可用于 PTY，来源记为 `promoted`。
+- PIPE 命令在前台等待结束时主进程仍在运行，自动转入，来源记为 `auto`。新用户输入提前结束等待时也按这条规则转入。
+- `run_shell` 传入 `runInBackground: true`，等待缩短为 1 秒，用来捕获立即失败，来源记为 `explicit`。工具说明要求只在不需要下一步用到结果的长任务、或同一步并行启动多个长命令时使用。
+- 用户在 Feed 的 Shell 行点击「转入后台」（相当于 Claude Code 的 Ctrl+B），或模型调用 `control_shell` 的 `background`，把运行中的会话转入，可用于 PTY，来源记为 `promoted`。
 
-PTY 会话默认不自动转入，因为它多半在等输入。返回时主进程已经退出、只剩 `&` 子进程的服务也不算后台任务，仍在 Run 收尾时清理。转入后台的结果带有 `background` 字段，`summary` 告诉模型结果会自动送达、不要轮询。
+PTY 会话默认不自动转入。返回时主进程已经退出、只剩 `&` 子进程的服务也不算后台任务，仍在 Run 收尾时清理。转入后台的结果带有 `background` 字段，`summary` 告诉模型结果会自动送达、不要轮询。
+
+等待不靠轮询：
+
+- 有命令在后台运行时，`background-tasks` 区块每一步都提示模型不要轮询、读取或用 sleep 等待；没有独立工作时只简短回复、不调用工具，这不会结束任务，命令结束后 Run 继续。
+- 对后台会话发空的 `write_stdin` 不再立即返回，而是在工具调用里等到命令结束或新的用户输入，最多 5 分钟。模型即使轮询，也只花一次调用。
+- `read_tool_output` 读取仍在运行的后台命令时返回 `background_command_running` 和上述说明，不返回部分输出。命令结束后可以照常分页读取。
+- 有后台命令运行时，只包含 `sleep` 的命令返回 `sleep_wait_rejected`，不会执行。
 
 结果送达：每个 Step 都从 SQLite 重建上下文末尾的 `background-tasks` 区块，与 agent-evidence 同一种形式。区块列出运行中的任务，完整投影已结束且未送达的结果，并把本 Run 最近 8 条已送达的结果压成一行。区块最多约 64 KiB，超出时较早的新结果只保留退出码、结束方式和 `outputCallId`。命令输出整体 JSON 编码，前缀写明它不是用户指令。只有被成功接受的模型请求才写入送达回执；请求失败或取消时，下一次请求照常送达。模型自己用 `write_stdin` 或 `control_shell` 看到退出时，系统在该结果的提交事务里记为已查看，不再重复送达。主进程退出而子进程仍在时，主进程退出本身就是可送达的结果。
 
@@ -86,7 +95,7 @@ PTY 会话默认不自动转入，因为它多半在等输入。返回时主进�
 
 SQLite v60 增加 `background_tasks` 表和 `runs.waiting_for` 列。表只记录后台特有的事实：来源、主进程退出码和时间、停止者以及送达方式；运行状态、退出码和结束方式仍从 `tool_calls.result_json` 读取。v59 升级、失败回滚和备份恢复都已覆盖，旧库没有后台任务，无需回填。
 
-Desktop 通过 `backgroundTask/list` 读取本 Session 的后台任务（运行中的在前，其余按开始时间倒序），通过 `backgroundTask/stop` 停止一个任务。停止时 Supervisor 经 Run 登记的 Shell 管理器终止该命令，结果记为 `termination=terminated`，`stopped_by` 记为 `user`，送达模型时注明是用户停止。任务已结束时停止请求原样返回，Run 不匹配时拒绝。任务创建、主进程退出、结束、停止和送达都会发出 `backgroundTask/changed`。界面入口见 [当前能力](../capabilities.md)。
+Desktop 通过 `backgroundTask/promote` 结束一条命令的前台等待：Supervisor 经 Run 登记的 Shell 管理器释放该 ToolCall 的等待，命令继续运行并作为后台任务返回；等待已经结束时返回 `moved=false`，ToolCall 不属于该 Run 或不是运行中的 `run_shell` 时拒绝。Desktop 通过 `backgroundTask/list` 读取本 Session 的后台任务（运行中的在前，其余按开始时间倒序），通过 `backgroundTask/stop` 停止一个任务。停止时 Supervisor 经 Run 登记的 Shell 管理器终止该命令，结果记为 `termination=terminated`，`stopped_by` 记为 `user`，送达模型时注明是用户停止。任务已结束时停止请求原样返回，Run 不匹配时拒绝。任务创建、主进程退出、结束、停止和送达都会发出 `backgroundTask/changed`。界面入口见 [当前能力](../capabilities.md)。
 
 ## 输出边界
 

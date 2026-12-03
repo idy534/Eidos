@@ -5,9 +5,12 @@ export type Cursor = string | null;
 export type Limit = number;
 export type Runid = string;
 export type Toolcallid = string;
-export type Toolcallid1 = string;
-export type Itemid = string;
 export type Runid1 = string;
+export type Toolcallid1 = string;
+export type Moved = boolean;
+export type Toolcallid2 = string;
+export type Itemid = string;
+export type Runid2 = string;
 export type Displayintent = string | null;
 export type Command = string;
 export type Cwd = string;
@@ -30,12 +33,14 @@ export type Nextcursor = string | null;
 export type Runningcount = number;
 export type Waitingrunid = string | null;
 export type Sessionid1 = string;
-export type Runid2 = string;
-export type Toolcallid2 = string | null;
+export type Runid3 = string;
+export type Toolcallid3 = string | null;
 
 export interface BackgroundTaskContract {
   listRequest: BackgroundTaskListRequest;
   stopRequest: BackgroundTaskStopRequest;
+  promoteRequest: BackgroundTaskPromoteRequest;
+  promoteResult: BackgroundTaskPromoteResult;
   list: BackgroundTaskList;
   summary: BackgroundTaskSummary;
   notice: BackgroundTaskChangedNotice;
@@ -49,6 +54,16 @@ export interface BackgroundTaskStopRequest {
   runId: Runid;
   toolCallId: Toolcallid;
 }
+/**
+ * Move a command the Run is still waiting for into the background.
+ */
+export interface BackgroundTaskPromoteRequest {
+  runId: Runid1;
+  toolCallId: Toolcallid1;
+}
+export interface BackgroundTaskPromoteResult {
+  moved: Moved;
+}
 export interface BackgroundTaskList {
   tasks: Tasks;
   nextCursor?: Nextcursor;
@@ -56,9 +71,9 @@ export interface BackgroundTaskList {
   waitingRunId?: Waitingrunid;
 }
 export interface BackgroundTaskSummary {
-  toolCallId: Toolcallid1;
+  toolCallId: Toolcallid2;
   itemId: Itemid;
-  runId: Runid1;
+  runId: Runid2;
   displayIntent?: Displayintent;
   command: Command;
   cwd: Cwd;
@@ -76,6 +91,6 @@ export interface BackgroundTaskSummary {
 }
 export interface BackgroundTaskChangedNotice {
   sessionId: Sessionid1;
-  runId: Runid2;
-  toolCallId?: Toolcallid2;
+  runId: Runid3;
+  toolCallId?: Toolcallid3;
 }

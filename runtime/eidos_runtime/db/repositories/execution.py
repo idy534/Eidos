@@ -2728,7 +2728,8 @@ def _background_task_facts(
     events: list[dict[str, object] | None] = []
     origin = data.get("background")
     if tool_name == "run_shell":
-        if managed_running and origin in {"auto", "explicit"}:
+        # The user can move a run_shell command before it returns (promoted).
+        if managed_running and origin in {"auto", "explicit", "promoted"}:
             events.append(BackgroundTaskRepository.record_in_connection(
                 connection, run_id, session_id, tool_call_id, origin, now))
         return [event for event in events if event is not None]

@@ -27,7 +27,7 @@ import {
 import { InlineRichEditor } from "./InlineRichEditor.js";
 import { ToolTextView } from "./ToolTextView.js";
 import { LiveActivityLine } from "./LiveActivityLine.js";
-import { useBackgroundTaskOpener } from "./background-task-opener.js";
+import { useBackgroundTaskOpener, useShellBackgroundMover } from "./background-task-opener.js";
 import type { LiveThinking, LiveThinkingMap } from "../live-thinking.js";
 import type { LiveApprovalReview, LiveApprovalReviewMap } from "../live-approval-review.js";
 import { BrowserToolBody, McpPluginNamesContext, McpToolBody, browserPageHost, mcpToolTitle, toolAttachments, useToolContentPreview } from "./McpToolDetails.js";
@@ -2297,6 +2297,12 @@ const ShellItem = memo(function ShellItem({
   const running = !item.inherited && (item.status === "in_progress" || stringField(data, "executionStatus") === "running");
   const background = Boolean(stringField(data, "background"));
   const openBackgroundTask = useBackgroundTaskOpener();
+  const moveToBackground = useShellBackgroundMover();
+  const [moving, setMoving] = useState(false);
+  // The Run is still waiting for this command in the foreground.
+  // A terminal session usually waits for input, so it is not offered.
+  const foregroundWait = !item.inherited && item.status === "in_progress" && toolCall.status === "running"
+    && !toolCall.resultJson && !waitingApproval && toolCall.approvalStatus !== "pending" && args.tty !== true;
   const command = shellCommand(toolCall, args);
   const intent = toolCall.displayIntent?.trim();
   const stdout = stringField(data, "stdout");
@@ -2402,6 +2408,21 @@ const ShellItem = memo(function ShellItem({
             }}
           >
             后台
+          </button>
+        )}
+        {foregroundWait && moveToBackground && (
+          <button
+            type="button"
+            className="feed-background-tag"
+            disabled={moving}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setMoving(true);
+              void moveToBackground(item.runId, toolCall.id).finally(() => setMoving(false));
+            }}
+          >
+            转入后台
           </button>
         )}
       </summary>
