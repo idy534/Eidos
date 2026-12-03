@@ -31,8 +31,8 @@ import { isAutomationResponse, isAutomationOrigin, type AutomationExecuteRequest
 import { isGoalView, isGoalChangedNotice, isGoalRunOrigin, type GoalRequest, type GoalView } from "../shared/goals.js";
 import { isTeamChangedNotice, isTeamRequest, isTeamResponse, isTeamRunOrigin, type TeamMethods } from "../shared/teams.js";
 import {
-  isBackgroundTaskChangedNotice, isBackgroundTaskList, isBackgroundTaskSummary,
-  type BackgroundTaskList, type BackgroundTaskSummary,
+  isBackgroundTaskChangedNotice, isBackgroundTaskList, isBackgroundTaskPromoteResult, isBackgroundTaskSummary,
+  type BackgroundTaskList, type BackgroundTaskPromoteResult, type BackgroundTaskSummary,
 } from "../shared/background-tasks.js";
 import { isQueuedRunChangeResponse, isQueuedRunListResponse } from "../shared/queued-runs.js";
 import type { QueuedRunChangeResponse, QueuedRunDeleteRequest, QueuedRunSteerRequest, QueuedRunUpdateRequest, QueuedRunListRequest, QueuedRunListResponse } from "../shared/queued-runs.js";
@@ -1267,6 +1267,9 @@ export class RuntimeClient {
   }
   stopBackgroundTask(runId: string, toolCallId: string): Promise<BackgroundTaskSummary> {
     return this.validatedRequest("backgroundTask/stop", { runId, toolCallId }, isBackgroundTaskSummary);
+  }
+  moveShellToBackground(runId: string, toolCallId: string): Promise<BackgroundTaskPromoteResult> {
+    return this.validatedRequest("backgroundTask/promote", { runId, toolCallId }, isBackgroundTaskPromoteResult);
   }
   messageAgent(request: AgentMessageFromUserRequest): Promise<CollaborationState> {
     return this.validatedRequest("agent/message", { ...request }, isCollaborationState);

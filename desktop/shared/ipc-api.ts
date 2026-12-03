@@ -376,6 +376,7 @@ export interface EidosRuntimeAPI {
   stopAgent(parentRunId: string, agentId: string): Promise<CollaborationState>;
   readBackgroundTasks(sessionId: string, cursor?: string): Promise<import("./background-tasks.js").BackgroundTaskList>;
   stopBackgroundTask(runId: string, toolCallId: string): Promise<import("./background-tasks.js").BackgroundTaskSummary>;
+  moveShellToBackground(runId: string, toolCallId: string): Promise<import("./background-tasks.js").BackgroundTaskPromoteResult>;
   messageAgent(request: AgentMessageFromUserRequest): Promise<CollaborationState>;
   readAgentChanges(request: AgentChangesRequest): Promise<AgentChanges>;
   discardAgentWorkspace(parentRunId: string, agentId: string): Promise<CollaborationState>;

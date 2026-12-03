@@ -5,7 +5,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { RuntimeClient, RuntimeRequestError } from "./runtime-client.js";
-import { isBackgroundTaskChangedNotice, isBackgroundTaskList, isBackgroundTaskSummary } from "../shared/background-tasks.js";
+import {
+  isBackgroundTaskChangedNotice, isBackgroundTaskList, isBackgroundTaskPromoteResult, isBackgroundTaskSummary,
+} from "../shared/background-tasks.js";
 import type { RuntimeNotification } from "../shared/domain-contracts.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -16,6 +18,8 @@ void test("background task fixtures validate in the generated Desktop contract",
   for (const value of fixture.invalidLists) assert.equal(isBackgroundTaskList(value), false);
   for (const task of fixture.list.tasks) assert.equal(isBackgroundTaskSummary(task), true);
   assert.equal(isBackgroundTaskChangedNotice(fixture.notice), true);
+  assert.equal(isBackgroundTaskPromoteResult(fixture.promoteResult), true);
+  for (const value of fixture.invalidPromoteResults) assert.equal(isBackgroundTaskPromoteResult(value), false);
 });
 
 void test("a background command wakes its Run across stdio and stays listed after it ends", { timeout: 30000 }, async () => {

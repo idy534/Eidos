@@ -439,6 +439,7 @@ const api: EidosRuntimeAPI = {
   stopAgent: (parentRunId: string, agentId: string): Promise<CollaborationState> => ipcRenderer.invoke(IPC.AGENT_STOP, parentRunId, agentId),
   readBackgroundTasks: (sessionId: string, cursor?: string) => ipcRenderer.invoke(IPC.BACKGROUND_TASK_LIST, sessionId, cursor),
   stopBackgroundTask: (runId: string, toolCallId: string) => ipcRenderer.invoke(IPC.BACKGROUND_TASK_STOP, runId, toolCallId),
+  moveShellToBackground: (runId: string, toolCallId: string) => ipcRenderer.invoke(IPC.BACKGROUND_TASK_PROMOTE, runId, toolCallId),
   messageAgent: (request: AgentMessageFromUserRequest): Promise<CollaborationState> => ipcRenderer.invoke(IPC.AGENT_MESSAGE, request),
   readAgentChanges: (request: AgentChangesRequest): Promise<AgentChanges> => ipcRenderer.invoke(IPC.AGENT_CHANGES, request),
   discardAgentWorkspace: (parentRunId: string, agentId: string): Promise<CollaborationState> => ipcRenderer.invoke(IPC.AGENT_DISCARD_WORKSPACE, parentRunId, agentId),

@@ -1916,6 +1916,10 @@ handleIpc(IPC.BACKGROUND_TASK_STOP, (event, runId: unknown, toolCallId: unknown)
   inputOwner(event);
   return clientOrThrow().stopBackgroundTask(inputKey(runId), inputKey(toolCallId));
 });
+handleIpc(IPC.BACKGROUND_TASK_PROMOTE, (event, runId: unknown, toolCallId: unknown) => {
+  inputOwner(event);
+  return clientOrThrow().moveShellToBackground(inputKey(runId), inputKey(toolCallId));
+});
 handleIpc(IPC.AGENT_MESSAGE, (event, request: unknown) => {
   inputOwner(event);
   if (!isAgentMessageFromUserRequest(request)) throw new Error("Invalid agent message request.");
