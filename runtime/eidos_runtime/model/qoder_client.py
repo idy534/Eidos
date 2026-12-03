@@ -14,7 +14,7 @@ from eidos_runtime.model.client import (
     CreditsUsage, FunctionToolPayload, MAX_FUNCTION_ARGUMENT_BYTES, MAX_TOOL_CALL_ID_BYTES, ModelContextItem,
     ModelProfileSnapshot, ModelResponse, ModelToolCall, ModelToolDefinitionLike, ModelUsage,
 )
-from eidos_runtime.model.prompts import TITLE_PROMPT, TITLE_SYSTEM_INSTRUCTIONS
+from eidos_runtime.model.prompts import TITLE_PROMPT, title_instructions
 from eidos_runtime.model.qoder_context import encode_qoder_context, qoder_images
 from eidos_runtime.model.qoder_protocol import MAX_TEXT_BYTES, WorkerRequest, WorkerResult
 from eidos_runtime.model.request_scope import run_model_request
@@ -32,10 +32,10 @@ class QoderModelClient:
     def profile_snapshot(self) -> ModelProfileSnapshot:
         return self._profile
 
-    def generate_title(self, user_input: str, cancel: threading.Event) -> str:
+    def generate_title(self, user_input: str, cancel: threading.Event, *, language: str | None = None) -> str:
         return self.complete(({"type": "user", "content": TITLE_PROMPT.format(task=user_input),
                                "isCurrentInput": True},), cancel, lambda _text: None,
-                             instructions=TITLE_SYSTEM_INSTRUCTIONS, allow_tools=False,
+                             instructions=title_instructions(language), allow_tools=False,
                              max_output_tokens=min(256, self._profile.max_output_tokens)).text
 
     def complete(self, context: tuple[ModelContextItem, ...], cancel: threading.Event,

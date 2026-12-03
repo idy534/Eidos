@@ -79,7 +79,7 @@ class _Environment:
         }
 
     def schedule_title_generation(
-        self, _session_id: str, _user_input: str, _model_id: str
+        self, _session_id: str, _user_input: str, _model_id: str, _run_id: str
     ) -> None:
         pass
 

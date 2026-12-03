@@ -5,13 +5,67 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 
+from eidos_runtime.domain.personalization import PersonalizationPreferences
+from eidos_runtime.model.client import ScriptedModel
+from eidos_runtime.model.pydantic_ai_client import ModelClientLease
+from eidos_runtime.persistence.personalization import PersonalizationRepository
 from eidos_runtime.protocol.server import RuntimeServer
 from eidos_runtime.sandbox.sensitive import SensitiveScanner
 
 
 class ModelGatewayProtocolTests(unittest.TestCase):
+    def test_title_uses_lightest_reasoning_and_the_runs_reply_language(self) -> None:
+        with (
+            tempfile.TemporaryDirectory(prefix="eidos-title-rpc-") as data,
+            tempfile.TemporaryDirectory(prefix="eidos-title-workspace-") as workspace,
+            ExitStack() as resources,
+        ):
+            output = io.StringIO()
+            server = RuntimeServer(output, Path(data))
+            resources.callback(server.close)
+            server.store.initialize()
+            server.model_config.initialize()
+            server.initialized = True
+            server.sensitive = SensitiveScanner()
+            server.supervisor.prepare_next = lambda: None  # type: ignore[method-assign]
+            title_model = ScriptedModel([], generated_title="Review reasoning levels")
+            leases: list[dict[str, object]] = []
+
+            class _RecordingGateway:
+                def acquire_lease(self, config, **options):
+                    leases.append({"modelId": config.id, **options})
+                    return ModelClientLease(
+                        title_model, resource_registry=server.supervisor.resources, owner_id=config.id
+                    )
+
+            server.model_gateway = _RecordingGateway()  # type: ignore[assignment]
+            server.supervisor.start_managed_task = (  # type: ignore[method-assign]
+                lambda _kind, target, **_options: target(threading.Event()) or True
+            )
+            server.handle(request("model/create", {
+                "provider": "volcengine", "modelId": "kimi-k3.1-pro", "apiKey": "fixture-key",
+            }, "create"))
+            PersonalizationRepository(server.store.database).save(
+                PersonalizationPreferences.model_validate({"responseLanguage": "en"}), 0
+            )
+
+            session = server.store.create_session(workspace)
+            server.handle(request("run/start", {
+                "sessionId": session["id"], "userInput": "看看推理档位", "modelId": "kimi-k3.1-pro",
+                "reasoningSelection": "max",
+            }, "start"))
+
+            run_id = messages(output)["start"]["result"]["id"]
+            self.assertEqual(server.store.read_model_profile(run_id).reasoning_selection, "max")
+            self.assertEqual(leases, [{"modelId": "kimi-k3.1-pro", "reasoning_selection": "low"}])
+            self.assertEqual(title_model.title_inputs, ["看看推理档位"])
+            self.assertEqual(title_model.title_languages, ["English"])
+            self.assertEqual(server.store.read_session(session["id"])["title"], "Review reasoning levels")
+            server.store.cancel_run(run_id)
+
     def test_volcengine_kimi_preset_creates_a_model_and_freezes_reasoning(self) -> None:
         with (
             tempfile.TemporaryDirectory(prefix="eidos-kimi-rpc-") as data,

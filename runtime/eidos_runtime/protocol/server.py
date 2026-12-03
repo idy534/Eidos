@@ -144,6 +144,7 @@ from eidos_runtime.model.client import (
     ScriptedModel,
 )
 from eidos_runtime.model.config import (
+    MODEL_CATALOG,
     ModelConfig,
     ModelConfigError,
     ModelConfigStore,
@@ -871,9 +872,9 @@ class _ServerRunEnvironment:
         return SkillCatalog(self._server.plugins).extension_snapshot()
 
     def schedule_title_generation(
-        self, session_id: str, user_input: str, model_id: str
+        self, session_id: str, user_input: str, model_id: str, run_id: str
     ) -> None:
-        self._server._schedule_title_generation(session_id, user_input, model_id)
+        self._server._schedule_title_generation(session_id, user_input, model_id, run_id)
 
 
 class _ServerApprovalRuntime:
@@ -2874,7 +2875,10 @@ class RuntimeServer:
         if self._applications is not None:
             self._applications.workspace.close()
 
-    def _model_lease_for(self, model_id: str) -> ModelClientLease:
+    def _model_lease_for(
+        self, model_id: str, *, lightest_reasoning: bool = False
+    ) -> ModelClientLease:
+        """Lease ``model_id``; ``lightest_reasoning`` asks for its lowest reasoning level."""
         if self.model is not None:
             return ModelClientLease(
                 self.model,
@@ -2884,7 +2888,14 @@ class RuntimeServer:
         config = self.model_config.get(model_id)
         if config is None or self.model_gateway is None:
             raise ModelConfigError("model is not configured")
-        return self.model_gateway.acquire_lease(config)
+        if not lightest_reasoning:
+            return self.model_gateway.acquire_lease(config)
+        return self.model_gateway.acquire_lease(
+            config,
+            reasoning_selection=MODEL_CATALOG.lightest_reasoning_selection(
+                model_id, config=config
+            ),
+        )
 
     def _model_lease_for_run(self, run_id: str) -> ModelClientLease:
         run = self.store.read_run(run_id)
@@ -2916,7 +2927,7 @@ class RuntimeServer:
             self._frozen_model_configs.clear()
 
     def _schedule_title_generation(
-        self, session_id: str, user_input: str, model_id: str
+        self, session_id: str, user_input: str, model_id: str, run_id: str
     ) -> None:
         operation, created = self.store.accept_async_operation(
             request_id=None,
@@ -2926,6 +2937,7 @@ class RuntimeServer:
                 "sessionId": session_id,
                 "userInput": user_input,
                 "modelId": model_id,
+                "runId": run_id,
             },
         )
         if not created:
@@ -2936,6 +2948,7 @@ class RuntimeServer:
                 session_id,
                 user_input,
                 model_id,
+                run_id,
                 operation.id,
                 cancel,
             ),
@@ -2949,6 +2962,7 @@ class RuntimeServer:
         session_id: str,
         user_input: str,
         model_id: str,
+        run_id: str,
         async_operation_id: str,
         cancel: threading.Event,
     ) -> None:
@@ -2965,9 +2979,17 @@ class RuntimeServer:
             cancel, time.monotonic() + TITLE_TIMEOUT_SECONDS
         )
         try:
-            lease = self._model_lease_for(model_id)
+            personalization = self.store.read_run_resolution_snapshot(run_id).personalization
+            language = (
+                personalization.preferences.preferred_language()
+                if personalization is not None
+                else None
+            )
+            lease = self._model_lease_for(model_id, lightest_reasoning=True)
             title = clean_session_title(
-                lease.client.generate_title(user_input, deadline_cancel)
+                lease.client.generate_title(
+                    user_input, deadline_cancel, language=language
+                )
             )
             if deadline_cancel.timed_out:
                 failure_reason = "title_generation_timeout"

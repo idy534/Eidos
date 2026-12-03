@@ -170,7 +170,7 @@ class RunStartEnvironmentPort(Protocol):
     def validate_input_selections(self, snapshots: list[InputSnapshot]) -> None: ...
 
     def schedule_title_generation(
-        self, session_id: str, user_input: str, model_id: str
+        self, session_id: str, user_input: str, model_id: str, run_id: str
     ) -> None: ...
 
 
@@ -179,6 +179,7 @@ class _TitleGenerationRequest:
     session_id: str
     user_input: str
     model_id: str
+    run_id: str
 
 
 @dataclass
@@ -215,6 +216,7 @@ class RunStartOutcome:
                 self._title_request.session_id,
                 self._title_request.user_input,
                 self._title_request.model_id,
+                self._title_request.run_id,
             )
 
     def mark_response_failed(self) -> None:
@@ -598,6 +600,7 @@ class RunApplication:
                     session_id=request.session_id,
                     user_input=user_input or ", ".join(value.reference.label for value in input_snapshots),
                     model_id=model_id,
+                    run_id=run_id,
                 )
                 if needs_title and automation_occurrence_id is None and goal_intent_id is None and team_wake_id is None
                 else None

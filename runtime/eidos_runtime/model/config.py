@@ -32,6 +32,9 @@ ModelReasoningSelection = Literal[
 DEFAULT_REASONING_SELECTION_PRIORITY: tuple[ModelReasoningSelection, ...] = (
     "medium", "high", "low", "thinking", "xhigh", "max", "none",
 )
+LIGHTEST_REASONING_SELECTION_ORDER: tuple[ModelReasoningSelection, ...] = (
+    "none", "low", "medium", "thinking", "high", "xhigh", "max",
+)
 _REASONING_SELECTION_VALUES = frozenset(get_args(ModelReasoningSelection))
 
 
@@ -852,6 +855,16 @@ class ModelCatalog:
         selected = self._models.get(self.canonical_id(model_id))
         return selected[1].reasoning if selected is not None else None
 
+    def _effective_reasoning(
+        self, model_id: str, config: ModelConfig | None
+    ) -> ModelReasoningConfig | None:
+        if config is not None and config.reasoning is not None:
+            return config.reasoning
+        selected = self._models.get(self.canonical_id(model_id))
+        if selected is not None and (config is None or (config.custom is None and config.qoder is None)):
+            return selected[1].reasoning
+        return None
+
     def reasoning_selection(
         self,
         model_id: str,
@@ -859,17 +872,21 @@ class ModelCatalog:
         *,
         config: ModelConfig | None = None,
     ) -> ModelReasoningSelection | None:
-        reasoning = None
-        selected = self._models.get(self.canonical_id(model_id))
-        if config is not None and config.reasoning is not None:
-            reasoning = config.reasoning
-        elif selected is not None and (config is None or (config.custom is None and config.qoder is None)):
-            reasoning = selected[1].reasoning
+        reasoning = self._effective_reasoning(model_id, config)
         if requested is None:
             return reasoning.default_selection if reasoning else None
         if reasoning is None or requested not in reasoning.selections:
             raise ModelReasoningSelectionError("reasoning selection is unsupported")
         return requested
+
+    def lightest_reasoning_selection(
+        self, model_id: str, *, config: ModelConfig | None = None
+    ) -> ModelReasoningSelection | None:
+        """Return the lowest reasoning level ``model_id`` offers, or None when it offers none."""
+        reasoning = self._effective_reasoning(model_id, config)
+        if reasoning is None:
+            return None
+        return min(reasoning.selections, key=LIGHTEST_REASONING_SELECTION_ORDER.index)
 
     def input_modalities_for(
         self, model_id: str, *, config: ModelConfig

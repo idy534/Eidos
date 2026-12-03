@@ -8,6 +8,11 @@ from pydantic import ConfigDict, Field, model_validator
 from eidos_runtime.models import EidosFrozenStrictModel
 
 
+_LANGUAGE_NAMES = {
+    "zh-CN": "Simplified Chinese", "zh-TW": "Traditional Chinese", "en": "English", "ja": "Japanese", "ko": "Korean",
+}
+
+
 class PersonalizationConflict(RuntimeError):
     pass
 
@@ -35,10 +40,15 @@ class PersonalizationPreferences(EidosFrozenStrictModel):
             raise ValueError("请填写回答语言。")
         return self
 
+    def preferred_language(self) -> str | None:
+        """Return the chosen reply language, or None when replies follow each message."""
+        if self.response_language == "custom":
+            return self.custom_language.strip() or None
+        return _LANGUAGE_NAMES.get(self.response_language)
+
     def expression_context(self) -> str | None:
         lines: list[str] = []
-        languages = {"zh-CN": "Simplified Chinese", "zh-TW": "Traditional Chinese", "en": "English", "ja": "Japanese", "ko": "Korean"}
-        language = self.custom_language.strip() if self.response_language == "custom" else languages.get(self.response_language)
+        language = self.preferred_language()
         if language:
             lines.append("Preferred response language: " + json.dumps(language, ensure_ascii=False))
         elif self.response_language == "auto":

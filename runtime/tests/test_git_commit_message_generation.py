@@ -192,7 +192,7 @@ class _CommitModel:
     def profile_snapshot(self) -> SimpleNamespace:
         return SimpleNamespace(max_output_tokens=8192)
 
-    def generate_title(self, user_input: str, cancel: threading.Event) -> str:
+    def generate_title(self, user_input: str, cancel: threading.Event, *, language: str | None = None) -> str:
         return "unused"
 
     def complete(self, context, cancel, on_text_delta, *, instructions, allow_tools=True,

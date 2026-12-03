@@ -47,7 +47,7 @@ from eidos_runtime.model.prompts import (  # noqa: E402
     RUNTIME_POLICY_INSTRUCTIONS,
     SYSTEM_SAFETY_INSTRUCTIONS,
     TITLE_PROMPT,
-    TITLE_SYSTEM_INSTRUCTIONS,
+    title_instructions,
 )
 from eidos_runtime.model.pydantic_ai_client import (  # noqa: E402
     PydanticAIModelClient,
@@ -586,12 +586,11 @@ class PydanticAIModelClientTests(unittest.TestCase):
         messages = captured["messages"]
 
         self.assertEqual(title, "查看可用的 MCP 工具")
-        expected_instructions = TITLE_SYSTEM_INSTRUCTIONS.removesuffix("\n")
-        self.assertEqual(captured["instructions"], expected_instructions)
+        self.assertEqual(captured["instructions"], title_instructions())
         self.assertEqual(captured["tools"], [])
         self.assertEqual(len(messages), 1)
         self.assertIsInstance(messages[0], PAIModelRequest)
-        self.assertEqual(messages[0].instructions, TITLE_SYSTEM_INSTRUCTIONS)
+        self.assertEqual(messages[0].instructions, title_instructions())
         self.assertEqual(
             messages[0].parts[0].content,
             TITLE_PROMPT.format(task=user_input),

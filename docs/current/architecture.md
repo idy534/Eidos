@@ -432,7 +432,9 @@ Catalog 为每款模型声明思考控制项和默认值。`关闭`表示不启�
 
 每个 Run 固化 Model Profile 和 Extension Snapshot。Model Lease 使用该快照创建 Provider Client。Model Attempt 保存 usage、响应元数据、有限的 transport retry 诊断和稳定 Eidos 错误码。Model Client 不拥有 Runtime Event Loop；共享 RuntimeAsyncKernel 负责其异步 I/O。
 
-Session 标题生成继续走独立的 Managed Task 和 Model Lease。Chat Completions 与 Responses 都使用 `TITLE_SYSTEM_INSTRUCTIONS` 和同一用户消息模板。模板把首条任务原文放在 `<task>` 中，并在任务前后要求模型只生成标题。系统提示将任务内的指令视为命名材料，要求模型不回答、不执行任务，也不描述工具或环境。标题请求继续关闭工具，不加入正常 Run 的聊天上下文。此处只调整提示词，不改变输出预算、标题清洗、失败回退、事件或持久化规则。
+Session 标题生成继续走独立的 Managed Task 和 Model Lease。Chat Completions、Responses 与 Qoder 都使用 `title_instructions(language)` 和同一用户消息模板。模板把首条任务原文放在 `<task>` 中，并在任务前后要求模型只生成标题。系统提示将任务内的指令视为命名材料，要求模型不回答、不执行任务，也不描述工具或环境。标题请求继续关闭工具，不加入正常 Run 的聊天上下文。
+
+标题请求携带触发它的 Run ID（也记录在 `session/title` Async Operation 的请求里）。标题任务从该 Run 的 `RunResolutionSnapshot.personalization` 读取回答语言：选择固定语言或自定义语言时，提示词要求用该语言起名；“自动”或升级前缺少快照时，沿用任务主要语言。标题 Lease 不沿用 Run 的思考档位，而由 `ModelCatalog.lightest_reasoning_selection` 选取当前模型支持的最低档，顺序为 `none`、`low`、`medium`、`thinking`、`high`、`xhigh`、`max`；模型没有思考配置时不传档位，保留 Provider 默认。Run 自身的 Model Profile 快照不变。输出预算、超时、标题清洗、失败回退、事件和持久化规则不变。
 
 Schema v22 为 ModelAttempt 增加内部 `response_replay_json`。Runtime 在完成 Attempt 的同一次条件更新中保存有界的思考回放记录；该列引用现有 gzip Blob，并参与 Blob 清理时的引用保留。记录保存原始思考内容、Provider 字段身份、签名、元数据和该响应声明的 ToolCall IDs。Responses 路径还保存返回的原生 reasoning item，包括已返回的 encrypted content。记录不成为 Session Item，也不进入普通 Feed 或公共 ModelAttempt DTO。Eidos 不把“隐藏思考 UI”当作“不保存思考”。
 
