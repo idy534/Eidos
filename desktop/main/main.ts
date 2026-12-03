@@ -1907,6 +1907,15 @@ handleIpc(IPC.AGENT_STOP, (event, parentRunId: unknown, agentId: unknown) => {
   inputOwner(event);
   return clientOrThrow().stopAgent(inputKey(parentRunId), inputKey(agentId));
 });
+handleIpc(IPC.BACKGROUND_TASK_LIST, (event, sessionId: unknown, cursor: unknown) => {
+  inputOwner(event);
+  if (cursor !== undefined && (typeof cursor !== "string" || !cursor || cursor.length > 64)) throw new Error("Invalid background task cursor.");
+  return clientOrThrow().readBackgroundTasks(inputKey(sessionId), cursor);
+});
+handleIpc(IPC.BACKGROUND_TASK_STOP, (event, runId: unknown, toolCallId: unknown) => {
+  inputOwner(event);
+  return clientOrThrow().stopBackgroundTask(inputKey(runId), inputKey(toolCallId));
+});
 handleIpc(IPC.AGENT_MESSAGE, (event, request: unknown) => {
   inputOwner(event);
   if (!isAgentMessageFromUserRequest(request)) throw new Error("Invalid agent message request.");
