@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatInlineReferencesAsPlainText } from "../../../shared/inline-references.js";
 import type { QueuedMessage as QueuedMessageData, QueuedRunChange } from "../../../shared/queued-runs.js";
 import { userFacingError } from "../session-state.js";
@@ -12,12 +12,32 @@ export interface QueuedMessagesProps {
   sessionId: string;
   ready: boolean;
   activeRunId?: string | undefined;
+  /** A Run waiting for background commands takes the next message as steering at once. */
+  autoSteerRunId?: string | undefined;
   onChanged: (change: QueuedRunChange) => void;
   onRefresh: () => void;
 }
 
-export function QueuedMessages({ sessionId, ready, activeRunId, onChanged, onRefresh }: QueuedMessagesProps) {
+export function QueuedMessages({ sessionId, ready, activeRunId, autoSteerRunId, onChanged, onRefresh }: QueuedMessagesProps) {
   const queue = useQueuedMessages(sessionId, ready);
+  const steered = useRef(new Set<string>());
+  const latest = useRef({ queue, onChanged });
+  latest.current = { queue, onChanged };
+  const next = queue.items[0];
+  useEffect(() => {
+    if (!ready || !autoSteerRunId || !next || steered.current.has(next.runId)) return;
+    steered.current.add(next.runId);
+    void window.eidosRuntime.steerQueuedRun({
+      sessionId: next.sessionId, runId: next.runId, expectedUserInput: next.userInput,
+      operationId: crypto.randomUUID(), targetRunId: autoSteerRunId,
+    }).then((response) => {
+      latest.current.queue.project(response.change);
+      latest.current.onChanged(response.change);
+    }).catch(() => {
+      // The message stays queued and is sent when the Run ends.
+      void latest.current.queue.refresh();
+    });
+  }, [ready, autoSteerRunId, next]);
   if (!queue.items.length && !queue.error) return null;
   return (
     <>

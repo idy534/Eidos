@@ -55,7 +55,7 @@ Run 环境接口用 `None` 表示没有持久模型配置或注入模型。Appli
 
 网页搜索使用 `typed IPC → webSearch/read、webSearch/save → WebSearchApplication → WebSearchRepository / SecretFiles`。Schema v34 保存配置和 Run 搜索快照。RunResources 按用户明确选择的默认服务发布内置 `web_search`。用户配置提供该服务的调用授权，搜索不再逐次审批。搜索经过现有 Controller 的参数校验和 Durable Intent，再由 RuntimeAsyncKernel 托管官方 HTTPS 请求。网络等待不持有 Run 的提交窗口，搜索不增加 Shell 网络 Grant，也不自动切换服务。具体字段、迁移和结果边界见[当前网页搜索](features/web-search.md)。
 
-渠道支持钉钉、飞书和企业微信。各平台 SDK 将文字消息交给 `ChannelApplication → SQLite 接收记录 → SessionApplication / RunApplication → 普通 Run → 持久化回复`。钉钉和飞书通过 HTTPS API 回复，企业微信通过原长连接发送并等待回执。Desktop 通过“设置 → 助理”、typed IPC 和 stdio JSON-RPC 管理配置。渠道服务与准备任务由现有 AnyIO Kernel 和 Supervisor 管理。Schema v30 引入渠道表；三平台配置复用这些表，当前主库版本是 v57。具体边界见 [当前渠道接入](features/channels.md)。
+渠道支持钉钉、飞书和企业微信。各平台 SDK 将文字消息交给 `ChannelApplication → SQLite 接收记录 → SessionApplication / RunApplication → 普通 Run → 持久化回复`。钉钉和飞书通过 HTTPS API 回复，企业微信通过原长连接发送并等待回执。Desktop 通过“设置 → 助理”、typed IPC 和 stdio JSON-RPC 管理配置。渠道服务与准备任务由现有 AnyIO Kernel 和 Supervisor 管理。Schema v30 引入渠道表；三平台配置复用这些表，当前主库版本是 v60。具体边界见 [当前渠道接入](features/channels.md)。
 
 本地定时任务采用 `typed IPC → schedule/execute → AutomationApplication → AutomationRepository → SQLite → 普通 Run`。Schema v28 新增计划、触发与执行来源。调度由现有 AnyIO Kernel 和 Supervisor 管理，不增加常驻线程、额外执行器或全局 Run 配额。具体持久化、工具分类、恢复和来源规则见 [当前本地定时任务](features/automations.md)。
 
@@ -260,6 +260,8 @@ Chat Completions Adapter 根据结构化响应事实把有 ToolCall 的响应归
 串行和并行批次都只把成功结果计入新的进展事实。失败调用仍保留在 SQLite 和模型历史中，但不会仅因参数变化而重置进展。真实 Workspace 变化、权限变化和用户输入仍参与已有的收敛判断。
 
 正常 assistant-only 完成调用在 SQLite 写事务中检查取消、input_mailbox、活动子 Run 与原采样协作投影。事务拒绝过期完成后，Engine 保存有效回答并重新构建 Context，或进入已有 waiting_agents；这些控制事实不依赖额外模型判分。正常无工具 follow-up 先完成 Item/Step，取消在采样边界优先处理。合法受管轮询对 LoopGuard 为中性，不覆盖先前收敛证据。
+
+后台 Shell 任务仍属于启动它的 Run。采样边界先检查未送达的后台结果，再检查仍在运行的后台任务和必需子任务；后者进入同一个保留 Worker 的收尾等待（`RuntimeEngine._await_background`），等待期间 `runs.waiting_for = background_tasks`，Run 状态仍为 running，不新增 RunStatus，也不持数据库事务或执行名额。结果由 `ContextBuilder` 每步从 SQLite 重建为上下文末尾的 `background-tasks` 区块，送达回执沿用 Team 消息的做法：成功接受的模型请求读取已保存的上下文快照后写入。最终完成事务发现未送达结果时以 `background_task` 延后。Desktop 停止任务时，Supervisor 通过 RunHandle 上登记的 `ShellProcessManager` 终止该命令。详见 [Agent Shell](features/agent-shell.md#后台任务)。
 
 正常完成前，Runtime 仍清理该 Run 的自有 Shell。清理成功后，Run 和执行段保持完成状态，不因停止了存活命令而降为中断或失败。工具结果继续保留命令终止情况和未知副作用；真实清理失败仍交给基础设施错误路径。启动恢复会修正旧版仅因 `active_shell_stopped` 中断、最终完整答复已提交且没有取消、待消费输入或活动子任务的记录。修正与 Event/Outbox 在同一事务提交，保留原结束时间和工具事实，不重新执行操作。
 

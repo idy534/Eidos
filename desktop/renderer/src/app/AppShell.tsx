@@ -2,6 +2,7 @@ import { ProjectMutationRetry } from "./project-mutation-retry.js";
 import type { ProjectRootInput } from "../../../shared/project-workspaces.generated.js";
 import { ProjectEditorDialog } from "../components/ProjectEditorDialog.js";
 import { AgentWorkspacePanel, useAgentState } from "../components/AgentPanel.js";
+import { BackgroundTaskOpener, BackgroundTaskPanel, locateFeedItem, useBackgroundTasks } from "../components/BackgroundTasks.js";
 import { EnvironmentPopover } from "../components/EnvironmentPopover.js";
 import type { AgentSummary } from "../../../shared/collaboration.generated.js";
 import { PlanPanel } from "../components/PlanPanel.js";
@@ -260,6 +261,11 @@ export function AppShell({ runtime }: AppShellProps) {
     sessionState.snapshot?.session.id,
     runtimeStatus.state === "ready" && isStorageReady,
   );
+  const backgroundTasks = useBackgroundTasks(
+    sessionState.snapshot?.session.id,
+    runtimeStatus.state === "ready" && isStorageReady,
+  );
+  const [backgroundTaskId, setBackgroundTaskId] = useState<string>();
 
   // UI-only state (not domain state)
   const searchSelection = useRef(0);
@@ -1676,13 +1682,14 @@ export function AppShell({ runtime }: AppShellProps) {
   const availableTools = useMemo<WorkspaceToolKind[]>(() => currentSnapshot
     ? [
         ...(agents.state?.agents?.length ? ["agent" as const] : []),
+        ...(backgroundTasks.list?.tasks.length ? ["tasks" as const] : []),
         ...(teams.team ? ["team" as const] : []),
         ...(sessionHasGitRepositories ? ["review" as const] : []),
         ...(sessionHasProject || Boolean(currentSnapshot.session.workspaceRoot) ? ["terminal" as const] : []),
         ...(sessionHasProject ? ["files" as const] : []),
         "browser",
       ]
-    : [], [currentSnapshot, agents.state?.agents?.length, teams.team, sessionHasGitRepositories, sessionHasProject]);
+    : [], [currentSnapshot, agents.state?.agents?.length, backgroundTasks.list?.tasks.length, teams.team, sessionHasGitRepositories, sessionHasProject]);
 
   useEffect(() => {
     setEnvironmentPopoverOpen(false);
@@ -1836,6 +1843,16 @@ export function AppShell({ runtime }: AppShellProps) {
     setActiveTabId("agent");
     setDockOpen(true);
   }, [currentSnapshot, openTabs]);
+
+  const openBackgroundTask = useCallback((toolCallId?: string): void => {
+    if (!currentSnapshot) return;
+    if (environmentPopoverRef.current) environmentPopoverRef.current.open = false;
+    setEnvironmentPopoverOpen(false);
+    setBackgroundTaskId(toolCallId);
+    setOpenTabs((tabs) => tabs.some((tab) => tab.id === "tasks") ? tabs : [...tabs, { id: "tasks", kind: "tasks", title: "后台任务" }]);
+    setActiveTabId("tasks");
+    setDockOpen(true);
+  }, [currentSnapshot]);
 
   const openAgent = useCallback((agent: AgentSummary): void => {
     if (!currentSnapshot || !agents.state?.agents?.some((entry) => entry.id === agent.id)) return;
@@ -1993,6 +2010,8 @@ export function AppShell({ runtime }: AppShellProps) {
       onOpenPlan={handleOpenPlan}
       agents={feedAgents}
       agentsError={agents.error || undefined}
+      backgroundTasks={backgroundTasks.list?.tasks ?? []}
+      onOpenBackgroundTask={openBackgroundTask}
       agentApprovalCounts={agentApprovalCounts}
       models={feedModels}
       onOpenAgent={openAgent}
@@ -2362,7 +2381,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   sessionId={currentSnapshot.session.id}
                   projectName={currentSnapshot.session.project?.name ?? null}
                   welcome={showWelcome}
-                  feed={<ExecutionFeed
+                  feed={<BackgroundTaskOpener.Provider value={openBackgroundTask}><ExecutionFeed
                   key={currentSnapshot.session.id}
                   searchTarget={searchTarget}
                   items={feedVisibleItems}
@@ -2403,13 +2422,14 @@ export function AppShell({ runtime }: AppShellProps) {
                   onOpenPlan={handleOpenPlan}
                   agents={feedAgents}
                   onOpenSubagent={handleOpenSubagent}
-                />}
+                /></BackgroundTaskOpener.Provider>}
                 >
 
                 {!isDraft && <QueuedMessages
                   key={`queue-${currentSnapshot.session.id}`}
                   sessionId={currentSnapshot.session.id}
                   activeRunId={activeRun && ["running", "waiting_approval", "waiting_input", "waiting_agents"].includes(activeRun.status) ? activeRun.id : undefined}
+                  autoSteerRunId={activeRun?.status === "running" && activeRun.waitingFor === "background_tasks" ? activeRun.id : undefined}
                   ready={isStorageReady && runtimeStatus.state === "ready"}
                   onChanged={(change) => {
                     sessionActions.setSnapshot((previous) => applyQueuedRunChange(previous, change));
@@ -2596,6 +2616,19 @@ export function AppShell({ runtime }: AppShellProps) {
                     workspaceRoot={currentSnapshot.session.workspaceRoot}
                     onBackToList={openAgentList}
                     expanded={dockExpanded}
+                  />;
+                  if (tab.kind === "tasks") return <BackgroundTaskPanel
+                    key={`${currentSnapshot.session.id}:tasks`}
+                    list={backgroundTasks.list}
+                    error={backgroundTasks.error}
+                    taskId={backgroundTaskId}
+                    latestRunId={currentSnapshot.runs.at(-1)?.id}
+                    items={currentSnapshot.items}
+                    stopping={backgroundTasks.stopping}
+                    onOpen={(task) => setBackgroundTaskId(task.toolCallId)}
+                    onBack={() => setBackgroundTaskId(undefined)}
+                    onStop={(task) => { void backgroundTasks.stop(task); }}
+                    onLocate={locateFeedItem}
                   />;
                   if (tab.kind === "team" && teams.team) return <TeamPanel
                     key={`${currentSnapshot.session.id}:team`}
