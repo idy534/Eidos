@@ -3,6 +3,7 @@ import type { ProjectRootInput } from "../../../shared/project-workspaces.genera
 import { ProjectEditorDialog } from "../components/ProjectEditorDialog.js";
 import { AgentWorkspacePanel, useAgentState } from "../components/AgentPanel.js";
 import { BackgroundTaskOpener, BackgroundTaskPanel, locateFeedItem, useBackgroundTasks } from "../components/BackgroundTasks.js";
+import { ShellBackgroundMover } from "../components/background-task-opener.js";
 import { EnvironmentPopover } from "../components/EnvironmentPopover.js";
 import type { AgentSummary } from "../../../shared/collaboration.generated.js";
 import { PlanPanel } from "../components/PlanPanel.js";
@@ -85,7 +86,7 @@ import {
   clearApprovalReview,
   type LiveApprovalReviewMap,
 } from "../live-approval-review.js";
-import { applyNotifications, applyQueuedRunChange, isQueuedMessage, userFacingError } from "../session-state.js";
+import { applyNotifications, applyQueuedRunChange, isQueuedMessage, runtimeBusinessCode, userFacingError } from "../session-state.js";
 import type { RuntimeNotification } from "../contracts.js";
 import { IPC } from "../../../shared/ipc-channels.js";
 import { NavigationControls } from "../components/NavigationControls.js";
@@ -1976,6 +1977,16 @@ export function AppShell({ runtime }: AppShellProps) {
     setDockOpen(true);
   }, [currentSnapshot]);
 
+  const moveShellToBackground = useCallback(async (runId: string, toolCallId: string): Promise<void> => {
+    if (typeof window.eidosRuntime?.moveShellToBackground !== "function") return;
+    try {
+      await window.eidosRuntime.moveShellToBackground(runId, toolCallId);
+    } catch (cause) {
+      // A command that already returned updates its row on its own.
+      if (runtimeBusinessCode(cause) !== "RESOURCE_NOT_FOUND") showToast(`无法转入后台：${userFacingError(cause)}`, "error");
+    }
+  }, [showToast]);
+
   const openAgent = useCallback((agent: AgentSummary): void => {
     if (!currentSnapshot || !agents.state?.agents?.some((entry) => entry.id === agent.id)) return;
     if (environmentPopoverRef.current) environmentPopoverRef.current.open = false;
@@ -2527,7 +2538,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   sessionId={currentSnapshot.session.id}
                   projectName={currentSnapshot.session.project?.name ?? null}
                   welcome={showWelcome}
-                  feed={<BackgroundTaskOpener.Provider value={openBackgroundTask}><ExecutionFeed
+                  feed={<BackgroundTaskOpener.Provider value={openBackgroundTask}><ShellBackgroundMover.Provider value={moveShellToBackground}><ExecutionFeed
                   key={currentSnapshot.session.id}
                   searchTarget={searchTarget}
                   items={feedVisibleItems}
@@ -2568,7 +2579,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   onOpenPlan={handleOpenPlan}
                   agents={feedAgents}
                   onOpenSubagent={handleOpenSubagent}
-                /></BackgroundTaskOpener.Provider>}
+                /></ShellBackgroundMover.Provider></BackgroundTaskOpener.Provider>}
                 >
 
                 {!isDraft && <QueuedMessages
