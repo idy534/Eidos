@@ -99,6 +99,8 @@ pnpm build
 
 F 批次启动与续跑前会检查系统 DNS 和三次无凭据的方舟 HTTP 401 响应。运行中的探测结果保存在批次证据目录的 `network-probe.jsonl`。评测工具会根据连接失败和服务退化情况暂停批次。[网络检查和暂停规则](../../eval/README.md#运行判分和报告)
 
+工具工作流评测支持合成 MCP 题集、已配置模型、重判和合并报告。开发者可以先用脚本模型运行示例。[工具工作流评测](../../eval/README.md#工具工作流评测)
+
 Claw-Eval 使用独立的 Python 环境、本机 MCP 和 Eidos Runtime。开发者可以先用脚本模型验证三题，再用 AF master 的 79 题清单、已配置的受测和评分模型生成 Claw-Eval 报告。[Claw-Eval 评测](../../eval/README.md#claw-eval-评测)
 
 ### 目标模式
