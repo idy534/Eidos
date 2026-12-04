@@ -124,7 +124,8 @@ def test_large_operation_evidence_is_previewed_instead_of_asking():
     assert "Middle omitted for approval review" in evidence
 
 
-def test_manual_network_approval_covers_later_commands_in_the_task(tmp_path, monkeypatch):
+@pytest.mark.parametrize("mode", ["manual", "auto_review"])
+def test_network_approval_covers_later_commands_in_the_task(tmp_path, monkeypatch, mode):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     store = SessionStore(tmp_path / "data")
@@ -141,22 +142,72 @@ def test_manual_network_approval_covers_later_commands_in_the_task(tmp_path, mon
     monkeypatch.setattr("eidos_runtime.runtime.shell_process_manager.ShellProcessManager.start", start)
     monkeypatch.setattr("eidos_runtime.runtime.tool_runtime.is_seatbelt_ready", lambda: True)
     asked = []
-    shell = {"networkAccess": "request", "justification": "Install dependencies"}
+    review = (ModelResponse(tool_calls=(ModelToolCall("review", "submit_approval_assessment", {
+        "outcome": "allow", "risk": "medium", "rationale": "The user asked to install dependencies.",
+    }),)),) if mode == "auto_review" else ()
     model = ScriptedModel([
-        ModelResponse(tool_calls=(ModelToolCall("first", "run_shell", {"command": "npm install", **shell}),)),
-        ModelResponse(tool_calls=(ModelToolCall("second", "run_shell", {"command": "npm test", **shell}),)),
+        ModelResponse(tool_calls=(ModelToolCall("first", "run_shell", {
+            "command": "npm install", "networkAccess": "request", "justification": "Install dependencies",
+        }),)),
+        *review,
+        # The later command relies on the grant instead of asking again.
+        ModelResponse(tool_calls=(ModelToolCall("second", "run_shell", {"command": "npm test"}),)),
         ModelResponse(text="done"),
     ])
+    model.profile_snapshot = default_profile_snapshot("deepseek-v4-flash")
     try:
         session = store.create_session(str(workspace))
-        run, _ = store.create_run(session["id"], "Install and test", approval_mode="manual")
+        run, _ = store.create_run(session["id"], "Install and test", approval_mode=mode)
         RuntimeEngine(store, model, lambda _: None, shell_available=True,
                       request_approval=lambda request, _cancel: asked.append(request) or ApprovalDecision("approve"),
                       ).run(run["id"], threading.Event())
         assert len(launches) == 2
-        assert len(asked) == 1 and asked[0]["grantScope"] == "run"
-        stored = json.loads(store.connection.execute("SELECT request_json FROM approvals").fetchone()[0])
+        assert all("(allow network-outbound)" in " ".join(launch.argv) for launch in launches)
+        rows = store.connection.execute("SELECT request_json, review_json FROM approvals").fetchall()
+        assert len(rows) == 1
+        stored = json.loads(rows[0]["request_json"])
+        assert stored["grantScope"] == "run"
         assert stored["permissions"]["network"] == {"enabled": True}
+        if mode == "manual":
+            assert len(asked) == 1 and asked[0]["grantScope"] == "run"
+        else:
+            assert asked == []
+            assert json.loads(rows[0]["review_json"])["source"] == "model"
+    finally:
+        store.close()
+
+
+def test_request_permissions_names_missing_paths_without_asking(tmp_path):
+    workspace = tmp_path / "workspace"
+    existing = tmp_path / "existing"
+    workspace.mkdir()
+    existing.mkdir()
+    missing = tmp_path / "later" / "config"
+    store = SessionStore(tmp_path / "data")
+    store.initialize()
+    asked = []
+    model = ScriptedModel([
+        ModelResponse(tool_calls=(ModelToolCall("grant", "request_permissions", {"permissions": {
+            "fileSystem": [
+                {"path": str(existing), "access": "write"},
+                {"path": str(missing), "access": "write"},
+            ],
+            "network": {"enabled": True},
+        }}),)),
+        ModelResponse(text="done"),
+    ])
+    try:
+        session = store.create_session(str(workspace))
+        run, _ = store.create_run(session["id"], "Install the tool", approval_mode="manual")
+        RuntimeEngine(store, model, lambda _: None,
+                      request_approval=lambda request, _cancel: asked.append(request) or ApprovalDecision("approve"),
+                      ).run(run["id"], threading.Event())
+        assert asked == []
+        result = json.loads(store.connection.execute("SELECT result_json FROM tool_calls").fetchone()[0])
+        assert result["code"] == "permission_not_requestable"
+        assert str(missing) in result["summary"]
+        assert str(existing) not in result["summary"]
+        assert "nearest existing parent" in result["summary"]
     finally:
         store.close()
 

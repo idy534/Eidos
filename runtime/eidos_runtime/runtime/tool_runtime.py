@@ -88,7 +88,10 @@ from eidos_runtime.runtime.tool_execution import (
 )
 from eidos_runtime.runtime.tool_fingerprints import tool_payload_fingerprint_value
 from eidos_runtime.runtime.hooks import HookService
-from eidos_runtime.runtime.permission_requests import PermissionRequests, network_permission_result
+from eidos_runtime.runtime.permission_requests import (
+    PermissionRequests, network_permission_result, unavailable_paths_summary,
+    unavailable_permission_paths,
+)
 from eidos_runtime.runtime.permission_policy import PermissionPolicyEvaluator, PermissionDisposition
 from eidos_runtime.sandbox.permissions import AdditionalPermissionProfile, NetworkPermissions, current_grants
 from eidos_runtime.tools.request_permissions import RequestPermissionsInput
@@ -917,11 +920,13 @@ class ShellToolHandler:
             )
         except (OSError, RuntimeError, ValueError):
             if not full_access:
+                unavailable = unavailable_permission_paths(shell_input.additionalPermissions)
                 return HandlerOutcome(
                     tool_error(
                         call.name,
                         "permission_not_requestable",
-                        "Requested permission paths must exist and resolve to one location",
+                        unavailable_paths_summary(unavailable) if unavailable
+                        else "Requested permission paths must exist and resolve to one location",
                     ),
                     "failed",
                     "failed",
@@ -1443,11 +1448,12 @@ class ShellToolHandler:
                     f"此命令会开放受保护路径，或使用当前 {platform_label} 用户的权限在沙盒外执行。"
                     "沙盒外命令及其子进程可能读取、修改工作区外文件并访问网络。批准仅适用于本次命令。"
                 )
-            # In request-approval mode one approval of network access or Git
-            # metadata writes covers the rest of the task, like a permission
-            # request. Auto review keeps judging each command at no user cost.
+            # One approval of network access or Git metadata writes covers the
+            # rest of the task, like a permission request. Auto review sees
+            # grantScope and judges the grant for its full lifetime; reviewing
+            # each later command again cost a model request and a failed retry.
             task_grant = (
-                not auto_review and mode == "expanded_sandbox" and not human_confirmation
+                mode == "expanded_sandbox" and not human_confirmation
                 and request.additional_permissions is not None
                 and (shell_input.networkAccess is NetworkAccess.REQUEST
                      or shell_input.gitWriteAccess is GitWriteAccess.REQUEST)
@@ -2260,13 +2266,17 @@ class ToolCallRuntime:
                                         reason=request.reason)
         success = code in {"permission_granted", "already_granted"}
         declined = code == "user_rejected"
+        unavailable = self.permissions.unavailable_paths
         return HandlerOutcome(tool_result(
             call.name, "success" if success else "declined" if declined else "error",
             code, {
                 "permission_granted": "Permissions granted for this run. Continue the task.",
                 "already_granted": "The requested permissions are already granted.",
                 "user_rejected": self.permissions.rejection_feedback or APPROVAL_REJECTION_GUIDANCE,
-                "permission_not_requestable": "These permissions cannot be requested.",
+                "permission_not_requestable": (
+                    unavailable_paths_summary(unavailable) if unavailable
+                    else "These permissions cannot be requested."
+                ),
             }[code],
         ), "completed" if success else "declined" if declined else "failed", "completed")
 

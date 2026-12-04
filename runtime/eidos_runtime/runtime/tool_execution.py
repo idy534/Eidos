@@ -795,12 +795,20 @@ class ToolExecutionController:
                     if len(ignored) > 8:
                         names += ", ..."
                     names = self.sensitive.redact_for_presentation(names).text
+                    reason = RunShellInput.discarded_permission_reason(call.raw_payload.arguments)
+                    data = outcome.result.get("data")
+                    started = isinstance(data, dict) and "executionStatus" in data
                     outcome = replace(outcome, result={
                         **outcome.result,
                         "summary": (
                             f"{outcome.result.get('summary', '')} "
                             f"Ignored invalid or unknown run_shell arguments: {names}. "
-                            "These fields had no effect; follow the schema or omit them."
+                            + (
+                                f"The permission request was dropped because {reason}"
+                                + ("; the command used default permissions. " if started else ". ")
+                                if reason is not None else ""
+                            )
+                            + "These fields had no effect; follow the schema or omit them."
                         ),
                     })
             # Contract failure cannot erase an already-authorized side effect.

@@ -48,6 +48,28 @@ def test_codex_arguments_normalize_before_execution_without_losing_raw_payload(t
     }
 
 
+def test_discarded_permission_group_reports_the_reason_without_values() -> None:
+    arguments = {
+        "command": "sh install.sh",
+        "sandboxPermissions": "with_additional_permissions",
+        "additionalPermissions": {"network": {"enabled": True}},
+    }
+    assert set(RunShellInput.ignored_argument_names(arguments)) == {
+        "sandboxPermissions", "additionalPermissions",
+    }
+    assert RunShellInput.discarded_permission_reason(arguments) == (
+        "sandboxPermissions other than use_default needs justification"
+    )
+    assert RunShellInput.discarded_permission_reason({
+        "command": "npm install", "networkAccess": "request",
+    }) == 'networkAccess="request" needs justification'
+    # Type errors and complete requests carry no permission reason.
+    assert RunShellInput.discarded_permission_reason({"command": "pwd", "networkAccess": True}) is None
+    assert RunShellInput.discarded_permission_reason({
+        "command": "npm install", "networkAccess": "request", "justification": "Install",
+    }) is None
+
+
 def test_canonical_command_and_directory_take_precedence_over_aliases() -> None:
     parsed, ignored = RunShellInput.filter_arguments_json(json.dumps({
         "command": "printf canonical", "cmd": "printf alias",
