@@ -16,22 +16,26 @@ import { tokenizeDiffHunks } from "./diff-syntax.js";
 import type {
   GitDiffScope,
   SessionGitDiff,
+  SessionGitMutationResult,
   SessionGitStatus,
   SessionGitSuggestCommitMessageResult,
   ReviewComment,
   ReviewCommentCreateInput,
 } from "../contracts.js";
 import { userFacingError } from "../session-state.js";
-import { pathBasename } from "../platform.js";
+import { joinWorkspacePath, pathBasename } from "../platform.js";
 import { useArtifacts } from "./ArtifactContext.js";
 import { Button } from "./Button.js";
-import { DropdownMenu, type DropdownMenuItem } from "./DropdownMenu.js";
+import { ConfirmDialog } from "./ConfirmDialog.js";
+import { ContextMenu, DropdownMenu, type DropdownMenuItem } from "./DropdownMenu.js";
 import { FieldError } from "./FieldError.js";
+import { useInputContext } from "./InputContext.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { FileDiffIcon, HistoryIcon, TaskScopeIcon, GitBranchIcon, SendIcon } from "./MenuIcons.js";
 import { LastTurnChanges, type ItemReviewStats } from "./LastTurnChanges.js";
 import { GitWorkflowControls } from "./GitWorkflowControls.js";
 import { ReviewFileHeader } from "./ReviewFileHeader.js";
+import { buildReviewFileMenuItems } from "./review-file-menu.js";
 import { Tooltip } from "./Tooltip.js";
 
 
@@ -103,6 +107,21 @@ interface GitChangesPanelProps {
     includeUnstaged?: boolean,
     modelId?: string,
   ) => Promise<SessionGitSuggestCommitMessageResult>;
+  stageFiles?: (
+    sessionId: string,
+    paths: string[],
+    operationId: string,
+  ) => Promise<SessionGitMutationResult>;
+  unstageFiles?: (
+    sessionId: string,
+    paths: string[],
+    operationId: string,
+  ) => Promise<SessionGitMutationResult>;
+  discardFiles?: (
+    sessionId: string,
+    paths: string[],
+    operationId: string,
+  ) => Promise<SessionGitMutationResult>;
   /** The composer's current model, used to draft a commit message left blank. */
   modelId?: string | undefined;
   onSendReviewFeedback?: (feedback: string) => Promise<void>;
@@ -260,6 +279,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
   }, [props.lastTurnRequest?.requestId, props.sessionId]);
   const isItemTab = reviewTab !== "uncommitted";
   const actions = useArtifacts();
+  const inputContext = useInputContext();
   const summaryControlled = Object.prototype.hasOwnProperty.call(props, "summary");
   const {
     sessionId,
@@ -296,6 +316,18 @@ function GitChangesContent(props: GitChangesPanelProps) {
     props.suggestCommitMessage
     ?? gitClient?.suggestSessionGitCommitMessage
     ?? runtimeApi?.suggestSessionGitCommitMessage?.bind(runtimeApi);
+  const stageFiles: GitChangesPanelProps["stageFiles"] =
+    props.stageFiles
+    ?? gitClient?.stageSessionGit
+    ?? runtimeApi?.stageSessionGit?.bind(runtimeApi);
+  const unstageFiles: GitChangesPanelProps["unstageFiles"] =
+    props.unstageFiles
+    ?? gitClient?.unstageSessionGit
+    ?? runtimeApi?.unstageSessionGit?.bind(runtimeApi);
+  const discardFiles: GitChangesPanelProps["discardFiles"] =
+    props.discardFiles
+    ?? gitClient?.discardSessionGit
+    ?? runtimeApi?.discardSessionGit?.bind(runtimeApi);
   const isDraft = sessionId.startsWith("draft-");
   const [loadedSummary, setLoadedSummary] = useState<SessionGitDiff>();
   const [summaryLoading, setSummaryLoading] = useState(false);
@@ -341,6 +373,18 @@ function GitChangesContent(props: GitChangesPanelProps) {
   const [draft, setDraft] = useState<{ key: string; anchor: CommentAnchor }>();
   const [draftBody, setDraftBody] = useState("");
   const [commentLoading, setCommentLoading] = useState(false);
+  const [fileContextMenu, setFileContextMenu] = useState<{
+    selection: FileSelection;
+    x: number;
+    y: number;
+    element: HTMLElement;
+  }>();
+  const [gitActionBusy, setGitActionBusy] = useState(false);
+  const [pendingDiscard, setPendingDiscard] = useState<{
+    selection: FileSelection;
+    triggerElement: HTMLElement | null;
+  }>();
+  const [discardError, setDiscardError] = useState<string>();
   const [itemStats, setItemStats] = useState<ItemReviewStats>({
     additions: 0,
     deletions: 0,
@@ -373,6 +417,9 @@ function GitChangesContent(props: GitChangesPanelProps) {
     setLocalError(undefined);
     setDraft(undefined);
     setDraftBody("");
+    setFileContextMenu(undefined);
+    setPendingDiscard(undefined);
+    setDiscardError(undefined);
     // itemStats 由内层 LastTurnChanges 挂载后上报，不在此重置，
     // 否则子先报、父后清会把正确值覆盖回零。
   }, [scope, sessionId, reviewTab]);
@@ -422,6 +469,135 @@ function GitChangesContent(props: GitChangesPanelProps) {
   };
 
   const operationId = (): string => crypto.randomUUID();
+
+  const invalidateFileCache = (path: string): void => {
+    for (const cachedKey of [...loadedKeys.current]) {
+      if (cachedKey.endsWith(`:${path}`)) {
+        loadedKeys.current.delete(cachedKey);
+      }
+    }
+    setFileStates((current) => {
+      let changed = false;
+      const next: Record<string, ReviewFileState> = {};
+      for (const [entryKey, entryState] of Object.entries(current)) {
+        if (entryKey.endsWith(`:${path}`)) {
+          changed = true;
+          continue;
+        }
+        next[entryKey] = entryState;
+      }
+      return changed ? next : current;
+    });
+  };
+
+  const resolveWorkspaceTarget = (path: string) => (
+    editorRoots
+      ? gitFileTarget(path, workspaceRoot, editorRoots)
+      : { path, ...(selectedRepositoryId ? { rootId: selectedRepositoryId } : {}) }
+  );
+
+  const openFileInEditor = (path: string): void => {
+    setLocalError(undefined);
+    void openInEditor(sessionId, path).catch((cause: unknown) => {
+      setLocalError(userFacingError(cause));
+    });
+  };
+
+  const openFileInWorkspace = (target: ReturnType<typeof resolveWorkspaceTarget>): void => {
+    if (!target || !actions?.openFile) return;
+    if (target.rootId) {
+      actions.openFile(target.path, { rootId: target.rootId });
+    } else {
+      actions.openFile(target.path);
+    }
+  };
+
+  const copyClipboard = async (text: string, toastMessage: string): Promise<void> => {
+    if (!navigator?.clipboard?.writeText) {
+      setLocalError("当前环境不支持剪贴板复制。");
+      return;
+    }
+    setLocalError(undefined);
+    try {
+      await navigator.clipboard.writeText(text);
+      actions?.showToast?.(toastMessage, "info", 2200);
+    } catch (cause: unknown) {
+      setLocalError(userFacingError(cause));
+    }
+  };
+
+  const copyFileDiff = async (selection: FileSelection): Promise<void> => {
+    setLocalError(undefined);
+    try {
+      const key = selectionKey(selection);
+      let unifiedDiff = fileStates[key]?.diff?.unifiedDiff;
+      if (unifiedDiff === undefined) {
+        const fetched = await readDiff(sessionId, scope, selection.path);
+        unifiedDiff = fetched.unifiedDiff;
+      }
+      if (!unifiedDiff.trim()) {
+        setLocalError("该文件没有可复制的文本 Diff");
+        return;
+      }
+      await copyClipboard(unifiedDiff, "已复制 Diff");
+    } catch (cause: unknown) {
+      setLocalError(userFacingError(cause));
+    }
+  };
+
+  const runGitFileAction = async (kind: "stage" | "unstage", selection: FileSelection): Promise<void> => {
+    if (gitActionBusy) return;
+    const handler = kind === "stage" ? stageFiles : unstageFiles;
+    if (!handler) return;
+    setGitActionBusy(true);
+    setLocalError(undefined);
+    try {
+      await handler(sessionId, [selection.path], operationId());
+      invalidateFileCache(selection.path);
+      onRefresh();
+      const name = pathBasename(selection.path);
+      const message = kind === "unstage"
+        ? `已取消暂存 ${name}`
+        : selection.group === "conflicts"
+          ? `已标记为已解决：${name}`
+          : `已暂存 ${name}`;
+      actions?.showToast?.(message, "info", 2200);
+    } catch (cause: unknown) {
+      setLocalError(userFacingError(cause));
+    } finally {
+      setGitActionBusy(false);
+    }
+  };
+
+  const confirmDiscard = async (): Promise<void> => {
+    if (!pendingDiscard || !discardFiles || gitActionBusy) return;
+    const targetSelection = pendingDiscard.selection;
+    const key = selectionKey(targetSelection);
+    setGitActionBusy(true);
+    setDiscardError(undefined);
+    try {
+      await discardFiles(sessionId, [targetSelection.path], operationId());
+      invalidateFileCache(targetSelection.path);
+      setExpandedKeys((current) => {
+        if (!current.has(key)) return current;
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+      setPendingDiscard(undefined);
+      onRefresh();
+      const name = pathBasename(targetSelection.path);
+      actions?.showToast?.(
+        targetSelection.group === "untracked" ? `已删除 ${name}` : `已放弃 ${name} 的更改`,
+        "info",
+        2200,
+      );
+    } catch (cause: unknown) {
+      setDiscardError(userFacingError(cause));
+    } finally {
+      setGitActionBusy(false);
+    }
+  };
 
   const submitComment = async (): Promise<void> => {
     const selection = selections.find((candidate) => selectionKey(candidate) === draft?.key);
@@ -760,6 +936,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
           disabled={reviewFeedbackDisabled}
           entireTask={reviewTab === "entireTask"}
           expanded={expanded}
+          workspaceRoot={workspaceRoot}
           onStats={handleItemStats}
           expandSignal={itemExpandSignal}
         />
@@ -784,11 +961,11 @@ function GitChangesContent(props: GitChangesPanelProps) {
                 comment.status === "stale"
               ));
               const draftAnchor = draft?.key === key ? draft.anchor : undefined;
-              const workspaceTarget = editorRoots
-                ? gitFileTarget(path, workspaceRoot, editorRoots)
-                : { path, ...(selectedRepositoryId ? { rootId: selectedRepositoryId } : {}) };
+              const workspaceTarget = resolveWorkspaceTarget(path);
               const editorPathAllowed = !editorRoots || Boolean(workspaceTarget);
               const workspacePathAllowed = editorPathAllowed;
+              const contextMenuActive = fileContextMenu !== undefined
+                && selectionKey(fileContextMenu.selection) === key;
               return (
                 <article
                   className={`git-review-file${fileExpanded ? " git-review-file--expanded" : ""}`}
@@ -801,6 +978,29 @@ function GitChangesContent(props: GitChangesPanelProps) {
                     onToggle={() => toggleFile(selection)}
                     additions={hasFileStats ? fileStats.additions : undefined}
                     deletions={hasFileStats ? fileStats.deletions : undefined}
+                    contextMenuActive={contextMenuActive}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      const fallbackFocus = event.currentTarget.querySelector<HTMLElement>(".git-file-button")
+                        ?? event.currentTarget;
+                      setFileContextMenu({
+                        selection,
+                        x: event.clientX,
+                        y: event.clientY,
+                        element: fallbackFocus,
+                      });
+                    }}
+                    showMoreAction={true}
+                    onMoreAction={(event) => {
+                      event.stopPropagation();
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setFileContextMenu({
+                        selection,
+                        x: rect.right,
+                        y: rect.bottom + 4,
+                        element: event.currentTarget,
+                      });
+                    }}
                     showEditorAction={true}
                     editorDisabled={isDraft || !editorPathAllowed}
                     editorTooltip={isDraft
@@ -811,12 +1011,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
                     editorTitle={editorPathAllowed
                       ? `在编辑器中打开 ${path}`
                       : "文件位于项目添加的文件夹之外"}
-                    onOpenInEditor={() => {
-                      setLocalError(undefined);
-                      void openInEditor(sessionId, path).catch((cause: unknown) => {
-                        setLocalError(userFacingError(cause));
-                      });
-                    }}
+                    onOpenInEditor={() => openFileInEditor(path)}
                     showWorkspaceAction={true}
                     workspaceDisabled={!workspacePathAllowed || !actions?.openFile}
                     workspaceTooltip={workspacePathAllowed
@@ -825,14 +1020,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
                     workspaceTitle={workspacePathAllowed
                       ? `在工作区打开 ${path}`
                       : "文件位于项目添加的文件夹之外"}
-                    onOpenInWorkspace={() => {
-                      if (!workspaceTarget || !actions?.openFile) return;
-                      if (workspaceTarget.rootId) {
-                        actions.openFile(workspaceTarget.path, { rootId: workspaceTarget.rootId });
-                      } else {
-                        actions.openFile(workspaceTarget.path);
-                      }
-                    }}
+                    onOpenInWorkspace={() => openFileInWorkspace(workspaceTarget)}
                   />
                   {fileExpanded && (
                     <div
@@ -954,6 +1142,90 @@ function GitChangesContent(props: GitChangesPanelProps) {
           )
         )}
       </div>
+
+      {fileContextMenu && (() => {
+        const target = fileContextMenu.selection;
+        const targetWorkspace = resolveWorkspaceTarget(target.path);
+        const pathAllowed = !editorRoots || Boolean(targetWorkspace);
+        const absolutePath = joinWorkspacePath(workspaceRoot, target.path);
+        const gitMutationDisabled = isDraft || workflowDisabled || workspaceMutationDisabled || gitActionBusy;
+        return (
+          <ContextMenu
+            x={fileContextMenu.x}
+            y={fileContextMenu.y}
+            label={`文件审查操作：${target.path}`}
+            restoreFocusElement={fileContextMenu.element}
+            onClose={() => setFileContextMenu(undefined)}
+            items={buildReviewFileMenuItems({
+              group: target.group,
+              gitMutationDisabled,
+              onStage: stageFiles ? () => void runGitFileAction("stage", target) : undefined,
+              onUnstage: unstageFiles ? () => void runGitFileAction("unstage", target) : undefined,
+              onDiscard: discardFiles ? () => {
+                setDiscardError(undefined);
+                setPendingDiscard({
+                  selection: target,
+                  triggerElement: fileContextMenu.element,
+                });
+              } : undefined,
+              onOpenInWorkspace: () => openFileInWorkspace(targetWorkspace),
+              openWorkspaceDisabled: !pathAllowed || !actions?.openFile,
+              onOpenInEditor: () => openFileInEditor(target.path),
+              openEditorDisabled: isDraft || !pathAllowed,
+              onShowInFinder: actions?.showInFinder
+                ? () => {
+                    setLocalError(undefined);
+                    void Promise.resolve(actions.showInFinder!(absolutePath)).catch((cause: unknown) => {
+                      setLocalError(userFacingError(cause));
+                    });
+                  }
+                : undefined,
+              showInFinderDisabled: !pathAllowed,
+              onQuoteToChat: inputContext
+                ? () => {
+                    void inputContext.add({ kind: "file", source: absolutePath });
+                  }
+                : undefined,
+              quoteDisabled: !pathAllowed,
+              onCopyRelativePath: () => void copyClipboard(target.path, "已复制相对路径"),
+              onCopyAbsolutePath: () => void copyClipboard(absolutePath, "已复制绝对路径"),
+              onCopyDiff: () => void copyFileDiff(target),
+            })}
+          />
+        );
+      })()}
+
+      <ConfirmDialog
+        open={Boolean(pendingDiscard)}
+        isDestructive={true}
+        busy={gitActionBusy}
+        error={discardError}
+        title={pendingDiscard?.selection.group === "untracked" ? "删除未跟踪文件？" : "放弃更改？"}
+        confirmLabel={pendingDiscard?.selection.group === "untracked" ? "永久删除" : "放弃更改"}
+        description={pendingDiscard && (
+          <>
+            <p style={{ margin: 0 }}>
+              {pendingDiscard.selection.group === "untracked"
+                ? "将从工作区磁盘永久删除以下未跟踪文件："
+                : "将把以下文件恢复至最近一次暂存或 HEAD 状态，未暂存的修改将全部丢失："}
+            </p>
+            <code className="git-discard-file-path">{pendingDiscard.selection.path}</code>
+            <p className="git-discard-warning">
+              {pendingDiscard.selection.group === "untracked"
+                ? "注意：此文件尚未加入 Git 历史，删除后无法通过 Git 恢复。"
+                : "此操作会直接覆盖当前工作区文件，且无法撤销。"}
+            </p>
+          </>
+        )}
+        getFallbackFocus={() => pendingDiscard?.triggerElement ?? null}
+        onCancel={() => {
+          if (!gitActionBusy) {
+            setPendingDiscard(undefined);
+            setDiscardError(undefined);
+          }
+        }}
+        onConfirm={() => void confirmDiscard()}
+      />
     </section>
   );
 }

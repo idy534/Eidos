@@ -1,9 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { EidosRuntimeAPI, ReviewComment, SessionGitDiff, SessionGitStatus } from "../contracts.js";
+import type { EidosRuntimeAPI, Item, ReviewComment, SessionGitDiff, SessionGitStatus } from "../contracts.js";
+import { revealFileLabel } from "../platform.js";
 import { ArtifactProvider } from "./ArtifactContext.js";
 import { GitChangesPanel } from "./GitChangesPanel.js";
+import { InputContextProvider } from "./InputContext.js";
 
 
 const status: SessionGitStatus = {
@@ -785,5 +787,273 @@ describe("GitChangesPanel", () => {
     const filesContainer = document.querySelector(".last-turn-changes .git-review-files");
     expect(filesContainer).toBeInTheDocument();
     expect(filesContainer?.querySelector(".text-review-empty")).toBeInTheDocument();
+  });
+
+  describe("file row context menu", () => {
+    function renderContextPanel(options: {
+      workspaceMutationDisabled?: boolean;
+      items?: Item[];
+      latestRunId?: string;
+    } = {}) {
+      const readDiff = vi.fn((_: string, __: string, path?: string) => (
+        Promise.resolve(path ? fileDiff(path) : summaryDiff())
+      ));
+      const openInEditor = vi.fn().mockResolvedValue(undefined);
+      const openFile = vi.fn();
+      const showInFinder = vi.fn().mockResolvedValue(undefined);
+      const showToast = vi.fn();
+      const stageFiles = vi.fn().mockResolvedValue({ ...status, observedAt: 2 });
+      const unstageFiles = vi.fn().mockResolvedValue({ ...status, observedAt: 2 });
+      const discardFiles = vi.fn().mockResolvedValue({ ...status, observedAt: 2 });
+      const onRefresh = vi.fn();
+      const onAddReference = vi.fn();
+      const prepareInput = vi.fn().mockResolvedValue({
+        id: "ref-1",
+        kind: "file",
+        label: "index.ts",
+        source: "/workspace/src/index.ts",
+        sha256: "b".repeat(64),
+        status: "content",
+        size: 10,
+      });
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", {
+        ...navigator,
+        clipboard: { writeText },
+      });
+      vi.stubGlobal("eidosRuntime", { prepareInput });
+
+      const result = render(
+        <InputContextProvider
+          sessionId="session-a"
+          workspaceRoot="/workspace"
+          ready={true}
+          onAdd={onAddReference}
+          onSettings={vi.fn()}
+          onNavigateToSession={vi.fn()}
+        >
+          <ArtifactProvider
+            value={{
+              sessionId: "session-a",
+              executionRoot: "/workspace",
+              openFile,
+              openBrowser: vi.fn(),
+              showInFinder,
+              showToast,
+            }}
+          >
+            <GitChangesPanel
+              sessionId="session-a"
+              workspaceRoot="/workspace"
+              scope="head"
+              status={status}
+              summary={summaryDiff()}
+              loading={false}
+              error={undefined}
+              onScopeChange={vi.fn()}
+              onRefresh={onRefresh}
+              readDiff={readDiff}
+              openInEditor={openInEditor}
+              stageFiles={stageFiles}
+              unstageFiles={unstageFiles}
+              discardFiles={discardFiles}
+              workspaceMutationDisabled={options.workspaceMutationDisabled}
+              items={options.items}
+              latestRunId={options.latestRunId}
+            />
+          </ArtifactProvider>
+        </InputContextProvider>,
+      );
+
+      return {
+        result,
+        readDiff,
+        openInEditor,
+        openFile,
+        showInFinder,
+        showToast,
+        stageFiles,
+        unstageFiles,
+        discardFiles,
+        onRefresh,
+        prepareInput,
+        onAddReference,
+        writeText,
+      };
+    }
+
+    it("stages an unstaged file from right-click context menu and highlights the row", async () => {
+      const { stageFiles, onRefresh } = renderContextPanel();
+      const fileButton = screen.getByRole("button", { name: "src/index.ts" });
+      const header = fileButton.closest("header")!;
+
+      fireEvent.contextMenu(header, { clientX: 120, clientY: 160 });
+      expect(header).toHaveClass("is-context-active");
+
+      const menu = screen.getByRole("menu", { name: "文件审查操作：src/index.ts" });
+      expect(within(menu).getByRole("menuitem", { name: "暂存更改" })).toBeInTheDocument();
+      expect(within(menu).getByRole("menuitem", { name: "放弃更改…" })).toBeInTheDocument();
+
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "暂存更改" }));
+      await waitFor(() => {
+        expect(stageFiles).toHaveBeenCalledWith("session-a", ["src/index.ts"], expect.any(String));
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+      });
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(header).not.toHaveClass("is-context-active");
+    });
+
+    it("unstages a staged file and omits direct discard option", async () => {
+      const { unstageFiles, onRefresh } = renderContextPanel();
+      const header = screen.getByRole("button", { name: "README.md" }).closest("header")!;
+
+      fireEvent.contextMenu(header, { clientX: 100, clientY: 120 });
+      const menu = screen.getByRole("menu", { name: "文件审查操作：README.md" });
+      expect(within(menu).getByRole("menuitem", { name: "取消暂存" })).toBeInTheDocument();
+      expect(within(menu).queryByRole("menuitem", { name: "放弃更改…" })).not.toBeInTheDocument();
+
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "取消暂存" }));
+      await waitFor(() => {
+        expect(unstageFiles).toHaveBeenCalledWith("session-a", ["README.md"], expect.any(String));
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("requires destructive confirmation before discarding tracked changes or deleting untracked files", async () => {
+      const { discardFiles, onRefresh } = renderContextPanel();
+
+      // Tracked file discard: cancel first, then confirm
+      const trackedHeader = screen.getByRole("button", { name: "src/index.ts" }).closest("header")!;
+      fireEvent.contextMenu(trackedHeader);
+      fireEvent.click(screen.getByRole("menuitem", { name: "放弃更改…" }));
+
+      const trackedDialog = screen.getByRole("alertdialog", { name: "放弃更改？" });
+      expect(trackedDialog).toBeInTheDocument();
+      await waitFor(() => {
+        expect(within(trackedDialog).getByRole("button", { name: "取消" })).toHaveFocus();
+      });
+      fireEvent.click(within(trackedDialog).getByRole("button", { name: "取消" }));
+      expect(discardFiles).not.toHaveBeenCalled();
+
+      // Untracked file delete: omits Copy Diff, warns about permanent delete
+      const untrackedHeader = screen.getByRole("button", { name: "new file.txt" }).closest("header")!;
+      fireEvent.contextMenu(untrackedHeader);
+      const untrackedMenu = screen.getByRole("menu", { name: "文件审查操作：new file.txt" });
+      expect(within(untrackedMenu).getByRole("menuitem", { name: "暂存文件" })).toBeInTheDocument();
+      expect(within(untrackedMenu).queryByRole("menuitem", { name: "复制 Diff" })).not.toBeInTheDocument();
+
+      fireEvent.click(within(untrackedMenu).getByRole("menuitem", { name: "删除未跟踪文件…" }));
+      const untrackedDialog = screen.getByRole("alertdialog", { name: "删除未跟踪文件？" });
+      expect(untrackedDialog).toHaveTextContent("new file.txt");
+      fireEvent.click(within(untrackedDialog).getByRole("button", { name: "永久删除" }));
+
+      await waitFor(() => {
+        expect(discardFiles).toHaveBeenCalledWith("session-a", ["new file.txt"], expect.any(String));
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("offers mark-resolved on conflicted files without discard or copy-diff", async () => {
+      const { stageFiles, onRefresh } = renderContextPanel();
+      const conflictHeader = screen.getByRole("button", { name: "conflict.txt" }).closest("header")!;
+
+      fireEvent.contextMenu(conflictHeader);
+      const menu = screen.getByRole("menu", { name: "文件审查操作：conflict.txt" });
+      expect(within(menu).getByRole("menuitem", { name: "标记为已解决" })).toBeInTheDocument();
+      expect(within(menu).queryByRole("menuitem", { name: "放弃更改…" })).not.toBeInTheDocument();
+      expect(within(menu).queryByRole("menuitem", { name: "复制 Diff" })).not.toBeInTheDocument();
+
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "标记为已解决" }));
+      await waitFor(() => {
+        expect(stageFiles).toHaveBeenCalledWith("session-a", ["conflict.txt"], expect.any(String));
+        expect(onRefresh).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("opens the same menu from row more button and handles copy, reveal, and quote-to-chat actions", async () => {
+      const { writeText, readDiff, showInFinder, prepareInput, onAddReference } = renderContextPanel();
+
+      fireEvent.click(screen.getByRole("button", { name: "更多文件操作 src/index.ts" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "复制相对路径" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("src/index.ts"));
+
+      fireEvent.click(screen.getByRole("button", { name: "更多文件操作 src/index.ts" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "复制绝对路径" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith("/workspace/src/index.ts"));
+
+      fireEvent.click(screen.getByRole("button", { name: "更多文件操作 src/index.ts" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "复制 Diff" }));
+      await waitFor(() => {
+        expect(readDiff).toHaveBeenCalledWith("session-a", "head", "src/index.ts");
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining("diff --git a/src/index.ts b/src/index.ts"));
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "更多文件操作 src/index.ts" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: revealFileLabel }));
+      await waitFor(() => expect(showInFinder).toHaveBeenCalledWith("/workspace/src/index.ts"));
+
+      fireEvent.click(screen.getByRole("button", { name: "更多文件操作 src/index.ts" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "引用到对话" }));
+      await waitFor(() => {
+        expect(prepareInput).toHaveBeenCalledWith(expect.objectContaining({
+          kind: "file",
+          source: "/workspace/src/index.ts",
+        }));
+        expect(onAddReference).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("disables Git mutation menu items while an Agent run is active", () => {
+      renderContextPanel({ workspaceMutationDisabled: true });
+      const header = screen.getByRole("button", { name: "src/index.ts" }).closest("header")!;
+      fireEvent.contextMenu(header);
+
+      const menu = screen.getByRole("menu", { name: "文件审查操作：src/index.ts" });
+      expect(within(menu).getByRole("menuitem", { name: "暂存更改" })).toBeDisabled();
+      expect(within(menu).getByRole("menuitem", { name: "放弃更改…" })).toBeDisabled();
+      expect(within(menu).getByRole("menuitem", { name: "复制相对路径" })).toBeEnabled();
+      expect(within(menu).getByRole("menuitem", { name: "在工作区中打开" })).toBeEnabled();
+    });
+
+    it("provides non-mutating file actions in LastTurnChanges without Git stage or discard items", async () => {
+      const item: Item = {
+        id: "item-1",
+        sessionId: "session-a",
+        runId: "run-1",
+        ordinal: 1,
+        kind: "file_change",
+        status: "completed",
+        createdAt: 1,
+        toolCall: {
+          id: "tool-1",
+          itemId: "item-1",
+          modelStepIndex: 1,
+          batchOrder: 0,
+          providerCallId: "provider-1",
+          toolName: "apply_patch",
+          status: "completed",
+          startedAt: 1,
+          completedAt: 2,
+          changeDiff: fileDiff("src/index.ts").unifiedDiff,
+          baseSha256: "b".repeat(64),
+        },
+      };
+      const { writeText } = renderContextPanel({ items: [item], latestRunId: "run-1" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Diff 范围" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "最近一轮" }));
+
+      const header = screen.getByRole("button", { name: "src/index.ts" }).closest("header")!;
+      fireEvent.contextMenu(header);
+
+      const menu = screen.getByRole("menu", { name: "文件审查操作：src/index.ts" });
+      expect(within(menu).queryByRole("menuitem", { name: "暂存更改" })).not.toBeInTheDocument();
+      expect(within(menu).queryByRole("menuitem", { name: "放弃更改…" })).not.toBeInTheDocument();
+      expect(within(menu).getByRole("menuitem", { name: "在工作区中打开" })).toBeInTheDocument();
+      expect(within(menu).getByRole("menuitem", { name: "复制 Diff" })).toBeInTheDocument();
+
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "复制 Diff" }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining("diff --git a/src/index.ts")));
+    });
   });
 });

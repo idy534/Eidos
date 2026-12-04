@@ -22,6 +22,10 @@ extraResources:
     to: runtime
     filter:
       - "**/*"
+  - from: assets/branding/eidos-logo/tray
+    to: tray
+    filter:
+      - "eidos-trayTemplate*.png"
 
 # In-app updates read latest-mac.yml from the latest GitHub Release and must
 # match APP_UPDATE_REPOSITORY in desktop/main/app-update.ts.

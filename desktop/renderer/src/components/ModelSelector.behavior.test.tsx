@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import deepseekLogo from "../assets/providers/deepseek.svg";
+import anthropicLogo from "../assets/providers/anthropic.svg";
 import minimaxLogo from "../assets/providers/minimax.svg";
 import qoderLogo from "../assets/providers/qoder.svg";
 import type { ModelOption } from "../contracts.js";
@@ -408,6 +409,45 @@ describe("ModelSelector", () => {
     expect(info).toHaveTextContent("--");
     expect(info).not.toHaveTextContent("800K");
     expect(info).toHaveTextContent("文本");
+  });
+
+  it("renders custom model vendor icon overrides in the trigger and model list", () => {
+    const customWithIcon: ModelOption = {
+      id: "custom-claude",
+      name: "Claude Sonnet 4",
+      vendor: "OpenRouter",
+      provider: "custom",
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      supportsToolCall: true,
+      supportsImages: false,
+      supportsReasoning: false,
+      custom: {
+        providerId: "openrouter",
+        providerName: "OpenRouter",
+        icon: "anthropic",
+        baseUrl: "https://openrouter.ai/api/v1",
+        name: "Claude Sonnet 4",
+        contextWindowTokens: 128000,
+        maxOutputTokens: 8192,
+        reasoningControl: "provider_default",
+      },
+    };
+    const { baseElement: container } = render(
+      <ModelSelector
+        models={[customWithIcon, models[0]!]}
+        selectedModelId={customWithIcon.id}
+        selection={undefined}
+        disabled={false}
+        onModelChange={vi.fn()}
+        onChange={vi.fn()}
+      />,
+    );
+    const trigger = screen.getByRole("button", { name: /Claude Sonnet 4/ });
+    expect(trigger.querySelector("img")).toHaveAttribute("src", anthropicLogo);
+    fireEvent.click(trigger);
+    const choice = screen.getByRole("radio", { name: "Claude Sonnet 4，OpenRouter" }).closest("label")!;
+    expect(choice.querySelector("img")).toHaveAttribute("src", anthropicLogo);
+    expect(container.querySelector(".model-selector__model-logo")).toBeInTheDocument();
   });
 
 });

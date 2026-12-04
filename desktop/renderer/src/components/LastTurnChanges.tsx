@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Decoration, Diff, Hunk, getChangeKey, parseDiff } from "react-diff-view";
 import type { Item } from "../contracts.js";
+import { joinWorkspacePath } from "../platform.js";
 import { committedFileDiff, projectNetFileDiff } from "../persisted-file-diff.js";
 import { useArtifacts } from "./ArtifactContext.js";
 import { userFacingError } from "../session-state.js";
 import { ToolTextView } from "./ToolTextView.js";
 import { Button } from "./Button.js";
+import { ContextMenu } from "./DropdownMenu.js";
+import { useInputContext } from "./InputContext.js";
 import { tokenizeDiffHunks } from "./diff-syntax.js";
 import { ReviewFileHeader } from "./ReviewFileHeader.js";
+import { buildReviewFileMenuItems } from "./review-file-menu.js";
 
 function cleanFilePath(file: { oldPath: string; newPath: string }): string {
   const raw = file.newPath && file.newPath !== "/dev/null" ? file.newPath : file.oldPath;
@@ -79,9 +83,10 @@ interface FileReviewSummary {
   openPath?: string;
 }
 
-export function LastTurnChanges({ sessionId, previousItemId, items, runId, focusPath, onFeedback, disabled, entireTask = false, expanded = false, onStats, expandSignal }: {
+export function LastTurnChanges({ sessionId, previousItemId, items, runId, focusPath, onFeedback, disabled, entireTask = false, expanded = false, workspaceRoot, onStats, expandSignal }: {
   entireTask?: boolean;
   expanded?: boolean | undefined;
+  workspaceRoot?: string | undefined;
   sessionId: string;
   previousItemId?: string | undefined;
   items: Item[];
@@ -93,6 +98,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
   expandSignal?: { id: number; expand: boolean } | undefined;
 }) {
   const actions = useArtifacts();
+  const inputContext = useInputContext();
   const [older, setOlder] = useState<Item[]>([]);
   const [cursor, setCursor] = useState(previousItemId);
   const [loading, setLoading] = useState(false);
@@ -274,6 +280,49 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
   const [sendError, setSendError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fileContextMenu, setFileContextMenu] = useState<{
+    file: FileReviewSummary;
+    x: number;
+    y: number;
+    element: HTMLElement;
+  }>();
+
+  useEffect(() => {
+    setFileContextMenu(undefined);
+  }, [sessionId, runId, entireTask]);
+
+  const effectiveRoot = workspaceRoot ?? actions?.executionRoot;
+
+  const openFileInEditor = (targetPath: string): void => {
+    setError("");
+    const request = actions?.openExternal
+      ? Promise.resolve(actions.openExternal(targetPath))
+      : window.eidosRuntime.openWorkspacePathInEditor(sessionId, targetPath);
+    void request.catch((cause: unknown) => {
+      setError(userFacingError(cause));
+    });
+  };
+
+  const copyClipboard = async (text: string, toastMessage: string): Promise<void> => {
+    if (!navigator?.clipboard?.writeText) {
+      setError("当前环境不支持剪贴板复制。");
+      return;
+    }
+    setError("");
+    try {
+      await navigator.clipboard.writeText(text);
+      actions?.showToast?.(toastMessage, "info", 2200);
+    } catch (cause: unknown) {
+      setError(userFacingError(cause));
+    }
+  };
+
+  const extractSummaryDiff = (file: FileReviewSummary): string | undefined => {
+    const chunks = file.changes
+      .map((change) => change.item.toolCall?.changeDiff ?? change.rawDiff)
+      .filter((chunk): chunk is string => Boolean(chunk && chunk.trim()));
+    return chunks.length > 0 ? chunks.join("\n") : undefined;
+  };
 
   async function loadOlder() {
     if (!cursor) return;
@@ -366,16 +415,33 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                 additions={file.additions}
                 deletions={file.deletions}
                 statsUnknownLabel="行数未完整统计"
+                contextMenuActive={fileContextMenu?.file.path === file.path}
+                onContextMenu={file.openPath ? (event) => {
+                  event.preventDefault();
+                  const fallbackFocus = event.currentTarget.querySelector<HTMLElement>(".git-file-button")
+                    ?? event.currentTarget;
+                  setFileContextMenu({
+                    file,
+                    x: event.clientX,
+                    y: event.clientY,
+                    element: fallbackFocus,
+                  });
+                } : undefined}
+                showMoreAction={Boolean(file.openPath)}
+                onMoreAction={file.openPath ? (event) => {
+                  event.stopPropagation();
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  setFileContextMenu({
+                    file,
+                    x: rect.right,
+                    y: rect.bottom + 4,
+                    element: event.currentTarget,
+                  });
+                } : undefined}
                 showEditorAction={Boolean(file.openPath)}
                 onOpenInEditor={() => {
                   if (!file.openPath) return;
-                  setError("");
-                  const request = actions?.openExternal
-                    ? Promise.resolve(actions.openExternal(file.openPath))
-                    : window.eidosRuntime.openWorkspacePathInEditor(sessionId, file.openPath);
-                  void request.catch((cause: unknown) => {
-                    setError(userFacingError(cause));
-                  });
+                  openFileInEditor(file.openPath);
                 }}
                 showWorkspaceAction={Boolean(file.openPath)}
                 workspaceDisabled={!actions?.openFile}
@@ -478,6 +544,42 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
           </div>
         )}
       </div>
+
+      {fileContextMenu && fileContextMenu.file.openPath && (() => {
+        const targetPath = fileContextMenu.file.openPath;
+        const absolutePath = effectiveRoot ? joinWorkspacePath(effectiveRoot, targetPath) : targetPath;
+        const diffText = extractSummaryDiff(fileContextMenu.file);
+        return (
+          <ContextMenu
+            x={fileContextMenu.x}
+            y={fileContextMenu.y}
+            label={`文件审查操作：${targetPath}`}
+            restoreFocusElement={fileContextMenu.element}
+            onClose={() => setFileContextMenu(undefined)}
+            items={buildReviewFileMenuItems({
+              onOpenInWorkspace: () => actions?.openFile?.(targetPath),
+              openWorkspaceDisabled: !actions?.openFile,
+              onOpenInEditor: () => openFileInEditor(targetPath),
+              onShowInFinder: actions?.showInFinder
+                ? () => {
+                    setError("");
+                    void Promise.resolve(actions.showInFinder!(absolutePath)).catch((cause: unknown) => {
+                      setError(userFacingError(cause));
+                    });
+                  }
+                : undefined,
+              onQuoteToChat: inputContext
+                ? () => {
+                    void inputContext.add({ kind: "file", source: absolutePath });
+                  }
+                : undefined,
+              onCopyRelativePath: () => void copyClipboard(targetPath, "已复制相对路径"),
+              onCopyAbsolutePath: () => void copyClipboard(absolutePath, "已复制绝对路径"),
+              onCopyDiff: diffText ? () => void copyClipboard(diffText, "已复制 Diff") : undefined,
+            })}
+          />
+        );
+      })()}
     </section>
   );
 }

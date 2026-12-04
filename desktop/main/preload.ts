@@ -578,6 +578,15 @@ const api: EidosRuntimeAPI = {
     ipcRenderer.on(shortcut, listener);
     return () => ipcRenderer.removeListener(shortcut, listener);
   },
+  onOpenSession: (callback: (sessionId: string) => void): Unsubscribe => {
+    const listener = (_event: Electron.IpcRendererEvent, sessionId: unknown) => {
+      if (typeof sessionId === "string" && sessionId.length > 0) {
+        callback(sessionId);
+      }
+    };
+    ipcRenderer.on(IPC.APP_OPEN_SESSION, listener);
+    return () => ipcRenderer.removeListener(IPC.APP_OPEN_SESSION, listener);
+  },
 };
 
 contextBridge.exposeInMainWorld("eidosRuntime", api);

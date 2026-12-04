@@ -5,7 +5,7 @@ import { FileFind } from "./FileFind.js";
 import { useInputContext } from "./InputContext.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
-import { Tree, type NodeRendererProps } from "react-arborist";
+import { Tree, type NodeRendererProps, type TreeApi } from "react-arborist";
 
 import type {
   WorkspaceDirectoryEntry,
@@ -28,6 +28,11 @@ interface WorkspaceTreeNode extends WorkspaceDirectoryEntry {
   id: string;
   children?: WorkspaceTreeNode[];
   loaded?: boolean;
+}
+
+interface TreeRevealTarget {
+  path: string;
+  token: number;
 }
 
 export interface WorkspaceFileOpenRequest extends WorkspaceFilePosition {
@@ -132,6 +137,15 @@ function findNode(nodes: WorkspaceTreeNode[], id: string): WorkspaceTreeNode | u
   return undefined;
 }
 
+function ancestorDirectories(path: string): string[] {
+  const parts = path.split("/");
+  const ancestors: string[] = [];
+  for (let index = 0; index < parts.length - 1; index += 1) {
+    ancestors.push(parts.slice(0, index + 1).join("/"));
+  }
+  return ancestors;
+}
+
 function isValidProgrammaticFilePath(value: string): boolean {
   if (
     !value
@@ -214,10 +228,15 @@ function WorkspaceExplorerContent({
   const [activePreviewPath, setActivePreviewPath] = useState<string>();
   const [previewNavigation, setPreviewNavigation] = useState<WorkspaceFileOpenRequest>();
   const [previewLoadingPath, setPreviewLoadingPath] = useState<string>();
+  const [revealTarget, setRevealTarget] = useState<TreeRevealTarget>();
+  const [readyReveal, setReadyReveal] = useState<TreeRevealTarget>();
   const [error, setError] = useState<string>();
   const [treeHeight, setTreeHeight] = useState(320);
   const [splitSizes, setSplitSizes] = useState<Partial<Record<ExplorerLayout, number>>>({});
   const requestVersion = useRef(0);
+  const revealSequenceRef = useRef(0);
+  const appliedRevealTokenRef = useRef(0);
+  const treeRef = useRef<TreeApi<WorkspaceTreeNode> | null>(null);
   const explorerRef = useRef<HTMLElement>(null);
   const sideTreeWidthRef = useRef<number | undefined>(undefined);
   const expandedSplitAdjustedRef = useRef(false);
@@ -271,6 +290,8 @@ function WorkspaceExplorerContent({
     setActivePreviewPath(undefined);
     setPreviewNavigation(undefined);
     setPreviewLoadingPath(undefined);
+    setRevealTarget(undefined);
+    setReadyReveal(undefined);
     setError(undefined);
     setLoadingRoot(true);
     void listDirectory(sessionId, ".")
@@ -344,11 +365,26 @@ function WorkspaceExplorerContent({
       });
   }, [listDirectory, loadingPath, nodes, sessionId]);
 
+  const requestTreeReveal = useCallback((path: string | undefined) => {
+    if (!path) {
+      setRevealTarget(undefined);
+      setReadyReveal(undefined);
+      return;
+    }
+    setRevealTarget({ path, token: ++revealSequenceRef.current });
+  }, []);
+
   const previewSequences = useRef(new Map<string, number>());
-  const openFile = useCallback((path: string, refresh = false, navigation?: WorkspaceFileOpenRequest) => {
+  const openFile = useCallback((
+    path: string,
+    refresh = false,
+    navigation?: WorkspaceFileOpenRequest,
+    revealInTree = true,
+  ) => {
     if (!refresh) setPreviewNavigation(navigation);
     setOpenPreviewPaths((current) => current.includes(path) ? current : [...current, path]);
     setActivePreviewPath(path);
+    if (!refresh && revealInTree) requestTreeReveal(path);
     if (!refresh && previewsRef.current[path]) return;
     if (refresh) setPreviews((current) => { const next = { ...current }; delete next[path]; return next; });
     setPreviewLoadingPath(path);
@@ -373,7 +409,11 @@ function WorkspaceExplorerContent({
           setPreviewLoadingPath((current) => current === path ? undefined : current);
         }
       });
-  }, [readPreview, sessionId]);
+  }, [readPreview, requestTreeReveal, sessionId]);
+
+  const openFileFromTree = useCallback((path: string) => {
+    openFile(path, false, undefined, false);
+  }, [openFile]);
 
   loadDirectoryRef.current = loadDirectory;
   openFileRef.current = openFile;
@@ -394,14 +434,76 @@ function WorkspaceExplorerContent({
     void openRequestedFile(openRequest);
   }, [openRequest, openRequestedFile]);
 
+  useEffect(() => {
+    if (!revealTarget || loadingRoot) return;
+    const version = requestVersion.current;
+    let cancelled = false;
+    void (async () => {
+      let currentNodes = nodesRef.current;
+      if (!findNode(currentNodes, revealTarget.path)) {
+        const ancestors = ancestorDirectories(revealTarget.path);
+        for (let index = 0; index < ancestors.length; index += 1) {
+          const ancestor = ancestors[index]!;
+          const node = findNode(currentNodes, ancestor);
+          if (!node || node.kind !== "directory") break;
+          const nextExpectedId = index === ancestors.length - 1 ? revealTarget.path : ancestors[index + 1]!;
+          const needsLoad = !node.loaded || !findNode(node.children ?? [], nextExpectedId);
+          if (!needsLoad) continue;
+          try {
+            const listing = await listDirectory(sessionId, ancestor);
+            if (cancelled || requestVersion.current !== version) return;
+            currentNodes = replaceDirectoryChildren(currentNodes, ancestor, listing.entries);
+            setNodes((previous) => replaceDirectoryChildren(previous, ancestor, listing.entries));
+          } catch {
+            return;
+          }
+        }
+      }
+      if (cancelled || requestVersion.current !== version) return;
+      if (!findNode(currentNodes, revealTarget.path)) return;
+      setReadyReveal(revealTarget);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [listDirectory, loadingRoot, revealTarget, sessionId]);
+
+  useEffect(() => {
+    if (!readyReveal || appliedRevealTokenRef.current === readyReveal.token) return;
+    const tree = treeRef.current;
+    if (!tree) return;
+    if (!findNode(nodes, readyReveal.path)) return;
+    appliedRevealTokenRef.current = readyReveal.token;
+    const targetId = readyReveal.path;
+    const existingIndex = tree.idToIndex[targetId];
+    const isAlreadyVisible = existingIndex !== undefined
+      && existingIndex >= tree.visibleStartIndex
+      && existingIndex <= tree.visibleStopIndex;
+    let openedAny = false;
+    for (const ancestor of ancestorDirectories(targetId)) {
+      if (!tree.isOpen(ancestor)) {
+        tree.open(ancestor, false);
+        openedAny = true;
+      }
+    }
+    if (openedAny) {
+      tree.redrawList();
+    }
+    tree.setSelection({ ids: [targetId], anchor: targetId, mostRecent: targetId });
+    void tree.scrollTo(targetId, isAlreadyVisible ? "smart" : "center");
+    setReadyReveal(undefined);
+  }, [nodes, readyReveal]);
+
   const closePreview = useCallback((path: string) => {
     const index = openPreviewPaths.indexOf(path);
     const next = openPreviewPaths.filter((item) => item !== path);
     setOpenPreviewPaths(next);
     if (activePreviewPath === path) {
-      setActivePreviewPath(next[Math.min(index, next.length - 1)]);
+      const nextActive = next[Math.min(index, next.length - 1)];
+      setActivePreviewPath(nextActive);
+      requestTreeReveal(nextActive);
     }
-  }, [activePreviewPath, openPreviewPaths]);
+  }, [activePreviewPath, openPreviewPaths, requestTreeReveal]);
 
   function getSplitBounds(targetLayout: ExplorerLayout = layout): { min: number; max: number } {
     const rect = explorerRef.current?.getBoundingClientRect();
@@ -514,10 +616,10 @@ function WorkspaceExplorerContent({
       {...props}
       loading={loadingPath === props.node.id}
       onOpenDirectory={loadDirectory}
-      onOpenFile={openFile}
+      onOpenFile={openFileFromTree}
       onContextMenu={handleTreeContextMenu}
     />
-  ), [handleTreeContextMenu, loadDirectory, loadingPath, openFile]);
+  ), [handleTreeContextMenu, loadDirectory, loadingPath, openFileFromTree]);
 
   const splitSize = splitSizes[layout];
   const splitBounds = getSplitBounds(layout);
@@ -603,11 +705,14 @@ function WorkspaceExplorerContent({
         ) : (
           <div className="workspace-tree-scroll" ref={setTreeContainerRef}>
             <Tree<WorkspaceTreeNode>
+              ref={treeRef}
               data={nodes}
               width="100%"
               height={treeHeight}
               className="workspace-tree-list"
               rowHeight={28}
+              paddingTop={6}
+              paddingBottom={6}
               indent={16}
               overscanCount={8}
               openByDefault={false}
@@ -652,7 +757,10 @@ function WorkspaceExplorerContent({
                       aria-label={path}
                       aria-selected={activePreviewPath === path}
                       title={path}
-                      onClick={() => setActivePreviewPath(path)}
+                      onClick={() => {
+                        setActivePreviewPath(path);
+                        requestTreeReveal(path);
+                      }}
                       onContextMenu={(event) => {
                         event.preventDefault();
                         setPreviewTabMenu({
@@ -781,6 +889,7 @@ function WorkspaceExplorerContent({
                       setPreviewTabMenu(undefined);
                       setOpenPreviewPaths([keep]);
                       setActivePreviewPath(keep);
+                      requestTreeReveal(keep);
                     },
                   },
                 ]
@@ -968,7 +1077,6 @@ function selectPreviewPosition(container: HTMLElement, position: WorkspaceFilePo
 function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePreview; navigation?: WorkspaceFileOpenRequest | undefined }) {
   const actions = useArtifacts();
   const { url, error } = usePreviewUrl(["image", "pdf", "html"].includes(preview.kind) ? preview.path : undefined, preview.version);
-  const [source, setSource] = useState(preview.kind === "html" && navigation?.line !== undefined);
   const [loadError, setLoadError] = useState("");
   const [navigationNotice, setNavigationNotice] = useState<string>();
   const [codeRevision, setCodeRevision] = useState(0);
@@ -991,14 +1099,10 @@ function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePrevi
   const visiblePreview = findPreview ?? preview;
   const codeReady = useCallback(() => setCodeRevision((value) => value + 1), []);
   useEffect(() => {
-    if (preview.kind === "html" && navigation?.line !== undefined) setSource(true);
-  }, [navigation?.requestId, navigation?.line, preview.kind]);
-  useEffect(() => {
     setNavigationNotice(undefined);
     const line = navigation?.line;
     if (!previewRef.current || !navigation || line === undefined || !Number.isSafeInteger(line) || line < 1) return;
     if (navigation.column !== undefined && (!Number.isSafeInteger(navigation.column) || navigation.column < 1)) return;
-    if (preview.kind === "html" && !source) return;
     if (!["text", "code", "markdown", "html"].includes(preview.kind)) return;
     const lines = (preview.content ?? "").split("\n");
     if (lines.length > 1 && lines.at(-1) === "") lines.pop();
@@ -1007,14 +1111,30 @@ function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePrevi
       return;
     }
     selectPreviewPosition(previewRef.current, navigation, preview.kind === "markdown");
-  }, [navigation, preview.content, preview.kind, preview.truncated, source, codeRevision]);
+  }, [navigation, preview.content, preview.kind, preview.truncated, codeRevision]);
   return (
     <article className="workspace-preview" ref={previewRef} tabIndex={-1} onPointerDown={(event) => { if (!(event.target as Element).closest("button,input,select,textarea,a")) event.currentTarget.focus({ preventScroll: true }); }}>
-      {(["text", "code", "markdown"].includes(preview.kind) || preview.kind === "html" && source) && <FileFind key={preview.path} root={previewRef} revision={`${preview.version}:${codeRevision}:${findPreview?.content?.length ?? 0}`} truncated={visiblePreview.truncated} onOpen={requestFileFind} notice={findNotice} />}
+      {["text", "code", "markdown", "html"].includes(preview.kind) && <FileFind key={preview.path} root={previewRef} revision={`${preview.version}:${codeRevision}:${findPreview?.content?.length ?? 0}`} truncated={visiblePreview.truncated} onOpen={requestFileFind} notice={findNotice} />}
       {visiblePreview.truncated && <p className="workspace-preview-notice">预览已截断</p>}
       {navigationNotice && <p className="workspace-preview-notice" role="status">{navigationNotice}</p>}
       {(error || loadError) && <p role="alert">{error || loadError}</p>}
-      {preview.kind === "html" && <div className="artifact-toolbar"><button onClick={() => setSource(!source)}>{source ? "查看预览入口" : "查看源码"}</button><button disabled={!url || preview.truncated} onClick={() => { if (url) actions?.openBrowser(url); }}>打开交互预览</button></div>}
+      {preview.kind === "html" && (
+        <div className="workspace-html-floating-anchor">
+          <button
+            type="button"
+            className="workspace-html-floating-btn"
+            disabled={!url || preview.truncated}
+            title={preview.truncated ? "文件已截断，暂不支持交互预览" : "在网页面板中打开交互预览"}
+            onClick={() => { if (url) actions?.openBrowser(url); }}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" />
+              <path d="M3.5 10h13M10 3a11 11 0 0 1 0 14M10 3a11 11 0 0 0 0 14" />
+            </svg>
+            <span>打开交互预览</span>
+          </button>
+        </div>
+      )}
       {preview.kind === "image" ? (url ? <img className="artifact-preview-image" src={url} alt={preview.path} onError={() => setLoadError("图片无法加载，请刷新或检查文件格式。")} /> : <p role="status">正在加载图片…</p>)
       : preview.kind === "pdf" ? (
         url ? (
@@ -1030,7 +1150,6 @@ function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePrevi
           />
         ) : <p role="status">正在加载 PDF…</p>
       )
-      : preview.kind === "html" && !source ? <p>你可以在网页面板中操作页面并检查效果。</p>
       : preview.kind === "unavailable" ? (
         <div className="workspace-preview-unavailable">
           <strong>{preview.reason === "binary" ? "二进制文件无法预览" : "此文件类型暂不支持预览"}</strong>

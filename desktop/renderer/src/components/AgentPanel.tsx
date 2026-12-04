@@ -119,7 +119,7 @@ export function formatAgentModelDisplay(
   providerId: string | null | undefined,
   modelId: string | null | undefined,
   models?: readonly ModelOption[] | undefined,
-): { providerName: string; modelName: string; fullDisplay: string } | undefined {
+): { providerName: string; modelName: string; fullDisplay: string; icon?: string | null | undefined } | undefined {
   if (!modelId) return undefined;
 
   const matched = models?.find(
@@ -148,7 +148,7 @@ export function formatAgentModelDisplay(
   }
 
   const fullDisplay = providerName ? `${providerName} / ${modelName}` : modelName;
-  return { providerName, modelName, fullDisplay };
+  return { providerName, modelName, fullDisplay, icon: matched?.custom?.icon ?? null };
 }
 
 export function formatAgentTooltip(agent: AgentSummary, models?: readonly ModelOption[]): string {

@@ -382,4 +382,10 @@ describe("windows platform styles", () => {
     expect(styles).toMatch(/\.workspace-tree-root-control select\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;/s);
     expect(styles).toMatch(/\.workspace-tree-root-control:has\(select:open\)\s*\{[^}]*background:\s*var\(--surface-selected\);/s);
   });
+
+  it("prevents workspace file tree horizontal scrollbar oscillation and vertical clipping", () => {
+    expect(styles).toMatch(/\.workspace-tree-scroll\s*\{[^}]*padding:\s*0 0\.4rem;/s);
+    expect(styles).toMatch(/\.workspace-tree-list\s*\{[^}]*overflow-x:\s*hidden !important;[^}]*overscroll-behavior:\s*contain;/s);
+    expect(styles).toMatch(/\.workspace-tree-list \[role="treeitem"\]\s*\{[^}]*min-width:\s*0 !important;[^}]*max-width:\s*100%;/s);
+  });
 });

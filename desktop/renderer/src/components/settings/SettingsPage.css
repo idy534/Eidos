@@ -948,6 +948,145 @@
 .custom-model-token-options button.is-active { --custom-model-option-bg: var(--surface-hover); }
 .custom-model-token-check { color: var(--accent); flex: none; }
 .custom-model-options p { margin: 8px; font-size: 12px; color: var(--muted); }
+.custom-model-identity-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: end; }
+.custom-model-icon-field { display: flex; flex-direction: column; gap: 7px; }
+.custom-model-icon-field > span { color: var(--text); font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; }
+.custom-model-icon-trigger {
+  width: 58px;
+  height: 2.375rem;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.custom-model-icon-trigger:hover:not(:disabled) {
+  border-color: rgb(var(--ink-rgb) / 0.18);
+  background: var(--surface-hover);
+}
+.custom-model-icon-trigger:focus-visible,
+.custom-model-icon-trigger[aria-expanded="true"] {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.custom-model-icon-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background-color: var(--surface-muted);
+}
+.custom-model-icon-trigger__logo {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex: none;
+}
+.custom-model-icon-trigger__chevron {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--muted);
+  transition: transform 160ms var(--apple-spring), color 140ms ease;
+}
+.custom-model-icon-trigger:hover:not(:disabled) .custom-model-icon-trigger__chevron,
+.custom-model-icon-trigger[aria-expanded="true"] .custom-model-icon-trigger__chevron {
+  color: var(--text);
+}
+.custom-model-icon-trigger[aria-expanded="true"] .custom-model-icon-trigger__chevron {
+  transform: rotate(180deg);
+}
+.custom-model-icon-popover {
+  position: fixed;
+  z-index: 10000;
+  border: 1px solid rgb(var(--ink-rgb) / 0.1);
+  border-radius: 12px;
+  padding: 8px;
+  background: rgb(var(--paper-rgb) / 0.88);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(28px) saturate(190%);
+  box-shadow: var(--shadow-menu);
+  color: var(--text);
+  animation: apple-popover-in 140ms var(--apple-spring);
+  user-select: none;
+}
+:root[data-platform="windows"] .custom-model-icon-popover {
+  background: rgb(var(--paper-rgb) / 0.96);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+.custom-model-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 72px);
+  gap: 4px;
+}
+.custom-model-icon-tile {
+  height: 58px;
+  padding: 6px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 90ms ease, border-color 90ms ease, color 90ms ease;
+}
+.custom-model-icon-tile:hover:not(:disabled) {
+  background: rgb(var(--ink-rgb) / 0.055);
+}
+.custom-model-icon-tile:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -1px;
+}
+.custom-model-icon-tile[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: rgb(var(--accent-rgb) / 0.35);
+}
+.custom-model-icon-tile__glyph {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+}
+.custom-model-icon-tile__logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex: none;
+}
+.custom-model-icon-tile__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-secondary);
+}
+.custom-model-icon-tile[aria-pressed="true"] .custom-model-icon-tile__label {
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .custom-model-icon-popover,
+  .custom-model-icon-trigger__chevron {
+    animation: none;
+    transition: none;
+  }
+}
 @media (max-width: 480px) {
   .model-dialog--custom { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
   .custom-model-grid { grid-template-columns: 1fr; gap: 16px; }
@@ -959,6 +1098,7 @@
   .custom-model-section-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .custom-model-check small { flex-basis: 100%; }
   .model-dialog-fields .custom-model-check { flex-wrap: wrap; }
+  .custom-model-icon-grid { grid-template-columns: repeat(4, minmax(60px, 1fr)); }
 }
 
 /* Qoder model connection and settings styling */

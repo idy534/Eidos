@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ArtifactProvider } from "./ArtifactContext.js";
@@ -876,5 +876,290 @@ describe("WorkspaceExplorer", () => {
     expect(await screen.findByText("second-file.txt")).toBeInTheDocument();
     expect((screen.getByRole("combobox", { name: "选择项目文件夹" }) as HTMLSelectElement).value).toBe("root-2");
     multi.unmount();
+  });
+
+  it("lazily loads ancestors, expands, selects, and scrolls to a deeply nested openRequest file", async () => {
+    const manyEntries = Array.from({ length: 30 }, (_, index) => ({
+      name: `item-${String(index).padStart(2, "0")}.ts`,
+      relativePath: `desktop/renderer/src/components/item-${String(index).padStart(2, "0")}.ts`,
+      kind: "file" as const,
+      sizeBytes: 10,
+    }));
+    const listDirectory = vi.fn(async (_sessionId: string, path: string) => {
+      switch (path) {
+        case ".":
+          return {
+            path: ".",
+            entries: [{ name: "desktop", relativePath: "desktop", kind: "directory" as const }],
+            truncated: false,
+          };
+        case "desktop":
+          return {
+            path: "desktop",
+            entries: [{ name: "renderer", relativePath: "desktop/renderer", kind: "directory" as const }],
+            truncated: false,
+          };
+        case "desktop/renderer":
+          return {
+            path: "desktop/renderer",
+            entries: [{ name: "src", relativePath: "desktop/renderer/src", kind: "directory" as const }],
+            truncated: false,
+          };
+        case "desktop/renderer/src":
+          return {
+            path: "desktop/renderer/src",
+            entries: [{ name: "components", relativePath: "desktop/renderer/src/components", kind: "directory" as const }],
+            truncated: false,
+          };
+        case "desktop/renderer/src/components":
+          return {
+            path: "desktop/renderer/src/components",
+            entries: [
+              ...manyEntries,
+              { name: "picker.html", relativePath: "desktop/renderer/src/components/picker.html", kind: "file" as const, sizeBytes: 24 },
+            ],
+            truncated: false,
+          };
+        default:
+          return { path, entries: [], truncated: false };
+      }
+    });
+    const readPreview = vi.fn(async (_sessionId: string, path: string) => ({
+      path,
+      kind: "html" as const,
+      sizeBytes: 24,
+      truncated: false,
+      content: "<div>picker</div>",
+    }));
+
+    render(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+        openRequest={{ path: "desktop/renderer/src/components/picker.html", requestId: 1 }}
+      />,
+    );
+
+    const tree = await screen.findByRole("tree", { name: "Workspace 文件树" });
+    await waitFor(() => {
+      const targetName = within(tree).getByText("picker.html");
+      expect(targetName.closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+    expect(listDirectory.mock.calls.map((call) => call[1])).toEqual([
+      ".",
+      "desktop",
+      "desktop/renderer",
+      "desktop/renderer/src",
+      "desktop/renderer/src/components",
+    ]);
+    for (const folder of ["desktop", "renderer", "src", "components"]) {
+      const button = screen.queryByRole("button", { name: `收起 ${folder}` });
+      if (button) {
+        expect(button).toHaveAttribute("data-open", "true");
+      }
+    }
+  });
+
+  it("follows preview tab switches and tab closing in the file tree", async () => {
+    const listDirectory = vi.fn(async (_sessionId: string, path: string) => {
+      if (path === ".") {
+        return {
+          path: ".",
+          entries: [
+            { name: "alpha", relativePath: "alpha", kind: "directory" as const },
+            { name: "beta", relativePath: "beta", kind: "directory" as const },
+          ],
+          truncated: false,
+        };
+      }
+      if (path === "alpha") {
+        return {
+          path: "alpha",
+          entries: [{ name: "a.ts", relativePath: "alpha/a.ts", kind: "file" as const, sizeBytes: 10 }],
+          truncated: false,
+        };
+      }
+      return {
+        path: "beta",
+        entries: [{ name: "b.ts", relativePath: "beta/b.ts", kind: "file" as const, sizeBytes: 10 }],
+        truncated: false,
+      };
+    });
+    const readPreview = vi.fn(async (_sessionId: string, path: string) => ({
+      path,
+      kind: "code" as const,
+      sizeBytes: 10,
+      truncated: false,
+      content: `// ${path}`,
+      language: "typescript",
+    }));
+
+    const { rerender } = render(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+        openRequest={{ path: "alpha/a.ts", requestId: 1 }}
+      />,
+    );
+
+    const tree = await screen.findByRole("tree", { name: "Workspace 文件树" });
+    await waitFor(() => {
+      expect(within(tree).getByText("a.ts").closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+
+    rerender(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+        openRequest={{ path: "beta/b.ts", requestId: 2 }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(within(tree).getByText("b.ts").closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+    expect(within(tree).getByText("a.ts").closest(".workspace-tree-row")).not.toHaveClass("is-selected");
+
+    // Collapse alpha manually before switching back to a.ts tab
+    fireEvent.click(screen.getByRole("button", { name: "收起 alpha" }));
+    expect(within(tree).queryByText("a.ts")).not.toBeInTheDocument();
+
+    // Switch preview tab back to alpha/a.ts -> re-expands alpha and selects a.ts
+    fireEvent.click(screen.getByRole("tab", { name: "alpha/a.ts" }));
+    await waitFor(() => {
+      expect(within(tree).getByText("a.ts").closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+
+    // Collapse beta manually and close active a.ts tab -> beta/b.ts becomes active and re-expands
+    fireEvent.click(screen.getByRole("button", { name: "收起 beta" }));
+    expect(within(tree).queryByText("b.ts")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "关闭 a.ts" }));
+    await waitFor(() => {
+      expect(within(tree).getByText("b.ts").closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+  });
+
+  it("does not fight manual folder collapse and re-reveals when clicking the active tab", async () => {
+    const listDirectory = vi.fn(async (_sessionId: string, path: string) => (
+      path === "."
+        ? { path: ".", entries: [{ name: "docs", relativePath: "docs", kind: "directory" as const }], truncated: false }
+        : { path: "docs", entries: [{ name: "guide.md", relativePath: "docs/guide.md", kind: "file" as const, sizeBytes: 12 }], truncated: false }
+    ));
+    const readPreview = vi.fn(async () => ({
+      path: "docs/guide.md",
+      kind: "markdown" as const,
+      sizeBytes: 12,
+      truncated: false,
+      content: "# Guide\n",
+    }));
+
+    render(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+        openRequest={{ path: "docs/guide.md", requestId: 1 }}
+      />,
+    );
+
+    const tree = await screen.findByRole("tree", { name: "Workspace 文件树" });
+    await waitFor(() => {
+      expect(within(tree).getByText("guide.md").closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "收起 docs" }));
+    expect(screen.getByRole("button", { name: "展开 docs" })).toHaveAttribute("data-open", "false");
+    expect(within(tree).queryByText("guide.md")).not.toBeInTheDocument();
+
+    // Clicking the already active preview tab re-reveals it in the tree
+    fireEvent.click(screen.getByRole("tab", { name: "docs/guide.md" }));
+    await waitFor(() => {
+      expect(within(tree).getByText("guide.md").closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+    expect(screen.getByRole("button", { name: "收起 docs" })).toHaveAttribute("data-open", "true");
+  });
+
+  it("switches to the target root and reveals nested files for multi-root openRequest", async () => {
+    const listDirectory = vi.fn(async (_sessionId: string, path: string, workspaceRoot?: string) => {
+      if (workspaceRoot === "/second") {
+        if (path === ".") {
+          return { path: ".", entries: [{ name: "packages", relativePath: "packages", kind: "directory" as const }], truncated: false };
+        }
+        return {
+          path: "packages",
+          entries: [{ name: "app.ts", relativePath: "packages/app.ts", kind: "file" as const, sizeBytes: 12 }],
+          truncated: false,
+        };
+      }
+      return {
+        path: ".",
+        entries: [{ name: "first-file.txt", relativePath: "first-file.txt", kind: "file" as const, sizeBytes: 10 }],
+        truncated: false,
+      };
+    });
+    const readPreview = vi.fn(async () => ({
+      path: "packages/app.ts",
+      kind: "code" as const,
+      sizeBytes: 12,
+      truncated: false,
+      content: "export const app = 1;",
+      language: "typescript",
+    }));
+
+    render(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        roots={[
+          { id: "root-1", path: "/first", repositoryRoot: "/first" },
+          { id: "root-2", path: "/second", repositoryRoot: "/second", shared: true },
+        ]}
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+        openRequest={{ path: "packages/app.ts", rootId: "root-2", requestId: 1 }}
+      />,
+    );
+
+    expect((screen.getByRole("combobox", { name: "选择项目文件夹" }) as HTMLSelectElement).value).toBe("root-2");
+    const tree = await screen.findByRole("tree", { name: "Workspace 文件树" });
+    await waitFor(() => {
+      expect(within(tree).getByText("app.ts").closest(".workspace-tree-row")).toHaveClass("is-selected");
+    });
+  });
+
+  it("keeps file preview working when listing an ancestor directory fails during reveal", async () => {
+    const listDirectory = vi.fn(async (_sessionId: string, path: string) => {
+      if (path === ".") {
+        return {
+          path: ".",
+          entries: [{ name: "restricted", relativePath: "restricted", kind: "directory" as const }],
+          truncated: false,
+        };
+      }
+      throw new Error("permission denied");
+    });
+    const readPreview = vi.fn(async () => ({
+      path: "restricted/secret.ts",
+      kind: "code" as const,
+      sizeBytes: 12,
+      truncated: false,
+      content: "export const ok = true;",
+      language: "typescript",
+    }));
+
+    const { container } = render(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+        openRequest={{ path: "restricted/secret.ts", requestId: 1 }}
+      />,
+    );
+
+    await waitFor(() => expect(container.querySelector(".workspace-code-preview"))
+      .toHaveTextContent("export const ok = true;"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

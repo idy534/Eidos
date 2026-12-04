@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eidos · HTML 预览右上角悬浮按钮设计稿</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --font-code: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+      --page-bg: #eef0f4;
+      --surface: #f8f9fb;
+      --surface-raised: #ffffff;
+      --surface-muted: #f0f2f5;
+      --surface-hover: #f3f3f6;
+      --surface-selected: #e5e8ec;
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --line: rgba(0, 0, 0, 0.07);
+      --ink-rgb: 29 29 31;
+      --paper-rgb: 255 255 255;
+
+      --accent: #2e624c;
+      --accent-soft: #e5ede8;
+      --primary-action-bg: #e5ede8;
+      --primary-action-bg-hover: #dbe5df;
+      --primary-action-text: #204535;
+      --primary-action-border: rgba(46, 98, 76, 0.16);
+
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 14px;
+      --radius-pill: 9999px;
+      --apple-spring: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --page-bg: #141518;
+      --surface: #1b1c20;
+      --surface-raised: #24262b;
+      --surface-muted: #212328;
+      --surface-hover: #2a2c32;
+      --surface-selected: #30333a;
+      --text: #f2f2f7;
+      --muted: #98989f;
+      --line: rgba(255, 255, 255, 0.09);
+      --ink-rgb: 242 242 247;
+      --paper-rgb: 36 38 43;
+
+      --accent: #529c7c;
+      --accent-soft: rgba(82, 156, 124, 0.16);
+      --primary-action-bg: rgba(82, 156, 124, 0.18);
+      --primary-action-bg-hover: rgba(82, 156, 124, 0.28);
+      --primary-action-text: #8cd4b5;
+      --primary-action-border: rgba(82, 156, 124, 0.28);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      background: var(--page-bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    .controls-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 140ms ease;
+    }
+
+    .chip:hover { color: var(--text); background: var(--surface-hover); }
+    .chip[aria-pressed="true"] {
+      color: var(--primary-action-text);
+      background: var(--primary-action-bg);
+      border-color: var(--primary-action-border);
+      font-weight: 500;
+    }
+
+    /* 模拟 Eidos WorkspaceExplorer 预览区 */
+    .preview-shell {
+      width: 100%;
+      max-width: 960px;
+      height: 520px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 14px 36px -6px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(0, 0, 0, 0.04);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: max-width 220ms var(--apple-spring);
+    }
+
+    .preview-shell.is-narrow {
+      max-width: 360px;
+    }
+
+    .preview-bar {
+      display: flex;
+      align-items: center;
+      min-height: 40px;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+
+    .preview-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 8px 0 10px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-selected);
+      color: var(--text);
+      font-size: 11px;
+      max-width: 220px;
+    }
+
+    .preview-tab-badge {
+      display: inline-grid;
+      place-items: center;
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      background: #e34f26;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .preview-tab-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .preview-pane {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+    }
+
+    /* 右上角悬浮按钮容器：sticky 吸附在滚动区域右上角，不随长源码滚动消失 */
+    .floating-anchor {
+      position: sticky;
+      top: 12px;
+      z-index: 4;
+      display: flex;
+      justify-content: flex-end;
+      padding-right: 14px;
+      height: 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .floating-preview-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      backdrop-filter: blur(20px) saturate(190%);
+      -webkit-backdrop-filter: blur(20px) saturate(190%);
+      transition: transform 160ms var(--apple-spring), background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, opacity 180ms ease;
+    }
+
+    /* 风格 1：柔和毛玻璃（默认半透明白底 + 墨绿图标强调，不抢代码视线） */
+    .floating-preview-btn--glass {
+      color: var(--text);
+      background: rgb(var(--paper-rgb) / 0.84);
+      border: 1px solid rgb(var(--ink-rgb) / 0.09);
+      box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.04);
+    }
+
+    .floating-preview-btn--glass svg {
+      color: var(--accent);
+    }
+
+    .floating-preview-btn--glass:hover:not(:disabled) {
+      background: rgb(var(--paper-rgb) / 0.96);
+      border-color: rgb(var(--ink-rgb) / 0.16);
+      box-shadow: 0 8px 22px -4px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.05);
+      transform: translateY(-1px);
+    }
+
+    /* 风格 2：Eidos 浅绿胶囊（更高辨识度） */
+    .floating-preview-btn--tinted {
+      color: var(--primary-action-text);
+      background: var(--primary-action-bg);
+      border: 1px solid var(--primary-action-border);
+      box-shadow: 0 6px 18px -4px rgba(46, 98, 76, 0.16), 0 2px 6px rgba(0, 0, 0, 0.04);
+    }
+
+    .floating-preview-btn--tinted:hover:not(:disabled) {
+      background: var(--primary-action-bg-hover);
+      transform: translateY(-1px);
+    }
+
+    .floating-preview-btn:active:not(:disabled) {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .floating-preview-btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .floating-preview-btn svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    .preview-shell.is-narrow .floating-preview-btn {
+      padding: 0 10px;
+    }
+
+    /* 代码预览区 */
+    pre {
+      margin: 0;
+      padding: 16px 20px 64px;
+      font-family: var(--font-code);
+      font-size: 12.5px;
+      line-height: 19px;
+      color: var(--text);
+      counter-reset: line;
+    }
+
+    .code-line {
+      display: block;
+      counter-increment: line;
+      white-space: pre;
+    }
+
+    .code-line::before {
+      content: counter(line);
+      display: inline-block;
+      width: 3.2ch;
+      margin-right: 1.5ch;
+      text-align: right;
+      color: var(--muted);
+      user-select: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tok-tag { color: #1d5d8c; }
+    .tok-attr { color: #7a4b1f; }
+    .tok-str { color: #2e624c; }
+    .tok-com { color: var(--muted); font-style: italic; }
+
+    html[data-theme="dark"] .tok-tag { color: #75bfff; }
+    html[data-theme="dark"] .tok-attr { color: #e2b578; }
+    html[data-theme="dark"] .tok-str { color: #8cd4b5; }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--text);
+      color: var(--surface);
+      font-size: 12px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 180ms var(--apple-spring);
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <div class="controls-group">
+      <button class="chip" id="style-glass" aria-pressed="true">样式 1：毛玻璃白底（推荐）</button>
+      <button class="chip" id="style-tinted" aria-pressed="false">样式 2：Eidos 浅绿</button>
+    </div>
+    <div class="controls-group">
+      <button class="chip" id="toggle-width" aria-pressed="false">窄栏模式</button>
+      <button class="chip" id="toggle-disabled" aria-pressed="false">截断禁用态</button>
+      <button class="chip" id="toggle-theme" aria-pressed="false">深色模式</button>
+    </div>
+  </div>
+
+  <div class="preview-shell" id="shell">
+    <div class="preview-bar">
+      <div class="preview-tab">
+        <span class="preview-tab-badge">5</span>
+        <span class="preview-tab-name">custom-model-icon-picker-mockup.html</span>
+      </div>
+    </div>
+
+    <div class="preview-pane">
+      <div class="floating-anchor">
+        <button
+          type="button"
+          class="floating-preview-btn floating-preview-btn--glass"
+          id="preview-btn"
+          title="在网页面板中打开交互预览"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" />
+            <path d="M3.5 10h13M10 3a11 11 0 0 1 0 14M10 3a11 11 0 0 0 0 14" />
+          </svg>
+          <span>打开交互预览</span>
+        </button>
+      </div>
+
+      <pre id="code-block"></pre>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">已触发：在「网页」面板打开交互预览</div>
+
+  <script>
+    const lines = [
+      '<span class="tok-tag">&lt;!doctype html&gt;</span>',
+      '<span class="tok-tag">&lt;html</span> <span class="tok-attr">lang</span>=<span class="tok-str">"zh-CN"</span> <span class="tok-attr">data-theme</span>=<span class="tok-str">"light"</span><span class="tok-tag">&gt;</span>',
+      '<span class="tok-tag">&lt;head&gt;</span>',
+      '  <span class="tok-tag">&lt;meta</span> <span class="tok-attr">charset</span>=<span class="tok-str">"utf-8"</span> <span class="tok-tag">/&gt;</span>',
+      '  <span class="tok-tag">&lt;meta</span> <span class="tok-attr">name</span>=<span class="tok-str">"viewport"</span> <span class="tok-attr">content</span>=<span class="tok-str">"width=device-width, initial-scale=1"</span> <span class="tok-tag">/&gt;</span>',
+      '  <span class="tok-tag">&lt;title&gt;</span>Eidos · 自定义模型图标选择器设计稿<span class="tok-tag">&lt;/title&gt;</span>',
+      '  <span class="tok-tag">&lt;style&gt;</span>',
+      '    <span class="tok-com">/* 向下滚动源码时，右上角悬浮按钮保持吸附可见 */</span>',
+      '    :root {',
+      '      color-scheme: light;',
+      '      --surface: #f8f9fb;',
+      '      --surface-raised: #ffffff;',
+      '      --text: #1d1d1f;',
+      '      --muted: #6e6e73;',
+      '      --accent: #2e624c;',
+      '    }',
+      '  <span class="tok-tag">&lt;/style&gt;</span>',
+      '<span class="tok-tag">&lt;/head&gt;</span>',
+      '<span class="tok-tag">&lt;body&gt;</span>',
+      '  <span class="tok-tag">&lt;main</span> <span class="tok-attr">class</span>=<span class="tok-str">"picker-shell"</span><span class="tok-tag">&gt;</span>',
+      '    <span class="tok-tag">&lt;h1&gt;</span>选择模型图标<span class="tok-tag">&lt;/h1&gt;</span>',
+      '    <span class="tok-tag">&lt;section</span> <span class="tok-attr">class</span>=<span class="tok-str">"icon-grid"</span><span class="tok-tag">&gt;</span>',
+      '      <span class="tok-com">&lt;!-- 更多示例行，方便测试滚动吸顶效果 --&gt;</span>',
+      '      <span class="tok-tag">&lt;button</span> <span class="tok-attr">type</span>=<span class="tok-str">"button"</span><span class="tok-tag">&gt;</span>OpenAI<span class="tok-tag">&lt;/button&gt;</span>',
+      '      <span class="tok-tag">&lt;button</span> <span class="tok-attr">type</span>=<span class="tok-str">"button"</span><span class="tok-tag">&gt;</span>Anthropic<span class="tok-tag">&lt;/button&gt;</span>',
+      '      <span class="tok-tag">&lt;button</span> <span class="tok-attr">type</span>=<span class="tok-str">"button"</span><span class="tok-tag">&gt;</span>Gemini<span class="tok-tag">&lt;/button&gt;</span>',
+      '      <span class="tok-tag">&lt;button</span> <span class="tok-attr">type</span>=<span class="tok-str">"button"</span><span class="tok-tag">&gt;</span>DeepSeek<span class="tok-tag">&lt;/button&gt;</span>',
+      '      <span class="tok-tag">&lt;button</span> <span class="tok-attr">type</span>=<span class="tok-str">"button"</span><span class="tok-tag">&gt;</span>Qwen<span class="tok-tag">&lt;/button&gt;</span>',
+      '      <span class="tok-tag">&lt;button</span> <span class="tok-attr">type</span>=<span class="tok-str">"button"</span><span class="tok-tag">&gt;</span>GLM<span class="tok-tag">&lt;/button&gt;</span>',
+      '    <span class="tok-tag">&lt;/section&gt;</span>',
+      '  <span class="tok-tag">&lt;/main&gt;</span>',
+      '<span class="tok-tag">&lt;/body&gt;</span>',
+      '<span class="tok-tag">&lt;/html&gt;</span>',
+    ];
+    document.getElementById("code-block").innerHTML = lines
+      .map((line) => `<span class="code-line">${line}</span>`)
+      .join("");
+
+    const btn = document.getElementById("preview-btn");
+    const shell = document.getElementById("shell");
+    const glassChip = document.getElementById("style-glass");
+    const tintedChip = document.getElementById("style-tinted");
+    const widthChip = document.getElementById("toggle-width");
+    const disabledChip = document.getElementById("toggle-disabled");
+    const themeChip = document.getElementById("toggle-theme");
+    const toast = document.getElementById("toast");
+
+    glassChip.onclick = () => {
+      glassChip.setAttribute("aria-pressed", "true");
+      tintedChip.setAttribute("aria-pressed", "false");
+      btn.className = "floating-preview-btn floating-preview-btn--glass";
+    };
+
+    tintedChip.onclick = () => {
+      glassChip.setAttribute("aria-pressed", "false");
+      tintedChip.setAttribute("aria-pressed", "true");
+      btn.className = "floating-preview-btn floating-preview-btn--tinted";
+    };
+
+    widthChip.onclick = () => {
+      const next = widthChip.getAttribute("aria-pressed") !== "true";
+      widthChip.setAttribute("aria-pressed", String(next));
+      shell.classList.toggle("is-narrow", next);
+    };
+
+    disabledChip.onclick = () => {
+      const next = disabledChip.getAttribute("aria-pressed") !== "true";
+      disabledChip.setAttribute("aria-pressed", String(next));
+      btn.disabled = next;
+    };
+
+    themeChip.onclick = () => {
+      const next = themeChip.getAttribute("aria-pressed") !== "true";
+      themeChip.setAttribute("aria-pressed", String(next));
+      document.documentElement.setAttribute("data-theme", next ? "dark" : "light");
+    };
+
+    let timer;
+    btn.onclick = () => {
+      toast.classList.add("is-visible");
+      clearTimeout(timer);
+      timer = setTimeout(() => toast.classList.remove("is-visible"), 1600);
+    };
+  </script>
+</body>
+</html>

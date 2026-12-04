@@ -1042,6 +1042,19 @@ export function AppShell({ runtime }: AppShellProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionState.sessions, sessionActions, navHistoryActions, handleNavigateToSession, searchMode]);
 
+  const openSessionRef = useRef(navigateAndHighlightSessionHit);
+  openSessionRef.current = navigateAndHighlightSessionHit;
+
+  useEffect(() => {
+    const unsubOpenSession = window.eidosRuntime?.onOpenSession?.((sessionId) => {
+      if (hasBlockingModal) return;
+      void openSessionRef.current({ sessionId });
+    });
+    return () => {
+      unsubOpenSession?.();
+    };
+  }, [hasBlockingModal]);
+
   async function handleSelectSession(session: Session) {
     searchSelection.current += 1;
     setSearchTarget(undefined); setSearchMode(undefined);

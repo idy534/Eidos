@@ -10,6 +10,11 @@ test("custom model contracts accept the shared fixture and reject unknown fields
   assert.equal(isCustomModelSettings({ ...fixture.create.custom, reasoning: { defaultSelection: null, selections: ["low", "high", "max"] } }), false);
   assert.equal(isCustomModelSettings({ ...fixture.create.custom, providerId: "invalid provider" }), false);
   assert.equal(isCustomModelSettings({ ...fixture.create.custom, providerId: "" }), false);
+  assert.equal(isCustomModelSettings({ ...fixture.create.custom, icon: "anthropic" }), true);
+  assert.equal(isCustomModelSettings({ ...fixture.create.custom, icon: "qwen" }), true);
+  assert.equal(isCustomModelSettings({ ...fixture.create.custom, icon: null }), true);
+  assert.equal(isCustomModelSettings({ ...fixture.create.custom, icon: "qoder" }), false);
+  assert.equal(isCustomModelSettings({ ...fixture.create.custom, icon: "" }), false);
   assert.equal(isCustomProviderResult(fixture.discovered), true);
   assert.equal(isCustomProviderResult({ ...fixture.discovered, apiKey: "secret" }), false);
   assert.equal(isCustomModelSettings({ ...fixture.create.custom, contextWindowTokens: "128000" }), false);

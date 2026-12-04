@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   dispatchAppCommand,
+  dispatchAppEvent,
   ensureAppWindow,
   type AppCommandDependencies,
   type AppCommandWindow,
@@ -18,7 +19,7 @@ function createMockWindow(options: {
     restore: number;
     show: number;
     focus: number;
-    sent: string[];
+    sent: { channel: string; args: unknown[] }[];
   };
   triggerLoadFinish: () => void;
   triggerLoadFail: () => void;
@@ -27,7 +28,7 @@ function createMockWindow(options: {
     restore: 0,
     show: 0,
     focus: 0,
-    sent: [] as string[],
+    sent: [] as { channel: string; args: unknown[] }[],
   };
 
   let isDestroyed = options.isDestroyed ?? false;
@@ -62,8 +63,8 @@ function createMockWindow(options: {
           listeners[event] = listeners[event].filter((l) => l !== listener);
         }
       },
-      send: (channel) => {
-        calls.sent.push(channel);
+      send: (channel, ...args) => {
+        calls.sent.push({ channel, args });
       },
     },
   };
@@ -125,7 +126,7 @@ test("dispatchAppCommand sends command immediately to loaded window", async () =
 
   const result = await dispatchAppCommand("app:new-task", deps);
   assert.deepEqual(result, { status: "sent" });
-  assert.deepEqual(mock.calls.sent, ["app:new-task"]);
+  assert.deepEqual(mock.calls.sent, [{ channel: "app:new-task", args: [] }]);
 });
 
 test("dispatchAppCommand waits for did-finish-load if window is loading", async () => {
@@ -142,7 +143,28 @@ test("dispatchAppCommand waits for did-finish-load if window is loading", async 
 
   const result = await promise;
   assert.deepEqual(result, { status: "sent" });
-  assert.deepEqual(mock.calls.sent, ["app:open-workspace"]);
+  assert.deepEqual(mock.calls.sent, [{ channel: "app:open-workspace", args: [] }]);
+});
+
+test("dispatchAppEvent delivers payload args immediately and after did-finish-load", async () => {
+  const loaded = createMockWindow({ isLoading: false });
+  const resultImmediate = await dispatchAppEvent("app:open-session", {
+    getExistingWindow: () => loaded.window,
+    createWindow: () => loaded.window,
+  }, "session-123");
+  assert.deepEqual(resultImmediate, { status: "sent" });
+  assert.deepEqual(loaded.calls.sent, [{ channel: "app:open-session", args: ["session-123"] }]);
+
+  const loading = createMockWindow({ isLoading: true });
+  const promise = dispatchAppEvent("app:open-session", {
+    getExistingWindow: () => loading.window,
+    createWindow: () => loading.window,
+  }, "session-456");
+  assert.deepEqual(loading.calls.sent, []);
+  loading.triggerLoadFinish();
+  const resultDeferred = await promise;
+  assert.deepEqual(resultDeferred, { status: "sent" });
+  assert.deepEqual(loading.calls.sent, [{ channel: "app:open-session", args: ["session-456"] }]);
 });
 
 test("dispatchAppCommand returns load_failed on did-fail-load without sending command", async () => {

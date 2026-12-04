@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import anthropicLogo from "../../assets/providers/anthropic.svg";
+import deepseekLogo from "../../assets/providers/deepseek.svg";
+import openaiLogo from "../../assets/providers/openai.svg";
+import qwenLogo from "../../assets/providers/qwen.svg";
 import type { EidosRuntimeAPI, ModelOption } from "../../contracts.js";
 import type { CustomProviderResult } from "../../../../shared/custom-models.js";
 import { ModelSettings } from "./ModelSettings.js";
@@ -590,5 +594,180 @@ describe("Custom provider settings", () => {
         }),
       }),
     );
+  });
+
+  it("hides the tool call checkbox and lets users choose a vendor icon with popover Escape handling", async () => {
+    const user = userEvent.setup();
+    const savedIconModel: ModelOption = {
+      id: "custom-claude",
+      modelId: "anthropic/claude-sonnet-4",
+      name: "Claude Sonnet 4",
+      provider: "custom",
+      vendor: "OpenRouter",
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      supportsToolCall: true,
+      supportsImages: false,
+      supportsReasoning: false,
+      custom: {
+        providerId: "openrouter",
+        providerName: "OpenRouter",
+        icon: "anthropic",
+        baseUrl: "https://openrouter.ai/api/v1",
+        wireApi: "chat_completions",
+        name: "Claude Sonnet 4",
+        contextWindowTokens: 128000,
+        maxOutputTokens: 8192,
+        supportsToolCall: true,
+        supportsImages: false,
+        reasoningControl: "provider_default",
+      },
+    };
+    const api = setup({}, [savedIconModel]);
+
+    // Saved custom row renders the selected vendor icon.
+    expect(document.querySelector(".saved-model img.model-vendor-icon")).toHaveAttribute("src", anthropicLogo);
+
+    // Open create modal and verify 支持工具调用 is absent.
+    await customForm(user);
+    expect(screen.queryByRole("checkbox", { name: "支持工具调用" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("模型 ID"), "qwen/qwen3-coder");
+    await user.type(screen.getByLabelText("展示名"), "Qwen3 Coder");
+
+    // Open icon picker and verify 16 options with Grok/Meta/Mistral/Cohere on the bottom row.
+    const trigger = screen.getByRole("button", { name: "选择模型图标" });
+    await user.click(trigger);
+    const popover = screen.getByRole("group", { name: "选择模型厂商图标" });
+    const labels = within(popover).getAllByRole("button").map((btn) => btn.textContent?.trim());
+    expect(labels).toEqual([
+      "默认", "OpenAI", "Claude", "Gemini",
+      "DeepSeek", "通义千问", "智谱", "Kimi",
+      "MiniMax", "豆包", "混元", "文心",
+      "Grok", "Meta", "Mistral", "Cohere",
+    ]);
+
+    // Pressing Escape closes only the popover, keeping the modal dialog open.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "选择模型厂商图标" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+
+    // Reopen and pick 通义千问, then save.
+    await user.click(trigger);
+    await user.click(within(screen.getByRole("group", { name: "选择模型厂商图标" })).getByRole("button", { name: "通义千问" }));
+    expect(screen.queryByRole("group", { name: "选择模型厂商图标" })).not.toBeInTheDocument();
+    expect(trigger.querySelector("img")).toHaveAttribute("src", qwenLogo);
+
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({
+      provider: "custom",
+      modelId: "qwen/qwen3-coder",
+      custom: expect.objectContaining({
+        icon: "qwen",
+        supportsToolCall: true,
+      }),
+    }));
+
+    // Edit existing custom model preserves icon and allows updating it.
+    await user.click(await screen.findByRole("button", { name: "编辑 Claude Sonnet 4" }));
+    const editTrigger = screen.getByRole("button", { name: "选择模型图标" });
+    expect(editTrigger.querySelector("img")).toHaveAttribute("src", anthropicLogo);
+    await user.click(editTrigger);
+    await user.click(within(screen.getByRole("group", { name: "选择模型厂商图标" })).getByRole("button", { name: "默认" }));
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(api.updateModel).toHaveBeenCalledWith(expect.objectContaining({
+      id: "custom-claude",
+      custom: expect.objectContaining({ icon: null }),
+    }));
+  });
+
+  it("auto-infers icon from modelId and displayName while respecting manual overrides", async () => {
+    const user = userEvent.setup();
+    const discoverCustomModels = vi.fn().mockResolvedValue({
+      state: "success",
+      message: "已获取 2 个模型",
+      models: [
+        { id: "deepseek-ai/DeepSeek-R1", name: "DeepSeek R1" },
+        { id: "qwen/qwen3-coder", name: "Qwen3 Coder" },
+      ],
+    });
+    const api = setup({ discoverCustomModels }, [{
+      id: "existing-default",
+      modelId: "gateway-alias",
+      name: "本地网关模型",
+      provider: "custom",
+      vendor: "公司网关",
+      url: "https://gateway.invalid/v1/chat/completions",
+      supportsToolCall: true,
+      supportsImages: false,
+      supportsReasoning: false,
+      custom: {
+        providerId: "company-gateway",
+        providerName: "公司网关",
+        icon: null,
+        baseUrl: "https://gateway.invalid/v1",
+        wireApi: "chat_completions",
+        name: "本地网关模型",
+        contextWindowTokens: 128000,
+        maxOutputTokens: 8192,
+        supportsToolCall: true,
+        supportsImages: false,
+        reasoningControl: "provider_default",
+      },
+    }]);
+
+    // 1. Typing modelId and displayName infers icon live, and clearing reverts to default.
+    await customForm(user);
+    const trigger = screen.getByRole("button", { name: "选择模型图标" });
+    expect(trigger.querySelector("svg.custom-model-icon-trigger__logo")).not.toBeNull();
+
+    const modelIdInput = screen.getByRole("combobox", { name: "模型 ID" });
+    await user.type(modelIdInput, "gpt-4o");
+    expect(trigger.querySelector("span.provider-logo--monochrome")).toHaveStyle({ maskImage: `url("${openaiLogo}")` });
+
+    await user.clear(modelIdInput);
+    expect(trigger.querySelector("svg.custom-model-icon-trigger__logo")).not.toBeNull();
+
+    const nameInput = screen.getByLabelText("展示名");
+    await user.type(nameInput, "通义千问 Max");
+    expect(trigger.querySelector("img")).toHaveAttribute("src", qwenLogo);
+
+    // 2. Selecting a discovered model infers its icon; manual override (including 默认) locks on refresh; switching to another model re-infers.
+    await user.click(screen.getByRole("button", { name: "测试连接" }));
+    await screen.findByText("已获取 2 个模型");
+
+    await user.click(modelIdInput);
+    await user.click(screen.getByRole("option", { name: /deepseek-ai\/DeepSeek-R1/ }));
+    expect(trigger.querySelector("img")).toHaveAttribute("src", deepseekLogo);
+
+    await user.click(trigger);
+    await user.click(within(screen.getByRole("group", { name: "选择模型厂商图标" })).getByRole("button", { name: "默认" }));
+    expect(trigger.querySelector("svg.custom-model-icon-trigger__logo")).not.toBeNull();
+
+    // Typing name or re-selecting the same model preserves manual 默认 lock.
+    await user.type(nameInput, " Claude");
+    expect(trigger.querySelector("svg.custom-model-icon-trigger__logo")).not.toBeNull();
+    await user.click(modelIdInput);
+    await user.click(screen.getByRole("option", { name: /deepseek-ai\/DeepSeek-R1/ }));
+    expect(trigger.querySelector("svg.custom-model-icon-trigger__logo")).not.toBeNull();
+
+    // Switching to a different discovered model re-infers the new vendor icon.
+    await user.click(modelIdInput);
+    await user.click(screen.getByRole("option", { name: /qwen\/qwen3-coder/ }));
+    expect(trigger.querySelector("img")).toHaveAttribute("src", qwenLogo);
+
+    // 3. Editing an existing model preserves its saved icon (even null) when editing displayName.
+    await user.click(screen.getByRole("button", { name: "取消" }));
+    await user.click(await screen.findByRole("button", { name: "编辑 本地网关模型" }));
+    const editTrigger = screen.getByRole("button", { name: "选择模型图标" });
+    expect(editTrigger.querySelector("svg.custom-model-icon-trigger__logo")).not.toBeNull();
+    const editName = screen.getByLabelText("展示名");
+    await user.clear(editName);
+    await user.type(editName, "GPT-4o 网关版");
+    expect(editTrigger.querySelector("svg.custom-model-icon-trigger__logo")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(api.updateModel).toHaveBeenCalledWith(expect.objectContaining({
+      id: "existing-default",
+      custom: expect.objectContaining({ icon: null, name: "GPT-4o 网关版" }),
+    }));
   });
 });

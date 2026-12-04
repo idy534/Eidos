@@ -1,0 +1,1654 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eidos · 自定义模型图标选择器设计稿</title>
+<style>
+  /* ==========================================================================
+     1. Eidos Design Tokens (Aligned with desktop/renderer/src/styles/tokens.css)
+     ========================================================================== */
+  :root {
+    color-scheme: light;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --font-code: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Cascadia Mono", "PingFang SC", "Microsoft YaHei UI", monospace;
+
+    --font-size-xs: 11px;
+    --font-size-caption: 12px;
+    --font-size-sidebar: 13px;
+    --font-size-body: 14px;
+
+    --page-bg: #eef0f4;
+    --surface: #f8f9fb;
+    --surface-raised: #ffffff;
+    --surface-muted: #f0f2f5;
+    --surface-hover: #f3f3f6;
+    --surface-selected: #e5e8ec;
+    --surface-footer: #f4f5f7;
+
+    --text: #1d1d1f;
+    --text-secondary: #48484a;
+    --muted: #6e6e73;
+    --text-tertiary: #86868b;
+    --text-on-accent: #ffffff;
+
+    --line: rgba(0, 0, 0, 0.07);
+    --border-hover: rgba(0, 0, 0, 0.18);
+    --accent: #2e624c;
+    --accent-soft: #e5ede8;
+    --action-primary-hover: #274e3c;
+    --action-primary-active: #1e3d2f;
+    --status-danger: #9e352b;
+    --status-success: #246845;
+    --status-success-bg: #eaf5ee;
+
+    --ink-rgb: 0 0 0;
+    --paper-rgb: 255 255 255;
+    --surface-rgb: 248 249 251;
+    --accent-rgb: 46 98 76;
+
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-menu: 9px;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 9999px;
+
+    --apple-spring: cubic-bezier(0.16, 1, 0.3, 1);
+    --apple-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+    --apple-shadow-md: 0 6px 20px -3px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.03);
+    --apple-shadow-lg: 0 14px 36px -6px rgba(0, 0, 0, 0.1), 0 4px 12px rgba(0, 0, 0, 0.05);
+    --shadow-menu: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -4px rgba(0, 0, 0, 0.16), 0 2px 6px -1px rgba(0, 0, 0, 0.08);
+    --focus-ring: 2px solid rgba(24, 24, 27, 0.42);
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page-bg: #0e1013;
+    --surface: #141619;
+    --surface-raised: #1c1f24;
+    --surface-muted: #22262c;
+    --surface-hover: #252930;
+    --surface-selected: #2d323b;
+    --surface-footer: #181b20;
+
+    --text: #eceef1;
+    --text-secondary: #c4c8ce;
+    --muted: #9aa0a6;
+    --text-tertiary: #8c929a;
+    --text-on-accent: #ffffff;
+
+    --line: rgba(255, 255, 255, 0.1);
+    --border-hover: rgba(255, 255, 255, 0.22);
+    --accent: #3d8b6b;
+    --accent-soft: rgba(61, 139, 107, 0.2);
+    --action-primary-hover: #357a5e;
+    --action-primary-active: #2c674f;
+    --status-danger: #f07b6e;
+    --status-success: #5cc98f;
+    --status-success-bg: rgba(92, 201, 143, 0.14);
+
+    --ink-rgb: 255 255 255;
+    --paper-rgb: 28 31 36;
+    --surface-rgb: 20 22 25;
+    --accent-rgb: 102 186 148;
+
+    --apple-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.14);
+    --apple-shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.22);
+    --apple-shadow-lg: 0 18px 42px -8px rgba(0, 0, 0, 0.48), 0 4px 12px rgba(0, 0, 0, 0.26);
+    --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
+    --focus-ring: 2px solid rgba(236, 238, 241, 0.52);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--page-bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--font-size-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Never use display: none on SVG sprite with gradients; browsers skip url(#id) defs */
+  .svg-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .vendor-icon {
+    display: block;
+    flex: none;
+    color: inherit;
+  }
+
+  /* ==========================================================================
+     2. Review Workbench Shell
+     ========================================================================== */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--line);
+    background: rgb(var(--surface-rgb) / 0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .topbar-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .topbar-title h1 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .topbar-tag {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface-raised);
+    white-space: nowrap;
+  }
+
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-muted);
+  }
+
+  .seg button {
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding: 4px 12px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: var(--apple-shadow-sm);
+  }
+
+  .workbench {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 28px 24px 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 640px) minmax(280px, 360px);
+    gap: 28px;
+    align-items: start;
+    justify-content: center;
+  }
+
+  @media (max-width: 1020px) {
+    .workbench {
+      grid-template-columns: minmax(0, 640px);
+    }
+  }
+
+  /* ==========================================================================
+     3. Eidos Modal Dialog (Aligned with overlays.css + SettingsPage.css)
+     ========================================================================== */
+  .modal-dialog {
+    width: 100%;
+    max-width: 640px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    box-shadow: var(--apple-shadow-lg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .modal-header {
+    padding: 20px 22px 16px;
+    border-bottom: 1px solid var(--surface-muted);
+  }
+
+  .modal-header h3 {
+    margin: 0;
+    font-size: 17.5px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .modal-body {
+    padding: 20px 22px;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  .model-dialog-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .model-dialog-fields label,
+  .custom-model-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .model-dialog-fields label > span,
+  .custom-model-field > span {
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .custom-model-required {
+    margin-left: 3px;
+    color: var(--status-danger);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .model-dialog-fields input[type="text"],
+  .model-dialog-fields input[type="url"],
+  .model-dialog-fields input[type="password"],
+  .model-select-control {
+    width: 100%;
+    height: 38px;
+    box-sizing: border-box;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--surface-raised);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  }
+
+  .model-dialog-fields input[type="text"],
+  .model-dialog-fields input[type="url"],
+  .model-dialog-fields input[type="password"] {
+    font: inherit;
+    font-size: 13.5px;
+    padding: 0 13.5px;
+  }
+
+  .model-dialog-fields input::placeholder {
+    color: var(--muted);
+    opacity: 0.65;
+  }
+
+  .model-dialog-fields input:hover:not(:disabled),
+  .model-select-control:hover {
+    border-color: var(--border-hover);
+  }
+
+  .model-dialog-fields input:focus,
+  .model-select-control:focus-within {
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .model-select-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .model-select-control select {
+    appearance: none;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13.5px;
+    padding: 0 34px 0 13.5px;
+    cursor: pointer;
+  }
+
+  .model-select-control--with-prefix select {
+    padding-left: 38px;
+  }
+
+  .model-select-control__prefix {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    pointer-events: none;
+  }
+
+  .model-select-control__chevron {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .custom-model-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .custom-model-endpoint-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 180px);
+  }
+
+  /* Key row */
+  .custom-model-key-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .custom-model-key-row > label {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .custom-model-secret-input {
+    position: relative;
+  }
+
+  .custom-model-secret-input input {
+    padding-right: 36px;
+  }
+
+  .custom-model-secret-toggle {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    background: transparent;
+    cursor: pointer;
+    transition: color 120ms ease, background-color 120ms ease;
+  }
+
+  .custom-model-secret-toggle:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  /* Section heading */
+  .custom-model-section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+    margin-top: 4px;
+  }
+
+  .custom-model-section-heading strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  /* NEW: Icon + Display Name row */
+  .custom-model-identity-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: end;
+  }
+
+  .icon-picker-trigger {
+    anchor-name: --icon-picker-trigger;
+    height: 38px;
+    width: 58px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  }
+
+  .icon-picker-trigger:hover {
+    border-color: var(--border-hover);
+    background: var(--surface-hover);
+  }
+
+  .icon-picker-trigger:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .icon-picker-trigger[aria-expanded="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+    background: var(--surface-raised);
+  }
+
+  .icon-picker-trigger__icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .icon-picker-trigger__chevron {
+    width: 11px;
+    height: 11px;
+    color: var(--muted);
+    transition: transform 160ms var(--apple-spring), color 140ms ease;
+  }
+
+  .icon-picker-trigger:hover .icon-picker-trigger__chevron,
+  .icon-picker-trigger[aria-expanded="true"] .icon-picker-trigger__chevron {
+    color: var(--text);
+  }
+
+  .icon-picker-trigger[aria-expanded="true"] .icon-picker-trigger__chevron {
+    transform: rotate(180deg);
+  }
+
+  /* Token limits */
+  .custom-model-token-control {
+    position: relative;
+  }
+
+  .custom-model-token-control input {
+    padding-right: 36px;
+  }
+
+  .custom-model-token-arrow {
+    position: absolute;
+    right: 1px;
+    top: 1px;
+    bottom: 1px;
+    width: 34px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  /* Checkboxes */
+  .custom-model-capabilities {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .custom-model-capabilities > div {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .model-dialog-fields .custom-model-check {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 400;
+    cursor: pointer;
+  }
+
+  .model-dialog-fields .custom-model-check input {
+    appearance: auto;
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    box-shadow: none;
+    flex: none;
+  }
+
+  .model-dialog-fields .custom-model-check input:disabled {
+    cursor: not-allowed;
+    opacity: 0.7;
+  }
+
+  /* Reasoning */
+  .custom-model-reasoning {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .custom-model-reasoning fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .custom-model-reasoning legend {
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+
+  .custom-model-efforts {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .custom-model-efforts .custom-model-check {
+    white-space: nowrap;
+  }
+
+  /* Buttons */
+  .btn {
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .btn--secondary {
+    height: 38px;
+    border-color: var(--line);
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  }
+
+  .btn--secondary:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+  }
+
+  .btn--small {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: var(--radius-sm);
+  }
+
+  .btn--ghost {
+    background: transparent;
+    color: var(--text-secondary);
+  }
+
+  .btn--ghost:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  .btn--primary {
+    background: var(--accent);
+    color: var(--text-on-accent);
+  }
+
+  .btn--primary:hover {
+    background: var(--action-primary-hover);
+  }
+
+  .btn--primary:active {
+    background: var(--action-primary-active);
+  }
+
+  .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 13px 22px;
+    border-top: 1px solid var(--surface-muted);
+    background: rgb(var(--surface-rgb) / 0.75);
+  }
+
+  /* ==========================================================================
+     4. Icon Picker Popover (Native Popover + CSS Anchor Positioning)
+     ========================================================================== */
+  .icon-popover[popover] {
+    border: 1px solid rgb(var(--ink-rgb) / 0.1);
+    border-radius: 12px;
+    padding: 8px;
+    background: rgb(var(--paper-rgb) / 0.88);
+    -webkit-backdrop-filter: blur(28px) saturate(190%);
+    backdrop-filter: blur(28px) saturate(190%);
+    box-shadow: var(--shadow-menu);
+    color: var(--text);
+    overflow: visible;
+  }
+
+  .icon-popover:is(:popover-open, .\:popover-open) {
+    animation: popover-in 140ms var(--apple-spring);
+  }
+
+  @supports (position-area: block-end) {
+    .icon-popover[popover] {
+      position-anchor: --icon-picker-trigger;
+      inset: auto;
+      margin: 6px 0 0;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+
+  @keyframes popover-in {
+    from { opacity: 0; transform: scale(0.96) translateY(-3px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .icon-popover:is(:popover-open, .\:popover-open),
+    .icon-picker-trigger__chevron {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  .icon-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 72px);
+    gap: 4px;
+  }
+
+  .icon-tile {
+    height: 58px;
+    padding: 6px 4px 5px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background-color 90ms ease, border-color 90ms ease, color 90ms ease;
+  }
+
+  .icon-tile:hover {
+    background: rgb(var(--ink-rgb) / 0.055);
+  }
+
+  .icon-tile:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: -1px;
+  }
+
+  .icon-tile[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: rgb(var(--accent-rgb) / 0.35);
+  }
+
+  .icon-tile__glyph {
+    width: 22px;
+    height: 22px;
+    display: grid;
+    place-items: center;
+    color: var(--text);
+  }
+
+  .icon-tile__glyph .vendor-icon {
+    width: 22px;
+    height: 22px;
+  }
+
+  .icon-tile__label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--text-secondary);
+  }
+
+  .icon-tile[aria-pressed="true"] .icon-tile__label {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* ==========================================================================
+     5. Right Column: Live Preview & SVG Catalog Panel
+     ========================================================================== */
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    box-shadow: var(--apple-shadow-sm);
+    padding: 16px 18px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text);
+  }
+
+  .card-meta {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .preview-block + .preview-block {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .preview-caption {
+    margin: 0 0 8px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  /* Preview A: Saved model row */
+  .saved-model-preview {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .saved-model-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .saved-model-left .vendor-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .saved-model-copy {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .saved-model-copy strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .saved-model-copy span {
+    font-size: 11.5px;
+    color: var(--muted);
+    flex: none;
+  }
+
+  .saved-model-actions {
+    display: flex;
+    gap: 4px;
+    flex: none;
+  }
+
+  /* Preview B: Composer selector pill */
+  .composer-pill-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .composer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: var(--apple-shadow-sm);
+    max-width: 100%;
+  }
+
+  .composer-pill .vendor-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  .composer-pill-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 170px;
+  }
+
+  /* Catalog Swatch Grid */
+  .catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .catalog-swatch {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 8px 4px;
+    background: var(--surface);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    font: inherit;
+    transition: border-color 120ms ease, background-color 120ms ease;
+  }
+
+  .catalog-swatch:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-hover);
+  }
+
+  .catalog-swatch[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: rgb(var(--accent-rgb) / 0.45);
+  }
+
+  .catalog-swatch .vendor-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .catalog-swatch span {
+    font-size: 11px;
+    color: var(--text-secondary);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .catalog-swatch[aria-pressed="true"] span {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .catalog-footnote {
+    margin: 10px 0 0;
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* Notes card */
+  .notes-list {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+  }
+
+  .notes-list code {
+    font-family: var(--font-code);
+    font-size: 11.5px;
+    padding: 1px 5px;
+    border-radius: var(--radius-xs);
+    background: var(--surface-muted);
+    color: var(--text);
+  }
+
+  @media (max-width: 560px) {
+    .custom-model-grid,
+    .custom-model-endpoint-row {
+      grid-template-columns: 1fr;
+    }
+    .custom-model-efforts {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .icon-grid {
+      grid-template-columns: repeat(4, minmax(60px, 1fr));
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       SVG Sprite Library (15 Model Vendors + 1 Default)
+       ======================================================================== -->
+  <svg aria-hidden="true" class="svg-sprite" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <!-- Gemini -->
+      <linearGradient gradientUnits="userSpaceOnUse" id="grad-gemini-0" x1="7" x2="11" y1="15.5" y2="12">
+        <stop stop-color="#08B962"></stop>
+        <stop offset="1" stop-color="#08B962" stop-opacity="0"></stop>
+      </linearGradient>
+      <linearGradient gradientUnits="userSpaceOnUse" id="grad-gemini-1" x1="8" x2="11.5" y1="5.5" y2="11">
+        <stop stop-color="#F94543"></stop>
+        <stop offset="1" stop-color="#F94543" stop-opacity="0"></stop>
+      </linearGradient>
+      <linearGradient gradientUnits="userSpaceOnUse" id="grad-gemini-2" x1="3.5" x2="17.5" y1="13.5" y2="12">
+        <stop stop-color="#FABC12"></stop>
+        <stop offset=".46" stop-color="#FABC12" stop-opacity="0"></stop>
+      </linearGradient>
+
+      <!-- Meta -->
+      <linearGradient id="grad-meta-0" x1="75.897%" x2="26.312%" y1="89.199%" y2="12.194%">
+        <stop offset=".06%" stop-color="#0867DF"></stop>
+        <stop offset="45.39%" stop-color="#0668E1"></stop>
+        <stop offset="85.91%" stop-color="#0064E0"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-1" x1="21.67%" x2="97.068%" y1="75.874%" y2="23.985%">
+        <stop offset="13.23%" stop-color="#0064DF"></stop>
+        <stop offset="99.88%" stop-color="#0064E0"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-2" x1="38.263%" x2="60.895%" y1="89.127%" y2="16.131%">
+        <stop offset="1.47%" stop-color="#0072EC"></stop>
+        <stop offset="68.81%" stop-color="#0064DF"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-3" x1="47.032%" x2="52.15%" y1="90.19%" y2="15.745%">
+        <stop offset="7.31%" stop-color="#007CF6"></stop>
+        <stop offset="99.43%" stop-color="#0072EC"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-4" x1="52.155%" x2="47.591%" y1="58.301%" y2="37.004%">
+        <stop offset="7.31%" stop-color="#007FF9"></stop>
+        <stop offset="100%" stop-color="#007CF6"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-5" x1="37.689%" x2="61.961%" y1="12.502%" y2="63.624%">
+        <stop offset="7.31%" stop-color="#007FF9"></stop>
+        <stop offset="100%" stop-color="#0082FB"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-6" x1="34.808%" x2="62.313%" y1="68.859%" y2="23.174%">
+        <stop offset="27.99%" stop-color="#007FF8"></stop>
+        <stop offset="91.41%" stop-color="#0082FB"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-7" x1="43.762%" x2="57.602%" y1="6.235%" y2="98.514%">
+        <stop offset="0%" stop-color="#0082FB"></stop>
+        <stop offset="99.95%" stop-color="#0081FA"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-8" x1="60.055%" x2="39.88%" y1="4.661%" y2="69.077%">
+        <stop offset="6.19%" stop-color="#0081FA"></stop>
+        <stop offset="100%" stop-color="#0080F9"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-9" x1="30.282%" x2="61.081%" y1="59.32%" y2="33.244%">
+        <stop offset="0%" stop-color="#027AF3"></stop>
+        <stop offset="100%" stop-color="#0080F9"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-10" x1="20.433%" x2="82.112%" y1="50.001%" y2="50.001%">
+        <stop offset="0%" stop-color="#0377EF"></stop>
+        <stop offset="99.94%" stop-color="#0279F1"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-11" x1="40.303%" x2="72.394%" y1="35.298%" y2="57.811%">
+        <stop offset=".19%" stop-color="#0471E9"></stop>
+        <stop offset="100%" stop-color="#0377EF"></stop>
+      </linearGradient>
+      <linearGradient id="grad-meta-12" x1="32.254%" x2="68.003%" y1="19.719%" y2="84.908%">
+        <stop offset="27.65%" stop-color="#0867DF"></stop>
+        <stop offset="100%" stop-color="#0471E9"></stop>
+      </linearGradient>
+
+      <!-- MiniMax -->
+      <linearGradient id="grad-minimax-0" y1="205.85" x2="490.16" y2="205.85" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#e4177f"></stop>
+        <stop offset="0.5" stop-color="#e73562"></stop>
+        <stop offset="1" stop-color="#e94e4a"></stop>
+      </linearGradient>
+
+      <!-- Wenxin -->
+      <linearGradient id="grad-wenxin-0" x1="9.155%" x2="90.531%" y1="75.177%" y2="25.028%">
+        <stop offset="0%" stop-color="#0A51C3"></stop>
+        <stop offset="100%" stop-color="#23A4FB"></stop>
+      </linearGradient>
+    </defs>
+
+    <!-- 1. Default (Prism Core) -->
+    <symbol id="vendor-default" viewBox="0 0 24 24">
+      <path fill="currentColor" opacity="0.14" d="M12 2.45 19.8 6.95 12 11.45 4.2 6.95Z"></path>
+      <path fill="currentColor" opacity="0.08" d="M12 11.45 19.8 6.95 19.8 16.05 12 20.55Z"></path>
+      <path fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" d="M20.5 15.8V8.2a2 2 0 0 0-1-1.73l-6.5-3.75a2 2 0 0 0-2 0L4.5 6.47a2 2 0 0 0-1 1.73v7.6a2 2 0 0 0 1 1.73l6.5 3.75a2 2 0 0 0 2 0l6.5-3.75a2 2 0 0 0 1-1.73Z"></path>
+      <path fill="currentColor" d="M12 7.1C12.42 9.65 14.35 11.58 16.9 12C14.35 12.42 12.42 14.35 12 16.9C11.58 14.35 9.65 12.42 7.1 12C9.65 11.58 11.58 9.65 12 7.1Z"></path>
+    </symbol>
+
+    <!-- 2. OpenAI -->
+    <symbol id="vendor-openai" viewBox="0 0 24 24">
+      <path fill="currentColor" fill-rule="evenodd" d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"></path>
+    </symbol>
+
+    <!-- 3. Anthropic (Claude) -->
+    <symbol id="vendor-anthropic" viewBox="0 0 24 24">
+      <path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757" fill-rule="nonzero"></path>
+    </symbol>
+
+    <!-- 4. Gemini -->
+    <symbol id="vendor-gemini" viewBox="0 0 24 24">
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="#3186FF"></path>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#grad-gemini-0)"></path>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#grad-gemini-1)"></path>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#grad-gemini-2)"></path>
+    </symbol>
+
+    <!-- 5. Grok -->
+    <symbol id="vendor-grok" viewBox="0 0 24 24">
+      <path fill="currentColor" fill-rule="evenodd" d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"></path>
+    </symbol>
+
+    <!-- 6. Meta -->
+    <symbol id="vendor-meta" viewBox="0 0 24 24">
+      <path d="M6.897 4h-.024l-.031 2.615h.022c1.715 0 3.046 1.357 5.94 6.246l.175.297.012.02 1.62-2.438-.012-.019a48.763 48.763 0 00-1.098-1.716 28.01 28.01 0 00-1.175-1.629C10.413 4.932 8.812 4 6.896 4z" fill="url(#grad-meta-0)"></path>
+      <path d="M6.873 4C4.95 4.01 3.247 5.258 2.02 7.17a4.352 4.352 0 00-.01.017l2.254 1.231.011-.017c.718-1.083 1.61-1.774 2.568-1.785h.021L6.896 4h-.023z" fill="url(#grad-meta-1)"></path>
+      <path d="M2.019 7.17l-.011.017C1.2 8.447.598 9.995.274 11.664l-.005.022 2.534.6.004-.022c.27-1.467.786-2.828 1.456-3.845l.011-.017L2.02 7.17z" fill="url(#grad-meta-2)"></path>
+      <path d="M2.807 12.264l-2.533-.6-.005.022c-.177.918-.267 1.851-.269 2.786v.023l2.598.233v-.023a12.591 12.591 0 01.21-2.44z" fill="url(#grad-meta-3)"></path>
+      <path d="M2.677 15.537a5.462 5.462 0 01-.079-.813v-.022L0 14.468v.024a8.89 8.89 0 00.146 1.652l2.535-.585a4.106 4.106 0 01-.004-.022z" fill="url(#grad-meta-4)"></path>
+      <path d="M3.27 16.89c-.284-.31-.484-.756-.589-1.328l-.004-.021-2.535.585.004.021c.192 1.01.568 1.85 1.106 2.487l.014.017 2.018-1.745a2.106 2.106 0 01-.015-.016z" fill="url(#grad-meta-5)"></path>
+      <path d="M10.78 9.654c-1.528 2.35-2.454 3.825-2.454 3.825-2.035 3.2-2.739 3.917-3.871 3.917a1.545 1.545 0 01-1.186-.508l-2.017 1.744.014.017C2.01 19.518 3.058 20 4.356 20c1.963 0 3.374-.928 5.884-5.33l1.766-3.13a41.283 41.283 0 00-1.227-1.886z" fill="#0082FB"></path>
+      <path d="M13.502 5.946l-.016.016c-.4.43-.786.908-1.16 1.416.378.483.768 1.024 1.175 1.63.48-.743.928-1.345 1.367-1.807l.016-.016-1.382-1.24z" fill="url(#grad-meta-6)"></path>
+      <path d="M20.918 5.713C19.853 4.633 18.583 4 17.225 4c-1.432 0-2.637.787-3.723 1.944l-.016.016 1.382 1.24.016-.017c.715-.747 1.408-1.12 2.176-1.12.826 0 1.6.39 2.27 1.075l.015.016 1.589-1.425-.016-.016z" fill="#0082FB"></path>
+      <path d="M23.998 14.125c-.06-3.467-1.27-6.566-3.064-8.396l-.016-.016-1.588 1.424.015.016c1.35 1.392 2.277 3.98 2.361 6.971v.023h2.292v-.022z" fill="url(#grad-meta-7)"></path>
+      <path d="M23.998 14.15v-.023h-2.292v.022c.004.14.006.282.006.424 0 .815-.121 1.474-.368 1.95l-.011.022 1.708 1.782.013-.02c.62-.96.946-2.293.946-3.91 0-.083 0-.165-.002-.247z" fill="url(#grad-meta-8)"></path>
+      <path d="M21.344 16.52l-.011.02c-.214.402-.519.67-.917.787l.778 2.462a3.493 3.493 0 00.438-.182 3.558 3.558 0 001.366-1.218l.044-.065.012-.02-1.71-1.784z" fill="url(#grad-meta-9)"></path>
+      <path d="M19.92 17.393c-.262 0-.492-.039-.718-.14l-.798 2.522c.449.153.927.222 1.46.222.492 0 .943-.073 1.352-.215l-.78-2.462c-.167.05-.341.075-.517.073z" fill="url(#grad-meta-10)"></path>
+      <path d="M18.323 16.534l-.014-.017-1.836 1.914.016.017c.637.682 1.246 1.105 1.937 1.337l.797-2.52c-.291-.125-.573-.353-.9-.731z" fill="url(#grad-meta-11)"></path>
+      <path d="M18.309 16.515c-.55-.642-1.232-1.712-2.303-3.44l-1.396-2.336-.011-.02-1.62 2.438.012.02.989 1.668c.959 1.61 1.74 2.774 2.493 3.585l.016.016 1.834-1.914a2.353 2.353 0 01-.014-.017z" fill="url(#grad-meta-12)"></path>
+    </symbol>
+
+    <!-- 7. Mistral -->
+    <symbol id="vendor-mistral" viewBox="0 0 24 24">
+      <path d="M3.428 3.4h3.429v3.428H3.428V3.4zm13.714 0h3.43v3.428h-3.43V3.4z" fill="#FFD700"></path>
+      <path d="M3.428 6.828h6.857v3.429H3.429V6.828zm10.286 0h6.857v3.429h-6.857V6.828z" fill="#FFAF00"></path>
+      <path d="M3.428 10.258h17.144v3.428H3.428v-3.428z" fill="#FF8205"></path>
+      <path d="M3.428 13.686h3.429v3.428H3.428v-3.428zm6.858 0h3.429v3.428h-3.429v-3.428zm6.856 0h3.43v3.428h-3.43v-3.428z" fill="#FA500F"></path>
+      <path d="M0 17.114h10.286v3.429H0v-3.429zm13.714 0H24v3.429H13.714v-3.429z" fill="#E10500"></path>
+    </symbol>
+
+    <!-- 8. Cohere -->
+    <symbol id="vendor-cohere" viewBox="0 0 24 24">
+      <path clip-rule="evenodd" d="M8.128 14.099c.592 0 1.77-.033 3.398-.703 1.897-.781 5.672-2.2 8.395-3.656 1.905-1.018 2.74-2.366 2.74-4.18A4.56 4.56 0 0018.1 1H7.549A6.55 6.55 0 001 7.55c0 3.617 2.745 6.549 7.128 6.549z" fill="#39594D" fill-rule="evenodd"></path>
+      <path clip-rule="evenodd" d="M9.912 18.61a4.387 4.387 0 012.705-4.052l3.323-1.38c3.361-1.394 7.06 1.076 7.06 4.715a5.104 5.104 0 01-5.105 5.104l-3.597-.001a4.386 4.386 0 01-4.386-4.387z" fill="#D18EE2" fill-rule="evenodd"></path>
+      <path d="M4.776 14.962A3.775 3.775 0 001 18.738v.489a3.776 3.776 0 007.551 0v-.49a3.775 3.775 0 00-3.775-3.775z" fill="#FF7759"></path>
+    </symbol>
+
+    <!-- 9. DeepSeek -->
+    <symbol id="vendor-deepseek" viewBox="0 0 56.2 41.3594">
+      <path d="M55.6128 3.47119C55.0175 3.17944 54.7611 3.73535 54.413 4.01782C54.2939 4.10889 54.1932 4.22729 54.0924 4.33667C53.2223 5.26587 52.2057 5.87646 50.8776 5.80347C48.9359 5.69409 47.2781 6.30469 45.8126 7.78979C45.5012 5.9585 44.4663 4.86499 42.8909 4.16357C42.0667 3.79907 41.2332 3.43457 40.6561 2.64185C40.2532 2.07715 40.1432 1.44849 39.9418 0.828857C39.8135 0.455322 39.6853 0.0725098 39.2548 0.00878906C38.7877 -0.0639648 38.6045 0.327637 38.4213 0.655762C37.6886 1.99512 37.4047 3.47119 37.4321 4.96533C37.4962 8.32739 38.9159 11.0059 41.7369 12.9102C42.0575 13.1289 42.1399 13.3474 42.0392 13.6665C41.8468 14.3225 41.6178 14.9602 41.4164 15.6162C41.2881 16.0354 41.0957 16.1265 40.647 15.9441C39.0991 15.2974 37.7618 14.3406 36.5803 13.1836C34.5745 11.2429 32.761 9.10181 30.4988 7.42529C29.9675 7.03345 29.4363 6.66919 28.8867 6.32275C26.5786 4.08154 29.189 2.24097 29.7935 2.02246C30.4254 1.79468 30.0133 1.01099 27.9708 1.02026C25.9283 1.0293 24.0599 1.71265 21.6786 2.62378C21.3306 2.7605 20.9641 2.8606 20.5886 2.94263C18.4271 2.53271 16.1831 2.44141 13.8384 2.70581C9.42371 3.19775 5.89758 5.28418 3.30554 8.84668C0.191406 13.1289 -0.54126 17.9941 0.356323 23.0691C1.29968 28.4172 4.02905 32.8452 8.22388 36.3076C12.5745 39.8972 17.5845 41.6558 23.2997 41.3186C26.771 41.1182 30.6361 40.6536 34.9958 36.9636C36.0948 37.5103 37.2489 37.7288 39.1632 37.8928C40.6378 38.0295 42.0575 37.8201 43.1565 37.5923C44.8784 37.2278 44.7594 35.6333 44.1366 35.3418C39.09 32.9912 40.1981 33.9478 39.1907 33.1733C41.7552 30.1394 45.6204 26.9868 47.1316 16.7732C47.2506 15.9624 47.1499 15.4521 47.1316 14.7961C47.1224 14.3953 47.214 14.2405 47.672 14.1948C48.9359 14.0491 50.1632 13.7029 51.2898 13.0833C54.5596 11.2976 55.8784 8.36377 56.1898 4.84692C56.2357 4.30933 56.1807 3.75342 55.6128 3.47119ZM27.119 35.123C22.2281 31.2783 19.856 30.0117 18.8759 30.0664C17.96 30.1211 18.1249 31.1689 18.3263 31.8523C18.537 32.5264 18.8118 32.9912 19.1964 33.5833C19.462 33.9751 19.6453 34.5581 18.9309 34.9956C17.3555 35.9705 14.6169 34.6675 14.4886 34.6038C11.3014 32.7268 8.63611 30.2485 6.75842 26.8594C4.94495 23.5974 3.89172 20.0989 3.71765 16.3633C3.67188 15.4614 3.9375 15.1423 4.83508 14.9785C6.0166 14.7598 7.23474 14.7141 8.41626 14.8872C13.408 15.6162 17.6577 17.8484 21.2206 21.3835C23.2539 23.397 24.7926 25.8025 26.3772 28.1531C28.0624 30.6494 29.8759 33.0276 32.184 34.9773C32.9991 35.6606 33.6494 36.1799 34.2722 36.5627C32.3947 36.7722 29.2622 36.8179 27.119 35.123ZM29.4637 20.0442C29.4637 19.6433 29.7843 19.3245 30.1874 19.3245C30.2789 19.3245 30.3613 19.3425 30.4346 19.3699C30.5354 19.4065 30.627 19.4612 30.7002 19.543C30.8285 19.6707 30.9017 19.8528 30.9017 20.0442C30.9017 20.4451 30.5812 20.7639 30.1782 20.7639C29.7751 20.7639 29.4637 20.4451 29.4637 20.0442ZM36.7452 23.7798C36.2781 23.9712 35.811 24.135 35.3622 24.1533C34.6661 24.1897 33.9059 23.9072 33.4938 23.561C32.8527 23.0234 32.3947 22.7229 32.2023 21.7844C32.1199 21.3835 32.1656 20.7639 32.239 20.4087C32.4038 19.6433 32.2206 19.1514 31.6803 18.7048C31.2406 18.3403 30.6819 18.2402 30.0682 18.2402C29.8392 18.2402 29.6287 18.1399 29.4729 18.0579C29.2164 17.9304 29.0059 17.6116 29.2073 17.2197C29.2714 17.0923 29.5829 16.7825 29.6561 16.7278C30.4896 16.2539 31.4513 16.4089 32.3397 16.7642C33.1641 17.1013 33.7869 17.7209 34.6844 18.5955C35.6003 19.6523 35.7651 19.9441 36.2872 20.7366C36.6995 21.3562 37.075 21.9939 37.3314 22.7229C37.4871 23.1785 37.2856 23.552 36.7452 23.7798Z" fill="#4D6BFE"></path>
+    </symbol>
+
+    <!-- 10. Qwen -->
+    <symbol id="vendor-qwen" viewBox="0 0 24 24">
+      <path d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z" fill="#082dff"></path>
+    </symbol>
+
+    <!-- 11. Zhipu -->
+    <symbol id="vendor-zhipu" viewBox="0 0 24 24">
+      <path d="M11.991 23.503a.24.24 0 00-.244.248.24.24 0 00.244.249.24.24 0 00.245-.249.24.24 0 00-.22-.247l-.025-.001zM9.671 5.365a1.697 1.697 0 011.099 2.132l-.071.172-.016.04-.018.054c-.07.16-.104.32-.104.498-.035.71.47 1.279 1.186 1.314h.366c1.309.053 2.338 1.173 2.286 2.523-.052 1.332-1.152 2.38-2.478 2.327h-.174c-.715.018-1.274.64-1.239 1.368 0 .124.018.23.053.337.209.373.54.658.96.8.75.23 1.517-.125 1.9-.782l.018-.035c.402-.64 1.17-.96 1.92-.711.854.284 1.378 1.226 1.099 2.167a1.661 1.661 0 01-2.077 1.102 1.711 1.711 0 01-.907-.711l-.017-.035c-.2-.323-.463-.58-.851-.711l-.056-.018a1.646 1.646 0 00-1.954.746 1.66 1.66 0 01-1.065.764 1.677 1.677 0 01-1.989-1.279c-.209-.906.332-1.83 1.257-2.043a1.51 1.51 0 01.296-.035h.018c.68-.071 1.151-.622 1.116-1.333a1.307 1.307 0 00-.227-.693 2.515 2.515 0 01-.366-1.403 2.39 2.39 0 01.366-1.208c.14-.195.21-.444.227-.693.018-.71-.506-1.261-1.186-1.332l-.07-.018a1.43 1.43 0 01-.299-.07l-.05-.019a1.7 1.7 0 01-1.047-2.114 1.68 1.68 0 012.094-1.101zm-5.575 10.11c.26-.264.639-.367.994-.27.355.096.633.379.728.74.095.362-.007.748-.267 1.013-.402.41-1.053.41-1.455 0a1.062 1.062 0 010-1.482zm14.845-.294c.359-.09.738.024.992.297.254.274.344.665.237 1.025-.107.36-.396.634-.756.718-.551.128-1.1-.22-1.23-.781a1.05 1.05 0 01.757-1.26zm-.064-4.39c.314.32.49.753.49 1.206 0 .452-.176.886-.49 1.206-.315.32-.74.5-1.185.5-.444 0-.87-.18-1.184-.5a1.727 1.727 0 010-2.412 1.654 1.654 0 012.369 0zm-11.243.163c.364.484.447 1.128.218 1.691a1.665 1.665 0 01-2.188.923c-.855-.36-1.26-1.358-.907-2.228a1.68 1.68 0 011.33-1.038c.593-.08 1.183.169 1.547.652zm11.545-4.221c.368 0 .708.2.892.524.184.324.184.724 0 1.048a1.026 1.026 0 01-.892.524c-.568 0-1.03-.47-1.03-1.048 0-.579.462-1.048 1.03-1.048zm-14.358 0c.368 0 .707.2.891.524.184.324.184.724 0 1.048a1.026 1.026 0 01-.891.524c-.569 0-1.03-.47-1.03-1.048 0-.579.461-1.048 1.03-1.048zm10.031-1.475c.925 0 1.675.764 1.675 1.706s-.75 1.705-1.675 1.705-1.674-.763-1.674-1.705c0-.942.75-1.706 1.674-1.706zm-2.626-.684c.362-.082.653-.356.761-.718a1.062 1.062 0 00-.238-1.028 1.017 1.017 0 00-.996-.294c-.547.14-.881.7-.752 1.257.13.558.675.907 1.225.783zm0 16.876c.359-.087.644-.36.75-.72a1.062 1.062 0 00-.237-1.019 1.018 1.018 0 00-.985-.301 1.037 1.037 0 00-.762.717c-.108.361-.017.754.239 1.028.245.263.606.377.953.305l.043-.01zM17.19 3.5a.631.631 0 00.628-.64c0-.355-.279-.64-.628-.64a.631.631 0 00-.628.64c0 .355.28.64.628.64zm-10.38 0a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64a.631.631 0 00-.628.64c0 .355.279.64.628.64zm-5.182 7.852a.631.631 0 00-.628.64c0 .354.28.639.628.639a.63.63 0 00.627-.606l.001-.034a.62.62 0 00-.628-.64zm5.182 9.13a.631.631 0 00-.628.64c0 .355.279.64.628.64a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64zm10.38.018a.631.631 0 00-.628.64c0 .355.28.64.628.64a.631.631 0 00.628-.64c0-.355-.279-.64-.628-.64zm5.182-9.148a.631.631 0 00-.628.64c0 .354.279.639.628.639a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64zm-.384-4.992a.24.24 0 00.244-.249.24.24 0 00-.244-.249.24.24 0 00-.244.249c0 .142.122.249.244.249zM11.991.497a.24.24 0 00.245-.248A.24.24 0 0011.99 0a.24.24 0 00-.244.249c0 .133.108.236.223.247l.021.001zM2.011 6.36a.24.24 0 00.245-.249.24.24 0 00-.244-.249.24.24 0 00-.244.249.24.24 0 00.244.249zm0 11.263a.24.24 0 00-.243.248.24.24 0 00.244.249.24.24 0 00.244-.249.252.252 0 00-.244-.248zm19.995-.018a.24.24 0 00-.245.248.24.24 0 00.245.25.24.24 0 00.244-.25.252.252 0 00-.244-.248z" fill="#3859FF" fill-rule="nonzero"></path>
+    </symbol>
+
+    <!-- 12. Kimi (adapt black stroke to currentColor for dark mode) -->
+    <symbol id="vendor-kimi" viewBox="0 0 24 25">
+      <path d="M21.7202 0.939941C22.9502 0.939941 23.9502 1.93994 23.9502 3.16994C23.9502 4.39994 22.9502 5.39994 21.7202 5.39994H19.7502C19.6002 5.39994 19.4902 5.27994 19.4902 5.13994V3.16994C19.4902 1.93994 20.4902 0.939941 21.7202 0.939941Z" fill="#1783FF"></path>
+      <path d="M9.39 13.9501L17.82 5.59012C17.98 5.43012 17.89 5.12012 17.68 5.12012H13.14C13.14 5.12012 13.04 5.14012 13 5.18012L3.92 14.1901C3.78 14.3301 3.57 14.2101 3.57 13.9801V5.39012C3.57 5.24012 3.47 5.12012 3.35 5.12012H0.219999C0.0999993 5.12012 0 5.24012 0 5.39012V23.9201C0 24.0701 0.0999993 24.1901 0.219999 24.1901H3.35C3.47 24.1901 3.57 24.0701 3.57 23.9201V20.1401C3.57 20.0601 3.6 19.9801 3.65 19.9301L6.47 17.1401C6.54 17.0701 6.63 17.0601 6.71 17.1101L14.24 22.6501C15.47 23.4801 16.85 23.9901 18.25 24.1401C18.37 24.1501 18.48 24.0301 18.48 23.8701V20.3101C18.48 20.1701 18.4 20.0601 18.29 20.0501C17.47 19.9201 16.66 19.6001 15.94 19.1101L9.42 14.3901C9.28 14.3001 9.27 14.0701 9.39 13.9501Z" fill="currentColor"></path>
+    </symbol>
+
+    <!-- 13. MiniMax -->
+    <symbol id="vendor-minimax" viewBox="0 0 490.16 411.7">
+      <path fill="url(#grad-minimax-0)" d="M233.45,40.81a17.55,17.55,0,1,0-35.1,0V331.56a40.82,40.82,0,0,1-81.63,0V145a17.55,17.55,0,1,0-35.09,0v79.06a40.82,40.82,0,0,1-81.63,0V195.42a11.63,11.63,0,0,1,23.26,0v28.66a17.55,17.55,0,0,0,35.1,0V145A40.82,40.82,0,0,1,140,145V331.56a17.55,17.55,0,0,0,35.1,0V217.5h0V40.81a40.81,40.81,0,1,1,81.62,0V281.56a11.63,11.63,0,1,1-23.26,0Zm215.9,63.4A40.86,40.86,0,0,0,408.53,145V300.85a17.55,17.55,0,0,1-35.09,0v-260a40.82,40.82,0,0,0-81.63,0V370.89a17.55,17.55,0,0,1-35.1,0V330a11.63,11.63,0,1,0-23.26,0v40.86a40.81,40.81,0,0,0,81.62,0V40.81a17.55,17.55,0,0,1,35.1,0v260a40.82,40.82,0,0,0,81.63,0V145a17.55,17.55,0,1,1,35.1,0V281.56a11.63,11.63,0,0,0,23.26,0V145A40.85,40.85,0,0,0,449.35,104.21Z"></path>
+    </symbol>
+
+    <!-- 14. Doubao -->
+    <symbol id="vendor-doubao" viewBox="0 0 24 24">
+      <path d="M5.31 15.756c.172-3.75 1.883-5.999 2.549-6.739-3.26 2.058-5.425 5.658-6.358 8.308v1.12C1.501 21.513 4.226 24 7.59 24a6.59 6.59 0 002.2-.375c.353-.12.7-.248 1.039-.378.913-.899 1.65-1.91 2.243-2.992-4.877 2.431-7.974.072-7.763-4.5l.002.001z" fill="#1E37FC"></path>
+      <path d="M22.57 10.283c-1.212-.901-4.109-2.404-7.397-2.8.295 3.792.093 8.766-2.1 12.773a12.782 12.782 0 01-2.244 2.992c3.764-1.448 6.746-3.457 8.596-5.219 2.82-2.683 3.353-5.178 3.361-6.66a2.737 2.737 0 00-.216-1.084v-.002z" fill="#37E1BE"></path>
+      <path d="M14.303 1.867C12.955.7 11.248 0 9.39 0 7.532 0 5.883.677 4.545 1.807 2.791 3.29 1.627 5.557 1.5 8.125v9.201c.932-2.65 3.097-6.25 6.357-8.307.5-.318 1.025-.595 1.569-.829 1.883-.801 3.878-.932 5.746-.706-.222-2.83-.718-5.002-.87-5.617h.001z" fill="#A569FF"></path>
+      <path d="M17.305 4.961a199.47 199.47 0 01-1.08-1.094c-.202-.213-.398-.419-.586-.622l-1.333-1.378c.151.615.648 2.786.869 5.617 3.288.395 6.185 1.898 7.396 2.8-1.306-1.275-3.475-3.487-5.266-5.323z" fill="#1E37FC"></path>
+    </symbol>
+
+    <!-- 15. Hunyuan -->
+    <symbol id="vendor-hunyuan" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" fill="#0055E9" r="12"></circle>
+      <path d="M12 0c.518 0 1.028.033 1.528.096A6.188 6.188 0 0112.12 12.28l-.12.001c-2.99 0-5.242 2.179-5.554 5.11-.223 2.086.353 4.412 2.242 6.146C3.672 22.1 0 17.479 0 12 0 5.373 5.373 0 12 0z" fill="#A8DFF5"></path>
+      <path d="M5.286 5a2.438 2.438 0 01.682 3.38c-3.962 5.966-3.215 10.743 2.648 15.136C3.636 22.056 0 17.452 0 12c0-1.787.39-3.482 1.09-5.006.253-.435.525-.872.817-1.311A2.438 2.438 0 015.286 5z" fill="#0055E9"></path>
+      <path d="M12.98.04c.272.021.543.053.81.093.583.106 1.117.254 1.538.44 6.638 2.927 8.07 10.052 1.748 15.642a4.125 4.125 0 01-5.822-.358c-1.51-1.706-1.3-4.184.357-5.822.858-.848 3.108-1.223 4.045-2.441 1.257-1.634 2.122-6.009-2.523-7.506L12.98.039z" fill="#00BCFF"></path>
+      <path d="M13.528.096A6.187 6.187 0 0112 12.281a5.75 5.75 0 00-1.71.255c.147-.905.595-1.784 1.321-2.501.858-.848 3.108-1.223 4.045-2.441 1.27-1.651 2.14-6.104-2.676-7.554.184.014.367.033.548.056z" fill="#ECECEE"></path>
+    </symbol>
+
+    <!-- 16. Wenxin -->
+    <symbol id="vendor-wenxin" viewBox="0 0 24 24">
+      <path d="M11.32 1.176a1.4 1.4 0 011.36 0l8.64 4.843c.421.234.68.67.68 1.141v9.68c0 .472-.259.908-.68 1.143l-8.64 4.84a1.4 1.4 0 01-1.36 0l-8.64-4.84A1.31 1.31 0 012 16.84V7.159c0-.471.259-.907.68-1.142l8.64-4.84zm7.42 13.839V8.227L12.002 12 12 19.551l6.059-3.394a1.31 1.31 0 00.68-1.142zM12.68 4.833a1.393 1.393 0 00-1.36 0L5.944 7.846c-.421.235-.68.67-.68 1.142v6.027c0 .47.259.905.68 1.142l2.795 1.566V11.09a1.546 1.546 0 00.221.79 1.527 1.527 0 01-.216-.834l.004-.094.02-.15.018-.084.017-.062.039-.117.062-.142.035-.065.081-.13.094-.122.084-.091.08-.075.125-.1.071-.048.134-.076 5.87-3.29-2.796-1.566z" fill="url(#grad-wenxin-0)"></path>
+      <path d="M12 11.088c0-.875-.73-1.584-1.631-1.584a1.66 1.66 0 00-.855.237c-.027.016-.055.033-.08.05a2.361 2.361 0 00-.123.093c-.022.02-.045.038-.066.059l-.048.045-.063.067c-.014.016-.028.031-.04.048a2.303 2.303 0 00-.094.125l-.042.069a1.7 1.7 0 00-.07.13l-.036.081a.764.764 0 00-.022.06c-.01.03-.02.058-.028.087l-.017.062a.883.883 0 00-.03.16c-.002.025-.007.05-.008.074a1.527 1.527 0 00.213.929c.302.508.85.792 1.414.792.277 0 .558-.068.814-.212l.815-.457v-.914L12 11.088z" fill="#012F8D"></path>
+    </symbol>
+  </svg>
+
+  <!-- ========================================================================
+       Top Bar
+       ======================================================================== -->
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>Eidos · 自定义模型图标选择器设计稿</h1>
+      <span class="topbar-tag">15 模型厂商 SVG + 默认</span>
+    </div>
+    <div class="seg" role="group" aria-label="主题切换">
+      <button type="button" data-theme-btn="light" aria-pressed="true">浅色</button>
+      <button type="button" data-theme-btn="dark" aria-pressed="false">深色</button>
+    </div>
+  </header>
+
+  <!-- ========================================================================
+       Main Workbench
+       ======================================================================== -->
+  <main class="workbench">
+    <!-- Left: Authentic Eidos Add Model Modal -->
+    <section class="modal-dialog model-dialog--custom" aria-labelledby="model-dialog-title">
+      <div class="modal-header">
+        <h3 id="model-dialog-title">添加模型</h3>
+      </div>
+
+      <div class="modal-body model-dialog-fields">
+        <label>
+          <span>提供商</span>
+          <div class="model-select-control model-select-control--with-prefix">
+            <span class="model-select-control__prefix" aria-hidden="true">
+              <svg class="vendor-icon" width="18" height="18"><use href="#vendor-default"></use></svg>
+            </span>
+            <select aria-label="提供商">
+              <option value="custom" selected>自定义（OpenAI 兼容）</option>
+              <option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="deepseek">深度求索</option>
+            </select>
+            <span class="model-select-control__chevron" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </div>
+        </label>
+
+        <div class="custom-model-grid">
+          <label>
+            <span>提供商 ID <small class="custom-model-required" aria-hidden="true">*</small></span>
+            <input type="text" value="openrouter" placeholder="my-provider" spellcheck="false" autocomplete="off">
+          </label>
+          <label>
+            <span>提供商名称 <small class="custom-model-required" aria-hidden="true">*</small></span>
+            <input id="input-provider-name" type="text" value="OpenRouter" placeholder="my-provider" autocomplete="off">
+          </label>
+        </div>
+
+        <div class="custom-model-grid custom-model-endpoint-row">
+          <label>
+            <span>接口地址 <small class="custom-model-required" aria-hidden="true">*</small></span>
+            <input type="url" value="https://openrouter.ai/api/v1" placeholder="https://api.example.com/v1" spellcheck="false">
+          </label>
+          <label>
+            <span>接口协议</span>
+            <div class="model-select-control">
+              <select aria-label="接口协议">
+                <option value="chat_completions" selected>Chat Completions</option>
+                <option value="openai_responses">Responses</option>
+              </select>
+              <span class="model-select-control__chevron" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+          </label>
+        </div>
+
+        <div class="custom-model-key-row">
+          <label>
+            <span>API Key</span>
+            <div class="custom-model-secret-input">
+              <input id="input-api-key" type="password" value="sk-or-v1-demo-key" autocomplete="off" spellcheck="false">
+              <button id="toggle-key-btn" type="button" class="custom-model-secret-toggle" aria-label="显示 API Key" aria-pressed="false">
+                <svg id="eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
+          </label>
+          <button type="button" class="btn btn--secondary">测试连接</button>
+        </div>
+
+        <div class="custom-model-section-heading">
+          <strong>模型设置</strong>
+        </div>
+
+        <label>
+          <span>模型 ID <small class="custom-model-required" aria-hidden="true">*</small></span>
+          <input type="text" value="anthropic/claude-sonnet-4" placeholder="选择模型，或手动输入 model-id" spellcheck="false">
+        </label>
+
+        <!-- NEW: Compact Icon Selector + Display Name -->
+        <div class="custom-model-identity-row">
+          <div class="custom-model-field">
+            <span>图标</span>
+            <button
+              id="icon-picker-trigger"
+              type="button"
+              class="icon-picker-trigger"
+              popovertarget="icon-picker-popover"
+              aria-label="选择模型图标"
+              aria-expanded="false"
+            >
+              <svg class="vendor-icon icon-picker-trigger__icon" aria-hidden="true">
+                <use id="trigger-icon-use" href="#vendor-anthropic"></use>
+              </svg>
+              <svg class="icon-picker-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"/>
+              </svg>
+            </button>
+          </div>
+
+          <label>
+            <span>展示名 <small class="custom-model-required" aria-hidden="true">*</small></span>
+            <input id="input-display-name" type="text" value="Claude Sonnet 4" placeholder="模型在 Eidos 中显示的名称" autocomplete="off">
+          </label>
+        </div>
+
+        <div class="custom-model-grid">
+          <label>
+            <span>上下文窗口</span>
+            <div class="custom-model-token-control">
+              <input type="text" placeholder="默认 128K" value="">
+              <span class="custom-model-token-arrow" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+          </label>
+          <label>
+            <span>最大输出</span>
+            <div class="custom-model-token-control">
+              <input type="text" placeholder="默认 8K" value="">
+              <span class="custom-model-token-arrow" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+          </label>
+        </div>
+
+        <!-- UPDATED: Tool-call checkbox removed -->
+        <div class="custom-model-capabilities">
+          <span>输入类型</span>
+          <div>
+            <label class="custom-model-check">
+              <input type="checkbox" checked disabled>文本
+            </label>
+            <label class="custom-model-check">
+              <input type="checkbox">图像
+            </label>
+          </div>
+        </div>
+
+        <div class="custom-model-reasoning">
+          <div class="custom-model-section-heading">
+            <strong>思考设置</strong>
+          </div>
+          <fieldset>
+            <legend>支持的思考强度</legend>
+            <div class="custom-model-efforts">
+              <label class="custom-model-check"><input type="checkbox">关闭</label>
+              <label class="custom-model-check"><input type="checkbox">极低</label>
+              <label class="custom-model-check"><input type="checkbox">低</label>
+              <label class="custom-model-check"><input type="checkbox">中</label>
+              <label class="custom-model-check"><input type="checkbox">高</label>
+              <label class="custom-model-check"><input type="checkbox">最高</label>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn--ghost">取消</button>
+        <button type="button" class="btn btn--primary">保存</button>
+      </div>
+    </section>
+
+    <!-- Popover: Compact 4x4 Vendor Icon Picker -->
+    <div id="icon-picker-popover" popover="auto" class="icon-popover" aria-label="选择模型厂商图标">
+      <div id="icon-grid" class="icon-grid" role="group" aria-label="常见模型厂商图标"></div>
+    </div>
+
+    <!-- Right: Live Preview & SVG Catalog -->
+    <aside class="side-panel">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">生效位置预览</h2>
+          <span class="card-meta" id="preview-vendor-badge">Claude</span>
+        </div>
+
+        <div class="preview-block">
+          <p class="preview-caption">设置页 · 已保存模型列表</p>
+          <div class="saved-model-preview">
+            <div class="saved-model-left">
+              <svg class="vendor-icon" aria-hidden="true">
+                <use id="preview-row-icon" href="#vendor-anthropic"></use>
+              </svg>
+              <div class="saved-model-copy">
+                <strong id="preview-row-name">Claude Sonnet 4</strong>
+                <span id="preview-row-provider">OpenRouter</span>
+              </div>
+            </div>
+            <div class="saved-model-actions">
+              <button type="button" class="btn btn--secondary btn--small">复制</button>
+              <button type="button" class="btn btn--secondary btn--small">编辑</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-block">
+          <p class="preview-caption">会话页 · 底部模型选择器</p>
+          <div class="composer-pill-wrap">
+            <div class="composer-pill">
+              <svg class="vendor-icon" aria-hidden="true">
+                <use id="preview-pill-icon" href="#vendor-anthropic"></use>
+              </svg>
+              <span class="composer-pill-name" id="preview-pill-name">Claude Sonnet 4</span>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <span class="card-meta">实时同步</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">厂商 SVG 图标库</h2>
+          <span class="card-meta">15 + 默认</span>
+        </div>
+        <div id="catalog-grid" class="catalog-grid" role="group" aria-label="图标库总览"></div>
+        <p class="catalog-footnote">6 个复用仓库现有 SVG · 9 个选自 Lobe Icons · 仅保留模型厂商（点击可快速切换预览）</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">改动要点</h2>
+        </div>
+        <ul class="notes-list">
+          <li>图标选项框与「展示名」同行，点击弹出 4×4 紧凑面板（无需搜索与滚动）。</li>
+          <li>去掉「支持工具调用」复选框（当前模型默认支持，底层保留 <code>supportsToolCall: true</code>）。</li>
+          <li>OpenAI、Grok、Kimi（字母 K）使用 <code>currentColor</code>，浅色与深色模式均保持清晰对比度。</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+
+<script>
+  const VENDORS = [
+    { id: "default",   label: "默认" },
+    { id: "openai",    label: "OpenAI" },
+    { id: "anthropic", label: "Claude" },
+    { id: "gemini",    label: "Gemini" },
+    { id: "deepseek",  label: "DeepSeek" },
+    { id: "qwen",      label: "通义千问" },
+    { id: "zhipu",     label: "智谱" },
+    { id: "kimi",      label: "Kimi" },
+    { id: "minimax",   label: "MiniMax" },
+    { id: "doubao",    label: "豆包" },
+    { id: "hunyuan",   label: "混元" },
+    { id: "wenxin",    label: "文心" },
+    { id: "grok",      label: "Grok" },
+    { id: "meta",      label: "Meta" },
+    { id: "mistral",   label: "Mistral" },
+    { id: "cohere",    label: "Cohere" },
+  ];
+
+  let selectedId = "anthropic";
+
+  const trigger = document.getElementById("icon-picker-trigger");
+  const popover = document.getElementById("icon-picker-popover");
+  const iconGrid = document.getElementById("icon-grid");
+  const catalogGrid = document.getElementById("catalog-grid");
+
+  const triggerUse = document.getElementById("trigger-icon-use");
+  const previewRowIcon = document.getElementById("preview-row-icon");
+  const previewPillIcon = document.getElementById("preview-pill-icon");
+  const previewVendorBadge = document.getElementById("preview-vendor-badge");
+
+  const displayNameInput = document.getElementById("input-display-name");
+  const providerNameInput = document.getElementById("input-provider-name");
+  const previewRowName = document.getElementById("preview-row-name");
+  const previewRowProvider = document.getElementById("preview-row-provider");
+  const previewPillName = document.getElementById("preview-pill-name");
+
+  function renderGrids() {
+    iconGrid.innerHTML = "";
+    catalogGrid.innerHTML = "";
+
+    VENDORS.forEach((vendor, index) => {
+      const isSelected = vendor.id === selectedId;
+
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "icon-tile";
+      tile.dataset.vendorId = vendor.id;
+      tile.dataset.index = String(index);
+      tile.setAttribute("aria-pressed", String(isSelected));
+      tile.title = vendor.label;
+      tile.innerHTML = `
+        <span class="icon-tile__glyph">
+          <svg class="vendor-icon" aria-hidden="true"><use href="#vendor-${vendor.id}"></use></svg>
+        </span>
+        <span class="icon-tile__label">${vendor.label}</span>
+      `;
+      tile.addEventListener("click", () => {
+        selectVendor(vendor.id);
+        if (typeof popover.hidePopover === "function") {
+          popover.hidePopover();
+        }
+        trigger.focus();
+      });
+      iconGrid.appendChild(tile);
+
+      const swatch = document.createElement("button");
+      swatch.type = "button";
+      swatch.className = "catalog-swatch";
+      swatch.dataset.vendorId = vendor.id;
+      swatch.setAttribute("aria-pressed", String(isSelected));
+      swatch.title = vendor.label;
+      swatch.innerHTML = `
+        <svg class="vendor-icon" aria-hidden="true"><use href="#vendor-${vendor.id}"></use></svg>
+        <span>${vendor.label}</span>
+      `;
+      swatch.addEventListener("click", () => selectVendor(vendor.id));
+      catalogGrid.appendChild(swatch);
+    });
+  }
+
+  function selectVendor(id) {
+    selectedId = id;
+    const vendor = VENDORS.find((item) => item.id === id) || VENDORS[0];
+    const href = `#vendor-${vendor.id}`;
+
+    triggerUse.setAttribute("href", href);
+    previewRowIcon.setAttribute("href", href);
+    previewPillIcon.setAttribute("href", href);
+    previewVendorBadge.textContent = vendor.label;
+
+    document.querySelectorAll("[data-vendor-id]").forEach((el) => {
+      el.setAttribute("aria-pressed", String(el.dataset.vendorId === vendor.id));
+    });
+  }
+
+  function syncTextPreview() {
+    const name = displayNameInput.value.trim() || "未命名模型";
+    const provider = providerNameInput.value.trim() || "自定义";
+    previewRowName.textContent = name;
+    previewPillName.textContent = name;
+    previewRowProvider.textContent = provider;
+  }
+
+  displayNameInput.addEventListener("input", syncTextPreview);
+  providerNameInput.addEventListener("input", syncTextPreview);
+
+  /* Keyboard grid navigation inside popover (4x4) */
+  iconGrid.addEventListener("keydown", (event) => {
+    const current = event.target.closest(".icon-tile");
+    if (!current) return;
+    const idx = Number(current.dataset.index);
+    let next = -1;
+    if (event.key === "ArrowRight") next = (idx + 1) % VENDORS.length;
+    else if (event.key === "ArrowLeft") next = (idx - 1 + VENDORS.length) % VENDORS.length;
+    else if (event.key === "ArrowDown") next = (idx + 4) % VENDORS.length;
+    else if (event.key === "ArrowUp") next = (idx - 4 + VENDORS.length) % VENDORS.length;
+    if (next >= 0) {
+      event.preventDefault();
+      const target = iconGrid.querySelector(`[data-index="${next}"]`);
+      if (target) target.focus();
+    }
+  });
+
+  /* Fallback positioning when CSS Anchor Positioning is unsupported */
+  function positionPopoverFallback() {
+    const rect = trigger.getBoundingClientRect();
+    const popWidth = 318;
+    const popHeight = 264;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = spaceBelow >= popHeight + 12 ? rect.bottom + 6 : Math.max(8, rect.top - popHeight - 6);
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - popWidth - 8);
+    popover.style.position = "fixed";
+    popover.style.inset = "auto";
+    popover.style.margin = "0";
+    popover.style.top = `${top}px`;
+    popover.style.left = `${left}px`;
+  }
+
+  popover.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "open" && !CSS.supports("position-area: block-end")) {
+      positionPopoverFallback();
+    }
+  });
+
+  popover.addEventListener("toggle", (event) => {
+    const isOpen = event.newState === "open";
+    trigger.setAttribute("aria-expanded", String(isOpen));
+    if (isOpen) {
+      const activeTile = iconGrid.querySelector('[aria-pressed="true"]');
+      if (activeTile) activeTile.focus({ preventScroll: true });
+    }
+  });
+
+  /* Theme toggle */
+  document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const theme = btn.dataset.themeBtn;
+      document.documentElement.setAttribute("data-theme", theme);
+      document.querySelectorAll("[data-theme-btn]").forEach((other) => {
+        other.setAttribute("aria-pressed", String(other.dataset.themeBtn === theme));
+      });
+    });
+  });
+
+  /* API Key visibility toggle */
+  const keyInput = document.getElementById("input-api-key");
+  const toggleKeyBtn = document.getElementById("toggle-key-btn");
+  toggleKeyBtn.addEventListener("click", () => {
+    const nextShow = keyInput.type === "password";
+    keyInput.type = nextShow ? "text" : "password";
+    toggleKeyBtn.setAttribute("aria-pressed", String(nextShow));
+    toggleKeyBtn.setAttribute("aria-label", nextShow ? "隐藏 API Key" : "显示 API Key");
+  });
+
+  renderGrids();
+  selectVendor(selectedId);
+  syncTextPreview();
+</script>
+</body>
+</html>
