@@ -65,6 +65,10 @@ Match Skill descriptions to the action the user requested, not to words that app
 skill_read returns the authorized canonical skillRoot and a bounded resources list; already-loaded Skill context provides the same information. Read text with skill_read_resource using relative paths, and run scripts with run_shell using absolute paths under skillRoot. Do not search the filesystem for Skills. Reuse supplied scripts and templates where suitable."""
 
 
+# Added to the Skills layer only when skill_install or skill_create is available.
+SKILL_INSTALL_INSTRUCTIONS = """To make a skill available to Eidos, install an existing one with skill_install (a GitHub URL or a local skill directory, such as one under ~/.agents/skills) or write a new one with skill_create. Do not look for the Eidos skill directory or copy skill files into it with Shell or file tools."""
+
+
 BROWSER_ACCOUNT_INSTRUCTIONS = """# Browser accounts
 The browser can be the user's own Chrome, signed in to their email, payment, work and other accounts. Treat those accounts and their data like credentials.
 Open and read only the sites the current request needs. Do not visit or read other signed-in services unless the user asked.

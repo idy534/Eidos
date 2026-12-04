@@ -1959,7 +1959,9 @@ class EidosStateToolHandler:
         runtime: EidosStateToolRuntime,
     ) -> HandlerOutcome:
         implementation = runtime.implementation
-        if runtime.network_prepare:
+        # A local skill directory needs no download; only a URL source does.
+        requires_network = getattr(implementation, "requires_network", None)
+        if runtime.network_prepare and (requires_network is None or requires_network(call.arguments)):
             details = implementation.network_approval_details(  # type: ignore[attr-defined]
                 call.arguments
             )

@@ -22,6 +22,7 @@ from eidos_runtime.model.prompts import (
     PLAN_MODE_INSTRUCTIONS,
     PROJECT_FILE_REFERENCE_INSTRUCTIONS,
     RUNTIME_POLICY_INSTRUCTIONS,
+    SKILL_INSTALL_INSTRUCTIONS,
     SKILLS_INSTRUCTIONS,
     SYSTEM_SAFETY_INSTRUCTIONS,
     TODO_POLICY_INSTRUCTIONS,
@@ -294,6 +295,9 @@ class InstructionResolver:
                 role="developer",
                 source="skill-catalog" if skill_catalog_context is not None else "eidos:skills",
                 content=SKILLS_INSTRUCTIONS + (
+                    "\n" + SKILL_INSTALL_INSTRUCTIONS
+                    if available & {"skill_install", "skill_create"} else ""
+                ) + (
                     "\n" + skill_catalog_context.content if skill_catalog_context is not None else ""
                 ),
             ))

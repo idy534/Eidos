@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: Create a concise Eidos user skill with optional scripts, references, assets, and other text resources. Use when a user asks to create a skill for repeated work.
+description: Create a new concise Eidos user skill with optional scripts, references, assets, and other text resources. Use when a user asks to create a skill for repeated work. To make an existing skill directory available to Eidos, use skill-installer instead.
 ---
 
 # Skill Creator

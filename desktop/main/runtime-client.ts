@@ -398,11 +398,50 @@ export function runtimeRequestTimeoutMs(method: string, platform: NodeJS.Platfor
   return WINDOWS_BROWSER_HOST_METHODS.has(method) ? WINDOWS_BROWSER_HOST_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
 }
 
+// A package-manager script (`pnpm start`) adds its own variables. The Runtime
+// never uses them, and model Shell commands inherit them, which points the
+// model at the Eidos source checkout instead of the user's environment.
+function withoutPackageScriptEnvironment(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const environment: NodeJS.ProcessEnv = { ...base };
+  const packageJson = base.npm_package_json;
+  const packageRoot = packageJson ? path.dirname(packageJson) : base.INIT_CWD;
+  const fromPackageScript = Boolean(base.npm_lifecycle_event || base.npm_package_json);
+  if (fromPackageScript) {
+    // npm_config_* and NPM_CONFIG_* stay: they can carry the user's registry or proxy.
+    for (const key of Object.keys(environment)) {
+      if (
+        /^npm_(?:lifecycle_|package_)/.test(key)
+        || ["npm_execpath", "npm_node_execpath", "npm_command", "INIT_CWD", "PNPM_SCRIPT_SRC_DIR"].includes(key)
+      ) {
+        delete environment[key];
+      }
+    }
+    delete environment.NODE_PATH;
+    const pathKey = Object.keys(environment).find((key) => key.toUpperCase() === "PATH");
+    const value = pathKey ? environment[pathKey] : undefined;
+    if (pathKey && value && packageRoot) {
+      // Package scripts prepend node_modules/.bin of the package and each parent.
+      const scriptBins: string[] = [];
+      for (let directory = path.resolve(packageRoot); ; directory = path.dirname(directory)) {
+        scriptBins.push(path.join(directory, "node_modules") + path.sep);
+        if (path.dirname(directory) === directory) {
+          break;
+        }
+      }
+      environment[pathKey] = value
+        .split(path.delimiter)
+        .filter((entry) => !scriptBins.some((prefix) => (entry + path.sep).startsWith(prefix)))
+        .join(path.delimiter);
+    }
+  }
+  return environment;
+}
+
 export function buildRuntimeEnvironment(
   options: RuntimeEnvironmentOptions,
 ): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {
-    ...options.baseEnvironment,
+    ...withoutPackageScriptEnvironment(options.baseEnvironment),
     ...options.overrides,
   };
   if (process.platform === "win32") {

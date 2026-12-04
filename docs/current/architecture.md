@@ -551,7 +551,7 @@ Shell 输出在 Renderer 中使用成熟的 ANSI stripping 实现转为纯文本
 
 Desktop 在现有 Runtime 页面内增加“沙盒环境设置”区块。区块只有继承方式和重新读取两个设置，说明通过小问号 Tooltip 展示。用户选择继承方式后自动保存，页面不提供单独的保存按钮、变量过滤或变量覆盖。审批窗口与 Shell 卡片保持现状。`shellEnvironment/read`、`shellEnvironment/save`、`shellEnvironment/refresh` 经 typed IPC、Main RuntimeClient、Method Registry 和 ShellEnvironmentApplication 进入现有 SQLite Repository。
 
-环境策略默认 `inherit=all`，用户可选择 `core` 或 `none`。`core` 只透传 PATH、SHELL、HOME、TMPDIR、TEMP、TMP、USER、LOGNAME、LANG、LC_ALL、LC_CTYPE。最终策略同时约束父进程继承和 profile 捕获的变量，并排除 `EIDOS_*` 内部变量。系统不按 KEY、TOKEN、SECRET 等名称统一剔除变量。受管 Skill 的可信依赖绑定仍在其后设置受管执行路径与运行控制变量。使用 core/none 时，执行 zsh 的进程禁用第二次用户启动脚本加载，避免已排除变量被重新导出；默认 all 保留原启动行为。
+环境策略默认 `inherit=all`，用户可选择 `core` 或 `none`。`core` 只透传 PATH、SHELL、HOME、TMPDIR、TEMP、TMP、USER、LOGNAME、LANG、LC_ALL、LC_CTYPE。最终策略同时约束父进程继承和 profile 捕获的变量，并排除 `EIDOS_*` 内部变量。Main 检测到由包管理器脚本（如 `pnpm start`）启动时，在启动 Runtime 前去掉脚本加入的变量：`npm_lifecycle_*`、`npm_package_*`、`npm_execpath`、`npm_node_execpath`、`npm_command`、`INIT_CWD`、`PNPM_SCRIPT_SRC_DIR`、`NODE_PATH`，以及 PATH 中包目录及其上级的 `node_modules` 条目。`npm_config_*` 和 `NPM_CONFIG_*` 保留，它们可能是用户的 registry 或代理设置。这些变量只描述 Eidos 源码 checkout，此前会让模型的 Shell 看到并转去搜索源码目录。系统不按 KEY、TOKEN、SECRET 等名称统一剔除变量。受管 Skill 的可信依赖绑定仍在其后设置受管执行路径与运行控制变量。使用 core/none 时，执行 zsh 的进程禁用第二次用户启动脚本加载，避免已排除变量被重新导出；默认 all 保留原启动行为。
 
 每次 Shell 启动准备读取当前设置，所以保存只影响后续命令，不修改活动进程或重放命令。文件与网络权限继续使用原有物化结果。重新读取环境只清除快照，下一次命令沿用其有效沙盒重新捕获。初始读取失败时，用户也可以通过重新读取恢复。
 

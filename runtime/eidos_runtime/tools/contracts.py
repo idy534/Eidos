@@ -748,11 +748,25 @@ class SkillCreateInput(StrictToolModel):
 
 
 class SkillInstallInput(StrictToolModel):
-    url: StrictStr = Field(min_length=1, max_length=2048)
+    # Omitted sources stay omitted so calls saved before `path` existed
+    # normalize to the same arguments when a pending approval resumes.
+    url: StrictStr | None = Field(
+        default=None, min_length=1, max_length=2048, exclude_if=lambda value: value is None,
+        description="Exact public GitHub tree URL: https://github.com/<owner>/<repo>/tree/<ref>/<path>.",
+    )
+    path: StrictStr | None = Field(
+        default=None, min_length=1, max_length=4096, exclude_if=lambda value: value is None,
+        description=(
+            "Absolute path of a local skill directory that contains SKILL.md, such as one another "
+            "tool installed under ~/.agents/skills. The complete tree is copied into Eidos."
+        ),
+    )
 
     @field_validator("url")
     @classmethod
-    def validate_url(cls, value: str) -> str:
+    def validate_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         parsed = urllib.parse.urlparse(value)
         parts = [part for part in parsed.path.split("/") if part]
         component = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
@@ -773,6 +787,21 @@ class SkillInstallInput(StrictToolModel):
             raise ValueError("invalid_skill_url")
         owner, repo, ref = parts[0], parts[1].removesuffix(".git"), parts[3]
         return f"https://github.com/{owner}/{repo}/tree/{ref}/{'/'.join(parts[4:])}"
+
+    @field_validator("path")
+    @classmethod
+    def validate_path(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if "\x00" in value or not (PureWindowsPath(value) if local_files.WINDOWS else PurePosixPath(value)).is_absolute():
+            raise ValueError("invalid_skill_path")
+        return value
+
+    @model_validator(mode="after")
+    def one_source(self):
+        if (self.url is None) == (self.path is None):
+            raise ValueError("skill_source_required")
+        return self
 
 
 class ToolSearchInput(StrictToolModel):

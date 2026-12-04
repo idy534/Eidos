@@ -24,6 +24,7 @@ from eidos_runtime.model.prompts import (  # noqa: E402
     BASE_AGENT_INSTRUCTIONS,
     PROJECT_FILE_REFERENCE_INSTRUCTIONS,
     RUNTIME_POLICY_INSTRUCTIONS,
+    SKILL_INSTALL_INSTRUCTIONS,
     SKILLS_INSTRUCTIONS,
     SYSTEM_SAFETY_INSTRUCTIONS,
     ResolvedInstructions,
@@ -226,6 +227,22 @@ class InstructionResolverTests(unittest.TestCase):
         self.assertTrue(resolved.system_text.index("# Skills") < resolved.system_text.index("<available_skills>"))
         self.assertIn('# Subagents\nCustom subagent types', resolved.system_text)
         self.assertEqual(resolved.context_layers, ())
+
+    def test_skill_install_guidance_follows_the_available_skill_tools(self) -> None:
+        def skills_layer(tools: tuple[str, ...]) -> str:
+            resolved = InstructionResolver().resolve(
+                selected_skill_context=(_selected_skill("Follow the review steps."),),
+                step_policy=StepPermissionPolicy(
+                    sandbox_mode="workspace-write", workspace_root="/workspace", available_tools=tools,
+                ),
+            )
+            return {layer.id: layer for layer in resolved.layers}["skills"].content
+
+        self.assertEqual(skills_layer(("run_shell",)), SKILLS_INSTRUCTIONS)
+        self.assertEqual(
+            skills_layer(("run_shell", "skill_install", "skill_create")),
+            SKILLS_INSTRUCTIONS + "\n" + SKILL_INSTALL_INSTRUCTIONS,
+        )
 
     def test_lower_authority_text_is_preserved_without_changing_base_layers(self) -> None:
         resolver = InstructionResolver()
