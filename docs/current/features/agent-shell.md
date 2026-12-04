@@ -71,7 +71,7 @@ Run 取消、收尾和关闭继续清理进程组及终端描述符。Runtime �
 
 - PIPE 命令在前台等待结束时主进程仍在运行，自动转入，来源记为 `auto`。新用户输入提前结束等待时也按这条规则转入。
 - `run_shell` 传入 `runInBackground: true`，等待缩短为 1 秒，用来捕获立即失败，来源记为 `explicit`。工具说明要求只在不需要下一步用到结果的长任务、或同一步并行启动多个长命令时使用。
-- 用户在 Feed 的 Shell 行点击「转入后台」（相当于 Claude Code 的 Ctrl+B），或模型调用 `control_shell` 的 `background`，把运行中的会话转入，可用于 PTY，来源记为 `promoted`。
+- 用户在 Feed 的 Shell 行点击「转入后台」（相当于 Claude Code 的 Ctrl+B；只对 PIPE 命令，在命令运行满 10 秒后出现，审批时间不计入），或模型调用 `control_shell` 的 `background`，把运行中的会话转入，可用于 PTY，来源记为 `promoted`。
 
 PTY 会话默认不自动转入。返回时主进程已经退出、只剩 `&` 子进程的服务也不算后台任务，仍在 Run 收尾时清理。转入后台的结果带有 `background` 字段，`summary` 告诉模型结果会自动送达、不要轮询。
 

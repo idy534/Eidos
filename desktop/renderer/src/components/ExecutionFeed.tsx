@@ -2278,6 +2278,32 @@ function useShellCommandHighlight(command: string, enabled: boolean): string | u
   return command ? (shellCommandHighlightCache.get(command) ?? highlightedHtml) : undefined;
 }
 
+/** A foreground Shell command offers 转入后台 after running this long. */
+export const SHELL_MOVE_OFFER_DELAY_MS = 10_000;
+
+/**
+ * True once `active` has held for `delayMs`, counted from `since` or, without
+ * it, from when this row first saw the state.
+ */
+function useShownAfter(active: boolean, since: number | undefined, delayMs: number): boolean {
+  const [due, setDue] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setDue(false);
+      return undefined;
+    }
+    const remaining = (since ?? Date.now()) + delayMs - Date.now();
+    if (remaining <= 0) {
+      setDue(true);
+      return undefined;
+    }
+    setDue(false);
+    const timer = window.setTimeout(() => setDue(true), remaining);
+    return () => window.clearTimeout(timer);
+  }, [active, since, delayMs]);
+  return active && due;
+}
+
 const ShellItem = memo(function ShellItem({
   item,
   toolCall,
@@ -2303,6 +2329,14 @@ const ShellItem = memo(function ShellItem({
   // A terminal session usually waits for input, so it is not offered.
   const foregroundWait = !item.inherited && item.status === "in_progress" && toolCall.status === "running"
     && !toolCall.resultJson && !waitingApproval && toolCall.approvalStatus !== "pending" && args.tty !== true;
+  // Most commands finish within seconds; offer the move only once a command
+  // has run long enough to be worth leaving. Time spent in approval does not
+  // count, so an approved command starts its clock when it starts running.
+  const moveOffered = useShownAfter(
+    foregroundWait,
+    toolCall.approvalStatus || toolCall.approvalDecision ? undefined : toolCall.startedAt,
+    SHELL_MOVE_OFFER_DELAY_MS,
+  );
   const command = shellCommand(toolCall, args);
   const intent = toolCall.displayIntent?.trim();
   const stdout = stringField(data, "stdout");
@@ -2410,7 +2444,7 @@ const ShellItem = memo(function ShellItem({
             后台
           </button>
         )}
-        {foregroundWait && moveToBackground && (
+        {moveOffered && moveToBackground && (
           <button
             type="button"
             className="feed-background-tag"
