@@ -147,36 +147,10 @@
   overflow-wrap: anywhere;
 }
 
-.background-task-detail__facts code {
-  padding: 0;
-  background: none;
-  font-family: var(--font-mono);
-  font-size: var(--font-size-caption);
-}
-
 .background-task-detail__output {
   margin: 0;
   max-height: 50vh;
   overflow: auto;
-}
-
-.background-task-detail__locate {
-  align-self: flex-start;
-  appearance: none;
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.background-task-detail__locate:hover,
-.background-task-detail__locate:hover:not(:disabled) {
-  background: none;
-  text-decoration: underline;
-  box-shadow: none;
 }
 
 .feed-background-tag {

@@ -43,9 +43,9 @@ const items: Item[] = [
 ];
 // A command the Run still waits for in the foreground.
 const foreground: Item = { id: "item-test", sessionId, runId: "run-3", ordinal: 1, kind: "command_execution", status: "in_progress",
-  createdAt: now - 40_000, content: " RUN  v4.1.10\n ✓ ExecutionFeed.behavior.test.tsx (96 tests)\n",
+  createdAt: now - 5_000, content: " RUN  v4.1.10\n ✓ ExecutionFeed.behavior.test.tsx (96 tests)\n",
   toolCall: { id: "tool-test", itemId: "item-test", modelStepIndex: 1, batchOrder: 0, providerCallId: "call-test", toolName: "run_shell",
-    status: "running", startedAt: now - 40_000, displayIntent: "运行桌面端测试", argumentsJson: JSON.stringify({ command: "pnpm test:desktop" }) } };
+    status: "running", startedAt: now - 5_000, displayIntent: "运行桌面端测试", argumentsJson: JSON.stringify({ command: "pnpm test:desktop" }) } };
 const foregroundRun: Run = { ...run, id: "run-3", waitingFor: undefined, createdAt: now - 50_000 };
 const noop = () => {};
 window.eidosRuntime = { onNotification: () => noop, listModels: async () => ({ models: [] }) } as unknown as typeof window.eidosRuntime;
@@ -74,7 +74,7 @@ function Preview() {
     </section>
     <aside className="background-preview__dock">
       <BackgroundTaskPanel list={list} error="" taskId={taskId} latestRunId={run.id} items={items} stopping={undefined}
-        onOpen={(task) => open(task.toolCallId)} onBack={() => open()} onStop={noop} onLocate={noop} />
+        onOpen={(task) => open(task.toolCallId)} onBack={() => open()} onStop={noop} />
     </aside>
   </main>;
 }

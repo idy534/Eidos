@@ -2,7 +2,7 @@ import { ProjectMutationRetry } from "./project-mutation-retry.js";
 import type { ProjectRootInput } from "../../../shared/project-workspaces.generated.js";
 import { ProjectEditorDialog } from "../components/ProjectEditorDialog.js";
 import { AgentWorkspacePanel, useAgentState } from "../components/AgentPanel.js";
-import { BackgroundTaskOpener, BackgroundTaskPanel, locateFeedItem, useBackgroundTasks } from "../components/BackgroundTasks.js";
+import { BackgroundTaskOpener, BackgroundTaskPanel, useBackgroundTasks } from "../components/BackgroundTasks.js";
 import { ShellBackgroundMover } from "../components/background-task-opener.js";
 import { EnvironmentPopover } from "../components/EnvironmentPopover.js";
 import type { AgentSummary } from "../../../shared/collaboration.generated.js";
@@ -2785,7 +2785,6 @@ export function AppShell({ runtime }: AppShellProps) {
                     onOpen={(task) => setBackgroundTaskId(task.toolCallId)}
                     onBack={() => setBackgroundTaskId(undefined)}
                     onStop={(task) => { void backgroundTasks.stop(task); }}
-                    onLocate={locateFeedItem}
                   />;
                   if (tab.kind === "team" && teams.team) return <TeamPanel
                     key={`${currentSnapshot.session.id}:team`}

@@ -3,7 +3,7 @@ import type { BackgroundTaskList, BackgroundTaskSummary } from "../../../shared/
 import type { Item } from "../contracts.js";
 import { userFacingError } from "../session-state.js";
 import { AlertBanner } from "./AlertBanner.js";
-import { formatItemTime, shellOutputSegments } from "./ExecutionFeed.js";
+import { ShellCopyButton, shellOutputSegments } from "./ExecutionFeed.js";
 
 export { BackgroundTaskOpener, useBackgroundTaskOpener } from "./background-task-opener.js";
 
@@ -77,16 +77,6 @@ export function useNow(active: boolean, intervalMs = 1000): number {
   return now;
 }
 
-/** Scroll the Feed to a command's row, opening the groups that fold it. */
-export function locateFeedItem(itemId: string): void {
-  const element = document.getElementById(`item-${itemId}`);
-  if (!element) return;
-  for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
-  }
-  element.scrollIntoView?.({ block: "center", inline: "nearest" });
-}
-
 export function formatDuration(milliseconds: number): string {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000));
   const hours = Math.floor(seconds / 3600);
@@ -133,18 +123,6 @@ const DOT_STATUS: Record<BackgroundTaskSummary["status"], string> = {
   stopped: "stopped",
   canceled: "canceled",
   unknown: "interrupted",
-};
-
-const DELIVERY_LABELS: Record<NonNullable<BackgroundTaskSummary["delivery"]>, string> = {
-  pending: "待送达",
-  notice: "已收到",
-  poll: "已自行查看",
-};
-
-const ORIGIN_LABELS: Record<BackgroundTaskSummary["origin"], string> = {
-  auto: "超时后自动转入",
-  explicit: "直接在后台启动",
-  promoted: "运行中转入",
 };
 
 export function BackgroundTaskDot({ task }: { task: BackgroundTaskSummary }) {
@@ -206,7 +184,6 @@ export function BackgroundTaskPanel({
   onOpen,
   onBack,
   onStop,
-  onLocate,
 }: {
   list: BackgroundTaskList | undefined;
   error: string;
@@ -217,7 +194,6 @@ export function BackgroundTaskPanel({
   onOpen: (task: BackgroundTaskSummary) => void;
   onBack: () => void;
   onStop: (task: BackgroundTaskSummary) => void;
-  onLocate?: ((itemId: string) => void) | undefined;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const tasks = useMemo(() => list?.tasks ?? [], [list]);
@@ -280,7 +256,6 @@ export function BackgroundTaskPanel({
           stopping={stopping === task.toolCallId}
           onBack={onBack}
           onStop={() => onStop(task)}
-          onLocate={onLocate}
         />
       )}
     </section>
@@ -294,7 +269,6 @@ function BackgroundTaskDetail({
   stopping,
   onBack,
   onStop,
-  onLocate,
 }: {
   task: BackgroundTaskSummary;
   now: number;
@@ -302,7 +276,6 @@ function BackgroundTaskDetail({
   stopping: boolean;
   onBack: () => void;
   onStop: () => void;
-  onLocate?: ((itemId: string) => void) | undefined;
 }) {
   const running = isRunning(task);
   // The live preview is the same text the Feed shows; a finished command
@@ -348,30 +321,22 @@ function BackgroundTaskDetail({
         </div>
       </header>
       <div className="background-task-detail__body">
+        <div className="shell-command-zone">
+          <ShellCopyButton command={task.command} />
+          <pre className="shell-command" aria-label="命令">
+            <span className="shell-command-prompt" aria-hidden="true">$ </span>
+            <code className="shell-command-code">{task.command}</code>
+          </pre>
+        </div>
         <dl className="background-task-detail__facts">
-          <dt>命令</dt>
-          <dd><code>{task.command}</code></dd>
-          <dt>目录</dt>
-          <dd><code>{task.cwd}</code></dd>
-          <dt>开始</dt>
-          <dd>{formatItemTime(task.startedAt)}</dd>
           <dt>时长</dt>
           <dd>{taskDuration(task, now)}</dd>
           <dt>结果</dt>
           <dd className={`background-task-row__result--${task.status}`}>{taskResult(task)}</dd>
-          <dt>模型</dt>
-          <dd>{task.delivery ? DELIVERY_LABELS[task.delivery] : "等待结果"}</dd>
-          <dt>来源</dt>
-          <dd>{ORIGIN_LABELS[task.origin]}</dd>
         </dl>
         <pre className="shell-output background-task-detail__output" aria-label="命令输出">
           {output || (running ? "尚未输出" : "无输出")}
         </pre>
-        {onLocate && (
-          <button type="button" className="background-task-detail__locate" onClick={() => onLocate(task.itemId)}>
-            在对话中定位
-          </button>
-        )}
       </div>
     </article>
   );

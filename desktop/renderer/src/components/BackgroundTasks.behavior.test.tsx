@@ -42,7 +42,7 @@ afterEach(() => cleanup());
 
 describe("background task panel", () => {
   function show(list: BackgroundTaskList, props: Partial<Parameters<typeof BackgroundTaskPanel>[0]> = {}) {
-    const handlers = { onOpen: vi.fn(), onBack: vi.fn(), onStop: vi.fn(), onLocate: vi.fn() };
+    const handlers = { onOpen: vi.fn(), onBack: vi.fn(), onStop: vi.fn() };
     render(<BackgroundTaskPanel list={list} error="" taskId={undefined} latestRunId="run-2" items={[]}
       stopping={undefined} {...handlers} {...props} />);
     return handlers;
@@ -62,27 +62,27 @@ describe("background task panel", () => {
     expect(handlers.onOpen).toHaveBeenCalledWith(finished);
   });
 
-  it("shows a running command with live output and stops it", () => {
+  it("shows a running command in a command box with live output and stops it", () => {
     const handlers = show({ tasks: [task()], runningCount: 1, nextCursor: null, waitingRunId: null }, {
       taskId: "tool-build",
       items: [{ id: "item-build", sessionId: "s", runId: "run-2", kind: "command_execution", status: "completed",
         ordinal: 2, content: "step 3/4 bundling", createdAt: 1 } as never],
     });
     expect(screen.getByText("step 3/4 bundling")).toBeInTheDocument();
-    expect(screen.getByText("超时后自动转入")).toBeInTheDocument();
-    expect(screen.getByText("等待结果")).toBeInTheDocument();
+    expect(screen.getByLabelText("命令")).toHaveTextContent("pnpm dist:mac");
+    // Only duration and result remain beside the command and its output.
+    for (const label of ["目录", "开始", "模型", "来源"]) expect(screen.queryByText(label)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "在对话中定位" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "停止" }));
     expect(handlers.onStop).toHaveBeenCalledWith(expect.objectContaining({ toolCallId: "tool-build" }));
-    fireEvent.click(screen.getByRole("button", { name: "在对话中定位" }));
-    expect(handlers.onLocate).toHaveBeenCalledWith("item-build");
     fireEvent.click(screen.getByRole("button", { name: "返回后台任务列表" }));
     expect(handlers.onBack).toHaveBeenCalled();
   });
 
-  it("shows a finished command without a stop button and with its delivery", () => {
+  it("shows a finished command without a stop button", () => {
     show({ tasks: [finished], runningCount: 0, nextCursor: null, waitingRunId: null }, { taskId: "tool-tests" });
     expect(screen.queryByRole("button", { name: "停止" })).not.toBeInTheDocument();
-    expect(screen.getByText("已收到")).toBeInTheDocument();
+    expect(screen.getByText("退出码 1")).toBeInTheDocument();
     expect(screen.getByText("1 failed")).toBeInTheDocument();
     expect(screen.getByText("1m00s")).toBeInTheDocument();
   });

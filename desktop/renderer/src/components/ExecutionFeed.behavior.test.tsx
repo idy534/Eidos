@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Item, Run } from "../contracts.js";
@@ -104,6 +104,45 @@ describe("background commands in the Feed", () => {
     fireEvent.click(screen.getByRole("button", { name: "转入后台" }));
     expect(move).toHaveBeenCalledWith(baseRun.id, "tool-shell-feed");
     await waitFor(() => expect(screen.getByRole("button", { name: "转入后台" })).not.toBeDisabled());
+  });
+
+  it("offers the move only after the command has run for ten seconds", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(100_000);
+      const shell = shellItem({ createdAt: 100_000 });
+      render(
+        <ShellBackgroundMover.Provider value={vi.fn(async () => undefined)}>
+          <ExecutionFeed items={[{ ...shell, toolCall: { ...shell.toolCall!, startedAt: 100_000 } }]} runs={[baseRun]} approvals={[]} />
+        </ShellBackgroundMover.Provider>,
+      );
+      act(() => { vi.advanceTimersByTime(9_000); });
+      expect(screen.queryByRole("button", { name: "转入后台" })).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1_000); });
+      expect(screen.getByRole("button", { name: "转入后台" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts the clock of an approved command when it starts running", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      vi.setSystemTime(500_000);
+      const shell = shellItem();
+      // Approval took far longer than the delay; only running time counts.
+      render(
+        <ShellBackgroundMover.Provider value={vi.fn(async () => undefined)}>
+          <ExecutionFeed items={[{ ...shell, toolCall: { ...shell.toolCall!, startedAt: 1_000,
+            approvalStatus: "resolved", approvalDecision: "approve" } }]} runs={[baseRun]} approvals={[]} />
+        </ShellBackgroundMover.Provider>,
+      );
+      expect(screen.queryByRole("button", { name: "转入后台" })).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(10_000); });
+      expect(screen.getByRole("button", { name: "转入后台" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("offers no move once the command has returned", () => {
