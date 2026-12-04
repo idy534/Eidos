@@ -16,6 +16,19 @@
   border-radius: 1rem;
   background: var(--surface);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04), 0 1px 3px rgba(0, 0, 0, 0.02);
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+
+.composer.composer--session-drop-ready {
+  border-color: rgb(var(--accent-rgb) / 0.35);
+  border-style: dashed;
+}
+
+.composer.composer--session-drop-active {
+  border-style: solid;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.16), 0 4px 20px rgba(0, 0, 0, 0.04);
+  background: color-mix(in srgb, var(--surface) 95%, var(--accent) 5%);
 }
 
 .composer textarea {

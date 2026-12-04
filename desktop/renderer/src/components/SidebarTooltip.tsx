@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import type { Project, Session } from "../contracts.js";
 import { pathBasename } from "../platform.js";
+import { ChatHistoryIcon } from "./InputPicker.js";
 
 export interface SessionTooltipData {
   kind: "session";
@@ -164,11 +165,7 @@ function PinIconSvg() {
 }
 
 function SessionIconSvg({ width = 14, height = 14 }: { width?: number; height?: number }) {
-  return (
-    <svg viewBox="0 0 16 16" width={width} height={height} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.5 3.5h11a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-6.5l-3 2.5v-2.5h-1.5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z" />
-    </svg>
-  );
+  return <ChatHistoryIcon width={width} height={height} />;
 }
 
 function BranchIconSvg() {

@@ -19,11 +19,9 @@ interface Candidate {
   request?: InputPrepareRequest;
   action?: SlashCommandId;
   unavailable?: boolean;
-  matchedRemotely?: boolean;
 }
 const CATEGORIES = [
   { id: "all", label: "全部" },
-  { id: "file", label: "文件" },
   { id: "skill", label: "Skill" },
   { id: "agent", label: "智能体" },
   { id: "mcp", label: "MCP" },
@@ -105,7 +103,6 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
   }));
   const context = useInputContext();
   const [catalog, setCatalog] = useState<Candidate[]>([]);
-  const [files, setFiles] = useState<Candidate[]>([]);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [index, setIndex] = useState(0);
@@ -164,10 +161,11 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
           if (!active) return;
           const rows: Candidate[] = [...commandCandidates];
           for (const value of skills.skills) {
+            if (!value.available || !value.enabled) continue;
             const source = value.sourceKind === "system" ? "系统" : value.sourceKind === "user" ? "个人" : value.pluginId || "插件";
             rows.push({
               id: `skill:${value.qualifiedId}`, label: value.name, detail: `skill · ${source}`,
-              request: { kind: "skill", source: value.qualifiedId }, unavailable: !value.available || !value.enabled,
+              request: { kind: "skill", source: value.qualifiedId },
             });
           }
           setCatalog(rows);
@@ -189,27 +187,37 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       if (!active) return;
       const rows: Candidate[] = [];
       if (skills.status === "fulfilled") for (const value of skills.value.skills) {
+        if (!value.available || !value.enabled) continue;
         const source = value.sourceKind === "system" ? "系统" : value.sourceKind === "user" ? "个人" : value.pluginId || "插件";
         rows.push({
           id: `skill:${value.qualifiedId}`, label: value.name, detail: `skill · ${source}`,
-          request: { kind: "skill", source: value.qualifiedId }, unavailable: !value.available || !value.enabled,
+          request: { kind: "skill", source: value.qualifiedId },
         });
       }
-      if (plugins.status === "fulfilled") for (const value of plugins.value.plugins) rows.push({
-        id: `plugin:${value.id}`, label: value.name, detail: `plugin · ${value.id}`,
-        request: { kind: "plugin", source: value.id }, unavailable: !value.enabled || value.status !== "installed",
-      });
-      if (mcp.status === "fulfilled") for (const value of mcp.value.servers) rows.push({
-        id: `mcp:${value.pluginId}:${value.serverId}`, label: value.serverId,
-        detail: `mcp · ${value.pluginId}`,
-        request: { kind: "mcp", source: value.serverId, pluginId: value.pluginId }, unavailable: !value.available || !value.consented,
-      });
-      if (agents.status === "fulfilled") {
-        for (const value of agents.value.agents ?? []) rows.push({
-          id: `agent:${value.source}`, label: value.name,
-          detail: value.reason || `${value.description} · ${value.providerId ? `${value.providerId} / ` : ""}${value.modelId || "继承父模型"}`,
-          request: { kind: "agent", source: value.name }, unavailable: !value.available || !value.enabled,
+      if (plugins.status === "fulfilled") for (const value of plugins.value.plugins) {
+        if (!value.enabled || value.status !== "installed") continue;
+        rows.push({
+          id: `plugin:${value.id}`, label: value.name, detail: `plugin · ${value.id}`,
+          request: { kind: "plugin", source: value.id },
         });
+      }
+      if (mcp.status === "fulfilled") for (const value of mcp.value.servers) {
+        if (!value.available || !value.consented) continue;
+        rows.push({
+          id: `mcp:${value.pluginId}:${value.serverId}`, label: value.serverId,
+          detail: `mcp · ${value.pluginId}`,
+          request: { kind: "mcp", source: value.serverId, pluginId: value.pluginId },
+        });
+      }
+      if (agents.status === "fulfilled") {
+        for (const value of agents.value.agents ?? []) {
+          if (!value.available || !value.enabled) continue;
+          rows.push({
+            id: `agent:${value.source}`, label: value.name,
+            detail: value.reason || `${value.description} · ${value.providerId ? `${value.providerId} / ` : ""}${value.modelId || "继承父模型"}`,
+            request: { kind: "agent", source: value.name },
+          });
+        }
         if (agents.value.error) setError(agents.value.error);
       }
       if (sessions.status === "fulfilled") for (const value of sessions.value.items) {
@@ -227,67 +235,14 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
     return () => { active = false; };
   }, [mode, context?.sessionId]);
 
-  useEffect(() => {
-    let active = true;
-    if (mode !== "all" || !context || !context.workspaceRoots.length
-      || (context.sessionId.startsWith("draft-") && !context.projectId)) { setFiles([]); return; }
-    const roots = context.workspaceRoots;
-    const perRoot = Math.max(1, Math.floor(200 / roots.length));
-    const findFilesFn = window.eidosRuntime.findWorkspaceFiles;
-    const trimmedQuery = query.trim();
-
-    const toCandidate = (root: string, entry: { name: string; relativePath: string; kind: "file" | "directory" }, remoteMatch: boolean): Candidate => {
-      const slash = entry.relativePath.lastIndexOf("/");
-      const parentDir = slash > 0 ? entry.relativePath.slice(0, slash) : "";
-      const kindLabel = entry.kind === "directory" ? "文件夹" : "文件";
-      const pathDetail = parentDir ? `${parentDir} · ${kindLabel}` : kindLabel;
-      return {
-        id: `file:${root}/${entry.relativePath}`,
-        label: entry.name,
-        detail: roots.length > 1 ? `${root} · ${pathDetail}` : pathDetail,
-        request: { kind: entry.kind === "directory" ? "directory" as const : "file" as const, source: `${root}/${entry.relativePath}` },
-        matchedRemotely: remoteMatch,
-      };
-    };
-
-    if (typeof findFilesFn === "function") {
-      const timer = setTimeout(() => {
-        void Promise.all(roots.map(async (root) => ({
-          root,
-          result: await findFilesFn(context.sessionId, trimmedQuery, perRoot, root, context.projectId),
-        }))).then((results) => {
-          if (!active) return;
-          setFiles(results.flatMap(({ root, result }) =>
-            result.entries.map((entry) => toCandidate(root, entry, trimmedQuery.length > 0))
-          ).slice(0, 200));
-          if (results.some(({ result }) => result.truncated)) setError("当前目录结果较多。");
-        }, (cause) => { if (active) { setFiles([]); setError(userFacingError(cause)); } });
-      }, trimmedQuery ? 120 : 0);
-      return () => {
-        active = false;
-        clearTimeout(timer);
-      };
-    }
-
-    void Promise.all(roots.map(async root => ({ root, result: await window.eidosRuntime.listWorkspaceDirectory(
-      context.sessionId, ".", perRoot, root, context.projectId,
-    ) }))).then((results) => {
-      if (!active) return;
-      setFiles(results.flatMap(({ root, result }) => result.entries.map((entry) => toCandidate(root, entry, false))).slice(0, 200));
-      if (results.some(({ result }) => result.truncated)) setError("当前目录结果较多。");
-    }, (cause) => { if (active) { setFiles([]); setError(userFacingError(cause)); } });
-    return () => { active = false; };
-  }, [mode, query, context?.sessionId, JSON.stringify(context?.workspaceRoots), context?.projectId, context?.workspaceRevision]);
-
   const needle = query.toLocaleLowerCase();
   const cleanNeedle = (mode === "commands" && needle.startsWith("/")) ? needle.slice(1) : needle;
-  const candidates = (history ?? [...files, ...catalog]).filter((value) => {
+  const candidates = (history ?? catalog).filter((value) => {
     if (mode === "skill" && value.request?.kind !== "skill") return false;
-    if (!(category === "all" || value.request?.kind === category || (category === "file" && ["file", "directory"].includes(value.request?.kind ?? "")))) {
+    if (!(category === "all" || value.request?.kind === category)) {
       return false;
     }
     if (!needle) return true;
-    if (value.matchedRemotely) return true;
     const haystack = `${value.label} ${value.detail} ${value.request?.source ?? ""} ${(value.keywords ?? []).join(" ")}`.toLocaleLowerCase();
     return haystack.includes(needle) || (cleanNeedle ? haystack.includes(cleanNeedle) : false);
   }).slice(0, 80);
@@ -884,11 +839,40 @@ export function PuzzleIcon({
   );
 }
 
-export function ChatHistoryIcon() {
+export const CHAT_HISTORY_ICON_PATHS = [
+  "M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719",
+  "M8 12h.01",
+  "M12 12h.01",
+  "M16 12h.01",
+] as const;
+
+export function ChatHistoryIcon({
+  width = 14,
+  height = 14,
+  className,
+  ...props
+}: {
+  width?: number | string | undefined;
+  height?: number | string | undefined;
+  className?: string | undefined;
+} & SVGProps<SVGSVGElement> = {}) {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-      <path d="M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 12 12H5.5L3 14V4.5Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-      <path d="M5.5 6.5h5M5.5 9h3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+    <svg
+      viewBox="0 0 24 24"
+      width={width}
+      height={height}
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      {CHAT_HISTORY_ICON_PATHS.map((d) => (
+        <path key={d} d={d} />
+      ))}
     </svg>
   );
 }

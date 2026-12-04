@@ -10,7 +10,7 @@ import { PlanPanel } from "../components/PlanPanel.js";
 import type { RunPlanningOptions } from "../../../shared/planning.generated.js";
 import type { PlanDocument } from "../../../shared/planning.generated.js";
 import type { SettingsCategory } from "../components/settings/settings-types.js";
-import { InputContextProvider, InputDropZone } from "../components/InputContext.js";
+import { InputContextProvider, InputDropZone, type InputContextActions } from "../components/InputContext.js";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CSSProperties,
@@ -2262,6 +2262,16 @@ export function AppShell({ runtime }: AppShellProps) {
     handleNavigateToSession(target);
   }, [settingsOpen, navHistoryActions, handleNavigateToSession]);
 
+  const inputContextActionsRef = useRef<InputContextActions | null>(null);
+  const [composerEditorMounted, setComposerEditorMounted] = useState(false);
+  const composerSubmitting = runState.isSubmitting || goals.busy || sessionState.pending.creatingSession === true
+    || Boolean(startingDraftId) || draftGit.switchBusy || handoffBusy || restoreBusy;
+  const canReferenceInComposer = composerEditorMounted && !settingsOpen && !automationsOpen
+    && runState.draftReady && isStorageReady && !composerSubmitting;
+  const handleReferenceSession = useCallback((session: Session) => {
+    void inputContextActionsRef.current?.add({ kind: "history", source: session.id });
+  }, []);
+
   return (
     <GitCommitJobsContext.Provider value={gitCommitJobs}>
     <McpPluginNamesContext.Provider value={mcpPluginNames}>
@@ -2273,7 +2283,9 @@ export function AppShell({ runtime }: AppShellProps) {
       currentText={runState.input}
       currentReferences={runState.references}
       onAdd={runActions.addReference} onReplace={runActions.replaceReference} onInsert={runActions.insertReference} onPasteQuery={runActions.pasteDraftContent} onSettings={handleInputSettings}
-      onNavigateToSession={handleInputNavigateToSession}>
+      onNavigateToSession={handleInputNavigateToSession}
+      actionsRef={inputContextActionsRef}
+      onEditorMountedChange={setComposerEditorMounted}>
     <main
       ref={workbenchRef}
       className={`workbench${sidebarOpen && !settingsOpen && !automationsOpen ? "" : " workbench--sidebar-collapsed"}${sidebarResizing ? " workbench--sidebar-resizing" : ""}${settingsOpen ? " workbench--settings" : ""}${automationsOpen ? " workbench--settings workbench--automations" : ""}`}
@@ -2309,6 +2321,8 @@ export function AppShell({ runtime }: AppShellProps) {
         onOpenSettings={sidebarHandlers.onOpenSettings}
         onOpenAutomations={sidebarHandlers.onOpenAutomations}
         onOpenAutomation={sidebarHandlers.onOpenAutomation}
+        canReferenceSession={canReferenceInComposer}
+        onReferenceSession={handleReferenceSession}
         navigationSlot={sidebarNavigationSlot}
         footerAccessory={sidebarFooterAccessory}
       />
@@ -2644,8 +2658,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   showContextIndicator={Boolean(contextRun)}
                   modelConfigured={Boolean(modelState.list?.models.length)}
                   modelLoading={modelState.loading}
-                  isSubmitting={runState.isSubmitting || goals.busy || sessionState.pending.creatingSession === true
-                    || Boolean(startingDraftId) || draftGit.switchBusy || handoffBusy || restoreBusy}
+                  isSubmitting={composerSubmitting}
                   submitKind={runState.submitKind}
                   cancelingRunId={runState.cancelingRunId}
                   onInputChange={runActions.setInput}

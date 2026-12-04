@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, act } from "@testing-library/react";
 import { Composer, type ComposerProps } from "./Composer.js";
 import { setInlineEditorSelectionOffsets } from "./InlineRichEditor.js";
-import { InputContextProvider } from "./InputContext.js";
+import { InputContextProvider, InputDropZone } from "./InputContext.js";
+import {
+  EIDOS_SESSION_DRAG_MIME,
+  clearActiveSessionDrag,
+  serializeSessionDragPayload,
+  setActiveSessionDrag,
+} from "../session-drag.js";
 import { useInputDrafts } from "../app/useInputDrafts.js";
 import { QUERY_CLIPBOARD_MIME, buildQueryClipboardPayload, serializeQueryClipboardPayload } from "../../../shared/query-clipboard.js";
 import { clearQueryClipboardMirror, writeQueryToClipboard } from "../query-clipboard.js";
@@ -1541,6 +1547,228 @@ describe("Composer structured query copy and paste", () => {
       expect(await screen.findByText("粘贴的文本太长，请保存为文件后再添加。")).toBeInTheDocument();
       expect(prepareInput).not.toHaveBeenCalled();
       expect(textarea.value).toBe("");
+    });
+  });
+
+  describe("Session drag-and-drop into Composer", () => {
+    afterEach(() => {
+      clearActiveSessionDrag();
+    });
+
+    function createSessionDataTransfer(sessionId: string, title: string) {
+      const payload = serializeSessionDragPayload({ sessionId, title });
+      return {
+        types: [EIDOS_SESSION_DRAG_MIME],
+        files: [],
+        dropEffect: "none",
+        getData: vi.fn((type: string) => (type === EIDOS_SESSION_DRAG_MIME ? payload : "")),
+      };
+    }
+
+    it("highlights .composer while dragging another session and inserts history reference on drop in textarea mode", async () => {
+      const historyRef: InputReference = {
+        ...composerReference,
+        id: "999988887777" + "0".repeat(52),
+        kind: "history",
+        label: "查看抖音CLI工具",
+        source: "session-other",
+      };
+      const prepareInput = vi.fn().mockResolvedValue(historyRef);
+      const { container } = renderDraftComposer({ prepareInput }, [historyRef]);
+
+      const textarea = await waitFor(() => screen.getByRole("textbox")) as HTMLTextAreaElement;
+      const form = container.querySelector(".composer") as HTMLFormElement;
+      expect(form).not.toHaveClass("composer--session-drop-ready");
+
+      act(() => {
+        setActiveSessionDrag({ sessionId: "session-other", title: "查看抖音CLI工具" });
+      });
+      await waitFor(() => expect(form).toHaveClass("composer--session-drop-ready"));
+
+      const dt = createSessionDataTransfer("session-other", "查看抖音CLI工具");
+      fireEvent.dragEnter(form, { dataTransfer: dt });
+      expect(form).toHaveClass("composer--session-drop-active");
+
+      fireEvent.dragOver(form, { dataTransfer: dt });
+      expect(dt.dropEffect).toBe("copy");
+
+      fireEvent.dragLeave(form, { dataTransfer: dt });
+      expect(form).not.toHaveClass("composer--session-drop-active");
+
+      fireEvent.dragEnter(form, { dataTransfer: dt });
+      fireEvent.drop(form, { dataTransfer: dt });
+
+      await waitFor(() => {
+        expect(prepareInput).toHaveBeenCalledWith({
+          kind: "history",
+          source: "session-other",
+          sessionId: "session-1",
+        });
+      });
+      await waitFor(() => {
+        expect(container.querySelector(".composer .composer-rich-editor")).not.toBeNull();
+      });
+      expect(screen.getByRole("button", { name: "查看抖音CLI工具" })).toBeInTheDocument();
+      expect(form).not.toHaveClass("composer--session-drop-ready");
+      expect(form).not.toHaveClass("composer--session-drop-active");
+      expect(textarea.isConnected).toBe(false);
+    });
+
+    it("inserts dragged session at caret position inside InlineRichEditor", async () => {
+      const existingHistoryRef: InputReference = {
+        ...composerReference,
+        id: "aaaa11112222" + "0".repeat(52),
+        kind: "history",
+        label: "旧对话",
+        source: "session-old",
+      };
+      const addedHistoryRef: InputReference = {
+        ...composerReference,
+        id: "bbbb33334444" + "1".repeat(52),
+        kind: "history",
+        label: "查看抖音CLI工具",
+        source: "session-other",
+      };
+      const initial = `结合 [@旧对话](ref:${existingHistoryRef.id.slice(0, 12)}) 和 `;
+      const prepareInput = vi.fn().mockResolvedValue(addedHistoryRef);
+      const { container } = renderDraftComposer({
+        prepareInput,
+        readInputDraft: vi.fn().mockResolvedValue({ text: initial, references: [existingHistoryRef] }),
+      }, [existingHistoryRef, addedHistoryRef]);
+
+      const richEditor = await waitFor(() => {
+        const el = container.querySelector(".composer .composer-rich-editor") as HTMLDivElement | null;
+        expect(el).not.toBeNull();
+        return el!;
+      });
+      setInlineEditorSelectionOffsets(richEditor, initial.length, initial.length);
+
+      const form = container.querySelector(".composer") as HTMLFormElement;
+      const dt = createSessionDataTransfer("session-other", "查看抖音CLI工具");
+      act(() => {
+        setActiveSessionDrag({ sessionId: "session-other", title: "查看抖音CLI工具" });
+      });
+      fireEvent.drop(form, { dataTransfer: dt, clientX: 10, clientY: 10 });
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "查看抖音CLI工具" })).toBeInTheDocument();
+      });
+      expect(screen.getByRole("button", { name: "旧对话" })).toBeInTheDocument();
+    });
+
+    it("rejects self-drop of the active session and does not call prepareInput", async () => {
+      const prepareInput = vi.fn();
+      const { container } = renderDraftComposer({ prepareInput });
+      await waitFor(() => screen.getByRole("textbox"));
+      const form = container.querySelector(".composer") as HTMLFormElement;
+
+      act(() => {
+        setActiveSessionDrag({ sessionId: "session-1", title: "当前会话" });
+      });
+      expect(form).not.toHaveClass("composer--session-drop-ready");
+
+      const dt = createSessionDataTransfer("session-1", "当前会话");
+      fireEvent.dragOver(form, { dataTransfer: dt });
+      expect(dt.dropEffect).toBe("none");
+      expect(form).not.toHaveClass("composer--session-drop-active");
+
+      fireEvent.drop(form, { dataTransfer: dt });
+      expect(prepareInput).not.toHaveBeenCalled();
+    });
+
+    it("rejects session drop when draftReady is false or isSubmitting is true", async () => {
+      const prepareInput = vi.fn();
+      const addSpy = vi.fn();
+      const { container, rerender } = render(
+        <InputContextProvider
+          sessionId="session-1"
+          workspaceRoot="/workspace"
+          ready={true}
+          onAdd={addSpy}
+          onSettings={vi.fn()}
+        >
+          <Composer {...defaultProps} draftReady={false} />
+        </InputContextProvider>,
+      );
+      window.eidosRuntime = { prepareInput } as unknown as NonNullable<typeof window.eidosRuntime>;
+
+      const form = container.querySelector(".composer") as HTMLFormElement;
+      const dt = createSessionDataTransfer("session-other", "查看抖音CLI工具");
+      act(() => {
+        setActiveSessionDrag({ sessionId: "session-other", title: "查看抖音CLI工具" });
+      });
+
+      fireEvent.dragOver(form, { dataTransfer: dt });
+      expect(dt.dropEffect).toBe("none");
+      fireEvent.drop(form, { dataTransfer: dt });
+      expect(prepareInput).not.toHaveBeenCalled();
+
+      rerender(
+        <InputContextProvider
+          sessionId="session-1"
+          workspaceRoot="/workspace"
+          ready={true}
+          onAdd={addSpy}
+          onSettings={vi.fn()}
+        >
+          <Composer {...defaultProps} draftReady={true} isSubmitting={true} />
+        </InputContextProvider>,
+      );
+      const dt2 = createSessionDataTransfer("session-other", "查看抖音CLI工具");
+      act(() => {
+        setActiveSessionDrag({ sessionId: "session-other", title: "查看抖音CLI工具" });
+      });
+      fireEvent.dragOver(form, { dataTransfer: dt2 });
+      expect(dt2.dropEffect).toBe("none");
+      fireEvent.drop(form, { dataTransfer: dt2 });
+      expect(prepareInput).not.toHaveBeenCalled();
+    });
+
+    it("lets Files drag bubble to InputDropZone and ignores plain text drops", async () => {
+      const prepareInput = vi.fn().mockResolvedValue(composerReference);
+      window.eidosRuntime = {
+        prepareInput,
+        inputPathForFile: vi.fn((file: File) => `/workspace/${file.name}`),
+      } as unknown as NonNullable<typeof window.eidosRuntime>;
+
+      const { container } = render(
+        <InputContextProvider
+          sessionId="session-1"
+          workspaceRoot="/workspace"
+          ready={true}
+          onAdd={vi.fn()}
+          onSettings={vi.fn()}
+        >
+          <InputDropZone>
+            <Composer {...defaultProps} />
+          </InputDropZone>
+        </InputContextProvider>,
+      );
+
+      const form = container.querySelector(".composer") as HTMLFormElement;
+      const file = new File(["hello"], "notes.txt", { type: "text/plain" });
+      const fileDt = { types: ["Files"], files: [file], dropEffect: "none" };
+      fireEvent.dragEnter(form, { dataTransfer: fileDt });
+      fireEvent.drop(form, { dataTransfer: fileDt });
+
+      await waitFor(() => {
+        expect(prepareInput).toHaveBeenCalledWith({
+          kind: "file",
+          source: "/workspace/notes.txt",
+          sessionId: "session-1",
+        });
+      });
+
+      prepareInput.mockClear();
+      const plainDt = {
+        types: ["text/plain"],
+        files: [],
+        dropEffect: "none",
+        getData: vi.fn(() => "ordinary text"),
+      };
+      fireEvent.dragOver(form, { dataTransfer: plainDt });
+      fireEvent.drop(form, { dataTransfer: plainDt });
+      expect(prepareInput).not.toHaveBeenCalled();
     });
   });
 });

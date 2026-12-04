@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import type { EidosRuntimeAPI, Session, SessionGitStatus } from "../contracts.js";
 import { SessionSidebar } from "./SessionSidebar.js";
+import { EIDOS_SESSION_DRAG_MIME, clearActiveSessionDrag, getActiveSessionDrag } from "../session-drag.js";
 
 beforeEach(() => {
   window.eidosRuntime = { memory: vi.fn(async () => ({ scopes: [], documents: [] })) } as unknown as EidosRuntimeAPI;
@@ -1276,5 +1277,195 @@ describe("SessionSidebar scrollbar visibility", () => {
 
     await act(async () => vi.advanceTimersByTimeAsync(500));
     expect(nav).not.toHaveClass("is-scrolling");
+  });
+});
+
+describe("SessionSidebar drag-to-reference and context menu action", () => {
+  afterEach(() => {
+    clearActiveSessionDrag();
+    vi.useRealTimers();
+  });
+
+  it("allows dragging non-selected persisted sessions without text/plain, blocks self and draft drags, and preserves click selection", async () => {
+    vi.useFakeTimers();
+    const otherSession: Session = {
+      ...managedSession,
+      id: "session-other",
+      title: "查看抖音CLI工具",
+      createdAt: 3,
+      updatedAt: 3,
+    };
+    const draftSession: Session = {
+      ...managedSession,
+      id: "draft-1",
+      title: "临时草稿",
+      createdAt: 4,
+      updatedAt: 4,
+    };
+    const onSelect = vi.fn();
+
+    render(
+      <SessionSidebar
+        sessions={[managedSession, otherSession, draftSession]}
+        projects={[]}
+        selectedId={managedSession.id}
+        disabled={false}
+        readCompletedSessions={new Set()}
+        runtimePresentation={{ tone: "success", label: "Ready" }}
+        onCreate={vi.fn()}
+        onCreateInProject={vi.fn()}
+        onSelect={onSelect}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onDeleteProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    const selectedBtn = screen.getByRole("button", { name: /Managed Thread/ });
+    const otherBtn = screen.getByRole("button", { name: /查看抖音CLI工具/ });
+    const draftBtn = screen.getByRole("button", { name: /临时草稿/ });
+
+    expect(selectedBtn).toHaveAttribute("draggable", "false");
+    expect(otherBtn).toHaveAttribute("draggable", "true");
+    expect(draftBtn).toHaveAttribute("draggable", "false");
+
+    // Hover to show tooltip, then verify dragstart dismisses tooltip and sets custom MIME only.
+    fireEvent.mouseEnter(otherBtn);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+    const stored = new Map<string, string>();
+    const setDragImage = vi.fn();
+    const dataTransfer = {
+      effectAllowed: "none",
+      setData: vi.fn((type: string, value: string) => {
+        stored.set(type, value);
+      }),
+      setDragImage,
+    };
+
+    fireEvent.dragStart(otherBtn, { dataTransfer });
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(dataTransfer.effectAllowed).toBe("copy");
+    expect(stored.get(EIDOS_SESSION_DRAG_MIME)).toBe(JSON.stringify({
+      sessionId: "session-other",
+      title: "查看抖音CLI工具",
+    }));
+    expect(stored.has("text/plain")).toBe(false);
+    expect(setDragImage).toHaveBeenCalledTimes(1);
+    expect(otherBtn).toHaveClass("is-dragging");
+    expect(getActiveSessionDrag()).toEqual({ sessionId: "session-other", title: "查看抖音CLI工具" });
+
+    fireEvent.dragEnd(otherBtn);
+    expect(otherBtn).not.toHaveClass("is-dragging");
+    expect(getActiveSessionDrag()).toBeNull();
+
+    // Clicking a draggable session still selects it.
+    fireEvent.click(otherBtn);
+    expect(onSelect).toHaveBeenCalledWith(otherSession);
+  });
+
+  it("disables dragging when sidebar is disabled", () => {
+    render(
+      <SessionSidebar
+        sessions={[managedSession]}
+        projects={[]}
+        selectedId={undefined}
+        disabled={true}
+        readCompletedSessions={new Set()}
+        runtimePresentation={{ tone: "success", label: "Ready" }}
+        onCreate={vi.fn()}
+        onCreateInProject={vi.fn()}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onDeleteProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /Managed Thread/ })).toHaveAttribute("draggable", "false");
+  });
+
+  it("renders '引用到当前输入框' in session context menu with proper enabled/disabled states", () => {
+    const otherSession: Session = {
+      ...managedSession,
+      id: "session-other",
+      title: "查看抖音CLI工具",
+      createdAt: 3,
+      updatedAt: 3,
+    };
+    const draftSession: Session = {
+      ...managedSession,
+      id: "draft-1",
+      title: "临时草稿",
+      createdAt: 4,
+      updatedAt: 4,
+    };
+    const onReferenceSession = vi.fn();
+
+    const { rerender } = render(
+      <SessionSidebar
+        sessions={[managedSession, otherSession, draftSession]}
+        projects={[]}
+        selectedId={managedSession.id}
+        disabled={false}
+        readCompletedSessions={new Set()}
+        runtimePresentation={{ tone: "success", label: "Ready" }}
+        onCreate={vi.fn()}
+        onCreateInProject={vi.fn()}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onDeleteProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        canReferenceSession={true}
+        onReferenceSession={onReferenceSession}
+      />,
+    );
+
+    // Selected session -> disabled
+    fireEvent.contextMenu(screen.getByRole("button", { name: /Managed Thread/ }), { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menuitem", { name: "引用到当前输入框" })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    // Draft session -> disabled
+    fireEvent.contextMenu(screen.getByRole("button", { name: /临时草稿/ }), { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menuitem", { name: "引用到当前输入框" })).toBeDisabled();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    // Another persisted session -> enabled and triggers callback
+    fireEvent.contextMenu(screen.getByRole("button", { name: /查看抖音CLI工具/ }), { clientX: 20, clientY: 20 });
+    const menuItem = screen.getByRole("menuitem", { name: "引用到当前输入框" });
+    expect(menuItem).toBeEnabled();
+    fireEvent.click(menuItem);
+    expect(onReferenceSession).toHaveBeenCalledWith(otherSession);
+
+    // When composer editor is unavailable (e.g., settings open or approval slot), menu item is disabled
+    rerender(
+      <SessionSidebar
+        sessions={[managedSession, otherSession]}
+        projects={[]}
+        selectedId={managedSession.id}
+        disabled={false}
+        readCompletedSessions={new Set()}
+        runtimePresentation={{ tone: "success", label: "Ready" }}
+        onCreate={vi.fn()}
+        onCreateInProject={vi.fn()}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onDeleteProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        canReferenceSession={false}
+        onReferenceSession={onReferenceSession}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByRole("button", { name: /查看抖音CLI工具/ }), { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menuitem", { name: "引用到当前输入框" })).toBeDisabled();
   });
 });

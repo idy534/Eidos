@@ -386,3 +386,27 @@ def test_excerpt_comment_round_trip_and_model_context_projection(tmp_path: Path)
             )
     finally:
         store.close()
+
+
+def test_history_reference_rejects_empty_and_missing_sessions_with_specific_messages(tmp_path: Path) -> None:
+    store, application, session_id, _workspace = _application(tmp_path)
+    try:
+        with pytest.raises(ApplicationError) as empty_error:
+            application.prepare(InputPrepareRequest(
+                sessionId=session_id,
+                kind="history",
+                source=session_id,
+            ))
+        assert empty_error.value.code == "INVALID_PARAMS"
+        assert str(empty_error.value) == "该会话暂无可引用的对话内容。"
+
+        with pytest.raises(ApplicationError) as missing_error:
+            application.prepare(InputPrepareRequest(
+                sessionId=session_id,
+                kind="history",
+                source="missing-session-id",
+            ))
+        assert missing_error.value.code == "INVALID_PARAMS"
+        assert str(missing_error.value) == "会话不存在或已被删除。"
+    finally:
+        store.close()

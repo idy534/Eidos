@@ -122,28 +122,67 @@ describe("InputPicker behavior", () => {
     expect(api.pickInputPaths).toHaveBeenCalledWith(true);
   });
 
-  it("keeps unavailable skill candidates disabled", async () => {
+  it("hides unavailable skill, plugin, mcp, and agent candidates", async () => {
     setupRuntime({
       listSkills: vi.fn().mockResolvedValue({
-        skills: [{
-          qualifiedId: "user:disabled",
-          name: "Disabled Skill",
-          description: "Unavailable",
-          sourceKind: "user",
-          pluginId: "",
-          available: false,
-          enabled: true,
-        }],
+        skills: [
+          {
+            qualifiedId: "user:disabled",
+            name: "Disabled Skill",
+            description: "Unavailable",
+            sourceKind: "user",
+            pluginId: "",
+            available: false,
+            enabled: true,
+          },
+          {
+            qualifiedId: "user:ready",
+            name: "Ready Skill",
+            description: "Available",
+            sourceKind: "user",
+            pluginId: "",
+            available: true,
+            enabled: true,
+          },
+        ],
+      }),
+      listPlugins: vi.fn().mockResolvedValue({
+        plugins: [
+          { id: "plugin-off", name: "Disabled Plugin", enabled: false, status: "installed" },
+          { id: "plugin-on", name: "Active Plugin", enabled: true, status: "installed" },
+        ],
+      }),
+      listMcpServers: vi.fn().mockResolvedValue({
+        servers: [
+          { pluginId: "p1", serverId: "mcp-off", available: false, consented: true },
+          { pluginId: "p1", serverId: "mcp-on", available: true, consented: true },
+        ],
+      }),
+      listAgentTypes: vi.fn().mockResolvedValue({
+        agents: [
+          {
+            name: "missing-model", description: "调查", source: "/data/agents/missing.toml",
+            baseRole: "explorer", enabled: true, available: false, reason: "模型尚未配置。",
+          },
+          {
+            name: "ready-agent", description: "实现", source: "/data/agents/ready.toml",
+            baseRole: "worker", enabled: true, available: true,
+          },
+        ],
       }),
     });
-    const onChoose = vi.fn();
 
-    render(<InputPicker {...pickerProps} mode="skill" onChoose={onChoose} />);
+    render(<InputPicker {...pickerProps} mode="all" />);
 
-    const option = await screen.findByRole("option", { name: /Disabled Skill/ });
-    expect(option).toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(option);
-    expect(onChoose).not.toHaveBeenCalled();
+    expect(await screen.findByRole("option", { name: /Ready Skill/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Active Plugin/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /mcp-on/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /ready-agent/ })).toBeInTheDocument();
+
+    expect(screen.queryByRole("option", { name: /Disabled Skill/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Disabled Plugin/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /mcp-off/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /missing-model/ })).not.toBeInTheDocument();
   });
 
   it("enables both mode entries and closes after choosing Plan or Goal", async () => {
@@ -224,15 +263,16 @@ describe("InputPicker behavior", () => {
     expect(screen.getByRole("button", { name: "添加文件" })).toBeInTheDocument();
   });
 
-  it("renders redesigned category tabs and toggles active selection", async () => {
+  it("renders redesigned category tabs without 文件 and toggles active selection", async () => {
     setupRuntime();
 
     render(<InputPicker {...pickerProps} mode="all" />);
 
-    const tabs = ["全部", "文件", "Skill", "MCP", "插件", "会话"];
+    const tabs = ["全部", "Skill", "智能体", "MCP", "插件", "会话"];
     for (const label of tabs) {
       expect(await screen.findByRole("tab", { name: label })).toBeInTheDocument();
     }
+    expect(screen.queryByRole("tab", { name: "文件" })).not.toBeInTheDocument();
 
     const skillTab = screen.getByRole("tab", { name: "Skill" });
     expect(skillTab).toHaveAttribute("aria-selected", "false");
@@ -254,46 +294,10 @@ describe("InputPicker behavior", () => {
     expect(onChoose).toHaveBeenCalledWith({ kind: "agent", source: "luna-work" });
   });
 
-  it("keeps unavailable agent definitions visible with a concrete reason", async () => {
-    setupRuntime({ listAgentTypes: vi.fn().mockResolvedValue({ agents: [{
-      name: "missing-model", description: "调查", source: "/data/agents/missing.toml",
-      baseRole: "explorer", enabled: true, available: false, reason: "模型尚未配置。",
-    }] }) });
-    const onChoose = vi.fn();
-    render(<InputPicker {...pickerProps} mode="all" onChoose={onChoose} />);
-    const option = await screen.findByRole("option", { name: /missing-model/ });
-    expect(option).toHaveAttribute("aria-disabled", "true");
-    expect(option).toHaveTextContent("模型尚未配置。");
-    fireEvent.click(option);
-    expect(onChoose).not.toHaveBeenCalled();
-  });
-
-  it("lists each project folder for a draft and keeps equal filenames distinct", async () => {
-    const list = vi.fn(async (_session: string, _path: string, _limit: number, root: string) => ({
-      path: ".", truncated: false, entries: [{ name: "README.md", relativePath: "README.md", kind: "file" }],
-    }));
-    setupRuntime({ listWorkspaceDirectory: list });
-    const onChoose = vi.fn();
-    render(<InputContextProvider sessionId="draft-multi" workspaceRoot="/work/main" projectId="project-multi"
-      workspaceRoots={["/work/main", "/work/second"]} ready onAdd={vi.fn()} onSettings={vi.fn()}>
-      <InputPicker {...pickerProps} mode="all" onChoose={onChoose} />
-    </InputContextProvider>);
-    const files = await screen.findAllByRole("option", { name: /README.md/ });
-    expect(files).toHaveLength(2);
-    expect(list).toHaveBeenCalledWith("draft-multi", ".", 100, "/work/main", "project-multi");
-    expect(list).toHaveBeenCalledWith("draft-multi", ".", 100, "/work/second", "project-multi");
-    fireEvent.click(files[1]!);
-    expect(onChoose).toHaveBeenCalledWith({ kind: "file", source: "/work/second/README.md" });
-  });
-
-  it("uses findWorkspaceFiles for recursive nested search and respects slash commandAvailability", async () => {
-    const findWorkspaceFiles = vi.fn(async (_session: string, query: string) => ({
-      truncated: false,
-      entries: query
-        ? [{ name: "AppShell.tsx", relativePath: "src/app/AppShell.tsx", kind: "file" as const }]
-        : [{ name: "src", relativePath: "src", kind: "directory" as const }],
-    }));
-    setupRuntime({ findWorkspaceFiles });
+  it("does not scan workspace files and respects slash commandAvailability", async () => {
+    const findWorkspaceFiles = vi.fn();
+    const listWorkspaceDirectory = vi.fn();
+    setupRuntime({ findWorkspaceFiles, listWorkspaceDirectory });
     const onCommand = vi.fn();
 
     const { rerender } = render(
@@ -302,9 +306,9 @@ describe("InputPicker behavior", () => {
       </InputContextProvider>,
     );
 
-    const nestedFile = await screen.findByRole("option", { name: /AppShell\.tsx/ });
-    expect(nestedFile).toHaveTextContent("src/app · 文件");
-    expect(findWorkspaceFiles).toHaveBeenCalledWith("session-1", "app", 200, "/work/main", undefined);
+    await screen.findByText("没有匹配项");
+    expect(findWorkspaceFiles).not.toHaveBeenCalled();
+    expect(listWorkspaceDirectory).not.toHaveBeenCalled();
 
     rerender(
       <InputContextProvider sessionId="session-1" workspaceRoot="/work/main" ready onAdd={vi.fn()} onSettings={vi.fn()}>
