@@ -192,6 +192,55 @@ test("development Runtime environment preserves inherited Python settings", () =
 });
 
 
+test("Runtime environment drops variables added by a package-manager script", () => {
+  const root = path.resolve("/checkout/eidos");
+  const userBin = path.resolve("/opt/homebrew/bin");
+  const environment = buildRuntimeEnvironment({
+    runtimeRoot: path.join(root, "runtime"),
+    baseEnvironment: {
+      PATH: [
+        path.join(root, "node_modules", ".bin"),
+        path.join(path.dirname(root), "node_modules", ".bin"),
+        userBin,
+      ].join(path.delimiter),
+      NODE_PATH: path.join(root, "node_modules"),
+      INIT_CWD: root,
+      PNPM_SCRIPT_SRC_DIR: root,
+      npm_package_json: path.join(root, "package.json"),
+      npm_package_name: "eidos",
+      npm_lifecycle_event: "start",
+      npm_execpath: "/pnpm/bin/pnpm.cjs",
+      npm_config_registry: "https://registry.example.test/",
+      NPM_CONFIG_PROXY: "http://proxy.example.test:8080",
+      HOME: "/Users/someone",
+    },
+    policy: "development",
+  });
+
+  assert.equal(environment.PATH, userBin);
+  for (const key of ["NODE_PATH", "INIT_CWD", "PNPM_SCRIPT_SRC_DIR", "npm_package_json", "npm_package_name", "npm_lifecycle_event", "npm_execpath"]) {
+    assert.equal(environment[key], undefined, key);
+  }
+  assert.equal(environment.npm_config_registry, "https://registry.example.test/");
+  assert.equal(environment.NPM_CONFIG_PROXY, "http://proxy.example.test:8080");
+  assert.equal(environment.HOME, "/Users/someone");
+});
+
+
+test("Runtime environment keeps PATH and NODE_PATH outside a package-manager script", () => {
+  const userPath = [path.resolve("/project/node_modules/.bin"), path.resolve("/usr/bin")].join(path.delimiter);
+  const environment = buildRuntimeEnvironment({
+    runtimeRoot: path.resolve("/Applications/Eidos.app/runtime"),
+    baseEnvironment: { PATH: userPath, NODE_PATH: path.resolve("/project/lib"), INIT_CWD: "/project" },
+    policy: "packaged",
+  });
+
+  assert.equal(environment.PATH, userPath);
+  assert.equal(environment.NODE_PATH, path.resolve("/project/lib"));
+  assert.equal(environment.INIT_CWD, "/project");
+});
+
+
 test("packaged Runtime environment is isolated to the bundled app root", () => {
   const environment = buildRuntimeEnvironment({
     runtimeRoot: "/Applications/Eidos.app/Contents/Resources/runtime/app",

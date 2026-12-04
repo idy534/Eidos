@@ -126,3 +126,84 @@ def test_unfinished_skill_download_intent_is_not_replayed_after_restart(tmp_path
         assert store.connection.execute('SELECT count(*) FROM approvals').fetchone()[0] == 2
     finally:
         store.close()
+
+
+def _local_skill(root, name='example'):
+    skill = root / name
+    (skill / 'references').mkdir(parents=True)
+    (skill / 'scripts').mkdir()
+    (skill / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: Example skill.\n---\nRead references/guide.md.\n')
+    (skill / 'references' / 'guide.md').write_text('Full guide.\n')
+    (skill / 'scripts' / 'run.sh').write_text('#!/bin/sh\necho ok\n')
+    (skill / 'scripts' / 'run.sh').chmod(0o755)
+    return skill
+
+
+def test_local_skill_directory_installs_the_complete_tree_without_network(tmp_path):
+    workspace = tmp_path / 'workspace'
+    workspace.mkdir()
+    source = _local_skill(tmp_path / 'agents' / 'skills')
+    store = SessionStore(tmp_path / 'data')
+    store.initialize()
+    try:
+        skills = SkillCatalog(PluginCatalog(store))
+        session = store.create_session(str(workspace))
+        run, _ = store.create_run(session['id'], 'Make this skill available to Eidos',
+                                  extension_snapshot=skills.extension_snapshot())
+        asked = []
+        model = ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall('install', 'skill_install', {'path': str(source)}),)),
+            ModelResponse(text='Done.'),
+        ])
+        RuntimeEngine(store, model, lambda _message: None,
+                      request_approval=lambda request, _cancel: asked.append(request) or ApprovalDecision('approve'),
+                      ).run(run['id'], threading.Event())
+        assert [request['kind'] for request in asked] == ['file_change']
+        assert f'Copied from local directory {source.resolve()}/' in asked[0]['diff']
+        installed = store.data_directory / 'skills' / 'example'
+        assert (installed / 'references' / 'guide.md').read_text() == 'Full guide.\n'
+        assert (installed / 'scripts' / 'run.sh').stat().st_mode & 0o100
+        result = json.loads(store.connection.execute('SELECT result_json FROM tool_calls').fetchone()[0])
+        assert (result['code'], result['data']['qualifiedId']) == ('ok', 'user:example')
+        # The source stays where the other tool installed it.
+        assert (source / 'SKILL.md').exists()
+    finally:
+        store.close()
+
+
+def test_local_skill_source_refuses_links_eidos_data_and_mismatched_names(tmp_path):
+    from eidos_runtime.extensions.skills import SkillReadError, _read_local_skill
+
+    data = tmp_path / 'data'
+    data.mkdir()
+
+    def code(path):
+        with pytest.raises(SkillReadError) as error:
+            _read_local_skill(str(path), data)
+        return str(error.value)
+
+    linked = _local_skill(tmp_path / 'linked')
+    secret = tmp_path / 'secret.txt'
+    secret.write_text('private')
+    (linked / 'references' / 'secret.md').symlink_to(secret)
+    assert code(linked) == 'skill_source_unsafe'
+
+    hard_linked = _local_skill(tmp_path / 'hard')
+    (data / 'state.db').write_text('private')
+    (hard_linked / 'references' / 'state.md').hardlink_to(data / 'state.db')
+    assert code(hard_linked) == 'skill_source_unsafe'
+
+    deep = _local_skill(tmp_path / 'deep')
+    nested = deep.joinpath(*['level'] * 40)
+    nested.mkdir(parents=True)
+    (nested / 'note.md').write_text('deep\n')
+    assert code(deep) == 'skill_source_too_large'
+
+    assert code(_local_skill(data / 'skills')) == 'skill_source_protected'
+    # A parent of the Eidos data directory would copy that data too.
+    assert code(tmp_path) == 'skill_source_protected'
+    assert code(tmp_path / 'missing') == 'skill_source_unavailable'
+
+    renamed = _local_skill(tmp_path / 'renamed')
+    renamed.rename(tmp_path / 'renamed' / 'other-name')
+    assert code(tmp_path / 'renamed' / 'other-name') == 'skill_metadata_invalid'

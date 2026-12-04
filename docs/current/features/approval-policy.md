@@ -40,7 +40,7 @@
 
 Shell 普通自动审批包含真实执行模式、Eidos 保护路径、Workspace 与普通写入例外。沙盒外进程及其子进程使用当前 macOS 用户的文件和网络权限；请求中的原路径 deny 和网络开关不能继续作为操作系统限制。自动审查不能保证识别全部风险，也不能代替关闭后的 Seatbelt。产品不能承诺沙盒外进程仍受到 Eidos 数据的强制路径保护。
 
-系统还会从命令提到的脚本路径中，读取最多 3 个当前 Workspace 或 active Skill 内的脚本预览。每个预览最多 8 KiB。系统复用 `shlex` 寻找候选路径，并使用现有 `WorkspaceReader` 进行有界、fd-relative 读取。系统不解释 Shell 语法，不执行脚本，也不把这些预览视为完整的 import 或子进程图。链接、范围外和无法读取的脚本会保留缺失标记。预览先经过现有展示脱敏，再进入审批证据；内部文件版本不会注入审查模型。
+系统还会从命令提到的脚本路径中，读取最多 3 个当前 Workspace 或 active Skill 内的脚本预览。每个预览最多 8 KiB。系统复用 `shlex` 寻找候选路径，并使用现有 `WorkspaceReader` 进行有界、fd-relative 读取。命令段开头、后接 `&&`、`;`、`)` 或命令结尾的字面 `cd DIR`（相对、绝对或 `~/`/`$HOME` 路径）会改变之后相对脚本路径的基准，子 Shell `( … )` 内的 `cd` 不影响外层；例如 `cd .docs && sh install.sh` 预览 `.docs/install.sh`，不再错误地预览工作区根目录的同名文件。`cd x &`、`cd x |` 和 `cd x ||` 之后的命令仍在原目录，基准不变。`cd "$VAR"`、`cd -`、`cd ~user`、`pushd`/`popd`，以及换行或关键字之后的 `cd` 等无法静态确定的目录，会让之后的相对脚本标记为 `script_directory_unknown`，不预览可能不同的文件。除此之外系统不解释 Shell 语法，不执行脚本，也不把这些预览视为完整的 import 或子进程图。链接、范围外和无法读取的脚本会保留缺失标记。预览先经过现有展示脱敏，再进入审批证据；内部文件版本不会注入审查模型。
 
 系统在执行前复检已经预览的脚本。脚本变化会返回 `file_version_conflict`，原命令不会启动。拒绝去重包含脚本预览，因此脚本内容变化后可以重新评估。该复检不能冻结整个进程执行期间的全部依赖。
 
@@ -71,7 +71,7 @@ Shell 普通自动审批包含真实执行模式、Eidos 保护路径、Workspac
 
 权限判断与 Seatbelt 必须指向同一个磁盘位置。macOS 默认卷不区分大小写，Seatbelt 也按同样方式匹配路径；此前 Python 侧按字符串比较，`~/.EIDOS` 这类大小写别名会被当作普通路径审批，获批后却能打开 Eidos 数据目录。
 
-- `request_permissions`、Shell `additionalPermissions`、文件工具的工作区外目标和 Hook 数据目录，都在判断前解析链接并采用文件系统报告的实际拼写（macOS 使用 `F_GETPATH`，不可读对象从父目录列表确定）。路径不存在或没有唯一位置时返回 `permission_not_requestable`。
+- `request_permissions`、Shell `additionalPermissions`、文件工具的工作区外目标和 Hook 数据目录，都在判断前解析链接并采用文件系统报告的实际拼写（macOS 使用 `F_GETPATH`，不可读对象从父目录列表确定）。路径不存在或没有唯一位置时返回 `permission_not_requestable`，整次请求都不发起审批。结果摘要列出这些路径（最多 8 条），并提示模型改为申请已存在的上级目录或去掉这些路径；此前只返回“无法申请”，模型会放弃 Run 级授权，转而逐条命令申请。
 - 物化附加权限时，当前规范路径必须与申请时的路径一致，否则执行失败且不启动进程。已批准的目录若被替换为指向受保护路径的链接，不会再被当作已授权范围。
 - Runtime 读取 Run Grant 时丢弃已删除、已改为链接或已指向其他位置的条目。权限只会收窄，Run 可以继续，模型可以重新申请新位置。
 - 工作区外的 Patch 目标必须使用磁盘拼写；`.GIT`、`.Eidos` 这类受保护 metadata 的大小写别名在授权前返回 `workspace_boundary_violation`。
@@ -119,16 +119,16 @@ Shell 普通自动审批包含真实执行模式、Eidos 保护路径、Workspac
 
 auto_review 遇到 Eidos 私有数据、Runtime、系统 Skill 或受管资源的高危请求时，先让审查模型判断用户是否提出过这项操作。没有提出时，模型直接拒绝并告诉执行模型原因，不弹窗；模型允许、无法判断或分诊失败时，仍由用户在 danger 样式的窗口确认。模型只能拒绝，不能批准这类请求；事务只接受模型来源的拒绝。
 
-### 请求审批模式下，一次批准覆盖本任务
+### 一次批准覆盖本任务
 
 | 操作 | 现在 |
 | --- | --- |
-| Shell `networkAccess=request` | 批准后本任务后续命令沿用联网权限。 |
-| Shell `gitWriteAccess=request` | 批准后本任务后续命令可写当前已验证仓库的 Git metadata。 |
+| Shell `networkAccess=request` | 批准后本任务后续命令沿用联网权限。`manual` 与 `auto_review` 相同。 |
+| Shell `gitWriteAccess=request` | 批准后本任务后续命令可写当前已验证仓库的 Git metadata。`manual` 与 `auto_review` 相同。 |
 | 工作区外已有文件的写入 | 批准后本任务内写入这些文件不再询问，后续 Shell 命令也可写这些文件。新建文件（范围是最近的已存在上级目录）、受保护路径和沙盒外写入仍逐次确认。 |
 | MCP 非只读工具 | 同一个工具（按名称和内容 Hash）在本任务内不再询问；声明 `destructiveHint=true` 的工具仍每次确认。 |
 
-审批窗口用“批准范围”说明这一点。自动审查模式仍逐次审查这些操作，不打扰用户。任务级授权与 `request_permissions` 一样记录在原 Approval 的 `grantScope=run` 和 `permissions` 中，Run 结束后失效。
+审批窗口用“批准范围”说明这一点。Shell 的联网和 Git metadata 写入是能力授权，自动审查模式也按任务记录：审查请求带 `grantScope=run`，审查模型按整个 Run 的作用期判断。此前自动审查逐条命令审查，模型却被告知批准对整个 Run 有效，常见结果是下一条命令因没有联网而失败、再申请一次。工作区外已有文件的写入和 MCP 非只读工具依赖每次的具体内容，自动审查模式仍逐次审查。任务级授权与 `request_permissions` 一样记录在原 Approval 的 `grantScope=run` 和 `permissions` 中，Run 结束后失效。
 
 ### 其他
 

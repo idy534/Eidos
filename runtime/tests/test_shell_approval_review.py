@@ -118,6 +118,44 @@ def test_script_evidence_is_bounded_and_cannot_follow_links_or_read_other_roots(
     assert all('private data' not in (script.content or '') for script in scripts)
 
 
+def test_script_evidence_follows_a_literal_leading_cd(tmp_path):
+    workspace = tmp_path / 'workspace'
+    (workspace / '.docs').mkdir(parents=True)
+    (workspace / 'tools').mkdir()
+    (workspace / 'install.sh').write_text('echo root\n')
+    (workspace / '.docs' / 'install.sh').write_text('echo docs\n')
+    (workspace / 'tools' / 'build.sh').write_text('echo tools\n')
+    roots = (capture_workspace_identity(workspace),)
+
+    scripts = collect_shell_review_scripts(
+        'cd .docs && sh install.sh --archive-dir "$PWD/dist"', workspace, roots,
+    )
+    assert [(script.path, script.content) for script in scripts] == [
+        (str(workspace / '.docs' / 'install.sh'), 'echo docs\n'),
+    ]
+
+    # A subshell keeps its own directory; the outer command continues from cwd.
+    scripts = collect_shell_review_scripts(
+        '(cd tools && sh build.sh) && sh install.sh', workspace, roots,
+    )
+    assert [script.content for script in scripts] == ['echo tools\n', 'echo root\n']
+
+    # A cd that does not carry over leaves the next command in cwd.
+    for command in ('cd tools & sh install.sh', 'cd tools | sh install.sh', 'cd tools || sh install.sh'):
+        scripts = collect_shell_review_scripts(command, workspace, roots)
+        assert [script.content for script in scripts] == ['echo root\n'], command
+
+    # A directory change the preview cannot follow must not preview a different file.
+    for command in (
+        'cd "$TARGET" && sh install.sh', 'cd ~someone/tools && sh install.sh',
+        'pushd tools && sh install.sh', 'echo start\ncd tools\nsh install.sh',
+        'if cd tools; then sh install.sh; fi',
+    ):
+        scripts = collect_shell_review_scripts(command, workspace, roots)
+        assert len(scripts) == 1, command
+        assert scripts[0].content is None and scripts[0].error == 'script_directory_unknown', command
+
+
 def test_changing_shell_display_intent_does_not_repeat_a_rejected_approval(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()

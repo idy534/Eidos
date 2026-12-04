@@ -160,6 +160,32 @@ class ProtocolRepairRegressionTests(unittest.TestCase):
         )
         self.assertFalse(any("DSML" in str(value) for value in assistant_text))
 
+    def test_dropped_shell_permission_group_tells_the_model_why(self) -> None:
+        run, _ = self.store.create_run(
+            self.session["id"], "Install with extra permissions", approval_mode="full_access"
+        )
+        model = ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall("shell-permissions", "run_shell", {
+                "command": "printf ok",
+                "sandboxPermissions": "with_additional_permissions",
+                "additionalPermissions": {"network": {"enabled": True}},
+            }),)),
+            ModelResponse(text="Done."),
+        ])
+
+        RuntimeEngine(self.store, model, lambda _: None).run(run["id"], threading.Event())
+
+        result = json.loads(self.store.connection.execute(
+            """SELECT result_json FROM tool_calls t JOIN items i ON i.id = t.item_id
+               WHERE i.run_id = ?""", (run["id"],),
+        ).fetchone()[0])
+        self.assertIn("additionalPermissions, sandboxPermissions", result["summary"])
+        self.assertIn(
+            "The permission request was dropped because sandboxPermissions other than "
+            "use_default needs justification; the command used default permissions.",
+            result["summary"],
+        )
+
     def test_shell_extra_fields_do_not_block_execution_or_hide_nonzero_exit(self) -> None:
         for exit_code, expected_code in ((0, "ok"), (7, "shell_exit_nonzero")):
             with self.subTest(exit_code=exit_code):

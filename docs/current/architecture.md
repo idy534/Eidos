@@ -551,7 +551,7 @@ Shell 输出在 Renderer 中使用成熟的 ANSI stripping 实现转为纯文本
 
 Desktop 在现有 Runtime 页面内增加“沙盒环境设置”区块。区块只有继承方式和重新读取两个设置，说明通过小问号 Tooltip 展示。用户选择继承方式后自动保存，页面不提供单独的保存按钮、变量过滤或变量覆盖。审批窗口与 Shell 卡片保持现状。`shellEnvironment/read`、`shellEnvironment/save`、`shellEnvironment/refresh` 经 typed IPC、Main RuntimeClient、Method Registry 和 ShellEnvironmentApplication 进入现有 SQLite Repository。
 
-环境策略默认 `inherit=all`，用户可选择 `core` 或 `none`。`core` 只透传 PATH、SHELL、HOME、TMPDIR、TEMP、TMP、USER、LOGNAME、LANG、LC_ALL、LC_CTYPE。最终策略同时约束父进程继承和 profile 捕获的变量，并排除 `EIDOS_*` 内部变量。系统不按 KEY、TOKEN、SECRET 等名称统一剔除变量。受管 Skill 的可信依赖绑定仍在其后设置受管执行路径与运行控制变量。使用 core/none 时，执行 zsh 的进程禁用第二次用户启动脚本加载，避免已排除变量被重新导出；默认 all 保留原启动行为。
+环境策略默认 `inherit=all`，用户可选择 `core` 或 `none`。`core` 只透传 PATH、SHELL、HOME、TMPDIR、TEMP、TMP、USER、LOGNAME、LANG、LC_ALL、LC_CTYPE。最终策略同时约束父进程继承和 profile 捕获的变量，并排除 `EIDOS_*` 内部变量。Main 检测到由包管理器脚本（如 `pnpm start`）启动时，在启动 Runtime 前去掉脚本加入的变量：`npm_lifecycle_*`、`npm_package_*`、`npm_execpath`、`npm_node_execpath`、`npm_command`、`INIT_CWD`、`PNPM_SCRIPT_SRC_DIR`、`NODE_PATH`，以及 PATH 中包目录及其上级的 `node_modules` 条目。`npm_config_*` 和 `NPM_CONFIG_*` 保留，它们可能是用户的 registry 或代理设置。这些变量只描述 Eidos 源码 checkout，此前会让模型的 Shell 看到并转去搜索源码目录。系统不按 KEY、TOKEN、SECRET 等名称统一剔除变量。受管 Skill 的可信依赖绑定仍在其后设置受管执行路径与运行控制变量。使用 core/none 时，执行 zsh 的进程禁用第二次用户启动脚本加载，避免已排除变量被重新导出；默认 all 保留原启动行为。
 
 每次 Shell 启动准备读取当前设置，所以保存只影响后续命令，不修改活动进程或重放命令。文件与网络权限继续使用原有物化结果。重新读取环境只清除快照，下一次命令沿用其有效沙盒重新捕获。初始读取失败时，用户也可以通过重新读取恢复。
 
@@ -871,7 +871,7 @@ Worktree Session create、Session delete、Create Branch Here、retention cleanu
 
 `PermissionPolicyEvaluator` 只根据 Base、当前 Run Grant、动作请求和硬限制返回 `allow / ask / deny`。该组件不访问 SQLite、不创建 Approval，也不执行 Tool。权限类型继续使用 `AdditionalPermissionProfile`、`NetworkPermissions` 和现有文件权限条目。
 
-模型可以调用 `request_permissions` 申请网络和具体绝对路径权限。空请求会进入 Tool 参数校验错误。Runtime 会先规范化路径并检查保护边界。规范化会解析链接，并采用文件系统报告的实际拼写，因此大小写不同的别名按同一位置判断。已有权限返回 `already_granted`；涉及 Eidos 受保护路径的权限进入高危人工确认；路径不存在或没有唯一位置时返回 `permission_not_requestable`；可申请权限通过唯一的 `ApprovalCoordinator` 等待批准或拒绝。
+模型可以调用 `request_permissions` 申请网络和具体绝对路径权限。空请求会进入 Tool 参数校验错误。Runtime 会先规范化路径并检查保护边界。规范化会解析链接，并采用文件系统报告的实际拼写，因此大小写不同的别名按同一位置判断。已有权限返回 `already_granted`；涉及 Eidos 受保护路径的权限进入高危人工确认；路径不存在或没有唯一位置时返回 `permission_not_requestable`，摘要列出这些路径并提示改为申请已存在的上级目录；可申请权限通过唯一的 `ApprovalCoordinator` 等待批准或拒绝。
 
 `request_permissions` 的工具说明包含参数结构、文件权限示例和网络权限示例。工具说明和 `permissions` 字段的 Schema 描述都明确要求 JSON 对象，不能传入 JSON 编码字符串。Runtime 保持原有参数校验，不自动解析字符串形式的权限对象。
 
@@ -895,7 +895,7 @@ Desktop 的 `ComposerSlot` 在 `waiting_approval` 时用 `ApprovalComposer` 替�
 
 Runtime 使用 Pydantic 校验原始参数。命令缺失或无效时，Runtime 返回参数错误。未知字段和校验失败的可选字段会被移除，剩余字段继续校验，缺省字段使用默认值。Runtime 不按错误值增加转换分支，也不把字符串数字或字符串空值猜成目标类型。有效的工作目录、等待时间和其他独立参数会保留。权限字段组成一个请求；组合无效时，Runtime 整体丢弃这组请求，回到默认权限。实际路径、权限、审批、Sandbox、Durable Intent 和结果核验仍走原流程。
 
-Runtime 在结果摘要中告诉模型哪些参数被忽略，最多列出 8 个有界字段名，不回显值。原始参数继续保存在 `raw_arguments_json`，`arguments_json` 只保存实际提交且校验通过的参数。模型历史不再回填省略字段的默认值，Shell 执行器仍在内部补齐默认值。这个规则只作用于 `run_shell`，其他工具保持原有校验。
+Runtime 在结果摘要中告诉模型哪些参数被忽略，最多列出 8 个有界字段名，不回显值。权限组因组合无效被整体丢弃时，摘要还用固定文案说明原因（例如 `sandboxPermissions` 缺少 `justification`），并说明命令使用了默认权限。原始参数继续保存在 `raw_arguments_json`，`arguments_json` 只保存实际提交且校验通过的参数。模型历史不再回填省略字段的默认值，Shell 执行器仍在内部补齐默认值。这个规则只作用于 `run_shell`，其他工具保持原有校验。
 
 - 模型提交最终答复时，Runtime 在同一事务提交答复和 Run 终态。未清除的 reconciliation 会使 Run 进入 `interrupted`，不会再强制模型继续只读核验，也不会清除未知 Durable Intent 或放行新副作用。
 - 取消后 Worker 已退出时，RPC 返回 `canceled` 或 `interrupted`。系统记录取消完成时间；副作用未知不再作为取消失败。无 Worker 的 queued Run 如果已带有未确认副作用，也进入 `interrupted`。重复取消已中断 Run 返回原终态。Worker 仍存活时继续报告 `RUN_CANCEL_TIMEOUT`。取消请求后才返回的模型失败（例如卡住的请求到达恢复窗口截止）不会把 Run 改为 `failed`，Run 仍以 `canceled` 结束，ModelAttempt 保留实际错误码。
@@ -987,7 +987,7 @@ SQLite schema v12 增加 `skill_states`。Runtime 将技能开关、卸载标记
 
 低风险操作使用同一 ToolExecutionController 的免审批入口，继续先提交 Durable Intent，再执行和核验。用户已经审阅启用的 MCP Server，其工具明确声明 `readOnlyHint=true` 时不逐次审批，也不调用自动审查模型。缺失或非只读声明继续审批；非破坏性和幂等声明不能代替只读声明。Runtime 信任已启用服务的只读声明，但该声明不是操作系统保证。声明进入现有工具契约 Hash；MCP 继续按 external 类型保留提交窗口、取消、Sandbox、结果校验和未知结果记录。此调整不把 MCP 改为并行只读工具。旧待审批工具只接受审批标记从 true 到 false 的兼容恢复，参数、结果、来源 Hash 及其他契约字段必须保持一致；新工具调用继续使用严格的当前契约绑定。
 
-内置 `web_search` 使用用户选择的默认服务授权，不逐次审批，也不产生 Shell 网络 Grant。Skill 安装的下载阶段只为审阅取回公开内容，不单独审批；最终安装审批展示内容，一次决定覆盖两个步骤。旧版遗留的下载待审批仍按原审批恢复。Shell 对普通宿主文件的读取已经由默认 Seatbelt 放行，显式申请相同读取权限直接返回 `already_granted`；请求涉及受保护读取范围、额外写入、联网或沙盒外执行时继续按原权限判断。文件工具的读取范围保持不变。Run Grant 来自带 `grantScope=run` 和 `permissions` 的已批准记录：`permission_request`，以及请求审批模式下的 `networkAccess`/`gitWriteAccess` 命令审批和工作区外已有文件的写入审批。旧版可安全恢复的待审批记录继续处理原决定；存在未完成 Intent 时，系统保留原中断与未知结果记录，不自动重放操作。
+内置 `web_search` 使用用户选择的默认服务授权，不逐次审批，也不产生 Shell 网络 Grant。Skill 安装的下载阶段只为审阅取回公开内容，不单独审批；最终安装审批展示内容，一次决定覆盖两个步骤。旧版遗留的下载待审批仍按原审批恢复。Shell 对普通宿主文件的读取已经由默认 Seatbelt 放行，显式申请相同读取权限直接返回 `already_granted`；请求涉及受保护读取范围、额外写入、联网或沙盒外执行时继续按原权限判断。文件工具的读取范围保持不变。Run Grant 来自带 `grantScope=run` 和 `permissions` 的已批准记录：`permission_request`，`manual` 与 `auto_review` 下的 `networkAccess`/`gitWriteAccess` 命令审批，以及请求审批模式下工作区外已有文件的写入审批。旧版可安全恢复的待审批记录继续处理原决定；存在未完成 Intent 时，系统保留原中断与未知结果记录，不自动重放操作。
 
 Composer 提供 `manual`（请求审批）、`auto_review`（替我审批，推荐，新用户默认）和 `full_access`（完全访问，风险）。选择只影响下一次创建的 Run。已有 Run 的会话从同一个最近 Run 读取模型和审批模式。Draft 会话在首个 Run 被 Runtime 接受后，Renderer 将返回 Run 的模型和审批模式保存到 `localStorage`，作为新会话默认值。Draft 和没有 Run 的会话使用这组默认值；没有有效默认值时，审批模式使用 `auto_review`，模型使用列表中的第一个模型。已保存的默认值保持不变。设置控件的临时修改只影响当前会话。已有会话的后续 Run 不会改写新会话默认值。
 
@@ -997,7 +997,7 @@ Run 固定模式、基础权限、Sandbox Policy 和确认版本。SQLite v13 �
 
 请求审批模式继续使用原有审批入口。自动模式只接管原本进入 ApprovalCoordinator 的动作，普通 Workspace 写入和默认沙盒 Shell 不额外调用模型。Runtime 将 Eidos 私有数据与保密路径、Runtime、系统 Skill 和受管资源修改保留为高危人工请求。auto_review 先让审查模型分诊：用户消息没有要求这一受保护范围时，模型可以直接拒绝，不打扰用户；模型允许、无法判断或分诊失败时，用户通过 danger 样式的审批窗口决定。模型不能批准这类请求。普通 Git、项目 metadata 与沙盒外执行按实际影响进入普通审批。参数无效、身份变化、版本冲突、取消和结果不确定仍按实际错误处理。自动审批覆盖文件扩权、Shell 扩权、权限 Grant、网络拒绝后的申请，以及仍需审批的 MCP 和 Eidos-state 操作。Coordinator 先持久化 pending，再使用当前 Run 固定的模型进行独立请求。请求不包含主执行模型的对话状态，也不开放可执行工具。支持 Function Tool 的模型通过一个结果 Schema 返回判断；其他模型返回严格 JSON。Runtime 验证完整返回结构、风险和理由，未知风险不能批准。模型只能自动批准 low 和 medium 风险；模型允许但评估为 high 或 critical 的操作转给用户决定。
 
-审查证据包括当前 Run 及之前最近 32 条用户消息、具体 Tool 参数、权限请求和完整 Diff。用户消息按从新到旧保留，每条最多 4 KiB 首尾预览，总计最多 20 KiB；超出部分标注省略，避免长粘贴内容让后续审查全部超限。Shell 普通自动审批还包含真实执行边界、Eidos 保护路径和最多 3 个、每个最多 8 KiB 的本地脚本预览。Runtime 在启动前复检脚本版本。系统不把脚本预览当作完整依赖图，内部版本不进入审查模型。具体范围和旧待审批兼容规则见 [审批策略](features/approval-policy.md)。Base Hash 等工程校验值仅用于内部检查，不进入审查模型上下文。策略把项目内容、工具输出和操作理由作为不可信数据。请求最多 48 KiB、答复最多 8 KiB、理由最多 400 字符。超过上限时先把 Diff 和参数改为首尾预览，仍超限才让模型拆小操作。审查没有固定总时限，依靠 Provider 的连接与读取超时和用户取消；无效答复重试一次。明确风险拒绝保留并去重；审查失败、不可用或证据超限作为“暂时无法批准”返回模型，可以重试，不询问用户。首次未知风险把缺失证据返回模型；同一操作再次无法判断时交由用户决定。请求指纹纳入用户证据，新用户指令可触发重新评估，模型重复相同请求仍去重。
+审查证据包括当前 Run 及之前最近 32 条用户消息、具体 Tool 参数、权限请求和完整 Diff。用户消息按从新到旧保留，每条最多 4 KiB 首尾预览，总计最多 20 KiB；超出部分标注省略，避免长粘贴内容让后续审查全部超限。Shell 普通自动审批还包含真实执行边界、Eidos 保护路径和最多 3 个、每个最多 8 KiB 的本地脚本预览；脚本相对路径跟随命令段开头的字面 `cd`。Runtime 在启动前复检脚本版本。系统不把脚本预览当作完整依赖图，内部版本不进入审查模型。具体范围和旧待审批兼容规则见 [审批策略](features/approval-policy.md)。Base Hash 等工程校验值仅用于内部检查，不进入审查模型上下文。策略把项目内容、工具输出和操作理由作为不可信数据。请求最多 48 KiB、答复最多 8 KiB、理由最多 400 字符。超过上限时先把 Diff 和参数改为首尾预览，仍超限才让模型拆小操作。审查没有固定总时限，依靠 Provider 的连接与读取超时和用户取消；无效答复重试一次。明确风险拒绝保留并去重；审查失败、不可用或证据超限作为“暂时无法批准”返回模型，可以重试，不询问用户。首次未知风险把缺失证据返回模型；同一操作再次无法判断时交由用户决定。请求指纹纳入用户证据，新用户指令可触发重新评估，模型重复相同请求仍去重。
 
 审批决定、理由、风险、模型标识、策略及证据 Hash、可取得的 Token Usage 和耗时写入原 Approval 记录。该记录与 Tool 状态、Run 状态、Event/Outbox 同事务提交。事务验证审批来源与 Run 模式一致。取消优先于迟到判断。Runtime 重启后重新审查未完成的自动审批；审查没有副作用。已经转给用户的请求在待审批记录中保存 `reviewEscalation`，重启后仍由用户决定；待处理的高危人工确认同样如此。Desktop 在自动审查时通过位于底栏上方的状态胶囊（ApprovalStatusBanner）展示“模型正在审查操作…”与动效进度，并保留取消入口；Feed 展示审批状态与拒绝理由；实际决定来源保存在 Approval 记录中。ToolResult 区分模型拒绝和人工拒绝。审查用量保存在 Approval 中，当前 Context Usage 展示仍只反映主模型上下文。
 

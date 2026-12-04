@@ -941,6 +941,50 @@ class _SkillInstallAdapter:
             "skill_install", "approval_required", "Skill installation requires approval"
         )
 
+    def requires_network(self, arguments: dict[str, object]) -> bool:
+        return arguments.get("url") is not None
+
+    def prepare_eidos_state(
+        self, arguments: dict[str, object], cancel: threading.Event
+    ) -> SkillCreation | dict[str, object]:
+        """Copy a complete local skill directory; no network is involved."""
+        if cancel.is_set():
+            return _skill_error("skill_install", "tool_canceled", "Skill installation canceled")
+        data_directory = self.catalog.plugins.store.data_directory
+        if data_directory is None:
+            return _skill_error("skill_install", "skill_store_unavailable", "Skill store is unavailable")
+        try:
+            source, name, files = _read_local_skill(str(arguments["path"]), data_directory)
+        except SkillReadError as error:
+            return _skill_error("skill_install", str(error), _LOCAL_SKILL_ERRORS.get(
+                str(error), "Skill directory could not be read",
+            ))
+        if cancel.is_set():
+            return _skill_error("skill_install", "tool_canceled", "Skill installation canceled")
+        return self._creation(name, files, source=str(source))
+
+    def _creation(
+        self, name: str, files: _SkillFiles, *, source: str | None = None,
+    ) -> SkillCreation | dict[str, object]:
+        data_directory = self.catalog.plugins.store.data_directory
+        if data_directory is None:
+            return _skill_error("skill_install", "skill_store_unavailable", "Skill store is unavailable")
+        skills_root = data_directory / "skills"
+        if (
+            os.path.lexists(skills_root / name)
+            or os.path.lexists(skills_root / ".system" / name)
+            or os.path.lexists(BUNDLED_SYSTEM_SKILLS / name)
+        ):
+            return _skill_error("skill_install", "skill_already_exists", "Skill already exists")
+        return SkillCreation(
+            name,
+            f"~/.eidos/skills/{name}",
+            files,
+            _tree_hash(files),
+            _installed_tree_manifest(name, files, source=source),
+            executable_paths=getattr(files, "executable_paths", frozenset()),
+        )
+
     def network_approval_details(self, arguments: dict[str, object]) -> dict[str, object]:
         owner, repo, ref, path = _parse_github_skill_url(str(arguments["url"]))
         return {
@@ -959,25 +1003,7 @@ class _SkillInstallAdapter:
             return _skill_error("skill_install", str(error), "Skill could not be downloaded")
         if cancel.is_set():
             return _skill_error("skill_install", "tool_canceled", "Skill installation canceled")
-        data_directory = self.catalog.plugins.store.data_directory
-        if data_directory is None:
-            return _skill_error("skill_install", "skill_store_unavailable", "Skill store is unavailable")
-        skills_root = data_directory / "skills"
-        if (
-            os.path.lexists(skills_root / name)
-            or os.path.lexists(skills_root / ".system" / name)
-            or os.path.lexists(BUNDLED_SYSTEM_SKILLS / name)
-        ):
-            return _skill_error("skill_install", "skill_already_exists", "Skill already exists")
-        logical_path = f"~/.eidos/skills/{name}"
-        return SkillCreation(
-            name,
-            logical_path,
-            files,
-            _tree_hash(files),
-            _installed_tree_manifest(name, files),
-            executable_paths=getattr(files, "executable_paths", frozenset()),
-        )
+        return self._creation(name, files)
 
     def commit_eidos_state(
         self, creation: SkillCreation, cancel: threading.Event
@@ -1063,7 +1089,12 @@ def _skill_install_entry(adapter: object) -> ToolRegistryEntry:
     return ToolRegistryEntry(
         spec=ToolSpec.model_validate({
             "name": "skill_install",
-            "description": "Install one complete public GitHub skill after network and Eidos state approval",
+            "description": (
+                "Install one complete skill into Eidos after approval. Pass url for a public GitHub "
+                "tree (also needs network approval), or path for a local skill directory, such as "
+                "one another tool installed under ~/.agents/skills. Eidos copies the whole tree; "
+                "do not copy skill files with Shell or recreate them with skill_create."
+            ),
             "sideEffect": "eidos_state",
             "approvalRequired": True,
             "timeoutSeconds": 300,
@@ -1078,7 +1109,7 @@ def _skill_install_entry(adapter: object) -> ToolRegistryEntry:
         provenance=ToolProvenance.model_validate({
             "kind": "builtin",
             "sourceId": "eidos.skill-installer",
-            "sourceVersion": "1",
+            "sourceVersion": "2",
             "contentHash": hashlib.sha256(json.dumps(
                 schema, separators=(",", ":"), sort_keys=True
             ).encode("utf-8")).hexdigest(),
@@ -1128,8 +1159,12 @@ def _created_tree_diff(name: str, files: dict[str, bytes]) -> str:
     return "\n".join(lines)
 
 
-def _installed_tree_manifest(name: str, files: dict[str, bytes]) -> str:
+def _installed_tree_manifest(
+    name: str, files: dict[str, bytes], *, source: str | None = None,
+) -> str:
     lines = [f"Install complete skill tree at ~/.eidos/skills/{name}/"]
+    if source is not None:
+        lines.append(f"Copied from local directory {source}/")
     for relative in sorted(files, key=lambda value: value.encode("utf-8")):
         data = files[relative]
         lines.append(
@@ -1325,6 +1360,134 @@ def _download_github_skill(
             return name, files
     except (OSError, zipfile.BadZipFile):
         raise SkillReadError("skill_archive_invalid") from None
+
+
+_LOCAL_SKILL_ERRORS = {
+    "skill_source_unavailable": "Skill directory does not exist or is not a readable directory",
+    "skill_source_protected": "Skills inside Eidos data cannot be installed again",
+    "skill_source_unsafe": (
+        "Skill directory contains a link, a hard-linked file, a special file or a file owned by another user"
+    ),
+    "skill_source_too_large": "Skill directory exceeds the installation size or depth limits",
+    "skill_metadata_invalid": "SKILL.md is missing or its name does not match the directory name",
+}
+
+
+MAX_LOCAL_SKILL_DEPTH = 32
+
+
+def _read_local_skill(path: str, data_directory: Path) -> tuple[Path, str, _SkillFiles]:
+    """Read a complete local skill tree for installation.
+
+    Traversal stays fd-relative from the canonical root and refuses links,
+    hard-linked files, special files and files of other users, so the approved
+    manifest is what gets copied and no other location's content rides along.
+    Eidos data is excluded: it is never a skill source.
+    """
+    try:
+        root = local_files.canonical_path(path)
+    except (OSError, RuntimeError):
+        raise SkillReadError("skill_source_unavailable") from None
+    try:
+        protected = local_files.canonical_path(data_directory)
+    except (OSError, RuntimeError):
+        protected = Path(data_directory).resolve(strict=False)
+    if root == protected or root.is_relative_to(protected) or protected.is_relative_to(root):
+        raise SkillReadError("skill_source_protected")
+    files = _SkillFiles()
+    executable_paths: set[str] = set()
+    total = 0
+
+    def read_file(name: str, parent_fd: int, metadata: os.stat_result) -> bytes:
+        descriptor = local_files.open_file(name, dir_fd=parent_fd)
+        try:
+            opened = os.fstat(descriptor)
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or opened.st_nlink > 1
+                or (opened.st_dev, opened.st_ino) != (metadata.st_dev, metadata.st_ino)
+            ):
+                raise SkillReadError("skill_source_unsafe")
+            chunks: list[bytes] = []
+            size = 0
+            while chunk := os.read(descriptor, min(1024 * 1024, MAX_SKILL_FILE_BYTES + 1 - size)):
+                chunks.append(chunk)
+                size += len(chunk)
+                if size > MAX_SKILL_FILE_BYTES:
+                    raise SkillReadError("skill_source_too_large")
+            return b"".join(chunks)
+        finally:
+            os.close(descriptor)
+
+    def walk(descriptor: int, parent: PurePosixPath) -> None:
+        nonlocal total
+        if len(parent.parts) >= MAX_LOCAL_SKILL_DEPTH:
+            raise SkillReadError("skill_source_too_large")
+        with local_files.scan_directory(descriptor) as scan:
+            names = sorted(entry.name for entry in islice(scan, MAX_SKILL_FILES + 1))
+        for name in names:
+            if (
+                name in _SKILL_RESOURCE_IGNORED_NAMES
+                or os.path.splitext(name)[1].lower() in _SKILL_RESOURCE_IGNORED_SUFFIXES
+            ):
+                continue
+            relative = parent / name
+            try:
+                _safe_relative(relative.as_posix())
+            except SkillReadError:
+                raise SkillReadError("skill_source_unsafe") from None
+            if not local_files.valid_relative_parts(relative.parts):
+                raise SkillReadError("skill_source_unsafe")
+            metadata = local_files.lstat_at(name, descriptor)
+            if (
+                local_files.is_link(metadata)
+                or not local_files.owned_by_user(root.joinpath(*relative.parts), metadata)
+            ):
+                raise SkillReadError("skill_source_unsafe")
+            if stat.S_ISDIR(metadata.st_mode):
+                child = local_files.open_directory(name, dir_fd=descriptor)
+                try:
+                    opened = os.fstat(child)
+                    if (opened.st_dev, opened.st_ino) != (metadata.st_dev, metadata.st_ino):
+                        raise SkillReadError("skill_source_unsafe")
+                    walk(child, relative)
+                finally:
+                    os.close(child)
+                continue
+            # A hard link can expose a file whose own path the sandbox denies.
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink > 1:
+                raise SkillReadError("skill_source_unsafe")
+            if metadata.st_size > MAX_SKILL_FILE_BYTES:
+                raise SkillReadError("skill_source_too_large")
+            data = read_file(name, descriptor, metadata)
+            total += len(data)
+            files[relative.as_posix()] = data
+            if _is_executable_mode(metadata.st_mode):
+                executable_paths.add(relative.as_posix())
+            if len(files) > MAX_SKILL_FILES or total > MAX_SKILL_TOTAL_BYTES:
+                raise SkillReadError("skill_source_too_large")
+
+    try:
+        with _skill_directory_fd(root, PurePosixPath(".")) as descriptor:
+            walk(descriptor, PurePosixPath("."))
+    except SkillReadError as error:
+        if str(error) == "skill_path_invalid":
+            raise SkillReadError("skill_source_unavailable") from None
+        raise
+    except OSError:
+        raise SkillReadError("skill_source_unavailable") from None
+    document = files.get("SKILL.md")
+    if document is None or len(document) > MAX_SKILL_BYTES or b"\x00" in document:
+        raise SkillReadError("skill_metadata_invalid")
+    try:
+        content = document.decode("utf-8")
+    except UnicodeDecodeError:
+        raise SkillReadError("skill_metadata_invalid") from None
+    name, _description = _frontmatter(content, default_name=root.name)
+    if name != root.name:
+        raise SkillReadError("skill_metadata_invalid")
+    files.executable_paths = frozenset(executable_paths)
+    return root, name, files
 
 
 def _snapshot_plugins(snapshot: dict[str, object]) -> list[dict[str, object]]:

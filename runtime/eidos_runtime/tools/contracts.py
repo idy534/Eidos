@@ -305,6 +305,28 @@ MAX_SHELL_DISPLAY_INTENT_LENGTH = 120
 MAX_SHELL_DISPLAY_INTENT_INPUT_LENGTH = 2_000
 
 
+_PERMISSION_GROUP_FIELDS = frozenset((
+    "networkAccess", "gitWriteAccess", "sandboxPermissions", "additionalPermissions", "justification",
+))
+# Model-level permission errors, phrased so the model can fix the request.
+_PERMISSION_GROUP_HINTS = {
+    "sandbox_override_justification_required": "sandboxPermissions other than use_default needs justification",
+    "network_access_justification_required": 'networkAccess="request" needs justification',
+    "git_write_access_justification_required": 'gitWriteAccess="request" needs justification',
+    "permission_intent_justification_required": 'networkAccess or gitWriteAccess "request" needs justification',
+    "additional_permissions_required": 'sandboxPermissions="with_additional_permissions" needs additionalPermissions',
+    "additional_permissions do not match sandbox mode": (
+        'additionalPermissions needs sandboxPermissions="with_additional_permissions"'
+    ),
+    "network_access_conflict": (
+        'networkAccess="request" cannot be combined with sandboxPermissions or additionalPermissions'
+    ),
+    "permission_intent_conflict": (
+        'networkAccess or gitWriteAccess "request" cannot be combined with sandboxPermissions or additionalPermissions'
+    ),
+}
+
+
 class RunShellInput(StrictToolModel):
     # Keep the advertised contract closed while tolerating unused model arguments.
     model_config = ConfigDict(
@@ -403,16 +425,24 @@ class RunShellInput(StrictToolModel):
 
     @classmethod
     def filter_arguments_json(cls, value: str) -> tuple[RunShellInput, tuple[str, ...]]:
+        parsed, ignored, _issue = cls._filter_arguments_json(value)
+        return parsed, ignored
+
+    @classmethod
+    def _filter_arguments_json(
+        cls, value: str,
+    ) -> tuple[RunShellInput, tuple[str, ...], str | None]:
         arguments = json.loads(value)
         if not isinstance(arguments, dict):
-            return cls.model_validate_json(value), ()
+            return cls.model_validate_json(value), (), None
         ignored = set(cls._unknown_argument_names(arguments))
         arguments = {name: value for name, value in arguments.items() if name not in ignored}
         required = {name for name, field in cls.model_fields.items() if field.is_required()}
+        permission_issue: str | None = None
         while True:
             try:
                 parsed = cls.model_validate_json(json.dumps(arguments, ensure_ascii=False))
-                return parsed, tuple(sorted(ignored))
+                return parsed, tuple(sorted(ignored)), permission_issue
             except ValidationError as error:
                 issues = error.errors(include_url=False, include_input=False)
                 invalid = {issue["loc"][0] for issue in issues if issue["loc"]}
@@ -420,10 +450,12 @@ class RunShellInput(StrictToolModel):
                     raise
                 if any(not issue["loc"] for issue in issues):
                     # Permission fields form one request; discard an invalid combination together.
-                    invalid.update({
-                        "networkAccess", "gitWriteAccess", "sandboxPermissions",
-                        "additionalPermissions", "justification",
-                    })
+                    invalid.update(_PERMISSION_GROUP_FIELDS)
+                    permission_issue = permission_issue or next((
+                        hint for issue in issues if not issue["loc"]
+                        for code, hint in _PERMISSION_GROUP_HINTS.items()
+                        if code in str(issue.get("msg", ""))
+                    ), None)
                 discarded = invalid.intersection(arguments)
                 if not discarded:
                     raise
@@ -438,6 +470,14 @@ class RunShellInput(StrictToolModel):
             return cls.filter_arguments_json(json.dumps(arguments, ensure_ascii=False))[1]
         except ValidationError:
             return cls._unknown_argument_names(arguments)
+
+    @classmethod
+    def discarded_permission_reason(cls, arguments: dict[str, object]) -> str | None:
+        """Explain why a well-typed permission group was dropped, without values."""
+        try:
+            return cls._filter_arguments_json(json.dumps(arguments, ensure_ascii=False))[2]
+        except ValidationError:
+            return None
 
     @field_validator("command")
     @classmethod
@@ -708,11 +748,25 @@ class SkillCreateInput(StrictToolModel):
 
 
 class SkillInstallInput(StrictToolModel):
-    url: StrictStr = Field(min_length=1, max_length=2048)
+    # Omitted sources stay omitted so calls saved before `path` existed
+    # normalize to the same arguments when a pending approval resumes.
+    url: StrictStr | None = Field(
+        default=None, min_length=1, max_length=2048, exclude_if=lambda value: value is None,
+        description="Exact public GitHub tree URL: https://github.com/<owner>/<repo>/tree/<ref>/<path>.",
+    )
+    path: StrictStr | None = Field(
+        default=None, min_length=1, max_length=4096, exclude_if=lambda value: value is None,
+        description=(
+            "Absolute path of a local skill directory that contains SKILL.md, such as one another "
+            "tool installed under ~/.agents/skills. The complete tree is copied into Eidos."
+        ),
+    )
 
     @field_validator("url")
     @classmethod
-    def validate_url(cls, value: str) -> str:
+    def validate_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         parsed = urllib.parse.urlparse(value)
         parts = [part for part in parsed.path.split("/") if part]
         component = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
@@ -733,6 +787,21 @@ class SkillInstallInput(StrictToolModel):
             raise ValueError("invalid_skill_url")
         owner, repo, ref = parts[0], parts[1].removesuffix(".git"), parts[3]
         return f"https://github.com/{owner}/{repo}/tree/{ref}/{'/'.join(parts[4:])}"
+
+    @field_validator("path")
+    @classmethod
+    def validate_path(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if "\x00" in value or not (PureWindowsPath(value) if local_files.WINDOWS else PurePosixPath(value)).is_absolute():
+            raise ValueError("invalid_skill_path")
+        return value
+
+    @model_validator(mode="after")
+    def one_source(self):
+        if (self.url is None) == (self.path is None):
+            raise ValueError("skill_source_required")
+        return self
 
 
 class ToolSearchInput(StrictToolModel):

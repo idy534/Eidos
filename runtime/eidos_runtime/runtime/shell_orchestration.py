@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 import os
 from pathlib import Path
@@ -47,10 +48,13 @@ class ShellReviewScript:
 def collect_shell_review_scripts(
     command: str, cwd: Path, roots: tuple[WorkspaceIdentity, ...],
 ) -> tuple[ShellReviewScript, ...]:
-    """Preview at most three mentioned local scripts; never interpret Shell syntax.
+    """Preview at most three mentioned local scripts.
 
-    shlex only supplies candidate paths. Existing WorkspaceReader owns bounded,
-    fd-relative reads and identity checks. These previews grant no permissions.
+    shlex only supplies candidate paths. A literal `cd DIR` at the start of a
+    command segment moves the base for later relative paths, so
+    `cd tools && sh install.sh` previews tools/install.sh. Nothing else is
+    interpreted. Existing WorkspaceReader owns bounded, fd-relative reads and
+    identity checks. These previews grant no permissions.
     """
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
@@ -60,11 +64,18 @@ def collect_shell_review_scripts(
         return ()
     scripts: list[ShellReviewScript] = []
     seen: set[Path] = set()
-    for token in tokens:
+    for token, base in _tokens_with_cd_base(tokens, cwd):
         path = Path(token)
         if path.suffix.lower() not in {".py", ".sh", ".zsh", ".bash", ".js", ".cjs", ".mjs", ".ts", ".rb", ".pl"}:
             continue
-        path = path if path.is_absolute() else cwd / path
+        if base is None and not path.is_absolute():
+            # A `cd` the preview cannot follow; never show a different file.
+            if token not in {script.path for script in scripts}:
+                scripts.append(ShellReviewScript(path=token, error="script_directory_unknown"))
+            if len(scripts) == 3:
+                break
+            continue
+        path = Path(os.path.normpath(path if path.is_absolute() else (base or cwd) / path))
         if path in seen:
             continue
         seen.add(path)
@@ -87,6 +98,71 @@ def collect_shell_review_scripts(
         if len(scripts) == 3:
             break
     return tuple(scripts)
+
+
+_SEGMENT_SEPARATORS = frozenset(("&&", "||", ";", "|", "&"))
+# Only these keep a successful `cd` for the next command. After `&` or `|` the
+# cd ran in another process; after `||` the next command runs only if cd failed.
+_CD_CARRIES_TO = frozenset(("&&", ";"))
+_DIRECTORY_COMMANDS = frozenset(("cd", "pushd", "popd"))
+
+
+def _tokens_with_cd_base(tokens: list[str], cwd: Path) -> Iterator[tuple[str, Path | None]]:
+    """Pair each token with the directory a literal leading `cd` moved to.
+
+    Only `cd DIR` at the start of a segment and followed by `&&`, `;`, `)` or
+    the end counts, with DIR relative, absolute or under `~/`/`$HOME`. A
+    subshell keeps its own directory. Any other directory change the preview
+    cannot follow, such as `cd -`, a variable, `pushd`, or a `cd` after a
+    newline or keyword, makes the base unknown (None).
+    """
+    base: Path | None = cwd
+    stack: list[Path | None] = []
+    segment_start = True
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "(":
+            stack.append(base)
+            segment_start = True
+        elif token == ")":
+            base = stack.pop() if stack else base
+            segment_start = False
+        elif token in _SEGMENT_SEPARATORS:
+            segment_start = True
+        elif token in _DIRECTORY_COMMANDS:
+            target = tokens[index + 1] if index + 1 < len(tokens) else None
+            following = tokens[index + 2] if index + 2 < len(tokens) else None
+            literal = (
+                segment_start and token == "cd" and target is not None
+                and target not in _SEGMENT_SEPARATORS and target not in {"(", ")"}
+            )
+            if literal and (following is None or following in _CD_CARRIES_TO or following == ")"):
+                base = _literal_cd_target(target, base) if base is not None else None
+                index += 2
+                segment_start = False
+                continue
+            if not (literal and following in _SEGMENT_SEPARATORS):
+                # `cd x &`, `cd x |` and `cd x ||` leave the next command where it was.
+                base = None
+            segment_start = False
+        else:
+            yield token, base
+            segment_start = False
+        index += 1
+
+
+def _literal_cd_target(target: str, base: Path) -> Path | None:
+    for prefix in ("${HOME}", "$HOME", "~"):
+        if target == prefix or target.startswith(prefix + "/"):
+            return Path(os.path.normpath(Path.home() / target[len(prefix):].lstrip("/")))
+    if (
+        not target or target.startswith(("-", "~"))
+        or any(char in target for char in "$`*?[]{}")
+    ):
+        return None
+    path = Path(target)
+    return Path(os.path.normpath(path if path.is_absolute() else base / path))
 
 
 _HOME_PREFIX = r"(?:~|\$\{HOME\}|\$HOME)"
