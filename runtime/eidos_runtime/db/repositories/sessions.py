@@ -808,6 +808,11 @@ class SessionRepository(Repository):
                 f"DELETE FROM durable_intents WHERE run_id IN ({run_ids})",
                 (session_id,),
             )
+            # Background task facts reference the Session, its Runs and its
+            # ToolCalls; they must go before any of those rows.
+            connection.execute(
+                "DELETE FROM background_tasks WHERE session_id = ?", (session_id,)
+            )
             from eidos_runtime.persistence.browser_grants import delete_session_browser_grants
 
             delete_session_browser_grants(connection, session_id)

@@ -2018,7 +2018,7 @@ test("projects Approval requests strictly, strips unknown fields, and respects m
     assert.deepEqual(Object.keys(req2).sort(), [
       "additionalExecutableAccess", "additionalFileSystemAccess", "additionalReadAccess", "additionalWriteAccess",
       "attemptOrdinal", "command", "cwd", "displayIntent", "escalationReason", "executionMode",
-      "grantScope", "id", "itemId", "kind", "networkEnabled", "reason", "reviewFallback", "runId",
+      "grantScope", "id", "itemId", "kind", "networkEnabled", "reason", "remoteTarget", "reviewFallback", "runId",
       "sandboxPermissions", "sessionId", "summary", "timeoutSeconds", "toolCallId",
       "requiresHumanConfirmation", "riskWarning",
     ].sort());

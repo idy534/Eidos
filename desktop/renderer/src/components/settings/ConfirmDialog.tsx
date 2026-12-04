@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
 
 import { Button } from "../Button.js";
-import { FieldError } from "../FieldError.js";
+import { ToastContainer } from "../ToastContainer.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
 
 export interface ConfirmDialogProps {
@@ -112,6 +112,11 @@ export function ConfirmDialog({
       onClick={isDestructive || busy ? undefined : onCancel}
       aria-hidden={!open}
     >
+      {error && (
+        <ToastContainer
+          toasts={[{ id: `confirm-dialog-error-${error}`, message: error, type: "error", duration: 5000 }]}
+        />
+      )}
       <div
         ref={dialogRef}
         className={className ? `modal-dialog ${className}` : "modal-dialog"}
@@ -121,11 +126,6 @@ export function ConfirmDialog({
         aria-describedby="confirm-dialog-desc"
         onClick={(e) => e.stopPropagation()}
       >
-        {error && (
-          <div className="confirm-dialog-error">
-            <FieldError error={error} />
-          </div>
-        )}
         <div className="modal-header">
           <h3 id="confirm-dialog-title">{title}</h3>
         </div>

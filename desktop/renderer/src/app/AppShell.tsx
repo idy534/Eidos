@@ -322,14 +322,12 @@ export function AppShell({ runtime }: AppShellProps) {
   const [titleDraft, setTitleDraft] = useState("");
   const [sessionToDelete, setSessionToDelete] = useState<Session | undefined>(undefined);
   const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | undefined>(undefined);
   const [projectToEdit, setProjectToEdit] = useState<Project>();
   const [projectEditBusy, setProjectEditBusy] = useState(false);
   const [projectEditError, setProjectEditError] = useState<string>();
   const projectEditorGeneration = useRef(0);
   const [projectToDelete, setProjectToDelete] = useState<Project | undefined>(undefined);
   const [projectDeleteBusy, setProjectDeleteBusy] = useState(false);
-  const [projectDeleteError, setProjectDeleteError] = useState<string | undefined>(undefined);
   const [projectPickerOpen, setProjectPickerOpen] = useState(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [createProjectFolder, setCreateProjectFolder] = useState<string | undefined>(undefined);
@@ -341,7 +339,6 @@ export function AppShell({ runtime }: AppShellProps) {
   const [checkpoints, setCheckpoints] = useState<SessionCheckpoint[]>([]);
   const [checkpointToRewind, setCheckpointToRewind] = useState<SessionCheckpoint | undefined>(undefined);
   const [rewindBusy, setRewindBusy] = useState(false);
-  const [rewindError, setRewindError] = useState<string | undefined>(undefined);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
   const [sidebarWidth, setSidebarWidth] = useState<number | undefined>(loadSidebarWidth);
   const [sidebarResizing, setSidebarResizing] = useState(false);
@@ -1248,14 +1245,12 @@ export function AppShell({ runtime }: AppShellProps) {
   // Delete flow
   // -----------------------------------------------------------------------
   function requestDeleteSession(session: Session): void {
-    setDeleteError(undefined);
     setSessionToDelete(session);
   }
 
   async function confirmDelete(): Promise<void> {
     if (!sessionToDelete) return;
     setDeleteBusy(true);
-    setDeleteError(undefined);
     const result = await sessionActions.deleteSession(sessionToDelete);
     setDeleteBusy(false);
     if (result.confirmed) {
@@ -1269,26 +1264,20 @@ export function AppShell({ runtime }: AppShellProps) {
       });
       navHistoryActions.removeSession(sessionToDelete.id);
       setSessionToDelete(undefined);
-    } else {
-      setDeleteError(result.error);
     }
   }
 
   function requestDeleteProject(project: Project): void {
-    setProjectDeleteError(undefined);
     setProjectToDelete(project);
   }
 
   async function confirmDeleteProject(): Promise<void> {
     if (!projectToDelete) return;
     setProjectDeleteBusy(true);
-    setProjectDeleteError(undefined);
     const result = await sessionActions.deleteProject(projectToDelete);
     setProjectDeleteBusy(false);
     if (result.confirmed) {
       setProjectToDelete(undefined);
-    } else {
-      setProjectDeleteError(result.error);
     }
   }
 
@@ -1641,7 +1630,6 @@ export function AppShell({ runtime }: AppShellProps) {
   const confirmCheckpointRewind = useCallback(async () => {
     if (!checkpointToRewind || !currentSessionId || typeof window.eidosRuntime?.rewindCheckpoint !== "function") return;
     setRewindBusy(true);
-    setRewindError(undefined);
     try {
       await window.eidosRuntime.rewindCheckpoint(currentSessionId, checkpointToRewind.id, crypto.randomUUID());
       setCheckpointToRewind(undefined);
@@ -1649,7 +1637,7 @@ export function AppShell({ runtime }: AppShellProps) {
       void sessionActions.refreshCompletedSession(currentSessionId);
       showToast("已回退工作区到指定检查点。", "info", 3000);
     } catch (cause: unknown) {
-      setRewindError(userFacingError(cause));
+      showToast(userFacingError(cause), "error");
     } finally {
       setRewindBusy(false);
     }
@@ -2565,7 +2553,6 @@ export function AppShell({ runtime }: AppShellProps) {
                   onFork={handleFeedFork}
                   checkpointsByRunId={checkpointsByRunId}
                   onRewindCheckpoint={!activeRun && sessionHasGit ? (checkpoint) => {
-                    setRewindError(undefined);
                     setCheckpointToRewind(checkpoint);
                   } : undefined}
                   onAdoptReviewFinding={!activeRun ? handleAdoptReviewFinding : undefined}
@@ -3066,10 +3053,9 @@ export function AppShell({ runtime }: AppShellProps) {
         cancelLabel="取消"
         isDestructive
         busy={rewindBusy}
-        error={rewindError}
         getFallbackFocus={getDialogFallbackFocus}
         onConfirm={() => void confirmCheckpointRewind()}
-        onCancel={() => { if (!rewindBusy) { setCheckpointToRewind(undefined); setRewindError(undefined); } }}
+        onCancel={() => { if (!rewindBusy) { setCheckpointToRewind(undefined); } }}
       />
       <ConfirmDialog
         open={Boolean(draftGit.requestedSwitch)}
@@ -3092,10 +3078,9 @@ export function AppShell({ runtime }: AppShellProps) {
         cancelLabel="取消"
         isDestructive
         busy={deleteBusy}
-        error={deleteError}
         getFallbackFocus={getDialogFallbackFocus}
         onConfirm={() => void confirmDelete()}
-        onCancel={() => { setSessionToDelete(undefined); setDeleteError(undefined); }}
+        onCancel={() => { setSessionToDelete(undefined); }}
       />
       <ConfirmDialog
         open={Boolean(projectToDelete)}
@@ -3105,10 +3090,9 @@ export function AppShell({ runtime }: AppShellProps) {
         cancelLabel="取消"
         isDestructive
         busy={projectDeleteBusy}
-        error={projectDeleteError}
         getFallbackFocus={getDialogFallbackFocus}
         onConfirm={() => void confirmDeleteProject()}
-        onCancel={() => { setProjectToDelete(undefined); setProjectDeleteError(undefined); }}
+        onCancel={() => { setProjectToDelete(undefined); }}
       />
     </main>
     </InputContextProvider>

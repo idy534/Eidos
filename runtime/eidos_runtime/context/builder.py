@@ -55,6 +55,7 @@ from eidos_runtime.context.policy import CONTINUITY_SECTION_ID, context_threshol
 from eidos_runtime.context.summary_evidence import continuity_context
 from eidos_runtime.context.agent_evidence import build_agent_evidence, message_page_delivery
 from eidos_runtime.context.background_tasks import build_background_section
+from eidos_runtime.context.progress_reminder import progress_reminder_anchors, progress_reminder_section
 from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
 from eidos_runtime.domain.collaboration import AgentTextPage
 from eidos_runtime.persistence.context_snapshots import ContextSnapshotRepository
@@ -194,6 +195,13 @@ class ContextBuilder:
         )
         source_ids = set(
             facts.compact_summary.source_item_ids if facts.compact_summary else ()
+        )
+        # Child and team-member Runs report to their lead, not to a watching user.
+        progress_anchors = (
+            progress_reminder_anchors(facts.items)
+            if not collaboration.child_for_run(run_id)
+            and (team_context is None or team_context.role.role != "member")
+            else frozenset()
         )
         # Source records carry guidance and evidence without impersonating the user.
         source_context_messages: list[ModelContextItem] = []
@@ -521,6 +529,8 @@ class ContextBuilder:
                     ))
                 if _tool_result_changes_workspace(result_json):
                     workspace_state += 1
+            if item.item_id in progress_anchors:
+                context.append(progress_reminder_section())
         if repository_evidence:
             context[evidence_fallback_index:evidence_fallback_index] = repository_evidence
         # Retrieval guards come from SQLite, including original items in forks.

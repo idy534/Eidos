@@ -184,6 +184,27 @@ describe("Global common components", () => {
       expect(screen.getByText("确认删除此项？")).toBeInTheDocument();
       expect(screen.getByText("该操作不可撤销。")).toBeInTheDocument();
     });
+
+    it("surfaces errors through the global floating toast rather than an inline dialog banner", () => {
+      render(
+        <ConfirmDialog
+          open={true}
+          title="删除任务？"
+          description="删除后无法撤销。"
+          error="Runtime 遇到内部错误，请查看诊断日志。"
+          onConfirm={vi.fn()}
+          onCancel={vi.fn()}
+        />,
+      );
+
+      const dialog = screen.getByRole("alertdialog");
+      expect(dialog.querySelector(".confirm-dialog-error")).toBeNull();
+      expect(dialog.querySelector(".field-error")).toBeNull();
+
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveClass("app-toast", "app-toast--error");
+      expect(alert).toHaveTextContent("Runtime 遇到内部错误，请查看诊断日志。");
+    });
   });
 
   describe("ToastContainer", () => {

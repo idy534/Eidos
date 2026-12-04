@@ -34,6 +34,7 @@ def test_business_method_registry_has_no_legacy_server_handler_adapter(tmp_path)
         "_DeferredGitObserveAdapter",
         "_DeferredGitCommitMessageAdapter",
         "_DeferredSessionForkAdapter",
+        "_RemoteConnectionTestAdapter",
         "_CustomProviderAdapter",
         "_McpToolsAdapter",
         "_BrowserTaskAdapter",

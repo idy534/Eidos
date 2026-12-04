@@ -164,10 +164,18 @@ class ModelContractTests(unittest.TestCase):
     def test_core_prompt_requires_visible_progress_and_steering_acknowledgement(self) -> None:
         # Reasoning models otherwise keep every update in reasoning, which the feed does not show.
         self.assertIn("write one short sentence before the first tool call", BASE_AGENT_INSTRUCTIONS)
-        self.assertIn("confirm a finding, change direction or hit a blocker", BASE_AGENT_INSTRUCTIONS)
         self.assertIn("When a user message arrives while you are still working", BASE_AGENT_INSTRUCTIONS)
         self.assertIn("the user cannot see your reasoning", BASE_AGENT_INSTRUCTIONS)
         self.assertNotIn("For substantial work", BASE_AGENT_INSTRUCTIONS)
+
+    def test_core_prompt_limits_progress_updates_to_new_information(self) -> None:
+        # Run cf546fd3 wrote text on 22 of 37 tool steps: each next step announced, "still running"
+        # repeated, and the final reply promised in advance. "confirm a finding" matched every result.
+        # The Runtime reminds the model after a long silent stretch, so the prompt can stay restrained.
+        self.assertIn("give a brief update only when you find something important to the result, change direction or hit a blocker", BASE_AGENT_INSTRUCTIONS)
+        self.assertIn("most tool calls need no text", BASE_AGENT_INSTRUCTIONS)
+        self.assertIn("Do not narrate each next step, repeat unchanged status, restate earlier updates or promise to report later", BASE_AGENT_INSTRUCTIONS)
+        self.assertNotIn("confirm a finding", BASE_AGENT_INSTRUCTIONS)
 
     def test_custom_instructions_rank_between_project_rules_and_selected_skills(self) -> None:
         from eidos_runtime.domain.personalization import PersonalizationPreferences

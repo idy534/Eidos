@@ -47,6 +47,7 @@ from eidos_runtime.persistence.remote_connections import RemoteConnectionReposit
 from eidos_runtime.protocol.remote_connections import (
     RemoteConnectionAddRequest,
     RemoteConnectionRequest,
+    RemoteConnectionTestRequest,
     RemoteConnectionsListRequest,
     RemoteConnectionsResponse,
     RemoteConnectionTestResponse,
@@ -678,7 +679,7 @@ class _RemoteConnectionTestAdapter:
     def __init__(self, server: "RuntimeServer") -> None:
         self._server = server
 
-    def __call__(self, request_id: str, request: RemoteConnectionRequest) -> DeferredMethodResult:
+    def __call__(self, request_id: str, request: RemoteConnectionTestRequest) -> DeferredMethodResult:
         application = self._server._remote_connections_application()
 
         def complete(cancel: threading.Event) -> None:
@@ -1918,7 +1919,7 @@ class RuntimeServer:
                 )
             )
         registry.register(MethodRegistration(
-            name="remoteConnections/test", request_type=RemoteConnectionRequest, response_type=RemoteConnectionTestResponse,
+            name="remoteConnections/test", request_type=RemoteConnectionTestRequest, response_type=RemoteConnectionTestResponse,
             handler=_RemoteConnectionTestAdapter(self), allowed_when_draining=False,
             allowed_during_reconfiguration=False, error_mapper=_application_error_mapping,
         ))

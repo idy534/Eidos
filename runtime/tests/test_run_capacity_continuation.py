@@ -297,7 +297,7 @@ def test_oversized_shell_wait_is_capped_and_run_completes(run_store):
     store, _, run, _ = run_store
     model = ScriptedModel([
         ModelResponse(tool_calls=(ModelToolCall("long-wait", "run_shell", {
-            "command": "/usr/bin/printf 'wait-value-accepted\\n'", "yieldTimeMs": 120_000,
+            "command": "/usr/bin/printf 'wait-value-accepted\\n'", "yieldTimeMs": 600_000,
         }),)),
         ModelResponse(text="Done"),
     ])
@@ -307,7 +307,7 @@ def test_oversized_shell_wait_is_capped_and_run_completes(run_store):
         "SELECT t.arguments_json,t.result_json FROM tool_calls t JOIN items i ON i.id=t.item_id WHERE i.run_id=?",
         (run["id"],),
     ).fetchone()
-    assert json.loads(row["arguments_json"])["yieldTimeMs"] == 30_000
+    assert json.loads(row["arguments_json"])["yieldTimeMs"] == 300_000
     result = json.loads(row["result_json"])
     assert result["outcome"] == "success"
     assert result["data"]["stdout"].strip() == "wait-value-accepted"

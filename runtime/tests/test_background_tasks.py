@@ -664,3 +664,18 @@ def test_desktop_moves_a_waiting_command_to_the_background(harness):
     assert first["data"]["background"] == "promoted"
     assert _result(store, "build")["data"]["exitCode"] == 0
     assert store.read_run(run["id"])["status"] == "succeeded"
+
+
+def test_deleting_a_session_removes_its_background_tasks(harness):
+    store, session, _workspace = harness
+    run = _run(store, session)
+    model = ScriptedModel([
+        _shell("build", "sleep 1; echo built", yieldTimeMs=250),
+        ModelResponse(text="Building in the background."),
+        ModelResponse(text="Build finished."),
+    ])
+    RuntimeEngine(store, model, lambda _: None).run(run["id"], threading.Event())
+    assert _task_row(store, "build") is not None
+    store.delete_session(session["id"])
+    assert store.connection.execute("SELECT COUNT(*) FROM background_tasks").fetchone()[0] == 0
+    assert store.connection.execute("SELECT COUNT(*) FROM sessions WHERE id=?", (session["id"],)).fetchone()[0] == 0
