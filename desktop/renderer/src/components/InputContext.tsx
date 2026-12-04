@@ -1,5 +1,5 @@
 import { revealFileLabel } from "../platform.js";
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type DragEvent } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { pastedTextFitsReference, type InputPrepareRequest, type InputPreview, type InputReference } from "../../../shared/input-context.js";
 import { buildExcerptLabel, formatAnchoredExcerptSource } from "../../../shared/excerpt-annotations.js";
@@ -22,6 +22,10 @@ export { isInlineReference, isShelfReference };
 export interface InputEditorSelectionBridge {
   getSelectionRange(): { start: number; end: number } | undefined;
   onInsertedCaret(offset: number): void;
+}
+
+export interface InputContextActions {
+  add(request: InputPrepareRequest, range?: { start: number; end: number }): Promise<void>;
 }
 
 export interface ExcerptPreviewEntry {
@@ -89,6 +93,8 @@ export function InputContextProvider({
   currentReferences,
   onSettings,
   onNavigateToSession,
+  actionsRef,
+  onEditorMountedChange,
   children,
 }: {
   sessionId: string | undefined;
@@ -109,6 +115,8 @@ export function InputContextProvider({
   currentReferences?: readonly InputReference[] | undefined;
   onSettings(section?: string): void;
   onNavigateToSession?: ((sessionId: string) => void) | undefined;
+  actionsRef?: MutableRefObject<InputContextActions | null> | undefined;
+  onEditorMountedChange?: ((mounted: boolean) => void) | undefined;
   children: ReactNode;
 }) {
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -137,6 +145,8 @@ export function InputContextProvider({
   const sessionIdRef = useRef(sessionId);
   sessionIdRef.current = sessionId;
   const editorBridgeRef = useRef<InputEditorSelectionBridge | null>(null);
+  const editorMountedChangeRef = useRef(onEditorMountedChange);
+  editorMountedChangeRef.current = onEditorMountedChange;
   const pasteGenerationRef = useRef(0);
   const pasteApplyCountRef = useRef(0);
   const lastPasteCaretRef = useRef<number | null>(null);
@@ -197,6 +207,14 @@ export function InputContextProvider({
     true,
     range,
   ), [work, sessionId]);
+
+  useEffect(() => {
+    if (!actionsRef) return;
+    actionsRef.current = { add };
+    return () => {
+      actionsRef.current = null;
+    };
+  }, [actionsRef, add]);
 
   const ensureExcerptPreview = useCallback(async (id: string): Promise<ExcerptPreviewEntry | undefined> => {
     const cached = excerptPreviewRef.current[id];
@@ -348,10 +366,15 @@ export function InputContextProvider({
   const pastePaths = useCallback((paths: string[]) => preparePaths(paths, true), [preparePaths]);
 
   const registerEditor = useCallback((bridge: InputEditorSelectionBridge) => {
+    const wasMounted = editorBridgeRef.current !== null;
     editorBridgeRef.current = bridge;
+    if (!wasMounted) {
+      editorMountedChangeRef.current?.(true);
+    }
     return () => {
       if (editorBridgeRef.current === bridge) {
         editorBridgeRef.current = null;
+        editorMountedChangeRef.current?.(false);
       }
     };
   }, []);

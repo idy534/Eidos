@@ -7,6 +7,16 @@ import { groupSessionsByProject, projectSidebarGroups, sidebarTargetKey, taskSta
 import type { SidebarTarget } from "../../../shared/sidebar.js";
 import { ContextMenu } from "./DropdownMenu.js";
 import { FinderIcon, EditIcon, TrashIcon, PinIcon, AutomationsIcon, CopyIcon } from "./MenuIcons.js";
+import { ChatHistoryIcon } from "./InputPicker.js";
+import {
+  EIDOS_SESSION_DRAG_MIME,
+  clearActiveSessionDrag,
+  createSessionDragGhost,
+  isDraggableSessionId,
+  serializeSessionDragPayload,
+  setActiveSessionDrag,
+  useActiveSessionDrag,
+} from "../session-drag.js";
 import { SearchIcon } from "./FindBar.js";
 import { EidosMark } from "./EidosMark.js";
 import { ForkIcon } from "./ForkIcon.js";
@@ -76,6 +86,8 @@ interface Props {
   onOpenSettings: () => void;
   onOpenAutomations?: () => void;
   onOpenAutomation?: (id: string) => void;
+  canReferenceSession?: boolean;
+  onReferenceSession?: (session: Session) => void;
   navigationSlot?: React.ReactNode;
   /** Rendered beside the settings entry, e.g. the application update indicator. */
   footerAccessory?: React.ReactNode;
@@ -104,6 +116,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   pins = [], pinningDisabled = false, pendingPinTargets, onSetPinned,
   runtimePresentation, isSelectingSessionId, gitStatusBySessionId = new Map(),
   onCreate, onCreateInProject, onSelect, onRename, onDelete, onDeleteProject, onEditProject, onCreateInProjectById, onShowInFinder, onOpenSettings,
+  canReferenceSession = false, onReferenceSession,
   navigationSlot, footerAccessory, onOpenAutomations, onOpenAutomation, onSearch,
 }: Props) {
   const visibleSessions = useMemo(
@@ -395,6 +408,7 @@ export const SessionSidebar = memo(function SessionSidebar({
       if (scrollHideTimeoutRef.current) {
         clearTimeout(scrollHideTimeoutRef.current);
       }
+      clearActiveSessionDrag();
     };
   }, []);
 
@@ -427,6 +441,7 @@ export const SessionSidebar = memo(function SessionSidebar({
         );
       }}
       onLeaveSession={handleTriggerLeave}
+      onDismissTooltip={dismissTooltipImmediately}
       onDismissContextMenu={() => setContextMenu(undefined)}
       onOpenSessionContextMenu={(session, coords, element) => {
         dismissTooltipImmediately();
@@ -731,6 +746,19 @@ export const SessionSidebar = memo(function SessionSidebar({
               },
             },
             {
+              key: "reference-in-composer",
+              label: "引用到当前输入框",
+              icon: <ChatHistoryIcon />,
+              disabled: disabled || !onReferenceSession || !canReferenceSession
+                || contextMenu.session.id === selectedId
+                || !isDraggableSessionId(contextMenu.session.id),
+              onClick: () => {
+                const targetSession = contextMenu.session;
+                setContextMenu(undefined);
+                onReferenceSession?.(targetSession);
+              },
+            },
+            {
               key: "copy",
               label: "复制",
               icon: <CopyIcon />,
@@ -872,6 +900,7 @@ interface ProjectSessionListProps {
     statusTone?: "success" | "progress" | "error",
   ) => void;
   onLeaveSession?: () => void;
+  onDismissTooltip?: () => void;
   onDismissContextMenu: () => void;
   onOpenSessionContextMenu: (
     session: Session,
@@ -892,11 +921,19 @@ function ProjectSessionList({
   onSelect,
   onHoverSession,
   onLeaveSession,
+  onDismissTooltip,
   onDismissContextMenu,
   onOpenSessionContextMenu,
 }: ProjectSessionListProps) {
   const [showAll, setShowAll] = useState(false);
   const [prevExpanded, setPrevExpanded] = useState(isExpanded);
+  const activeDrag = useActiveSessionDrag();
+  const dragGhostCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    dragGhostCleanupRef.current?.();
+    dragGhostCleanupRef.current = null;
+  }, []);
 
   if (prevExpanded !== isExpanded) {
     setPrevExpanded(isExpanded);
@@ -926,18 +963,71 @@ function ProjectSessionList({
           const isSelected = session.id === selectedId;
           const isLoading = session.id === isSelectingSessionId;
           const gitStatus = gitStatusBySessionId.get(session.id);
+          const canDrag = !disabled && !isSelected && isDraggableSessionId(session.id);
+          const isDragging = activeDrag?.sessionId === session.id;
           return (
             <li className="session-item" key={session.id} data-session-id={session.id}>
               <button
-                className={isSelected ? "selected" : ""}
+                className={`${isSelected ? "selected" : ""}${isDragging ? " is-dragging" : ""}`.trim()}
+                draggable={canDrag}
                 aria-current={isSelected ? "page" : undefined}
                 aria-busy={isLoading}
                 aria-haspopup="menu"
                 disabled={disabled}
                 onClick={() => {
-                  onLeaveSession?.();
+                  if (onDismissTooltip) {
+                    onDismissTooltip();
+                  } else {
+                    onLeaveSession?.();
+                  }
                   onDismissContextMenu();
                   onSelect(session);
+                }}
+                onDragStart={(event) => {
+                  if (!canDrag) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (onDismissTooltip) {
+                    onDismissTooltip();
+                  } else {
+                    onLeaveSession?.();
+                  }
+                  onDismissContextMenu();
+                  const payload = {
+                    sessionId: session.id,
+                    title: session.title?.trim() || "新任务",
+                  };
+                  if (event.dataTransfer) {
+                    event.dataTransfer.effectAllowed = "copy";
+                    event.dataTransfer.setData(EIDOS_SESSION_DRAG_MIME, serializeSessionDragPayload(payload));
+                  }
+                  setActiveSessionDrag(payload);
+                  if (event.dataTransfer && typeof event.dataTransfer.setDragImage === "function") {
+                    dragGhostCleanupRef.current?.();
+                    const ghost = createSessionDragGhost(payload.title);
+                    dragGhostCleanupRef.current = ghost.cleanup;
+                    event.dataTransfer.setDragImage(ghost.element, 14, 16);
+                    if (typeof requestAnimationFrame === "function") {
+                      requestAnimationFrame(() => {
+                        if (dragGhostCleanupRef.current === ghost.cleanup) {
+                          ghost.cleanup();
+                          dragGhostCleanupRef.current = null;
+                        }
+                      });
+                    }
+                    setTimeout(() => {
+                      if (dragGhostCleanupRef.current === ghost.cleanup) {
+                        ghost.cleanup();
+                        dragGhostCleanupRef.current = null;
+                      }
+                    }, 100);
+                  }
+                }}
+                onDragEnd={() => {
+                  dragGhostCleanupRef.current?.();
+                  dragGhostCleanupRef.current = null;
+                  clearActiveSessionDrag();
                 }}
                 onMouseEnter={(event) => {
                   onHoverSession?.(

@@ -1,9 +1,17 @@
 import { isLongPastedText, type InputReference, type InputPrepareRequest } from "../../../shared/input-context.js";
 import { canonicalizeInlineText } from "../../../shared/inline-references.js";
 import { InputReferenceCards, isInlineReference, isShelfReference, useInputContext, useReferenceActivation } from "./InputContext.js";
-import { InlineRichEditor } from "./InlineRichEditor.js";
+import { InlineRichEditor, getInlineEditorOffsetFromPoint } from "./InlineRichEditor.js";
 import { InputPicker, type InputPickerMode, LightbulbIcon, TargetGoalIcon, TeamIcon } from "./InputPicker.js";
-import { forwardRef, useCallback, useState, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { forwardRef, useCallback, useState, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, type DragEvent } from "react";
+import {
+  EIDOS_SESSION_DRAG_MIME,
+  canDropSessionInto,
+  clearActiveSessionDrag,
+  hasSessionDragType,
+  parseSessionDragPayload,
+  useActiveSessionDrag,
+} from "../session-drag.js";
 import {
   consumeRecentShiftPaste,
   markShiftPasteIfMatching,
@@ -162,6 +170,9 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const composerRef = useRef<HTMLFormElement>(null);
   const selectionRangeRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
   const userSelectedRef = useRef(false);
+  const activeSessionDrag = useActiveSessionDrag();
+  const [sessionDropActive, setSessionDropActive] = useState(false);
+  const sessionDragDepthRef = useRef(0);
 
   const shelfReferences = references.filter(isShelfReference);
   const inlineReferences = references.filter(isInlineReference);
@@ -265,6 +276,19 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const hasDraft = Boolean(input.trim()) || references.length > 0;
   const showCancelButton = canCancel && !hasDraft;
   const inputDisabled = !draftReady || isSubmitting;
+  const canReceiveSessionDrop = Boolean(context) && !inputDisabled;
+  const isSessionDropReady = Boolean(
+    activeSessionDrag
+    && canReceiveSessionDrop
+    && canDropSessionInto(activeSessionDrag.sessionId, context?.sessionId),
+  );
+
+  useEffect(() => {
+    if (!activeSessionDrag || !canReceiveSessionDrop) {
+      sessionDragDepthRef.current = 0;
+      setSessionDropActive(false);
+    }
+  }, [activeSessionDrag, canReceiveSessionDrop, context?.sessionId]);
 
   const prevDisabledRef = useRef<boolean>(inputDisabled);
 
@@ -388,10 +412,79 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   const projectName = project?.name?.trim() || (project ? basename(project.workspaceRoot) : undefined);
   const gitAvailable = draftGit?.context?.gitAvailable ?? project?.gitAvailable;
 
+  const isAcceptingSessionDragEvent = (event: DragEvent<HTMLFormElement>): boolean => {
+    if (!canReceiveSessionDrop) return false;
+    if (!activeSessionDrag) return true;
+    return canDropSessionInto(activeSessionDrag.sessionId, context?.sessionId);
+  };
+
+  const handleSessionDragEnter = (event: DragEvent<HTMLFormElement>) => {
+    if (!hasSessionDragType(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isAcceptingSessionDragEvent(event)) {
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+      sessionDragDepthRef.current = 0;
+      setSessionDropActive(false);
+      return;
+    }
+    sessionDragDepthRef.current += 1;
+    setSessionDropActive(true);
+  };
+
+  const handleSessionDragOver = (event: DragEvent<HTMLFormElement>) => {
+    if (!hasSessionDragType(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isAcceptingSessionDragEvent(event)) {
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+      setSessionDropActive(false);
+      return;
+    }
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    setSessionDropActive(true);
+  };
+
+  const handleSessionDragLeave = (event: DragEvent<HTMLFormElement>) => {
+    if (!hasSessionDragType(event.dataTransfer)) return;
+    event.stopPropagation();
+    sessionDragDepthRef.current = Math.max(0, sessionDragDepthRef.current - 1);
+    if (sessionDragDepthRef.current === 0) {
+      setSessionDropActive(false);
+    }
+  };
+
+  const handleSessionDrop = (event: DragEvent<HTMLFormElement>) => {
+    if (!hasSessionDragType(event.dataTransfer)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    sessionDragDepthRef.current = 0;
+    setSessionDropActive(false);
+    const rawPayload = event.dataTransfer?.getData(EIDOS_SESSION_DRAG_MIME) ?? "";
+    const payload = parseSessionDragPayload(rawPayload) ?? activeSessionDrag;
+    clearActiveSessionDrag();
+    if (!payload || !canReceiveSessionDrop || !context || !canDropSessionInto(payload.sessionId, context.sessionId)) {
+      return;
+    }
+    setPicker(undefined);
+    let dropRange = getEffectiveSelectionRange();
+    if (hasInlineReferences && richEditorRef.current) {
+      const offset = getInlineEditorOffsetFromPoint(richEditorRef.current, event.clientX, event.clientY);
+      if (offset !== undefined) {
+        dropRange = { start: offset, end: offset };
+      }
+    }
+    void context.add({ kind: "history", source: payload.sessionId }, dropRange);
+  };
+
   return (
     <form
-      className="composer"
+      className={`composer${isSessionDropReady ? " composer--session-drop-ready" : ""}${sessionDropActive ? " composer--session-drop-active" : ""}`}
       ref={composerRef}
+      onDragEnter={handleSessionDragEnter}
+      onDragOver={handleSessionDragOver}
+      onDragLeave={handleSessionDragLeave}
+      onDrop={handleSessionDrop}
       onSubmit={(e) => { e.preventDefault(); if (!isSubmitDisabled) onSubmit(); }}
     >
       {hasProjectContext && (

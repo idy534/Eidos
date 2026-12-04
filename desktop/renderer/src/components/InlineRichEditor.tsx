@@ -10,6 +10,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { InputReference, InputReferenceKind } from "../../../shared/input-context.js";
+import { CHAT_HISTORY_ICON_PATHS } from "./InputPicker.js";
 import {
   canonicalizeInlineText,
   containsInlineReferenceToken,
@@ -183,26 +184,17 @@ function createInlineReferenceIconSvg(kind: InputReferenceKind): SVGElement {
     return svg;
   }
   const svg = createSvgNode("svg", {
-    viewBox: "0 0 16 16",
+    viewBox: "0 0 24 24",
     width: "14",
     height: "14",
     fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
     "aria-hidden": "true",
   });
-  svg.append(
-    createSvgNode("path", {
-      d: "M2.5 4.5A1.5 1.5 0 0 1 4 3h8a1.5 1.5 0 0 1 1.5 1.5v6A1.5 1.5 0 0 1 12 12H5.5L3 14V4.5Z",
-      stroke: "currentColor",
-      "stroke-width": "1.3",
-      "stroke-linejoin": "round",
-    }),
-    createSvgNode("path", {
-      d: "M5.5 6.5h5M5.5 9h3",
-      stroke: "currentColor",
-      "stroke-width": "1.2",
-      "stroke-linecap": "round",
-    }),
-  );
+  svg.append(...CHAT_HISTORY_ICON_PATHS.map((d) => createSvgNode("path", { d })));
   return svg;
 }
 
@@ -298,6 +290,37 @@ export function getInlineEditorSelectionOffsets(
     start: Math.min(a, b),
     end: Math.max(a, b),
   };
+}
+
+export function getInlineEditorOffsetFromPoint(
+  root: HTMLElement,
+  clientX: number,
+  clientY: number,
+): number | undefined {
+  if (typeof document === "undefined") return undefined;
+  const doc = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  let node: Node | null = null;
+  let offset = 0;
+
+  if (typeof doc.caretRangeFromPoint === "function") {
+    const range = doc.caretRangeFromPoint(clientX, clientY);
+    if (range) {
+      node = range.startContainer;
+      offset = range.startOffset;
+    }
+  } else if (typeof doc.caretPositionFromPoint === "function") {
+    const position = doc.caretPositionFromPoint(clientX, clientY);
+    if (position) {
+      node = position.offsetNode;
+      offset = position.offset;
+    }
+  }
+
+  if (!node || !root.contains(node)) return undefined;
+  return domPointToOffset(root, node, offset);
 }
 
 function offsetToDomPoint(

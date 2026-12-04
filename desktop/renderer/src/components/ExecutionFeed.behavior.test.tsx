@@ -1911,7 +1911,7 @@ describe("ExecutionFeed skill and read_tool_output rendering", () => {
     expect(screen.getByText(label)).toBeInTheDocument();
     const iconSvg = container.querySelector(".tool-icon svg");
     expect(iconSvg).not.toBeNull();
-    expect(iconSvg?.innerHTML).toContain("M5.5 6.5h5M5.5 9h3");
+    expect(iconSvg?.innerHTML).toContain("M2.992 16.342");
     expect(iconSvg?.innerHTML).not.toContain("M8 2L14 8L8 14L2 8Z");
   });
 

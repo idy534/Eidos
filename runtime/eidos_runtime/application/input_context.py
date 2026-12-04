@@ -157,7 +157,14 @@ class InputContextApplication:
                     raise ValueError('clipboard_requires_image')
                 source, label = 'clipboard:image', '粘贴的图片'
         elif kind == 'history':
-            title, text = self.repository.history_excerpt(source, request.item_ids)
+            try:
+                title, text = self.repository.history_excerpt(source, request.item_ids)
+            except ValueError as error:
+                if str(error) == 'history_empty':
+                    raise ApplicationError('INVALID_PARAMS', '该会话暂无可引用的对话内容。') from error
+                if str(error) == 'session_not_found':
+                    raise ApplicationError('INVALID_PARAMS', '会话不存在或已被删除。') from error
+                raise
             label = request.label or title
             raw = text.encode()
         elif kind == 'excerpt':
