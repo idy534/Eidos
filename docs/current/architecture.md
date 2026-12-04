@@ -135,7 +135,7 @@ Conversation 文件引用沿用 `MarkdownContent → ArtifactLink → AppShell �
 
 AppShell 的文件打开回调跟随当前工具打开函数更新。工具打开函数在 React 状态更新中按 Tab ID 去重，连续文件链接点击会复用同一个 Files 面板，并在面板内部添加或选中对应文件 Tab。这个规则也适用于工具菜单已打开的 Files 面板；Terminal 和 Browser 仍使用独立 ID 创建多个工具 Tab。
 
-WorkspaceExplorer 在侧栏布局中记录实际宽度，并通过 ResizeObserver 跟随侧栏调整。Files 展开时，文件树默认使用展开前的侧栏宽度，并按当前可用空间限制大小。用户在展开布局中调整过的宽度会保留，侧栏布局的文件树高度单独保存。预览区在未选择文件时显示“选择文件以查看预览”；只有当前文件确实处于读取中且没有可显示的预览时，界面才显示“正在读取文件…”。
+WorkspaceExplorer 在侧栏布局中记录实际宽度，并通过 ResizeObserver 跟随侧栏调整。Files 展开时，文件树默认使用展开前的侧栏宽度，并按当前可用空间限制大小。用户在展开布局中调整过的宽度会保留，侧栏布局的文件树高度单独保存。通过 `openRequest` 打开文件或切换、关闭预览标签页时，文件树会自动按需加载缺失的父目录、展开祖先目录、高亮当前文件节点并滚动定位到可视区；如果祖先目录无法列出，该过程静默回退且不阻塞右侧预览。预览区在未选择文件时显示“选择文件以查看预览”；只有当前文件确实处于读取中且没有可显示的预览时，界面才显示“正在读取文件…”。
 
 `ContextBuilder` 根据持久化的 Session 项目绑定判断是否加入 `project-file-references` 指令层。`InstructionResolver` 只在 `has_project` 为真时添加该层，Memory 投影触发提示词重建时保留这个条件。无项目的 Session 不增加文件引用提示词。已有指令快照仍保留原文；新构建的提示词才包含新规则。Finalizer 沿用已有指令，缺少指令时也按 Run 的项目绑定构建默认提示词。本轮不修改协议 DTO、SQLite Schema 或依赖。定向提示词测试覆盖项目绑定、Memory 重建和 Finalizer 回退；验证结果见 `docs/current/limitations.md`。
 
@@ -424,7 +424,7 @@ Catalog 为每款模型声明思考控制项和默认值。`关闭`表示不启�
 
 自定义配置复用 `models.json` 的数组格式。`ModelConfig.id` 继续作为会话、定时任务和子任务使用的本地身份；可选 `modelId` 保存远端 ID。可选 `custom` 保存协议、Token 上限和思考参数格式，名称、URL、凭据和能力继续使用原字段。公开 DTO 将这些字段组合成可编辑的 `CustomModelSettings`，不返回凭据。新建自定义配置使用独立随机 ID；已有配置保存时保持原 ID。旧配置缺少这些可选字段时继续采用原目录行为。Run 快照的 `model_id` 保留本地身份，`remote_model_id` 保存自定义远端 ID。Gateway 的请求规格与 SDK 模型使用远端 ID。
 
-`CustomModelSettings.providerId` 与持久化 `CustomModelRuntimeSettings.provider_id` 保存用户指定的提供商标识，名称继续由 `vendor` 保存。该字段对旧配置可缺省，不创建独立提供商实体，也不改变内部 `provider="custom"` 的适配器路由。Renderer 在新建及编辑保存时要求有效 ID，并负责名称跟随、Token 预设、紧凑能力勾选和默认思考强度。Python DTO 继续生成 TypeScript、JSON Schema 与 Ajv 静态校验器。表单移除了免 Key 勾选，通过输入修改状态区分保留旧密钥和显式清除；地址改变且没有新 Key 时，表单发送空 Key，原有 Runtime 地址与凭据检查仍然生效。
+`CustomModelSettings.providerId` 与持久化 `CustomModelRuntimeSettings.provider_id` 保存用户指定的提供商标识，名称继续由 `vendor` 保存。该字段对旧配置可缺省，不创建独立提供商实体，也不改变内部 `provider="custom"` 的适配器路由。`CustomModelSettings.icon` 与持久化 `CustomModelRuntimeSettings.icon` 可选保存受限的 15 家常见模型厂商图标标识（默认 `null` 回退通用自定义图标），用于设置列表、模型选择器与智能体卡片展示；自定义模型表单提供紧凑 4×4 图标选择器并支持按 `modelId` 与展示名自适应预选（保留手动覆盖锁定），同时移除「支持工具调用」勾选（默认保持 `supportsToolCall: true`）。Renderer 在新建及编辑保存时要求有效 ID，并负责名称跟随、Token 预设、紧凑能力勾选和默认思考强度。Python DTO 继续生成 TypeScript、JSON Schema 与 Ajv 静态校验器。表单移除了免 Key 勾选，通过输入修改状态区分保留旧密钥和显式清除；地址改变且没有新 Key 时，表单发送空 Key，原有 Runtime 地址与凭据检查仍然生效。
 
 自定义模型发现仍使用原来的有界 SDK 列表请求。远端元数据模型通过 Pydantic 按字段处理无效值，模型 ID 继续严格校验。名称支持明确的显示名别名，思考设置支持已声明的配置或强度列表，包括 `supported_reasoning_levels` 中的字符串和 effort 对象；未知强度不会使整条记录退回仅有 ID。发现 DTO 的字段不变。`ModelReasoningConfig.defaultSelection` 与公开模型 DTO 允许 `null` 或省略，表示保留支持档位但不设置默认请求强度；旧配置的明确默认值仍然有效。配置文件保存空默认值，协议沿用省略空值的规则，接收端将省略与 `null` 都作为自动处理。Runtime 会校验显式选择属于支持列表，省略选择时将空默认值保留到 Run 快照，不发送 effort 参数。Renderer 选择另一个模型时重新填入元数据并采用自动默认值，刷新同一个模型时保留手动覆盖。公共模型选择器为这类配置增加自动档位，并使用已有的空请求选择语义。Token 输入框显示和编辑实际整数，预设列表保留 K 标签，选中预设后显示对应整数；显式 K/M 简写仍按倍率解析。持久化和 Run 快照继续使用整数 Token。
 

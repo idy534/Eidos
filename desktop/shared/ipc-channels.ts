@@ -236,4 +236,5 @@ export const IPC = {
   // App-level shortcuts sent from Main → Renderer
   APP_NEW_TASK: "app:new-task",
   APP_OPEN_WORKSPACE: "app:open-workspace",
+  APP_OPEN_SESSION: "app:open-session",
 } as const;

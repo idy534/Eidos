@@ -471,5 +471,6 @@ export interface EidosRuntimeAPI {
   onNotification(callback: (notification: RuntimeNotification) => void): Unsubscribe;
   onApprovalRequest(callback: (approval: ApprovalRequest) => void): Unsubscribe;
   onShortcut(shortcut: AppShortcut, callback: () => void): Unsubscribe;
+  onOpenSession(callback: (sessionId: string) => void): Unsubscribe;
 }
 import type { ContextDetails, ContextCompactionRecord } from "./context-management.js";

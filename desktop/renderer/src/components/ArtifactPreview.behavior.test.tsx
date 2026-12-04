@@ -257,7 +257,12 @@ describe("artifact previews and feedback", () => {
     fireEvent.click(screen.getByText("manual.pdf"));
     expect(await screen.findByTitle("manual.pdf")).toBeInTheDocument();
     fireEvent.click(screen.getByText("page.html"));
-    expect(await screen.findByText("你可以在网页面板中操作页面并检查效果。")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.querySelector(".workspace-code-preview")).toHaveTextContent("preview");
+    });
+    expect(screen.queryByText("你可以在网页面板中操作页面并检查效果。")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "查看源码" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "查看预览入口" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "打开交互预览" }));
     expect(value.openBrowser).toHaveBeenLastCalledWith("eidos-preview://preview/page.html");
   });

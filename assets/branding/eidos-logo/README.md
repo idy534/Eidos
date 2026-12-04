@@ -66,7 +66,11 @@ assets/branding/eidos-logo/
 │   ├── eidos-logo-monochrome-black.svg  # 纯黑单色版 (适合打印/单色印刷)
 │   ├── eidos-logo-monochrome-white.svg  # 纯白单色版 (适合暗色界面)
 │   ├── eidos-app-icon.svg               # macOS 桌面端应用图标 (Squircle 规范)
+│   ├── eidos-tray-template.svg          # macOS 状态栏 Template 矢量图标 (18×18pt 透明底)
 │   └── eidos-logo-horizontal.svg        # 图标+EIDOS字标横向组合标志
+├── tray/
+│   ├── eidos-trayTemplate.png           # macOS 状态栏 1x Template 图标 (18×18px)
+│   └── eidos-trayTemplate@2x.png        # macOS 状态栏 2x Retina Template 图标 (36×36px)
 ├── preview/
 │   ├── index.html                       # 可在浏览器中打开的交互预览页
 │   └── eidos-preview-sheet.svg          # 包含所有场景测试的大图 SVG

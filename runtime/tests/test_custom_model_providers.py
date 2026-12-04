@@ -125,6 +125,45 @@ def test_custom_provider_identity_survives_rename_and_restart_with_legacy_compat
             settings(providerId=invalid)
 
 
+def test_custom_model_icon_persists_round_trip_and_rejects_invalid_values(tmp_path):
+    configs = store(tmp_path)
+    legacy = configs.create(provider_id="custom", model_id="legacy-model", api_key="", custom=settings())
+    created = configs.create(
+        provider_id="custom",
+        model_id="claude-sonnet",
+        api_key="",
+        custom=settings(providerId="openrouter", providerName="OpenRouter", icon="anthropic"),
+    )
+    assert created.custom is not None and created.custom.icon == "anthropic"
+
+    reloaded = store(tmp_path)
+    public = reloaded.public_list()
+    assert public[0].id == legacy.id and public[0].custom.icon is None
+    assert public[1].id == created.id and public[1].custom.icon == "anthropic"
+
+    updated = configs.update(
+        created.id,
+        provider_id="custom",
+        model_id="qwen-max",
+        api_key=None,
+        custom=settings(providerId="openrouter", providerName="OpenRouter", icon="qwen"),
+    )
+    assert updated.custom is not None and updated.custom.icon == "qwen"
+
+    cleared = configs.update(
+        created.id,
+        provider_id="custom",
+        model_id="qwen-max",
+        api_key=None,
+        custom=settings(providerId="openrouter", providerName="OpenRouter", icon=None),
+    )
+    assert cleared.custom is not None and cleared.custom.icon is None
+
+    for invalid_icon in ("qoder", "volcengine", "", "unknown-vendor"):
+        with pytest.raises(ValidationError):
+            settings(icon=invalid_icon)
+
+
 @pytest.mark.parametrize("url", ["file:///tmp/model", "https://user:secret@example.com/v1", "https://example.com/v1?key=secret", "https://example.com/#fragment", "http://localhost:bad/v1"])
 def test_custom_urls_reject_non_http_credentials_and_ambiguous_paths(url):
     with pytest.raises(ValueError):

@@ -362,7 +362,7 @@ export function ModelSelector({
         }}
       >
         <span className="model-selector__trigger-model">
-          {selectedModel && <ProviderLogo provider={selectedModel.provider} className="model-selector__trigger-logo" />}
+          {selectedModel && <ProviderLogo provider={selectedModel.provider} icon={selectedModel.custom?.icon} className="model-selector__trigger-logo" />}
           <span className="model-selector__trigger-model-name">{modelName}</span>
         </span>
         {canAdjustReasoning && (
@@ -406,7 +406,7 @@ export function ModelSelector({
                       disabled={disabled}
                       onChange={() => selectModel(model.id)}
                     />
-                    <ProviderLogo provider={model.provider} className="model-selector__model-logo" />
+                    <ProviderLogo provider={model.provider} icon={model.custom?.icon} className="model-selector__model-logo" />
                     <span className="model-selector__model-name">{model.name}</span>
                     {model.id === selectedModelId && (
                       <span className="model-selector__check" aria-hidden="true">✓</span>
@@ -464,7 +464,7 @@ export function ModelSelector({
                   aria-label={`切换模型，当前为 ${modelName}，提供商 ${providerName}`}
                   onClick={() => setView("models")}
                 >
-                  {selectedModel && <ProviderLogo provider={selectedModel.provider} className="model-selector__model-button-logo" />}
+                  {selectedModel && <ProviderLogo provider={selectedModel.provider} icon={selectedModel.custom?.icon} className="model-selector__model-button-logo" />}
                   <span className="model-selector__model-button-name">{modelName}</span>
                   <ChevronRightIcon />
                 </button>

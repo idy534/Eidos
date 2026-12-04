@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import deepseekLogo from "../assets/providers/deepseek.svg";
-import kimiLogo from "../assets/providers/kimi.svg";
 import minimaxLogo from "../assets/providers/minimax.svg";
 import volcengineLogo from "../assets/providers/volcengine.svg";
 import type {
@@ -138,7 +137,7 @@ describe("Model settings", () => {
     expect(screen.getByRole("heading", { name: "添加模型" })).toBeInTheDocument();
     expect(screen.getByText("使用提供商的模型 API")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("提供商"), "kimi");
-    expect(container.querySelector(".model-provider-control img")).toHaveAttribute("src", kimiLogo);
+    expect(container.querySelector(".model-provider-control svg.provider-logo")).not.toBeNull();
     await user.selectOptions(screen.getByLabelText("提供商"), "minimax");
     expect(container.querySelector(".model-provider-control img")).toHaveAttribute("src", minimaxLogo);
     expect(screen.getByRole("option", { name: "MiniMax M3" })).not.toHaveTextContent("MiniMax-M3");

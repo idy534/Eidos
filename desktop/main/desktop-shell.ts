@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
+import { appUpdateProgressPercent, type AppUpdateState } from "../shared/app-update.js";
 
 export const DEFAULT_WINDOW_WIDTH = 1180;
 export const DEFAULT_WINDOW_HEIGHT = 800;
@@ -151,4 +152,162 @@ export function shouldHideWindowToTray(opts: {
   disableTrayEnv?: boolean;
 }): boolean {
   return opts.platform !== "darwin" && opts.hasTray && !opts.quitCommitted && !opts.disableTrayEnv;
+}
+
+export interface TrayIconCandidateSpec {
+  readonly path: string;
+  readonly isTemplate: boolean;
+}
+
+export function resolveTrayIconCandidates(opts: {
+  platform: NodeJS.Platform;
+  resourcesPath?: string;
+  currentDirectory: string;
+  appPath: string;
+}): TrayIconCandidateSpec[] {
+  const fallbackCandidates: TrayIconCandidateSpec[] = [
+    ...(opts.resourcesPath ? [{ path: path.join(opts.resourcesPath, "eidos-app-icon.png"), isTemplate: false }] : []),
+    { path: path.join(opts.currentDirectory, "../../assets/branding/eidos-logo/preview/eidos-app-icon.png"), isTemplate: false },
+    { path: path.join(opts.appPath, "assets/branding/eidos-logo/preview/eidos-app-icon.png"), isTemplate: false },
+  ];
+  if (opts.platform !== "darwin") {
+    return fallbackCandidates;
+  }
+  const templateCandidates: TrayIconCandidateSpec[] = [
+    ...(opts.resourcesPath ? [{ path: path.join(opts.resourcesPath, "tray", "eidos-trayTemplate.png"), isTemplate: true }] : []),
+    { path: path.join(opts.currentDirectory, "../../assets/branding/eidos-logo/tray/eidos-trayTemplate.png"), isTemplate: true },
+    { path: path.join(opts.appPath, "assets/branding/eidos-logo/tray/eidos-trayTemplate.png"), isTemplate: true },
+  ];
+  return [...templateCandidates, ...fallbackCandidates];
+}
+
+export const MAX_TRAY_RECENT_SESSIONS = 5;
+export const MAX_TRAY_SESSION_TITLE_CHARS = 26;
+
+export interface TrayRecentSessionItem {
+  readonly id: string;
+  readonly title: string;
+  readonly status?: "running" | "waiting_approval" | undefined;
+}
+
+export interface BuildTrayMenuOptions {
+  readonly platform?: NodeJS.Platform | undefined;
+  readonly runningCount: number;
+  readonly pendingApprovalCount: number;
+  readonly prioritySessionId?: string | undefined;
+  readonly recentSessions: readonly TrayRecentSessionItem[];
+  readonly keepAwakeEnabled: boolean;
+  readonly updateState: AppUpdateState;
+  readonly actions: {
+    readonly onShowMainWindow: () => void;
+    readonly onNewTask: () => void;
+    readonly onOpenSession: (sessionId: string) => void;
+    readonly onToggleKeepAwake: (enabled: boolean) => void;
+    readonly onUpdateAction: () => void;
+    readonly onQuit: () => void;
+  };
+}
+
+export function formatTraySessionLabel(
+  title: string | undefined,
+  status?: "running" | "waiting_approval",
+  platform?: NodeJS.Platform,
+): string {
+  const normalized = (title ?? "").replace(/\s+/g, " ").trim() || "未命名会话";
+  const chars = Array.from(normalized);
+  const clipped = chars.length > MAX_TRAY_SESSION_TITLE_CHARS
+    ? `${chars.slice(0, MAX_TRAY_SESSION_TITLE_CHARS).join("")}…`
+    : normalized;
+  const escaped = platform && platform !== "darwin" ? clipped.replaceAll("&", "&&") : clipped;
+  if (status === "waiting_approval") return `◆ ${escaped}`;
+  if (status === "running") return `● ${escaped}`;
+  return escaped;
+}
+
+function buildTrayUpdateMenuItem(
+  updateState: AppUpdateState,
+  onUpdateAction: () => void,
+): MenuItemConstructorOptions {
+  switch (updateState.status) {
+    case "disabled":
+      return { label: "检查更新...", enabled: false };
+    case "idle":
+    case "error":
+      return { label: "检查更新...", click: onUpdateAction };
+    case "checking":
+      return { label: "正在检查更新...", enabled: false };
+    case "available":
+      return { label: `下载更新 v${updateState.version}`, click: onUpdateAction };
+    case "downloading":
+      return { label: `正在下载更新 (${appUpdateProgressPercent(updateState)}%)`, enabled: false };
+    case "verifying":
+      return { label: `正在校验更新 v${updateState.version}...`, enabled: false };
+    case "ready":
+      return { label: `重启并安装 v${updateState.version}`, click: onUpdateAction };
+    case "manual":
+      return { label: `查看更新 v${updateState.version}...`, click: onUpdateAction };
+  }
+}
+
+export function buildTrayMenuTemplate(options: BuildTrayMenuOptions): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = [];
+
+  if (options.runningCount > 0 || options.pendingApprovalCount > 0) {
+    const statusLabel = options.pendingApprovalCount > 0 && options.runningCount > 0
+      ? `◆ ${options.runningCount} 个任务运行中 · ${options.pendingApprovalCount} 项待审批`
+      : options.pendingApprovalCount > 0
+        ? `◆ ${options.pendingApprovalCount} 项操作待审批`
+        : `● ${options.runningCount} 个任务运行中`;
+    const targetSessionId = options.prioritySessionId;
+    items.push(
+      {
+        label: statusLabel,
+        click: () => {
+          if (targetSessionId) options.actions.onOpenSession(targetSessionId);
+          else options.actions.onShowMainWindow();
+        },
+      },
+      { type: "separator" },
+    );
+  }
+
+  items.push(
+    { label: "显示 Eidos", click: options.actions.onShowMainWindow },
+    {
+      label: "新建任务",
+      accelerator: "CmdOrCtrl+N",
+      click: options.actions.onNewTask,
+    },
+  );
+
+  const recent = options.recentSessions.slice(0, MAX_TRAY_RECENT_SESSIONS);
+  if (recent.length > 0) {
+    items.push(
+      { type: "separator" },
+      { label: "最近会话", enabled: false },
+      ...recent.map((session): MenuItemConstructorOptions => ({
+        label: formatTraySessionLabel(session.title, session.status, options.platform),
+        click: () => options.actions.onOpenSession(session.id),
+      })),
+    );
+  }
+
+  items.push(
+    { type: "separator" },
+    {
+      label: "运行期间保持唤醒",
+      type: "checkbox",
+      checked: options.keepAwakeEnabled,
+      click: (menuItem) => options.actions.onToggleKeepAwake(Boolean(menuItem.checked)),
+    },
+    buildTrayUpdateMenuItem(options.updateState, options.actions.onUpdateAction),
+    { type: "separator" },
+    {
+      label: "退出 Eidos",
+      accelerator: "CmdOrCtrl+Q",
+      click: options.actions.onQuit,
+    },
+  );
+
+  return items;
 }

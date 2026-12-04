@@ -2,6 +2,25 @@
 
 export type Providerid = string | null;
 export type Providername = string;
+export type Icon =
+  | (
+      | "openai"
+      | "anthropic"
+      | "gemini"
+      | "deepseek"
+      | "qwen"
+      | "zhipu"
+      | "kimi"
+      | "minimax"
+      | "doubao"
+      | "hunyuan"
+      | "wenxin"
+      | "grok"
+      | "meta"
+      | "mistral"
+      | "cohere"
+    )
+  | null;
 export type Baseurl = string;
 export type Wireapi = "chat_completions" | "openai_responses";
 export type Name = string;
@@ -41,6 +60,7 @@ export interface CustomModelContract {
 export interface CustomModelSettings {
   providerId?: Providerid;
   providerName: Providername;
+  icon?: Icon;
   baseUrl: Baseurl;
   wireApi?: Wireapi;
   name: Name;

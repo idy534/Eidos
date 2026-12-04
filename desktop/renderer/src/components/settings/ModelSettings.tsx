@@ -227,7 +227,7 @@ export function ModelSettings({
               key={model.id}
               title={
                 <div className="saved-model">
-                  <ProviderLogo provider={model.provider} className="model-vendor-icon" />
+                  <ProviderLogo provider={model.provider} icon={model.custom?.icon} className="model-vendor-icon" />
                   <span className="saved-model-copy">
                     <strong>{model.name}</strong>
                     <span>{model.custom ? model.vendor : getProviderName(model.provider)}</span>

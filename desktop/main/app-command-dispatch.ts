@@ -17,7 +17,7 @@ export interface AppCommandWindow {
       event: string,
       listener: (...args: unknown[]) => void,
     ): void;
-    send(channel: string): void;
+    send(channel: string, ...args: unknown[]): void;
   };
 }
 
@@ -41,9 +41,10 @@ export function ensureAppWindow(
   return deps.createWindow();
 }
 
-export async function dispatchAppCommand(
-  command: AppShortcut,
+export async function dispatchAppEvent(
+  channel: string,
   deps: AppCommandDependencies,
+  ...args: unknown[]
 ): Promise<
   | { status: "sent" }
   | { status: "load_failed" }
@@ -79,6 +80,17 @@ export async function dispatchAppCommand(
     return { status: "window_destroyed" };
   }
 
-  window.webContents.send(command);
+  window.webContents.send(channel, ...args);
   return { status: "sent" };
+}
+
+export async function dispatchAppCommand(
+  command: AppShortcut,
+  deps: AppCommandDependencies,
+): Promise<
+  | { status: "sent" }
+  | { status: "load_failed" }
+  | { status: "window_destroyed" }
+> {
+  return dispatchAppEvent(command, deps);
 }

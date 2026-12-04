@@ -56,7 +56,7 @@ import { isTeamMethod, isTeamRequest } from "../shared/teams.js";
 import { resolveRuntimePaths } from "./runtime-paths.js";
 import "./response-runtime-client.js";
 import { redactLogLine, sanitizeLogValue } from "./log-redaction.js";
-import { dispatchAppCommand as dispatchCommand } from "./app-command-dispatch.js";
+import { dispatchAppCommand as dispatchCommand, dispatchAppEvent } from "./app-command-dispatch.js";
 import {
   guardIpcHandlerForQuit,
   QuitFlowController,
@@ -71,10 +71,14 @@ import { TerminalManager } from "./terminal-manager.js";
 import {
   buildApprovalNotification,
   buildRunCompletedNotification,
+  buildTrayMenuTemplate,
   buildViewMenuSubmenu,
   loadWindowState,
+  MAX_TRAY_RECENT_SESSIONS,
+  resolveTrayIconCandidates,
   saveWindowStateSync,
   shouldHideWindowToTray,
+  type TrayRecentSessionItem,
 } from "./desktop-shell.js";
 import type {
   ApprovalMode,
@@ -83,6 +87,7 @@ import type {
   AppShortcut,
   RuntimeNotification,
   RuntimeStatus,
+  Session,
   ModelCreateInput,
   ModelReasoningSelection,
   ModelUpdateInput,
@@ -147,7 +152,10 @@ function terminateRuntimeOnce(): void {
 
 function clearRuntimeProcessState(): void {
   clearRuntimeState(activeRunProjectionMap, pendingApprovals);
+  trayRecentSessions = [];
+  trayRecentSessionsGeneration += 1;
   keepAwake.refresh();
+  refreshSystemTrayMenu();
 }
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -305,6 +313,7 @@ async function appUpdateEligibility(): Promise<"ok" | AppUpdateManualReason> {
 }
 
 function publishAppUpdateState(state: AppUpdateState): void {
+  refreshSystemTrayMenu();
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
       window.webContents.send(IPC.APP_UPDATE_STATE_EVENT, state);
@@ -345,6 +354,11 @@ function publishStatus(status: RuntimeStatus): void {
       window.webContents.send(IPC.RUNTIME_STATUS_EVENT, status);
     }
   }
+  if (status.state === "ready") {
+    void refreshTrayRecentSessions();
+  } else {
+    refreshSystemTrayMenu();
+  }
 }
 
 function publishNotification(notification: RuntimeNotification): void {
@@ -374,6 +388,10 @@ function publishNotification(notification: RuntimeNotification): void {
       }
     }
   }
+  refreshSystemTrayMenu();
+  if (notification.method === "run/started" || notification.method === "run/completed") {
+    void refreshTrayRecentSessions();
+  }
 }
 
 function requestApproval(request: ApprovalRequest): Promise<ApprovalDecision> {
@@ -385,6 +403,7 @@ function requestApproval(request: ApprovalRequest): Promise<ApprovalDecision> {
     pendingApprovals.set(request.id, { request, resolve });
     trackApprovalWait(activeRunProjectionMap, request);
     keepAwake.refresh();
+    refreshSystemTrayMenu();
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
         window.webContents.send(IPC.APPROVAL_REQUESTED_EVENT, request);
@@ -447,17 +466,24 @@ function isReviewCommentCreateInput(value: unknown): value is ReviewCommentCreat
 // ---------------------------------------------------------------------------
 
 let systemTray: Tray | null = null;
+let trayRecentSessions: Session[] = [];
+let trayRecentSessionsGeneration = 0;
 
 function resolveTrayImage(): Electron.NativeImage {
-  const candidates = [
-    path.join(process.resourcesPath ?? "", "eidos-app-icon.png"),
-    path.join(currentDirectory, "../../assets/branding/eidos-logo/preview/eidos-app-icon.png"),
-    path.join(app.getAppPath(), "assets/branding/eidos-logo/preview/eidos-app-icon.png"),
-  ];
+  const candidates = resolveTrayIconCandidates({
+    platform: process.platform,
+    resourcesPath: process.resourcesPath ?? "",
+    currentDirectory,
+    appPath: app.getAppPath(),
+  });
   for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) {
-      const image = nativeImage.createFromPath(candidate);
+    if (candidate.path && existsSync(candidate.path)) {
+      const image = nativeImage.createFromPath(candidate.path);
       if (!image.isEmpty()) {
+        if (candidate.isTemplate) {
+          image.setTemplateImage(true);
+          return image;
+        }
         return image.resize({ width: 16, height: 16 });
       }
     }
@@ -483,19 +509,141 @@ function showMainWindow(): void {
   existing.focus();
 }
 
+function openSessionInMainWindow(sessionId: string): void {
+  if (quitFlowController.getState().quitCommitted) return;
+  void dispatchAppEvent(IPC.APP_OPEN_SESSION, windowDeps, sessionId);
+}
+
+function handleTrayUpdateAction(): void {
+  const state = appUpdate.getState();
+  if (state.status === "ready") {
+    appUpdate.install();
+    return;
+  }
+  if (state.status === "available") {
+    void appUpdate.download();
+    return;
+  }
+  if (state.status === "manual") {
+    void appUpdate.openReleasePage();
+    return;
+  }
+  if (state.status === "idle" || state.status === "error") {
+    void appUpdate.check({ background: false }).then((next) => {
+      if (next.status === "idle" && Notification.isSupported()) {
+        const notice = new Notification({
+          title: "Eidos 已是最新版本",
+          body: `当前版本 v${next.currentVersion}`,
+        });
+        notice.show();
+      }
+    });
+  }
+}
+
+function updateTrayRecentSessionsFromList(items: readonly Session[]): void {
+  trayRecentSessions = [...items]
+    .sort((a, b) => (b.updatedAt - a.updatedAt) || (b.createdAt - a.createdAt))
+    .slice(0, MAX_TRAY_RECENT_SESSIONS);
+  refreshSystemTrayMenu();
+}
+
+async function refreshTrayRecentSessions(): Promise<void> {
+  if (
+    !systemTray
+    || systemTray.isDestroyed()
+    || !runtimeClient
+    || runtimeStatus.state !== "ready"
+    || quitFlowController.getState().quitCommitted
+    || process.env.EIDOS_ELECTRON_SMOKE === "1"
+  ) {
+    refreshSystemTrayMenu();
+    return;
+  }
+  const generation = ++trayRecentSessionsGeneration;
+  const client = runtimeClient;
+  try {
+    const result = await client.listSessions({ limit: MAX_TRAY_RECENT_SESSIONS });
+    if (generation !== trayRecentSessionsGeneration || runtimeClient !== client) return;
+    updateTrayRecentSessionsFromList(result.items);
+  } catch (error) {
+    if (quitFlowController.getState().quitCommitted || runtimeClient !== client) return;
+    log("warn", "tray", "Failed to refresh recent sessions for system tray", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+function refreshSystemTrayMenu(): void {
+  if (!systemTray || systemTray.isDestroyed()) return;
+
+  const humanApprovalRunIds = new Set<string>();
+  const humanApprovalSessionIds = new Set<string>();
+  let firstApprovalSessionId: string | undefined;
+  for (const pending of pendingApprovals.values()) {
+    humanApprovalRunIds.add(pending.request.runId);
+    humanApprovalSessionIds.add(pending.request.sessionId);
+    firstApprovalSessionId ??= pending.request.sessionId;
+  }
+
+  const runningSessionIds = new Set<string>();
+  let runningCount = 0;
+  let firstRunningSessionId: string | undefined;
+  for (const [runId, entry] of activeRunProjectionMap.entries()) {
+    if (humanApprovalRunIds.has(runId) || entry.status === "waiting_approval") continue;
+    runningCount += 1;
+    runningSessionIds.add(entry.sessionId);
+    firstRunningSessionId ??= entry.sessionId;
+  }
+
+  const recentSessions: TrayRecentSessionItem[] = trayRecentSessions.map((session) => ({
+    id: session.id,
+    title: session.title ?? "",
+    ...(humanApprovalSessionIds.has(session.id)
+      ? { status: "waiting_approval" as const }
+      : runningSessionIds.has(session.id)
+        ? { status: "running" as const }
+        : {}),
+  }));
+
+  const template = buildTrayMenuTemplate({
+    platform: process.platform,
+    runningCount,
+    pendingApprovalCount: pendingApprovals.size,
+    prioritySessionId: firstApprovalSessionId ?? firstRunningSessionId,
+    recentSessions,
+    keepAwakeEnabled: keepAwake.isEnabled(),
+    updateState: appUpdate.getState(),
+    actions: {
+      onShowMainWindow: showMainWindow,
+      onNewTask: () => { void dispatchAppCommand(IPC.APP_NEW_TASK); },
+      onOpenSession: openSessionInMainWindow,
+      onToggleKeepAwake: (enabled) => {
+        saveKeepAwakePreference(desktopPreferencesPath(), enabled);
+        keepAwake.setEnabled(enabled);
+        refreshSystemTrayMenu();
+      },
+      onUpdateAction: handleTrayUpdateAction,
+      onQuit: () => app.quit(),
+    },
+  });
+  systemTray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
 function ensureSystemTray(): void {
   if (systemTray || process.env.EIDOS_DISABLE_TRAY === "1") return;
   try {
     const tray = new Tray(resolveTrayImage());
     tray.setToolTip("Eidos");
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: "显示 Eidos", click: showMainWindow },
-      { type: "separator" },
-      { label: "退出 Eidos", click: () => app.quit() },
-    ]));
-    tray.on("click", showMainWindow);
-    tray.on("double-click", showMainWindow);
+    if (process.platform !== "darwin") {
+      tray.on("click", showMainWindow);
+      tray.on("double-click", showMainWindow);
+    }
     systemTray = tray;
+    refreshSystemTrayMenu();
+    if (runtimeStatus.state === "ready") {
+      void refreshTrayRecentSessions();
+    }
   } catch (error) {
     log("warn", "tray", "Failed to initialize system tray", {
       message: error instanceof Error ? error.message : String(error),
@@ -504,6 +652,7 @@ function ensureSystemTray(): void {
 }
 
 function destroySystemTray(): void {
+  trayRecentSessionsGeneration += 1;
   if (systemTray && !systemTray.isDestroyed()) {
     systemTray.destroy();
   }
@@ -891,6 +1040,7 @@ handleIpc(IPC.KEEP_AWAKE_SAVE, (event, input: unknown) => {
   const { enabled } = parseKeepAwakeSaveInput(input);
   saveKeepAwakePreference(desktopPreferencesPath(), enabled);
   keepAwake.setEnabled(enabled);
+  refreshSystemTrayMenu();
   return { enabled: keepAwake.isEnabled() };
 });
 handleIpc(IPC.APP_UPDATE_GET_STATE, (event) => {
@@ -1126,7 +1276,14 @@ handleIpc(IPC.SESSION_LIST, (_event, cursor: unknown) => {
   if (cursor !== undefined && (typeof cursor !== "string" || !cursor || cursor.length > 512)) {
     throw new Error("分页参数无效。");
   }
-  return clientOrThrow().listSessions(cursor === undefined ? {} : { cursor });
+  const promise = clientOrThrow().listSessions(cursor === undefined ? {} : { cursor });
+  if (cursor === undefined) {
+    return promise.then((result) => {
+      updateTrayRecentSessionsFromList(result.items);
+      return result;
+    });
+  }
+  return promise;
 });
 handleIpc(IPC.TOOL_TEXT_READ, (_event, sessionId: unknown, toolCallId: unknown, field: unknown, sha256: unknown, offset: unknown) => {
   if (typeof sessionId !== "string" || !sessionId || sessionId.length > 256
@@ -1156,11 +1313,17 @@ handleIpc(IPC.SESSION_CREATE, (_event, workspaceRoot: unknown, options: unknown)
   if (workspaceRoot !== null && typeof workspaceRoot !== "string") {
     throw new Error("Workspace 参数无效。");
   }
-  return clientOrThrow().createSession(workspaceRoot, validateSessionCreateOptions(options));
+  return clientOrThrow().createSession(workspaceRoot, validateSessionCreateOptions(options)).then((result) => {
+    void refreshTrayRecentSessions();
+    return result;
+  });
 });
 handleIpc(IPC.SESSION_FORK, (_event, request: unknown) => {
   if (!isSessionForkRequest(request)) throw new Error("分叉参数无效。");
-  return clientOrThrow().forkSession(request);
+  return clientOrThrow().forkSession(request).then((result) => {
+    void refreshTrayRecentSessions();
+    return result;
+  });
 });
 handleIpc(IPC.SESSION_CREATE_BRANCH, (_event, sessionId: unknown, branch: unknown) => {
   if (
@@ -1171,7 +1334,10 @@ handleIpc(IPC.SESSION_CREATE_BRANCH, (_event, sessionId: unknown, branch: unknow
   ) {
     throw new Error("Branch 参数无效。");
   }
-  return clientOrThrow().createSessionBranch(sessionId, branch);
+  return clientOrThrow().createSessionBranch(sessionId, branch).then((result) => {
+    void refreshTrayRecentSessions();
+    return result;
+  });
 });
 handleIpc(IPC.SESSION_HANDOFF, (_event, sessionId: unknown, target: unknown) => {
   if (
@@ -1185,6 +1351,7 @@ handleIpc(IPC.SESSION_HANDOFF, (_event, sessionId: unknown, target: unknown) => 
   return clientOrThrow().handoffSession(sessionId, target).then((result) => {
     artifactPreview.closeSession(sessionId);
     terminalManager.closeSession(sessionId);
+    void refreshTrayRecentSessions();
     return result;
   });
 });
@@ -1223,13 +1390,17 @@ handleIpc(IPC.SESSION_RENAME, (_event, sessionId: unknown, title: unknown) => {
   if (typeof sessionId !== "string" || typeof title !== "string") {
     throw new Error("Session 参数无效。");
   }
-  return clientOrThrow().renameSession(sessionId, title);
+  return clientOrThrow().renameSession(sessionId, title).then((result) => {
+    void refreshTrayRecentSessions();
+    return result;
+  });
 });
 handleIpc(IPC.SESSION_DELETE, (_event, sessionId: unknown) => {
   if (typeof sessionId !== "string") throw new Error("Session 参数无效。");
   return clientOrThrow().deleteSession(sessionId).then((result) => {
     artifactPreview.closeSession(sessionId);
     terminalManager.closeSession(sessionId);
+    void refreshTrayRecentSessions();
     return result;
   });
 });
@@ -1999,12 +2170,14 @@ handleIpc(IPC.DATA_RESTORE, async (event) => {
       // The settings page remounts on "ready". Load the installed (or rolled
       // back) directory before the Runtime publishes that status.
       keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
+      refreshSystemTrayMenu();
       await startRuntime();
       return runtimeStatus;
     },
     isStorageReady: (status) => status.state === "ready" && status.storageHealth.state === "ready",
   });
   keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
+  refreshSystemTrayMenu();
   return restoredStatus;
 });
 handleIpc(IPC.MEMORY_REQUEST, (event, method: unknown, request: unknown) => {
@@ -2346,6 +2519,7 @@ handleIpc(IPC.APPROVAL_RESPOND, (_event, id: unknown, decision: unknown, feedbac
   if (!pending) return false;
   pendingApprovals.delete(id);
   keepAwake.refresh();
+  refreshSystemTrayMenu();
   log("info", "approval", "Approval responded", { id, decision });
   const result: ApprovalDecision = decision === "approve"
     ? { decision: "approve" }
@@ -2390,6 +2564,7 @@ if (!hasSingleInstanceLock) {
     buildMenu();
     ensureSystemTray();
     keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
+    refreshSystemTrayMenu();
     createWindow();
     void startRuntime();
     appUpdate.start();

@@ -122,6 +122,11 @@ test("electron-builder keeps Runtime outside ASAR and targets only arm64 DMG", a
   assert.match(builderConfig, /^asarUnpack:\s*\n\s*- node_modules\/node-pty\/\*\*\/\*\s*$/m);
   assert.match(builderConfig, /^\s*- from: build\/macos-runtime\s*$/m);
   assert.match(builderConfig, /^\s*to: runtime\s*$/m);
+  assert.match(builderConfig, /^\s*- from: assets\/branding\/eidos-logo\/tray\s*$/m);
+  assert.match(builderConfig, /^\s*to: tray\s*$/m);
+  assert.match(builderConfig, /^\s*- "eidos-trayTemplate\*\.png"\s*$/m);
+  await access(path.join(root, "assets", "branding", "eidos-logo", "tray", "eidos-trayTemplate.png"));
+  await access(path.join(root, "assets", "branding", "eidos-logo", "tray", "eidos-trayTemplate@2x.png"));
   assert.match(builderConfig, /target:\s+dmg/);
   assert.match(builderConfig, /^\s*arch:\s*\n\s*- arm64\s*$/m);
   assert.match(builderConfig, /dist\/main\/\*\*/);

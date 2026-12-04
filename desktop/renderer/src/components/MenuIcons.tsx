@@ -358,3 +358,73 @@ export function GlobeIcon(props: IconProps) {
     </svg>
   );
 }
+
+/**
+ * Circle with plus icon for staging changes
+ */
+export function StageIcon(props: IconProps) {
+  return (
+    <svg {...defaultIconProps} {...props}>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 5v6M5 8h6" />
+    </svg>
+  );
+}
+
+/**
+ * Circle with minus icon for unstaging changes
+ */
+export function UnstageIcon(props: IconProps) {
+  return (
+    <svg {...defaultIconProps} {...props}>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M5 8h6" />
+    </svg>
+  );
+}
+
+/**
+ * Circle with checkmark icon for marking conflicts resolved
+ */
+export function ResolveCheckIcon(props: IconProps) {
+  return (
+    <svg {...defaultIconProps} {...props}>
+      <circle cx="8" cy="8" r="6" />
+      <path d="m5.3 8.2 1.8 1.8 3.6-4" />
+    </svg>
+  );
+}
+
+/**
+ * Folder outline icon for opening in workspace files tab
+ */
+export function WorkspaceFolderMenuIcon(props: IconProps) {
+  return (
+    <svg {...defaultIconProps} {...props}>
+      <path d="M2 4.2A1.2 1.2 0 0 1 3.2 3h3l1.3 1.5h5.3A1.2 1.2 0 0 1 14 5.7v6.1a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 11.8Z" />
+    </svg>
+  );
+}
+
+/**
+ * Speech bubble icon for quoting file into chat
+ */
+export function QuoteChatIcon(props: IconProps) {
+  return (
+    <svg {...defaultIconProps} {...props}>
+      <path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.8L3.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z" />
+    </svg>
+  );
+}
+
+/**
+ * Revert arrow icon for discarding changes
+ */
+export function UndoIcon(props: IconProps) {
+  return (
+    <svg {...defaultIconProps} {...props}>
+      <path d="M4 6.5H10a3.5 3.5 0 1 1 0 7H7.5" />
+      <path d="M6.5 4 4 6.5 6.5 9" />
+    </svg>
+  );
+}

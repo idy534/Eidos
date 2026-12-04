@@ -113,6 +113,23 @@ class ModelReasoningConfig(EidosFrozenStrictModel):
 WireApi = Literal["chat_completions", "openai_responses"]
 ReasoningFormat = Literal["openai", "deepseek", "minimax"]
 InputModality = Literal["text", "image", "audio", "video"]
+CustomModelIcon = Literal[
+    "openai",
+    "anthropic",
+    "gemini",
+    "deepseek",
+    "qwen",
+    "zhipu",
+    "kimi",
+    "minimax",
+    "doubao",
+    "hunyuan",
+    "wenxin",
+    "grok",
+    "meta",
+    "mistral",
+    "cohere",
+]
 
 
 def normalize_model_base_url(value: str) -> str:
@@ -137,6 +154,7 @@ def normalize_model_base_url(value: str) -> str:
 class CustomModelSettings(EidosFrozenStrictModel):
     provider_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
     provider_name: str = Field(min_length=1, max_length=64)
+    icon: CustomModelIcon | None = None
     base_url: str = Field(min_length=1, max_length=2048)
     wire_api: WireApi = "chat_completions"
     name: str = Field(min_length=1, max_length=120)
@@ -172,6 +190,7 @@ class CustomModelSettings(EidosFrozenStrictModel):
 
 class CustomModelRuntimeSettings(EidosFrozenStrictModel):
     provider_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]*$")
+    icon: CustomModelIcon | None = None
     wire_api: WireApi = "chat_completions"
     context_window_tokens: int = Field(default=DEFAULT_CONTEXT_WINDOW_TOKENS, gt=0, le=100_000_000)
     max_output_tokens: int = Field(default=DEFAULT_MAX_OUTPUT_TOKENS, gt=0, le=100_000_000)
@@ -1141,7 +1160,7 @@ class ModelConfigStore:
                 supportsToolCall=custom.supports_tool_call, supportsImages=custom.supports_images,
                 supportsReasoning=custom.reasoning is not None, reasoning=custom.reasoning,
                 custom=CustomModelRuntimeSettings.model_validate(custom.model_dump(include={
-                    "provider_id", "wire_api", "context_window_tokens", "max_output_tokens", "reasoning_format", "reasoning_control", "output_token_field",
+                    "provider_id", "icon", "wire_api", "context_window_tokens", "max_output_tokens", "reasoning_format", "reasoning_control", "output_token_field",
                 })),
             )
         except ValueError:

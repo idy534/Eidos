@@ -182,7 +182,7 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
                         return (
                           <span className="agent-meta-badge" title={modelDisplay?.fullDisplay}>
                             {agent.providerId ? (
-                              <ProviderLogo provider={agent.providerId} className="agent-provider-logo" />
+                              <ProviderLogo provider={agent.providerId} icon={modelDisplay?.icon} className="agent-provider-logo" />
                             ) : null}
                             {modelDisplay
                               ? modelDisplay.fullDisplay

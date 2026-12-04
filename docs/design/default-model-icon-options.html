@@ -1,0 +1,1021 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eidos · 默认自定义模型图标选型</title>
+<style>
+  /* ==========================================================================
+     1. Eidos Design Tokens (Aligned with desktop/renderer/src/styles/tokens.css)
+     ========================================================================== */
+  :root {
+    color-scheme: light;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    --font-code: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Cascadia Mono", "PingFang SC", "Microsoft YaHei UI", monospace;
+
+    --page-bg: #eef0f4;
+    --surface: #f8f9fb;
+    --surface-raised: #ffffff;
+    --surface-muted: #f0f2f5;
+    --surface-hover: #f3f3f6;
+    --surface-selected: #e5e8ec;
+
+    --text: #1d1d1f;
+    --text-secondary: #48484a;
+    --muted: #6e6e73;
+    --text-tertiary: #86868b;
+
+    --line: rgba(0, 0, 0, 0.08);
+    --border-hover: rgba(0, 0, 0, 0.18);
+    --accent: #2e624c;
+    --accent-soft: #e5ede8;
+    --accent-rgb: 46 98 76;
+    --ink-rgb: 0 0 0;
+    --paper-rgb: 255 255 255;
+    --surface-rgb: 248 249 251;
+
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 9999px;
+
+    --apple-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+    --apple-shadow-md: 0 6px 20px -3px rgba(0, 0, 0, 0.07), 0 2px 6px rgba(0, 0, 0, 0.03);
+    --shadow-menu: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -4px rgba(0, 0, 0, 0.16), 0 2px 6px -1px rgba(0, 0, 0, 0.08);
+    --focus-ring: 2px solid rgba(24, 24, 27, 0.42);
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page-bg: #0e1013;
+    --surface: #141619;
+    --surface-raised: #1c1f24;
+    --surface-muted: #22262c;
+    --surface-hover: #252930;
+    --surface-selected: #2d323b;
+
+    --text: #eceef1;
+    --text-secondary: #c4c8ce;
+    --muted: #9aa0a6;
+    --text-tertiary: #8c929a;
+
+    --line: rgba(255, 255, 255, 0.1);
+    --border-hover: rgba(255, 255, 255, 0.22);
+    --accent: #3d8b6b;
+    --accent-soft: rgba(61, 139, 107, 0.2);
+    --accent-rgb: 102 186 148;
+    --ink-rgb: 255 255 255;
+    --paper-rgb: 28 31 36;
+    --surface-rgb: 20 22 25;
+
+    --apple-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.14);
+    --apple-shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.36), 0 2px 6px rgba(0, 0, 0, 0.22);
+    --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
+    --focus-ring: 2px solid rgba(236, 238, 241, 0.52);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--page-bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Never use display: none on SVG sprite with gradients; browsers skip url(#id) defs */
+  .svg-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .glyph {
+    display: block;
+    flex: none;
+    color: inherit;
+  }
+
+  /* ==========================================================================
+     2. Sticky Top Bar
+     ========================================================================== */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--line);
+    background: rgb(var(--surface-rgb) / 0.86);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .topbar-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .topbar-title h1 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+
+  .topbar-tag {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface-raised);
+    white-space: nowrap;
+  }
+
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-muted);
+  }
+
+  .seg button {
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding: 4px 12px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .seg button[aria-pressed="true"] {
+    background: var(--surface-raised);
+    color: var(--text);
+    box-shadow: var(--apple-shadow-sm);
+  }
+
+  /* ==========================================================================
+     3. Two-Column Layout
+     ========================================================================== */
+  .layout {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px 24px 56px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    gap: 28px;
+    align-items: start;
+  }
+
+  @media (max-width: 1020px) {
+    .layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .section-head h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text);
+  }
+
+  .section-head span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* ==========================================================================
+     4. Candidate Matrix (3x3)
+     ========================================================================== */
+  .options-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  @media (max-width: 760px) {
+    .options-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 480px) {
+    .options-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .option-card {
+    position: relative;
+    width: 100%;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    box-shadow: var(--apple-shadow-sm);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    cursor: pointer;
+    transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease, transform 140ms ease;
+  }
+
+  .option-card:hover {
+    border-color: var(--border-hover);
+    box-shadow: var(--apple-shadow-md);
+  }
+
+  .option-card:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .option-card[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), var(--apple-shadow-md);
+  }
+
+  .option-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .option-card__title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .option-card__num {
+    font-family: var(--font-code);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    flex: none;
+  }
+
+  .option-card__title {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .option-card__badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+
+  .pill {
+    border-radius: var(--radius-pill);
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 550;
+    line-height: 1.2;
+    border: 1px solid var(--line);
+    background: var(--surface-muted);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .pill--rec {
+    border-color: rgb(var(--accent-rgb) / 0.25);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .option-card__stage {
+    height: 76px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background-color: var(--surface);
+    background-image:
+      linear-gradient(to right, rgb(var(--ink-rgb) / 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--ink-rgb) / 0.03) 1px, transparent 1px);
+    background-size: 16px 16px;
+    display: grid;
+    place-items: center;
+    color: var(--text);
+  }
+
+  .option-card[aria-pressed="true"] .option-card__stage {
+    background-color: rgb(var(--accent-rgb) / 0.055);
+  }
+
+  .option-card__stage .glyph {
+    width: 40px;
+    height: 40px;
+  }
+
+  .option-card__ladder {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+
+  .ladder-stop {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text);
+  }
+
+  .ladder-stop span {
+    font-family: var(--font-code);
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .option-card__note {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+
+  /* ==========================================================================
+     5. Right Column: Real Eidos Context Comparisons (Sticky)
+     ========================================================================== */
+  .compare-panel {
+    position: sticky;
+    top: 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    box-shadow: var(--apple-shadow-sm);
+    padding: 15px 17px;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--text);
+  }
+
+  .card-meta {
+    font-family: var(--font-code);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Context 1: Popover first 2 rows */
+  .popover-mock {
+    border: 1px solid rgb(var(--ink-rgb) / 0.1);
+    border-radius: 12px;
+    padding: 8px;
+    background: rgb(var(--paper-rgb) / 0.88);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .popover-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .popover-tile {
+    height: 58px;
+    padding: 6px 4px 5px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    color: var(--text);
+  }
+
+  .popover-tile.is-active {
+    background: var(--accent-soft);
+    border-color: rgb(var(--accent-rgb) / 0.35);
+  }
+
+  .popover-tile .glyph {
+    width: 22px;
+    height: 22px;
+  }
+
+  .popover-tile span {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  .popover-tile.is-active span {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Context 2: Add Model Dialog row */
+  .identity-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: end;
+  }
+
+  .field-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field-col > span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .trigger-mock {
+    width: 58px;
+    height: 38px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-raised);
+    color: var(--text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  }
+
+  .trigger-mock .glyph {
+    width: 20px;
+    height: 20px;
+  }
+
+  .input-mock {
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-raised);
+    color: var(--text);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+  }
+
+  /* Context 3: Saved Models list */
+  .saved-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .saved-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .saved-row__left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .saved-row__left .glyph {
+    width: 24px;
+    height: 24px;
+  }
+
+  .saved-row__copy {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .saved-row__copy strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .saved-row__copy span {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  .saved-row__tag {
+    font-size: 10.5px;
+    color: var(--muted);
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-muted);
+  }
+
+  /* Context 4: Composer pill */
+  .composer-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .composer-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  .composer-pill .glyph {
+    width: 16px;
+    height: 16px;
+  }
+</style>
+</head>
+<body>
+
+  <!-- ========================================================================
+       SVG Sprite Library: 1 Baseline + 8 Candidates + 7 Reference Vendors
+       ======================================================================== -->
+  <svg aria-hidden="true" class="svg-sprite" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient gradientUnits="userSpaceOnUse" id="ref-gemini-0" x1="7" x2="11" y1="15.5" y2="12">
+        <stop stop-color="#08B962"></stop>
+        <stop offset="1" stop-color="#08B962" stop-opacity="0"></stop>
+      </linearGradient>
+      <linearGradient gradientUnits="userSpaceOnUse" id="ref-gemini-1" x1="8" x2="11.5" y1="5.5" y2="11">
+        <stop stop-color="#F94543"></stop>
+        <stop offset="1" stop-color="#F94543" stop-opacity="0"></stop>
+      </linearGradient>
+      <linearGradient gradientUnits="userSpaceOnUse" id="ref-gemini-2" x1="3.5" x2="17.5" y1="13.5" y2="12">
+        <stop stop-color="#FABC12"></stop>
+        <stop offset=".46" stop-color="#FABC12" stop-opacity="0"></stop>
+      </linearGradient>
+    </defs>
+
+    <!-- Baseline: current -->
+    <symbol id="opt-current" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="3" y="4" width="18" height="6" rx="2"></rect>
+        <rect x="3" y="14" width="18" height="6" rx="2"></rect>
+        <path d="M7 7h.01M7 17h.01M12 10v4"></path>
+      </g>
+    </symbol>
+
+    <!-- #1: Phosphor Cube Duotone -->
+    <symbol id="opt-phosphor-cube-duotone" viewBox="0 0 256 256">
+      <path fill="currentColor" opacity="0.2" d="M128,129.09V232a8,8,0,0,1-3.84-1l-88-48.16a8,8,0,0,1-4.16-7V80.2a8,8,0,0,1,.7-3.27Z"></path>
+      <path fill="currentColor" d="M223.68,66.15,135.68,18h0a15.88,15.88,0,0,0-15.36,0l-88,48.17a16,16,0,0,0-8.32,14v95.64a16,16,0,0,0,8.32,14l88,48.17a15.88,15.88,0,0,0,15.36,0l88-48.17a16,16,0,0,0,8.32-14V80.18A16,16,0,0,0,223.68,66.15ZM128,32h0l80.34,44L128,120,47.66,76ZM40,90l80,43.78v85.79L40,175.82Zm96,129.57V133.82L216,90v85.78Z"></path>
+    </symbol>
+
+    <!-- #2: Lucide Box -->
+    <symbol id="opt-lucide-box" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"></path>
+        <path d="m3.3 7 8.7 5 8.7-5"></path>
+        <path d="M12 22V12"></path>
+      </g>
+    </symbol>
+
+    <!-- #3: Phosphor CPU Duotone -->
+    <symbol id="opt-phosphor-cpu-duotone" viewBox="0 0 256 256">
+      <path fill="currentColor" opacity="0.2" d="M200,48H56a8,8,0,0,0-8,8V200a8,8,0,0,0,8,8H200a8,8,0,0,0,8-8V56A8,8,0,0,0,200,48ZM152,152H104V104h48Z"></path>
+      <path fill="currentColor" d="M152,96H104a8,8,0,0,0-8,8v48a8,8,0,0,0,8,8h48a8,8,0,0,0,8-8V104A8,8,0,0,0,152,96Zm-8,48H112V112h32Zm88,0H216V112h16a8,8,0,0,0,0-16H216V56a16,16,0,0,0-16-16H160V24a8,8,0,0,0-16,0V40H112V24a8,8,0,0,0-16,0V40H56A16,16,0,0,0,40,56V96H24a8,8,0,0,0,0,16H40v32H24a8,8,0,0,0,0,16H40v40a16,16,0,0,0,16,16H96v16a8,8,0,0,0,16,0V216h32v16a8,8,0,0,0,16,0V216h40a16,16,0,0,0,16-16V160h16a8,8,0,0,0,0-16Zm-32,56H56V56H200v95.87s0,.09,0,.13,0,.09,0,.13V200Z"></path>
+    </symbol>
+
+    <!-- #4: Phosphor Cube Transparent Duotone -->
+    <symbol id="opt-phosphor-cube-transparent" viewBox="0 0 256 256">
+      <path fill="currentColor" opacity="0.2" d="M216,96V216H96L40,160V40H160Z"></path>
+      <path fill="currentColor" d="M221.66,90.34h0l-56-56A8,8,0,0,0,160,32H40a8,8,0,0,0-8,8V160a8,8,0,0,0,2.3,5.61l56,56h0A8,8,0,0,0,96,224H216a8,8,0,0,0,8-8V96A8,8,0,0,0,221.66,90.34ZM168,59.31,196.69,88H168ZM88,196.69,59.31,168H88ZM88,152H48V59.31l40,40ZM59.31,48H152V88H99.31ZM152,104v48H104V104ZM104,208V168h52.69l40,40Zm104-11.31-40-40V104h40Z"></path>
+    </symbol>
+
+    <!-- #5: Phosphor Intersect Three Duotone -->
+    <symbol id="opt-phosphor-intersect" viewBox="0 0 256 256">
+      <path fill="currentColor" opacity="0.2" d="M104.64,147.28a60,60,0,0,1-36-46.56A60.06,60.06,0,0,1,128,108,59.94,59.94,0,0,0,104.64,147.28Zm0,0A60,60,0,0,0,128,204a60,60,0,0,0,23.36-56.72,60.17,60.17,0,0,1-46.72,0Zm82.72-46.56A60.06,60.06,0,0,0,128,108a59.94,59.94,0,0,1,23.36,39.28A60,60,0,0,0,187.36,100.72Z"></path>
+      <path fill="currentColor" d="M195.88,96c.07-1.31.12-2.63.12-4A68,68,0,0,0,60,92c0,1.33,0,2.65.12,4A68,68,0,1,0,128,213.65,68,68,0,1,0,195.88,96ZM128,193.47a51.89,51.89,0,0,1-16-35.38,67.55,67.55,0,0,0,31.9,0A51.89,51.89,0,0,1,128,193.47ZM128,144a51.93,51.93,0,0,1-14.08-1.95A52.06,52.06,0,0,1,128,118.53a52.06,52.06,0,0,1,14.08,23.52A51.93,51.93,0,0,1,128,144Zm-28.77-8.71A52.19,52.19,0,0,1,77.92,106a51.88,51.88,0,0,1,36.79,3.28A68.17,68.17,0,0,0,99.23,135.29Zm42.06-26.06A51.88,51.88,0,0,1,178.08,106a52.19,52.19,0,0,1-21.31,29.34A68.17,68.17,0,0,0,141.29,109.23ZM128,40A52.06,52.06,0,0,1,180,89.91,67.72,67.72,0,0,0,128,98.35a67.72,67.72,0,0,0-51.95-8.44A52.06,52.06,0,0,1,128,40ZM40,156a52,52,0,0,1,23.23-43.29A68.36,68.36,0,0,0,96.12,152c-.07,1.31-.12,2.63-.12,4a67.74,67.74,0,0,0,18.71,46.77A52,52,0,0,1,40,156Zm124,52a51.65,51.65,0,0,1-22.71-5.23A67.74,67.74,0,0,0,160,156c0-1.33-.05-2.65-.12-4a68.36,68.36,0,0,0,32.89-39.33A52,52,0,0,1,164,208Z"></path>
+    </symbol>
+
+    <!-- #6: Lucide Orbit -->
+    <symbol id="opt-lucide-orbit" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.341 6.484A10 10 0 0 1 10.266 21.85"></path>
+        <path d="M3.659 17.516A10 10 0 0 1 13.74 2.152"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+        <circle cx="19" cy="5" r="2"></circle>
+        <circle cx="5" cy="19" r="2"></circle>
+      </g>
+    </symbol>
+
+    <!-- #7: Bespoke Prism Core -->
+    <symbol id="opt-bespoke-prism" viewBox="0 0 24 24">
+      <path fill="currentColor" opacity="0.14" d="M12 2.45 19.8 6.95 12 11.45 4.2 6.95Z"></path>
+      <path fill="currentColor" opacity="0.08" d="M12 11.45 19.8 6.95 19.8 16.05 12 20.55Z"></path>
+      <path fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" d="M20.5 15.8V8.2a2 2 0 0 0-1-1.73l-6.5-3.75a2 2 0 0 0-2 0L4.5 6.47a2 2 0 0 0-1 1.73v7.6a2 2 0 0 0 1 1.73l6.5 3.75a2 2 0 0 0 2 0l6.5-3.75a2 2 0 0 0 1-1.73Z"></path>
+      <path fill="currentColor" d="M12 7.1C12.42 9.65 14.35 11.58 16.9 12C14.35 12.42 12.42 14.35 12 16.9C11.58 14.35 9.65 12.42 7.1 12C9.65 11.58 11.58 9.65 12 7.1Z"></path>
+    </symbol>
+
+    <!-- #8: Bespoke Tile Cube -->
+    <symbol id="opt-bespoke-tile-cube" viewBox="0 0 24 24">
+      <rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor" fill-opacity="0.09" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.2"></rect>
+      <path fill="currentColor" fill-opacity="0.92" d="M12 6.4 17.2 9.4 12 12.4 6.8 9.4Z"></path>
+      <path fill="currentColor" fill-opacity="0.34" d="M6.8 9.4 12 12.4v5.8L6.8 15.2Z"></path>
+      <path fill="currentColor" fill-opacity="0.62" d="M17.2 9.4 12 12.4v5.8l5.2-3Z"></path>
+    </symbol>
+
+    <!-- Reference Vendor Symbols -->
+    <symbol id="ref-openai" viewBox="0 0 24 24">
+      <path fill="currentColor" fill-rule="evenodd" d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"></path>
+    </symbol>
+    <symbol id="ref-anthropic" viewBox="0 0 24 24">
+      <path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757" fill-rule="nonzero"></path>
+    </symbol>
+    <symbol id="ref-gemini" viewBox="0 0 24 24">
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="#3186FF"></path>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#ref-gemini-0)"></path>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#ref-gemini-1)"></path>
+      <path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#ref-gemini-2)"></path>
+    </symbol>
+    <symbol id="ref-deepseek" viewBox="0 0 56.2 41.3594">
+      <path d="M55.6128 3.47119C55.0175 3.17944 54.7611 3.73535 54.413 4.01782C54.2939 4.10889 54.1932 4.22729 54.0924 4.33667C53.2223 5.26587 52.2057 5.87646 50.8776 5.80347C48.9359 5.69409 47.2781 6.30469 45.8126 7.78979C45.5012 5.9585 44.4663 4.86499 42.8909 4.16357C42.0667 3.79907 41.2332 3.43457 40.6561 2.64185C40.2532 2.07715 40.1432 1.44849 39.9418 0.828857C39.8135 0.455322 39.6853 0.0725098 39.2548 0.00878906C38.7877 -0.0639648 38.6045 0.327637 38.4213 0.655762C37.6886 1.99512 37.4047 3.47119 37.4321 4.96533C37.4962 8.32739 38.9159 11.0059 41.7369 12.9102C42.0575 13.1289 42.1399 13.3474 42.0392 13.6665C41.8468 14.3225 41.6178 14.9602 41.4164 15.6162C41.2881 16.0354 41.0957 16.1265 40.647 15.9441C39.0991 15.2974 37.7618 14.3406 36.5803 13.1836C34.5745 11.2429 32.761 9.10181 30.4988 7.42529C29.9675 7.03345 29.4363 6.66919 28.8867 6.32275C26.5786 4.08154 29.189 2.24097 29.7935 2.02246C30.4254 1.79468 30.0133 1.01099 27.9708 1.02026C25.9283 1.0293 24.0599 1.71265 21.6786 2.62378C21.3306 2.7605 20.9641 2.8606 20.5886 2.94263C18.4271 2.53271 16.1831 2.44141 13.8384 2.70581C9.42371 3.19775 5.89758 5.28418 3.30554 8.84668C0.191406 13.1289 -0.54126 17.9941 0.356323 23.0691C1.29968 28.4172 4.02905 32.8452 8.22388 36.3076C12.5745 39.8972 17.5845 41.6558 23.2997 41.3186C26.771 41.1182 30.6361 40.6536 34.9958 36.9636C36.0948 37.5103 37.2489 37.7288 39.1632 37.8928C40.6378 38.0295 42.0575 37.8201 43.1565 37.5923C44.8784 37.2278 44.7594 35.6333 44.1366 35.3418C39.09 32.9912 40.1981 33.9478 39.1907 33.1733C41.7552 30.1394 45.6204 26.9868 47.1316 16.7732C47.2506 15.9624 47.1499 15.4521 47.1316 14.7961C47.1224 14.3953 47.214 14.2405 47.672 14.1948C48.9359 14.0491 50.1632 13.7029 51.2898 13.0833C54.5596 11.2976 55.8784 8.36377 56.1898 4.84692C56.2357 4.30933 56.1807 3.75342 55.6128 3.47119ZM27.119 35.123C22.2281 31.2783 19.856 30.0117 18.8759 30.0664C17.96 30.1211 18.1249 31.1689 18.3263 31.8523C18.537 32.5264 18.8118 32.9912 19.1964 33.5833C19.462 33.9751 19.6453 34.5581 18.9309 34.9956C17.3555 35.9705 14.6169 34.6675 14.4886 34.6038C11.3014 32.7268 8.63611 30.2485 6.75842 26.8594C4.94495 23.5974 3.89172 20.0989 3.71765 16.3633C3.67188 15.4614 3.9375 15.1423 4.83508 14.9785C6.0166 14.7598 7.23474 14.7141 8.41626 14.8872C13.408 15.6162 17.6577 17.8484 21.2206 21.3835C23.2539 23.397 24.7926 25.8025 26.3772 28.1531C28.0624 30.6494 29.8759 33.0276 32.184 34.9773C32.9991 35.6606 33.6494 36.1799 34.2722 36.5627C32.3947 36.7722 29.2622 36.8179 27.119 35.123ZM29.4637 20.0442C29.4637 19.6433 29.7843 19.3245 30.1874 19.3245C30.2789 19.3245 30.3613 19.3425 30.4346 19.3699C30.5354 19.4065 30.627 19.4612 30.7002 19.543C30.8285 19.6707 30.9017 19.8528 30.9017 20.0442C30.9017 20.4451 30.5812 20.7639 30.1782 20.7639C29.7751 20.7639 29.4637 20.4451 29.4637 20.0442ZM36.7452 23.7798C36.2781 23.9712 35.811 24.135 35.3622 24.1533C34.6661 24.1897 33.9059 23.9072 33.4938 23.561C32.8527 23.0234 32.3947 22.7229 32.2023 21.7844C32.1199 21.3835 32.1656 20.7639 32.239 20.4087C32.4038 19.6433 32.2206 19.1514 31.6803 18.7048C31.2406 18.3403 30.6819 18.2402 30.0682 18.2402C29.8392 18.2402 29.6287 18.1399 29.4729 18.0579C29.2164 17.9304 29.0059 17.6116 29.2073 17.2197C29.2714 17.0923 29.5829 16.7825 29.6561 16.7278C30.4896 16.2539 31.4513 16.4089 32.3397 16.7642C33.1641 17.1013 33.7869 17.7209 34.6844 18.5955C35.6003 19.6523 35.7651 19.9441 36.2872 20.7366C36.6995 21.3562 37.075 21.9939 37.3314 22.7229C37.4871 23.1785 37.2856 23.552 36.7452 23.7798Z" fill="#4D6BFE"></path>
+    </symbol>
+    <symbol id="ref-qwen" viewBox="0 0 24 24">
+      <path d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z" fill="#082dff"></path>
+    </symbol>
+    <symbol id="ref-zhipu" viewBox="0 0 24 24">
+      <path d="M11.991 23.503a.24.24 0 00-.244.248.24.24 0 00.244.249.24.24 0 00.245-.249.24.24 0 00-.22-.247l-.025-.001zM9.671 5.365a1.697 1.697 0 011.099 2.132l-.071.172-.016.04-.018.054c-.07.16-.104.32-.104.498-.035.71.47 1.279 1.186 1.314h.366c1.309.053 2.338 1.173 2.286 2.523-.052 1.332-1.152 2.38-2.478 2.327h-.174c-.715.018-1.274.64-1.239 1.368 0 .124.018.23.053.337.209.373.54.658.96.8.75.23 1.517-.125 1.9-.782l.018-.035c.402-.64 1.17-.96 1.92-.711.854.284 1.378 1.226 1.099 2.167a1.661 1.661 0 01-2.077 1.102 1.711 1.711 0 01-.907-.711l-.017-.035c-.2-.323-.463-.58-.851-.711l-.056-.018a1.646 1.646 0 00-1.954.746 1.66 1.66 0 01-1.065.764 1.677 1.677 0 01-1.989-1.279c-.209-.906.332-1.83 1.257-2.043a1.51 1.51 0 01.296-.035h.018c.68-.071 1.151-.622 1.116-1.333a1.307 1.307 0 00-.227-.693 2.515 2.515 0 01-.366-1.403 2.39 2.39 0 01.366-1.208c.14-.195.21-.444.227-.693.018-.71-.506-1.261-1.186-1.332l-.07-.018a1.43 1.43 0 01-.299-.07l-.05-.019a1.7 1.7 0 01-1.047-2.114 1.68 1.68 0 012.094-1.101zm-5.575 10.11c.26-.264.639-.367.994-.27.355.096.633.379.728.74.095.362-.007.748-.267 1.013-.402.41-1.053.41-1.455 0a1.062 1.062 0 010-1.482zm14.845-.294c.359-.09.738.024.992.297.254.274.344.665.237 1.025-.107.36-.396.634-.756.718-.551.128-1.1-.22-1.23-.781a1.05 1.05 0 01.757-1.26zm-.064-4.39c.314.32.49.753.49 1.206 0 .452-.176.886-.49 1.206-.315.32-.74.5-1.185.5-.444 0-.87-.18-1.184-.5a1.727 1.727 0 010-2.412 1.654 1.654 0 012.369 0zm-11.243.163c.364.484.447 1.128.218 1.691a1.665 1.665 0 01-2.188.923c-.855-.36-1.26-1.358-.907-2.228a1.68 1.68 0 011.33-1.038c.593-.08 1.183.169 1.547.652zm11.545-4.221c.368 0 .708.2.892.524.184.324.184.724 0 1.048a1.026 1.026 0 01-.892.524c-.568 0-1.03-.47-1.03-1.048 0-.579.462-1.048 1.03-1.048zm-14.358 0c.368 0 .707.2.891.524.184.324.184.724 0 1.048a1.026 1.026 0 01-.891.524c-.569 0-1.03-.47-1.03-1.048 0-.579.461-1.048 1.03-1.048zm10.031-1.475c.925 0 1.675.764 1.675 1.706s-.75 1.705-1.675 1.705-1.674-.763-1.674-1.705c0-.942.75-1.706 1.674-1.706zm-2.626-.684c.362-.082.653-.356.761-.718a1.062 1.062 0 00-.238-1.028 1.017 1.017 0 00-.996-.294c-.547.14-.881.7-.752 1.257.13.558.675.907 1.225.783zm0 16.876c.359-.087.644-.36.75-.72a1.062 1.062 0 00-.237-1.019 1.018 1.018 0 00-.985-.301 1.037 1.037 0 00-.762.717c-.108.361-.017.754.239 1.028.245.263.606.377.953.305l.043-.01zM17.19 3.5a.631.631 0 00.628-.64c0-.355-.279-.64-.628-.64a.631.631 0 00-.628.64c0 .355.28.64.628.64zm-10.38 0a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64a.631.631 0 00-.628.64c0 .355.279.64.628.64zm-5.182 7.852a.631.631 0 00-.628.64c0 .354.28.639.628.639a.63.63 0 00.627-.606l.001-.034a.62.62 0 00-.628-.64zm5.182 9.13a.631.631 0 00-.628.64c0 .355.279.64.628.64a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64zm10.38.018a.631.631 0 00-.628.64c0 .355.28.64.628.64a.631.631 0 00.628-.64c0-.355-.279-.64-.628-.64zm5.182-9.148a.631.631 0 00-.628.64c0 .354.279.639.628.639a.631.631 0 00.628-.64c0-.355-.28-.64-.628-.64zm-.384-4.992a.24.24 0 00.244-.249.24.24 0 00-.244-.249.24.24 0 00-.244.249c0 .142.122.249.244.249zM11.991.497a.24.24 0 00.245-.248A.24.24 0 0011.99 0a.24.24 0 00-.244.249c0 .133.108.236.223.247l.021.001zM2.011 6.36a.24.24 0 00.245-.249.24.24 0 00-.244-.249.24.24 0 00-.244.249.24.24 0 00.244.249zm0 11.263a.24.24 0 00-.243.248.24.24 0 00.244.249.24.24 0 00.244-.249.252.252 0 00-.244-.248zm19.995-.018a.24.24 0 00-.245.248.24.24 0 00.245.25.24.24 0 00.244-.25.252.252 0 00-.244-.248z" fill="#3859FF" fill-rule="nonzero"></path>
+    </symbol>
+    <symbol id="ref-kimi" viewBox="0 0 24 25">
+      <path d="M21.7202 0.939941C22.9502 0.939941 23.9502 1.93994 23.9502 3.16994C23.9502 4.39994 22.9502 5.39994 21.7202 5.39994H19.7502C19.6002 5.39994 19.4902 5.27994 19.4902 5.13994V3.16994C19.4902 1.93994 20.4902 0.939941 21.7202 0.939941Z" fill="#1783FF"></path>
+      <path d="M9.39 13.9501L17.82 5.59012C17.98 5.43012 17.89 5.12012 17.68 5.12012H13.14C13.14 5.12012 13.04 5.14012 13 5.18012L3.92 14.1901C3.78 14.3301 3.57 14.2101 3.57 13.9801V5.39012C3.57 5.24012 3.47 5.12012 3.35 5.12012H0.219999C0.0999993 5.12012 0 5.24012 0 5.39012V23.9201C0 24.0701 0.0999993 24.1901 0.219999 24.1901H3.35C3.47 24.1901 3.57 24.0701 3.57 23.9201V20.1401C3.57 20.0601 3.6 19.9801 3.65 19.9301L6.47 17.1401C6.54 17.0701 6.63 17.0601 6.71 17.1101L14.24 22.6501C15.47 23.4801 16.85 23.9901 18.25 24.1401C18.37 24.1501 18.48 24.0301 18.48 23.8701V20.3101C18.48 20.1701 18.4 20.0601 18.29 20.0501C17.47 19.9201 16.66 19.6001 15.94 19.1101L9.42 14.3901C9.28 14.3001 9.27 14.0701 9.39 13.9501Z" fill="currentColor"></path>
+    </symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>Eidos · 默认自定义模型图标选型</h1>
+      <span class="topbar-tag">8 款候选 + 现状对比</span>
+    </div>
+    <div class="seg" role="group" aria-label="主题切换">
+      <button type="button" data-theme-btn="light" aria-pressed="true">浅色</button>
+      <button type="button" data-theme-btn="dark" aria-pressed="false">深色</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left: Candidate Matrix -->
+    <section aria-labelledby="matrix-title">
+      <div class="section-head">
+        <h2 id="matrix-title">候选方案矩阵</h2>
+        <span>点击任意卡片，右侧实时在 16px–24px 真实界面中对比</span>
+      </div>
+      <div id="options-grid" class="options-grid"></div>
+    </section>
+
+    <!-- Right: Real Eidos Context Comparisons -->
+    <aside class="compare-panel" aria-label="真实界面位置对比">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">4×4 选择面板（前两排同屏）</h2>
+          <span class="card-meta" id="active-label">22px</span>
+        </div>
+        <div class="popover-mock">
+          <div class="popover-grid">
+            <div class="popover-tile is-active">
+              <svg class="glyph" aria-hidden="true"><use data-preview-use href="#opt-phosphor-cube-duotone"></use></svg>
+              <span>默认</span>
+            </div>
+            <div class="popover-tile">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-openai"></use></svg>
+              <span>OpenAI</span>
+            </div>
+            <div class="popover-tile">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-anthropic"></use></svg>
+              <span>Claude</span>
+            </div>
+            <div class="popover-tile">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-gemini"></use></svg>
+              <span>Gemini</span>
+            </div>
+            <div class="popover-tile">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-deepseek"></use></svg>
+              <span>DeepSeek</span>
+            </div>
+            <div class="popover-tile">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-qwen"></use></svg>
+              <span>通义千问</span>
+            </div>
+            <div class="popover-tile">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-zhipu"></use></svg>
+              <span>智谱</span>
+            </div>
+            <div class="popover-tile">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-kimi"></use></svg>
+              <span>Kimi</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">添加模型弹窗触发框</h2>
+          <span class="card-meta">20px</span>
+        </div>
+        <div class="identity-row">
+          <div class="field-col">
+            <span>图标</span>
+            <div class="trigger-mock">
+              <svg class="glyph" aria-hidden="true"><use data-preview-use href="#opt-phosphor-cube-duotone"></use></svg>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted)" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </div>
+          <div class="field-col">
+            <span>展示名</span>
+            <div class="input-mock">My Custom Model</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">设置页 · 已保存模型列表</h2>
+          <span class="card-meta">24px</span>
+        </div>
+        <div class="saved-list">
+          <div class="saved-row">
+            <div class="saved-row__left">
+              <svg class="glyph" aria-hidden="true"><use data-preview-use href="#opt-phosphor-cube-duotone"></use></svg>
+              <div class="saved-row__copy">
+                <strong>My Custom Model</strong>
+                <span>自定义网关</span>
+              </div>
+            </div>
+            <span class="saved-row__tag">当前候选</span>
+          </div>
+          <div class="saved-row">
+            <div class="saved-row__left">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-anthropic"></use></svg>
+              <div class="saved-row__copy">
+                <strong>Claude Sonnet 4</strong>
+                <span>OpenRouter</span>
+              </div>
+            </div>
+            <span class="saved-row__tag">参照</span>
+          </div>
+          <div class="saved-row">
+            <div class="saved-row__left">
+              <svg class="glyph" aria-hidden="true"><use href="#ref-deepseek"></use></svg>
+              <div class="saved-row__copy">
+                <strong>DeepSeek Chat</strong>
+                <span>深度求索</span>
+              </div>
+            </div>
+            <span class="saved-row__tag">参照</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title">会话底部 · 模型选择器</h2>
+          <span class="card-meta">16px</span>
+        </div>
+        <div class="composer-row">
+          <div class="composer-pill">
+            <svg class="glyph" aria-hidden="true"><use data-preview-use href="#opt-phosphor-cube-duotone"></use></svg>
+            <span>My Custom Model</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--muted)" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+          <span class="card-meta">最小尺寸清晰度检验</span>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+<script>
+  const OPTIONS = [
+    {
+      id: "phosphor-cube-duotone",
+      num: "#1",
+      title: "立体魔方",
+      source: "Phosphor",
+      recommended: true,
+      note: "经典模型盒子隐喻，带 20% 双色调阴影面，与彩色厂商图标体量最接近。",
+    },
+    {
+      id: "bespoke-prism",
+      num: "#7",
+      title: "棱镜核心",
+      source: "原创",
+      recommended: true,
+      note: "圆角六边形棱镜 + 星芒核心，线条与填充层次平衡，16px 下依然锐利。",
+    },
+    {
+      id: "bespoke-tile-cube",
+      num: "#8",
+      title: "柔光方徽",
+      source: "原创",
+      recommended: false,
+      note: "微透底框托起实心切面立方体，在卡片与选择器中像独立品牌徽章。",
+    },
+    {
+      id: "lucide-box",
+      num: "#2",
+      title: "极简立方体",
+      source: "Lucide",
+      recommended: false,
+      note: "纯线性等轴测立方体，与 Eidos 现有设置页线框图标风格高度一致。",
+    },
+    {
+      id: "phosphor-cpu-duotone",
+      num: "#3",
+      title: "推理芯片",
+      source: "Phosphor",
+      recommended: false,
+      note: "明确传达算力与自部署推理服务（vLLM / Ollama / 本地网关）。",
+    },
+    {
+      id: "phosphor-cube-transparent",
+      num: "#4",
+      title: "透视超立方体",
+      source: "Phosphor",
+      recommended: false,
+      note: "结构感更强的透视几何立方体，辨识度高于普通线框盒。",
+    },
+    {
+      id: "phosphor-intersect",
+      num: "#5",
+      title: "三环交汇",
+      source: "Phosphor",
+      recommended: false,
+      note: "更偏品牌 Emblem 的神经网络三环图形，放在 OpenAI 旁很自然。",
+    },
+    {
+      id: "lucide-orbit",
+      num: "#6",
+      title: "轨道节点",
+      source: "Lucide",
+      recommended: false,
+      note: "轻量轨道与节点符号，适合作为通用模型与多节点路由默认图标。",
+    },
+    {
+      id: "current",
+      num: "现状",
+      title: "双层服务器",
+      source: "基线",
+      recommended: false,
+      note: "当前代码中的默认图标，偏运维服务器感，可作为对比基线。",
+    },
+  ];
+
+  let selectedId = "phosphor-cube-duotone";
+  const grid = document.getElementById("options-grid");
+  const activeLabel = document.getElementById("active-label");
+
+  function renderCards() {
+    grid.innerHTML = "";
+    OPTIONS.forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "option-card";
+      btn.dataset.optionId = opt.id;
+      btn.setAttribute("aria-pressed", String(opt.id === selectedId));
+      btn.innerHTML = `
+        <div class="option-card__top">
+          <div class="option-card__title-wrap">
+            <span class="option-card__num">${opt.num}</span>
+            <span class="option-card__title">${opt.title}</span>
+          </div>
+          <div class="option-card__badges">
+            ${opt.recommended ? '<span class="pill pill--rec">推荐</span>' : ""}
+            <span class="pill">${opt.source}</span>
+          </div>
+        </div>
+        <div class="option-card__stage" aria-hidden="true">
+          <svg class="glyph"><use href="#opt-${opt.id}"></use></svg>
+        </div>
+        <div class="option-card__ladder" aria-hidden="true">
+          <div class="ladder-stop">
+            <svg class="glyph" width="24" height="24"><use href="#opt-${opt.id}"></use></svg>
+            <span>24</span>
+          </div>
+          <div class="ladder-stop">
+            <svg class="glyph" width="20" height="20"><use href="#opt-${opt.id}"></use></svg>
+            <span>20</span>
+          </div>
+          <div class="ladder-stop">
+            <svg class="glyph" width="16" height="16"><use href="#opt-${opt.id}"></use></svg>
+            <span>16</span>
+          </div>
+        </div>
+        <p class="option-card__note">${opt.note}</p>
+      `;
+      btn.addEventListener("click", () => selectOption(opt.id));
+      grid.appendChild(btn);
+    });
+  }
+
+  function selectOption(id) {
+    selectedId = id;
+    const opt = OPTIONS.find((item) => item.id === id) || OPTIONS[0];
+    const href = `#opt-${opt.id}`;
+
+    document.querySelectorAll("[data-preview-use]").forEach((useEl) => {
+      useEl.setAttribute("href", href);
+    });
+
+    document.querySelectorAll("[data-option-id]").forEach((card) => {
+      card.setAttribute("aria-pressed", String(card.dataset.optionId === opt.id));
+    });
+
+    activeLabel.textContent = `${opt.num} ${opt.title}`;
+  }
+
+  document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const theme = btn.dataset.themeBtn;
+      document.documentElement.setAttribute("data-theme", theme);
+      document.querySelectorAll("[data-theme-btn]").forEach((other) => {
+        other.setAttribute("aria-pressed", String(other.dataset.themeBtn === theme));
+      });
+    });
+  });
+
+  renderCards();
+  selectOption(selectedId);
+</script>
+</body>
+</html>

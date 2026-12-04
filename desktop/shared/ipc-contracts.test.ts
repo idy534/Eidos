@@ -57,6 +57,7 @@ void test("IPC channel object provides central authoritative channels", () => {
   assert.equal(IPC.APPROVAL_RESPOND, "approval:respond");
   assert.equal(IPC.APP_NEW_TASK, "app:new-task");
   assert.equal(IPC.APP_OPEN_WORKSPACE, "app:open-workspace");
+  assert.equal(IPC.APP_OPEN_SESSION, "app:open-session");
   assert.equal(IPC.TERMINAL_CREATE, "terminal:create");
   assert.equal(IPC.TERMINAL_WRITE, "terminal:write");
   assert.equal(IPC.TERMINAL_RESIZE, "terminal:resize");

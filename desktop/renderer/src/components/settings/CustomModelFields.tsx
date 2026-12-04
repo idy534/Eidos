@@ -10,6 +10,8 @@ import { ModelIdCombobox } from "./ModelIdCombobox.js";
 import { CustomReasoningFields } from "./CustomReasoningFields.js";
 import { TokenLimitField } from "./TokenLimitField.js";
 import { ModelInputTypes } from "./ModelInputTypes.js";
+import { CustomModelIconPicker } from "./CustomModelIconPicker.js";
+import { inferCustomModelIcon } from "./infer-custom-model-icon.js";
 import { EyeIcon, EyeOffIcon } from "./ChannelIcons.js";
 
 type CustomField = keyof CustomModelSettings;
@@ -22,7 +24,7 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
   const [showProgress, setShowProgress] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [source, setSource] = useState<string>();
-  const edited = useRef(new Set<CustomField>());
+  const edited = useRef(new Set<CustomField>(draft.originalId ? ["icon"] : []));
   const requestVersion = useRef(0);
   useEffect(() => {
     if (!testing) { setShowProgress(false); return; }
@@ -51,10 +53,12 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
           ),
         }
       : null;
+    const displayName = model.name?.trim() || model.id;
     const values: Partial<CustomModelSettings> = {
-      name: model.name?.trim() || model.id, contextWindowTokens: model.contextWindowTokens ?? 0,
+      name: displayName, icon: inferCustomModelIcon(model.id, displayName),
+      contextWindowTokens: model.contextWindowTokens ?? 0,
       maxOutputTokens: model.maxOutputTokens ?? 0, supportsImages: model.supportsImages ?? false,
-      supportsToolCall: model.supportsToolCall ?? true, reasoning,
+      supportsToolCall: true, reasoning,
       reasoningControl: reasoning ? "configured" : "provider_default",
     };
     const next = { ...custom };
@@ -134,16 +138,31 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
     </div>}
     <div className="custom-model-section-heading"><strong>模型设置</strong></div>
     <ModelIdCombobox value={draft.modelId} models={result?.models ?? []} disabled={busy}
-      onChange={modelId => onChange({ ...draft, modelId })} onSelect={select} />
+      onChange={modelId => {
+        const nextCustom = edited.current.has("icon")
+          ? custom
+          : { ...custom, icon: inferCustomModelIcon(modelId, custom.name) };
+        onChange({ ...draft, modelId, custom: nextCustom });
+      }} onSelect={select} />
     {source && <p className="custom-model-hint">{source}</p>}
-    <label><span>展示名 <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label="展示名" aria-required="true" value={custom.name} maxLength={120} disabled={busy}
-      onChange={event => update("name", event.target.value)} placeholder="模型在 Eidos 中显示的名称" /></label>
+    <div className="custom-model-identity-row">
+      <CustomModelIconPicker value={custom.icon ?? null} disabled={busy} onChange={icon => update("icon", icon)} />
+      <label><span>展示名 <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label="展示名" aria-required="true" value={custom.name} maxLength={120} disabled={busy}
+        onChange={event => {
+          const name = event.target.value;
+          edited.current.add("name");
+          const nextCustom = edited.current.has("icon")
+            ? { ...custom, name }
+            : { ...custom, name, icon: inferCustomModelIcon(draft.modelId, name) };
+          onChange({ ...draft, custom: nextCustom });
+        }} placeholder="模型在 Eidos 中显示的名称" /></label>
+    </div>
     <div className="custom-model-grid">
       <TokenLimitField label="上下文窗口" value={custom.contextWindowTokens} presets={[262144, 524288, 1048576]} placeholder="默认 128K" disabled={busy} onChange={value => update("contextWindowTokens", value)} />
       <TokenLimitField label="最大输出" value={custom.maxOutputTokens} presets={[32768, 65536, 131072]} placeholder="默认 8K" disabled={busy} onChange={value => update("maxOutputTokens", value)} />
     </div>
-    <ModelInputTypes supportsImages={custom.supportsImages ?? false} supportsToolCall={custom.supportsToolCall ?? true} disabled={busy}
-      onImagesChange={value => update("supportsImages", value)} onToolCallChange={value => update("supportsToolCall", value)} />
+    <ModelInputTypes supportsImages={custom.supportsImages ?? false} disabled={busy}
+      onImagesChange={value => update("supportsImages", value)} />
     <CustomReasoningFields custom={custom} busy={busy} onChange={next => { edited.current.add("reasoning"); edited.current.add("reasoningFormat"); edited.current.add("reasoningControl"); onChange({ ...draft, custom: next }); }} />
   </>;
 }

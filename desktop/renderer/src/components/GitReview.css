@@ -1112,6 +1112,12 @@
   border-bottom: 1px solid var(--line);
 }
 
+.git-review-file-header.is-context-active,
+.git-review-file-header.is-context-active:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
 .git-file-button {
   display: flex;
   min-width: 0;
@@ -1289,6 +1295,41 @@
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.5;
+}
+
+.git-review-file-header .git-file-more-button {
+  opacity: 0.35;
+}
+
+.git-review-file-header:hover .git-file-more-button,
+.git-review-file-header:focus-within .git-file-more-button,
+.git-review-file-header.is-context-active .git-file-more-button {
+  opacity: 1;
+}
+
+.git-review-file-header.is-context-active .git-file-more-button {
+  color: var(--text);
+  background: var(--surface-selected);
+}
+
+.git-discard-file-path {
+  display: block;
+  margin: 0.625rem 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-code);
+  font-size: var(--font-size-caption);
+  line-height: 1.45;
+  word-break: break-all;
+}
+
+.git-discard-warning {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--font-size-caption);
 }
 
 /* --------------------------------------------------------------------------

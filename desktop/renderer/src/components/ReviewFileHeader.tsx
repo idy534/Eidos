@@ -1,4 +1,6 @@
+import type { MouseEvent } from "react";
 import { Button } from "./Button.js";
+import { MoreHorizontalIcon } from "./MenuIcons.js";
 import { Tooltip } from "./Tooltip.js";
 import { WorkspaceFileIcon, WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
 
@@ -41,6 +43,10 @@ export interface ReviewFileHeaderProps {
   workspaceTooltip?: string | undefined;
   workspaceTitle?: string | undefined;
   onOpenInWorkspace?: (() => void) | undefined;
+  contextMenuActive?: boolean | undefined;
+  onContextMenu?: ((event: MouseEvent<HTMLElement>) => void) | undefined;
+  showMoreAction?: boolean | undefined;
+  onMoreAction?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
 }
 
 /**
@@ -64,13 +70,20 @@ export function ReviewFileHeader({
   workspaceTooltip,
   workspaceTitle,
   onOpenInWorkspace,
+  contextMenuActive = false,
+  onContextMenu,
+  showMoreAction = false,
+  onMoreAction,
 }: ReviewFileHeaderProps) {
   const { dir, name } = splitReviewPath(path);
   const hasKnownStats = additions !== undefined && deletions !== undefined;
   const hasStats = hasKnownStats || Boolean(statsUnknownLabel);
 
   return (
-    <header className="git-review-file-header">
+    <header
+      className={`git-review-file-header${contextMenuActive ? " is-context-active" : ""}`}
+      onContextMenu={onContextMenu}
+    >
       <button
         type="button"
         className="git-file-button"
@@ -109,7 +122,7 @@ export function ReviewFileHeader({
           </span>
         )}
       </button>
-      {(showEditorAction || showWorkspaceAction) && (
+      {(showEditorAction || showWorkspaceAction || showMoreAction) && (
         <div className="git-file-open-actions">
           {showEditorAction && onOpenInEditor && (
             <Tooltip content={editorTooltip ?? `在编辑器中打开 ${path}`}>
@@ -140,6 +153,22 @@ export function ReviewFileHeader({
                 onClick={onOpenInWorkspace}
               >
                 <span className="sr-only">{`在工作区打开 ${path}`}</span>
+              </Button>
+            </Tooltip>
+          )}
+          {showMoreAction && onMoreAction && (
+            <Tooltip content="更多操作" disabled={contextMenuActive}>
+              <Button
+                size="small"
+                variant="ghost"
+                className="git-icon-button git-file-more-button"
+                icon={<MoreHorizontalIcon />}
+                aria-label={`更多文件操作 ${path}`}
+                aria-haspopup="menu"
+                aria-expanded={contextMenuActive}
+                onClick={onMoreAction}
+              >
+                <span className="sr-only">{`更多文件操作 ${path}`}</span>
               </Button>
             </Tooltip>
           )}
