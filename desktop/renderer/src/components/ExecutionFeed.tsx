@@ -1138,7 +1138,7 @@ function CopyButton({ content, references }: { content: string; references?: rea
   );
 }
 
-function ShellCopyButton({ command }: { command: string }) {
+export function ShellCopyButton({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async (event: React.MouseEvent) => {

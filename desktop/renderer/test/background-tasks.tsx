@@ -74,7 +74,7 @@ function Preview() {
     </section>
     <aside className="background-preview__dock">
       <BackgroundTaskPanel list={list} error="" taskId={taskId} latestRunId={run.id} items={items} stopping={undefined}
-        onOpen={(task) => open(task.toolCallId)} onBack={() => open()} onStop={noop} onLocate={noop} />
+        onOpen={(task) => open(task.toolCallId)} onBack={() => open()} onStop={noop} />
     </aside>
   </main>;
 }
