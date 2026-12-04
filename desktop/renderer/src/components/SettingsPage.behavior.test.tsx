@@ -397,7 +397,7 @@ describe("Model settings", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
-  it("shows error inside confirm dialog when model deletion fails", async () => {
+  it("shows error in global floating toast when model deletion fails", async () => {
     const user = userEvent.setup();
     const deleteModel = vi.fn().mockRejectedValue(new Error("runtime failure"));
     (window as unknown as { eidosRuntime: EidosRuntimeAPI }).eidosRuntime = {
@@ -413,6 +413,9 @@ describe("Model settings", () => {
     expect(deleteModel).toHaveBeenCalledWith("deepseek-v4-flash");
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toBeInTheDocument();
-    expect(dialog).toHaveTextContent("模型删除失败，请查看 Runtime 日志。");
+    expect(dialog.querySelector(".confirm-dialog-error")).toBeNull();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("app-toast", "app-toast--error");
+    expect(alert).toHaveTextContent("模型删除失败，请查看 Runtime 日志。");
   });
 });

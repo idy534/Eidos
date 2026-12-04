@@ -338,7 +338,6 @@ export function SkillDetailDialog({
           confirmLabel="卸载"
           isDestructive
           busy={busy}
-          error={error}
           getFallbackFocus={getFallbackFocus}
           onConfirm={() => void remove()}
           onCancel={() => { setConfirmRemove(false); setError(undefined); }}

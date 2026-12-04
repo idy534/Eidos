@@ -71,7 +71,7 @@ describe("Plugin Hook review", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("switch", { name: "启用或停用 Demo" }));
     await user.click(screen.getByRole("button", { name: "启用" }));
-    await waitFor(() => expect(screen.getAllByText("插件版本已改变").length).toBeGreaterThan(0));
+    await waitFor(() => expect(props.onShowToast).toHaveBeenCalledWith("插件版本已改变", "error"));
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(props.onTogglePlugin).not.toHaveBeenCalled();
   });

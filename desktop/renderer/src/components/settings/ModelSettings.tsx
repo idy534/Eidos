@@ -194,7 +194,6 @@ export function ModelSettings({
       setModelToDelete(undefined);
       onShowToast("模型已删除", "success");
     } catch {
-      setLocalError("模型删除失败，请查看 Runtime 日志。");
       onShowToast("模型删除失败，请查看 Runtime 日志。", "error");
     } finally {
       setBusy(false);
@@ -290,12 +289,10 @@ export function ModelSettings({
         cancelLabel="取消"
         isDestructive
         busy={busy}
-        error={localError}
         onConfirm={() => void confirmDelete()}
         onCancel={() => {
           if (!busy) {
             setModelToDelete(undefined);
-            setLocalError(undefined);
           }
         }}
       />

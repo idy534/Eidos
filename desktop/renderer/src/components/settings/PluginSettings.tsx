@@ -70,7 +70,6 @@ export function PluginSettings({
   const [pluginToRemove, setPluginToRemove] = useState<PluginRecord | null>(null);
   const [review, setReview] = useState<{ plugin: PluginRecord; enable: boolean } | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
-  const [reviewError, setReviewError] = useState<string>();
   const [selectedId, setSelectedId] = useState<string>();
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const importRef = useRef<HTMLButtonElement>(null);
@@ -140,7 +139,6 @@ export function PluginSettings({
   async function confirmReview() {
     if (!review) return;
     setReviewBusy(true);
-    setReviewError(undefined);
     try {
       if (review.enable) {
         await enablePlugin(review.plugin);
@@ -152,7 +150,6 @@ export function PluginSettings({
       setReview(null);
     } catch (cause) {
       const msg = cause instanceof Error ? cause.message : review.enable ? "启用 Plugin 失败" : "保存 Hook 信任失败";
-      setReviewError(msg);
       onShowToast(msg, "error");
     } finally {
       setReviewBusy(false);
@@ -371,9 +368,8 @@ export function PluginSettings({
         </div>}
         confirmLabel={review?.enable ? "启用" : hookReviewOnly ? "关闭" : "信任此版本的 Hook"}
         cancelLabel="取消" isDestructive={Boolean(review && !hookReviewOnly)} busy={reviewBusy}
-        error={reviewError}
         onConfirm={() => hookReviewOnly ? setReview(null) : void confirmReview()}
-        onCancel={() => { if (!reviewBusy) { setReview(null); setReviewError(undefined); } }}
+        onCancel={() => { if (!reviewBusy) { setReview(null); } }}
       />
 
       <ConfirmDialog
