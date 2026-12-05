@@ -34,12 +34,25 @@ def junit(path):
             res["passed"] += 1
     return res
 
-def pytest(wt, targets, xml):
+def pytest(wt, targets, xml, timeout=600):
+    """Run each target file separately; a file that hangs past `timeout` counts as one failure."""
     import os
     env = dict(os.environ, EIDOS_PROJECTLESS_ROOT=str(wt / ".plr"))
-    r = sh([PY, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-o", "faulthandler_timeout=300",
-            *targets, f"--junitxml={xml}"], wt, env)
-    return junit(Path(xml)), r.stdout[-3000:]
+    total = {"passed": 0, "failed": 0, "total": 0, "failures": []}
+    logs = ""
+    for n, target in enumerate(targets):
+        part = Path(f"{xml}.{n}.xml")
+        try:
+            r = subprocess.run([PY, "-m", "pytest", "-p", "no:cacheprovider", "-q", target,
+                                f"--junitxml={part}"], cwd=wt, env=env, capture_output=True,
+                               text=True, timeout=timeout)
+            res, logs = junit(part), logs + r.stdout[-1500:]
+        except subprocess.TimeoutExpired:
+            res = {"passed": 0, "failed": 1, "total": 1, "failures": [f"{target}::HUNG>{timeout}s"]}
+        for k in ("passed", "failed", "total"):
+            total[k] += res[k]
+        total["failures"] += res["failures"]
+    return total, logs
 
 def main(commit, base, task, out):
     out = Path(out); out.mkdir(parents=True, exist_ok=True)

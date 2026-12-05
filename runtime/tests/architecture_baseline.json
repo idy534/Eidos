@@ -115,5 +115,12 @@
   "schema_fingerprint": {
     "version": 60,
     "sha256": "bad22ac01495cac1fadeceb3a3bd1b03f0c0401abf6e573ce2b00eae049cdd44"
+  },
+  "fast_poll_sleeps": {
+    "git/native.py": 1,
+    "infrastructure/qoder_model_driver.py": 2,
+    "model/pydantic_ai_client.py": 1,
+    "sandbox/host_shell.py": 1,
+    "sandbox/shell.py": 2
   }
 }

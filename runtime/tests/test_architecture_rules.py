@@ -359,3 +359,25 @@ def test_user_decided_concurrency_limits() -> None:
     # User decision: at most 8 concurrent child Runs per parent Run and 8 member Runs per
     # Team. Both are scoped counts, never a Runtime-wide quota.
     assert (MAX_ACTIVE_AGENTS, MAX_ACTIVE_MEMBER_RUNS) == (8, 8)
+
+
+def test_waits_wake_on_events_instead_of_fast_polling() -> None:
+    found: Counter[str] = Counter()
+    for relative, tree in _sources().items():
+        for loop in ast.walk(tree):
+            if not isinstance(loop, ast.While):
+                continue
+            for call in _calls(loop):
+                if (
+                    _call_name(call).split(".")[-1] == "sleep"
+                    and call.args
+                    and isinstance(call.args[0], ast.Constant)
+                    and isinstance(call.args[0].value, (int, float))
+                    and call.args[0].value < 0.05
+                ):
+                    found[relative] += 1
+    over = _over_baseline(found, "fast_poll_sleeps")
+    assert not over, (
+        "A loop that sleeps under 50 ms is a busy poll. Wait on the cancel Event, an AnyIO "
+        f"CancelScope or a task race instead. New fast polls (actual, allowed): {over}"
+    )

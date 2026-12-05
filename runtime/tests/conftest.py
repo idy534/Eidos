@@ -372,3 +372,35 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
             item.add_marker(pytest.mark.platform)
         if filename in SLOW_FILES:
             item.add_marker(pytest.mark.slow)
+
+
+TEST_HANG_LIMIT_SECONDS = 300
+
+
+@pytest.fixture(autouse=True)
+def fail_hung_test(request: pytest.FixtureRequest):
+    """Turn a hung test (unbounded wait, busy cancel loop) into a failure instead of a stuck run."""
+    import signal
+    import threading
+
+    if (
+        not hasattr(signal, "SIGALRM")
+        or threading.current_thread() is not threading.main_thread()
+        or request.node.get_closest_marker("large_repository")
+    ):
+        yield
+        return
+
+    def hung(_signum, _frame):
+        raise TimeoutError(
+            f"{request.node.nodeid} ran longer than {TEST_HANG_LIMIT_SECONDS}s. "
+            "Bound every wait with a timeout and wake on events instead of polling."
+        )
+
+    previous = signal.signal(signal.SIGALRM, hung)
+    signal.alarm(TEST_HANG_LIMIT_SECONDS)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
