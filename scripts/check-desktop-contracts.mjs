@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -666,6 +667,47 @@ function scanDirForRawChannels(dir) {
   }
 }
 scanDirForRawChannels(rendererSrcDir);
+
+function rendererSources(dir, extensions) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === "node_modules" ? [] : rendererSources(full, extensions);
+    return extensions.some((extension) => entry.name.endsWith(extension)) ? [full] : [];
+  });
+}
+
+// The Renderer reaches Main only through the context-isolated preload API.
+const nodeBuiltins = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
+for (const file of rendererSources(rendererSrcDir, [".ts", ".tsx"])) {
+  if (file.includes(".test.")) continue;
+  const sourceFile = parseAST(file, fs.readFileSync(file, "utf8"));
+  for (const node of descendants(sourceFile, (current) => (
+    ((ts.isImportDeclaration(current) || ts.isExportDeclaration(current)) && current.moduleSpecifier)
+    || (ts.isCallExpression(current)
+      && (current.expression.kind === ts.SyntaxKind.ImportKeyword
+        || (ts.isIdentifier(current.expression) && current.expression.text === "require")))
+  ))) {
+    const specifier = ts.isCallExpression(node) ? node.arguments[0] : node.moduleSpecifier;
+    if (!specifier || !ts.isStringLiteralLike(specifier)) continue;
+    const name = specifier.text;
+    if (name === "electron" || name.startsWith("electron/") || name.startsWith("node:") || nodeBuiltins.has(name)) {
+      errors.push(`Renderer boundary error: ${path.relative(rootDir, file)} imports "${name}"; use the typed preload API instead`);
+    }
+  }
+}
+
+// Components use design tokens from styles/tokens.css. Raw hex colors are frozen per file.
+const styleBaseline = JSON.parse(readFile("scripts/desktop-style-baseline.json") || "{}");
+for (const file of rendererSources(rendererSrcDir, [".css"])) {
+  const relative = path.relative(rootDir, file).split(path.sep).join("/");
+  if (relative.endsWith("/styles/tokens.css")) continue;
+  const count = (fs.readFileSync(file, "utf8").match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).length;
+  const allowed = styleBaseline.rawHexColors?.[relative] ?? 0;
+  if (count > allowed) {
+    errors.push(`Design token error: ${relative} has ${count} raw hex colors (allowed ${allowed}); use variables from desktop/renderer/src/styles/tokens.css`);
+  }
+}
 
 if (errors.length > 0) {
   console.error("❌ Contract Check Failures:");

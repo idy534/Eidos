@@ -38,6 +38,8 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm lint:python
       - if: ${{ !cancelled() }}
+        run: pnpm lint:architecture
+      - if: ${{ !cancelled() }}
         run: pnpm deps:python
       - if: ${{ !cancelled() }}
         env:

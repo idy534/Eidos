@@ -119,6 +119,10 @@ function rejectsMutation(relativePath, mutate, expectedError) {
       path.join(root, "tsconfig.renderer-test.json"),
       path.join(fixtureRoot, "tsconfig.renderer-test.json"),
     );
+    cpSync(
+      path.join(root, "scripts/desktop-style-baseline.json"),
+      path.join(fixtureRoot, "scripts/desktop-style-baseline.json"),
+    );
     const target = path.join(fixtureRoot, relativePath);
     const source = readFileSync(target, "utf8");
     const mutated = mutate(source);
@@ -133,6 +137,22 @@ function rejectsMutation(relativePath, mutate, expectedError) {
     rmSync(fixtureRoot, { recursive: true, force: true });
   }
 }
+
+test("Renderer rejects Node and Electron imports", () => {
+  rejectsMutation(
+    "desktop/renderer/src/app/AppShell.tsx",
+    (source) => `import { readFileSync } from "node:fs";\n${source}`,
+    /Renderer boundary error: .*AppShell\.tsx imports "node:fs"/,
+  );
+});
+
+test("Component styles reject new raw hex colors", () => {
+  rejectsMutation(
+    "desktop/renderer/src/components/common.css",
+    (source) => `${source}\n.eidos-new-rule { color: #123456; }\n`,
+    /Design token error: .*common\.css has \d+ raw hex colors/,
+  );
+});
 
 test("Approval projection rejects an extra explicit field", () => {
   rejectsMutation(
