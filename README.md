@@ -80,6 +80,7 @@ This roadmap describes current direction. It does not promise delivery dates.
 ## Documentation
 
 - [Development and verification](DEVELOPMENT.md)
+- [Documentation archive](docs/README.md) (historical, frozen; code and tests are the source of truth)
 - [Architecture overview](docs/architecture/overview.html)
 
 ## License

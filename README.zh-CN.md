@@ -80,6 +80,7 @@ pnpm start
 ## 文档
 
 - [本地开发与验证](DEVELOPMENT.md)
+- [文档存档](docs/README.md)（历史资料，已冻结；以代码和测试为准）
 - [架构图](docs/architecture/overview.html)
 
 ## 许可证

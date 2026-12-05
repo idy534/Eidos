@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Eidos：Electron + React 桌面端（`desktop/`）经 JSON-RPC 2.0 over stdio 驱动 Python Runtime（`runtime/eidos_runtime/`），SQLite 持久化。代码与测试是事实来源。
+Eidos：Electron + React 桌面端（`desktop/`）经 JSON-RPC 2.0 over stdio 驱动 Python Runtime（`runtime/eidos_runtime/`），SQLite 持久化。代码与测试是事实来源；`docs/` 是冻结的历史存档，不作为依据，也不需要同步更新。
 
 ## 命令
 

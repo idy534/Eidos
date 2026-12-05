@@ -70,6 +70,10 @@ Judge calibration: the upstream fix was graded blind alongside the replicates. I
 - The two non-committing runs were graded from a working-tree snapshot taken at the cutoff. The grader gained a per-file timeout after one hung for 50 minutes.
 - Leak detection used transcript attachments instead of HTML-comment tokens (stripped by the harness).
 
+## Follow-up decision on docs/
+
+The prune rule removed `docs/` from the agent-facing set. At the maintainer's request the Markdown files stay in the repository as a frozen historical archive instead of being deleted. `AGENTS.md` names `docs/` as non-authoritative, nothing requires reading or syncing it, and `docs/README.md` carries the archive notice. Agent context is unchanged: no replicate opened `docs/` even when told to.
+
 ## Limits
 
 n = 3 per cell detects only large effects. Both tasks are Runtime tasks, and t1 hit the objective ceiling, so t1 differences come only from the judge.
