@@ -1,0 +1,308 @@
+[
+ {
+  "id": "u9l0",
+  "task": "t1",
+  "cond": "B",
+  "rep": 3,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 14,
+  "turns": 22,
+  "output_tokens": 13390,
+  "context_tokens": 2370769
+ },
+ {
+  "id": "bfzs",
+  "task": "t2",
+  "cond": "B",
+  "rep": 3,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 40,
+  "turns": 66,
+  "output_tokens": 26788,
+  "context_tokens": 8569158
+ },
+ {
+  "id": "j762",
+  "task": "t2",
+  "cond": "B",
+  "rep": 1,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 28,
+  "turns": 47,
+  "output_tokens": 17444,
+  "context_tokens": 5776901
+ },
+ {
+  "id": "grxv",
+  "task": "t2",
+  "cond": "B",
+  "rep": 2,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 28,
+  "turns": 48,
+  "output_tokens": 19152,
+  "context_tokens": 5816328
+ },
+ {
+  "id": "wrl4",
+  "task": "t2",
+  "cond": "C",
+  "rep": 2,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 37,
+  "turns": 58,
+  "output_tokens": 24430,
+  "context_tokens": 7001399
+ },
+ {
+  "id": "fsi4",
+  "task": "t1",
+  "cond": "A",
+  "rep": 2,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 16,
+  "turns": 28,
+  "output_tokens": 12705,
+  "context_tokens": 3341478
+ },
+ {
+  "id": "g6g5",
+  "task": "t2",
+  "cond": "C",
+  "rep": 1,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 39,
+  "turns": 63,
+  "output_tokens": 19450,
+  "context_tokens": 7487698
+ },
+ {
+  "id": "raj5",
+  "task": "t1",
+  "cond": "B",
+  "rep": 2,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 23,
+  "turns": 38,
+  "output_tokens": 18987,
+  "context_tokens": 4643834
+ },
+ {
+  "id": "o7k4",
+  "task": "t2",
+  "cond": "A",
+  "rep": 1,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 43,
+  "turns": 70,
+  "output_tokens": 24146,
+  "context_tokens": 9578539
+ },
+ {
+  "id": "mnmm",
+  "task": "t1",
+  "cond": "B",
+  "rep": 1,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 22,
+  "turns": 36,
+  "output_tokens": 14366,
+  "context_tokens": 3937384
+ },
+ {
+  "id": "z8of",
+  "task": "t1",
+  "cond": "C",
+  "rep": 3,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 27,
+  "turns": 45,
+  "output_tokens": 23229,
+  "context_tokens": 4914648
+ },
+ {
+  "id": "o5vm",
+  "task": "t1",
+  "cond": "C",
+  "rep": 2,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 29,
+  "turns": 46,
+  "output_tokens": 19677,
+  "context_tokens": 5127233
+ },
+ {
+  "id": "g17q",
+  "task": "t2",
+  "cond": "A",
+  "rep": 2,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 38,
+  "turns": 63,
+  "output_tokens": 22181,
+  "context_tokens": 8323477
+ },
+ {
+  "id": "plz4",
+  "task": "t2",
+  "cond": "C",
+  "rep": 3,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 31,
+  "turns": 47,
+  "output_tokens": 16133,
+  "context_tokens": 5292776
+ },
+ {
+  "id": "x7hz",
+  "task": "t1",
+  "cond": "A",
+  "rep": 1,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 22,
+  "turns": 37,
+  "output_tokens": 20674,
+  "context_tokens": 4660194
+ },
+ {
+  "id": "s40e",
+  "task": "t2",
+  "cond": "A",
+  "rep": 3,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 25,
+  "turns": 38,
+  "output_tokens": 12056,
+  "context_tokens": 4661789
+ },
+ {
+  "id": "umjl",
+  "task": "t1",
+  "cond": "C",
+  "rep": 1,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 14,
+  "turns": 24,
+  "output_tokens": 11473,
+  "context_tokens": 2440822
+ },
+ {
+  "id": "mqil",
+  "task": "t1",
+  "cond": "A",
+  "rep": 3,
+  "instr": [
+   "MEMORY.md",
+   "AGENTS.md"
+  ],
+  "skill_listed": [],
+  "skill_calls": [],
+  "doc_refs": [],
+  "tool_calls": 14,
+  "turns": 25,
+  "output_tokens": 9770,
+  "context_tokens": 2967990
+ }
+]
