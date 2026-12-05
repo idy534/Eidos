@@ -1,0 +1,31 @@
+{
+  "rawHexColors": {
+    "desktop/renderer/src/app/AppShell.css": 2,
+    "desktop/renderer/src/components/ArtifactPreview.css": 4,
+    "desktop/renderer/src/components/Composer.css": 7,
+    "desktop/renderer/src/components/ConversationRunRail.css": 5,
+    "desktop/renderer/src/components/DiffViewer.css": 2,
+    "desktop/renderer/src/components/ExcerptAnnotations.css": 13,
+    "desktop/renderer/src/components/ExecutionFeed.css": 14,
+    "desktop/renderer/src/components/GitReview.css": 23,
+    "desktop/renderer/src/components/InputContext.css": 14,
+    "desktop/renderer/src/components/InputPicker.css": 7,
+    "desktop/renderer/src/components/MarkdownContent.css": 6,
+    "desktop/renderer/src/components/MermaidBlock.css": 1,
+    "desktop/renderer/src/components/ModelSelector.css": 2,
+    "desktop/renderer/src/components/PdfViewer.css": 1,
+    "desktop/renderer/src/components/ProjectDialogs.css": 1,
+    "desktop/renderer/src/components/Search.css": 3,
+    "desktop/renderer/src/components/SessionSidebar.css": 4,
+    "desktop/renderer/src/components/Tooltip.css": 1,
+    "desktop/renderer/src/components/TurnResults.css": 2,
+    "desktop/renderer/src/components/WorkspaceDock.css": 3,
+    "desktop/renderer/src/components/common.css": 9,
+    "desktop/renderer/src/components/planning.css": 8,
+    "desktop/renderer/src/components/settings/ChannelSettings.css": 4,
+    "desktop/renderer/src/components/settings/ManagedResourceSettings.css": 7,
+    "desktop/renderer/src/components/teams/teams.css": 5,
+    "desktop/renderer/src/styles/controls.css": 1,
+    "desktop/renderer/src/styles/feedback.css": 4
+  }
+}
