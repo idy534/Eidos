@@ -23,8 +23,6 @@ Eidos 将 Runtime 数据保存在本机。使用远程模型服务时，请求�
 - **工具权限**：Agent 可以调用文件工具和受控 Shell。Runtime 使用 Approval 与 macOS Seatbelt 限制高风险操作。
 - **扩展与自动化**：Runtime 支持 Skill、Plugin、stdio 与远程 Streamable HTTP MCP、用户 Hooks、本地定时任务，以及钉钉、飞书和企业微信消息渠道。远程 MCP 提供独立账号连接与 OAuth；真实服务的验收范围见当前功能说明。
 
-详细能力和当前限制见[当前能力](docs/current/capabilities.md)与[当前限制](docs/current/limitations.md)。
-
 ## 架构
 
 ```mermaid
@@ -52,7 +50,7 @@ flowchart TD
 
 Renderer 通过 context-isolated Preload 的 typed IPC 调用 Electron Main。Main 使用 JSON-RPC 2.0、JSONL 和 stdio 连接 Python Runtime。Runtime 拥有 Agent Loop、权限决策、工具执行和恢复语义。SQLite 是业务状态的唯一事实来源。
 
-更多架构细节见[当前架构](docs/current/architecture.md)和[架构图](docs/architecture/overview.html)。
+更多架构细节见[架构图](docs/architecture/overview.html)。
 
 ## 安装与运行
 
@@ -75,17 +73,14 @@ pnpm start
 路线描述当前方向，不代表交付日期承诺。
 
 1. 用真实软件任务建立评测基线，并继续提升长上下文处理与中断恢复的可靠性。
-2. 完善 Agent Shell PTY、流式工具调度、子 Agent 隔离和结果交付，以及浏览器视觉验证。已有 Hooks 的事件和处理器边界见[当前 Hooks](docs/current/features/hooks.md)。
+2. 完善 Agent Shell PTY、流式工具调度、子 Agent 隔离和结果交付，以及浏览器视觉验证。
 3. 打通 macOS arm64 的签名、公证和发布流程，并完善升级、备份恢复和诊断流程的验收。
 4. 继续验证远程 MCP 与 OAuth 的真实服务兼容性。核心工作流稳定后，再评估 Plugin Marketplace、CLI 和其他平台支持。
 
 ## 文档
 
-- [当前架构](docs/current/architecture.md)
-- [当前能力](docs/current/capabilities.md)
-- [当前限制](docs/current/limitations.md)
 - [本地开发与验证](DEVELOPMENT.md)
-- [文档导航](docs/README.md)
+- [架构图](docs/architecture/overview.html)
 
 ## 许可证
 
