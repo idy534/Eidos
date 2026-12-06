@@ -9,6 +9,7 @@ export type Sha256 = string;
 export type Status = "content" | "location" | "selection";
 export type Size = number;
 export type Sessionid = string | null;
+export type Projectid = string | null;
 export type Origin = "selected" | "clipboard";
 export type Kind1 =
   "file" | "directory" | "image" | "skill" | "mcp" | "plugin" | "history" | "excerpt" | "agent" | "text";
@@ -56,6 +57,7 @@ export interface InputReference {
 }
 export interface InputPrepareRequest {
   sessionId?: Sessionid;
+  projectId?: Projectid;
   origin?: Origin;
   kind: Kind1;
   source: Source1;

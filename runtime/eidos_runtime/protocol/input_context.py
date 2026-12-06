@@ -1,6 +1,7 @@
 from typing import Literal
 
 from pydantic import Field, StrictInt, StrictStr, model_validator
+from pydantic.alias_generators import to_camel
 
 from eidos_runtime.domain.input_reference import (
     MAX_PASTED_TEXT_BYTES, MAX_REFERENCE_TEXT_CHARS, InputReference, InputReferenceId, InputReferenceKind,
@@ -9,7 +10,10 @@ from eidos_runtime.protocol.schemas import ClosedModel
 
 
 class InputPrepareRequest(ClosedModel):
+    model_config = {"alias_generator": to_camel}
     session_id: StrictStr | None = Field(default=None, alias="sessionId", max_length=128)
+    # A draft has no Session yet; its Project locates project Skills.
+    project_id: StrictStr | None = Field(default=None, min_length=1, max_length=256)
     origin: Literal["selected", "clipboard"] = "selected"
     kind: InputReferenceKind
     source: StrictStr = Field(min_length=1, max_length=4096)

@@ -69,6 +69,7 @@ import type {
   PluginListResult,
   PluginRecord,
   SkillListResult,
+  SkillListScope,
   SkillMetadata,
   SkillDetail,
   SkillRemoval,
@@ -437,11 +438,11 @@ export interface EidosRuntimeAPI {
   activatePlugin(pluginId: string, contentHash: string): Promise<PluginRecord>;
   removePlugin(pluginId: string): Promise<PluginRecord>;
 
-  listSkills(): Promise<SkillListResult>;
+  listSkills(scope?: SkillListScope): Promise<SkillListResult>;
   getResourceStatus(): Promise<ResourceStatus>;
   retryResource(request: ResourceRetryRequest): Promise<ResourceRetryResponse>;
   cleanupResources(): Promise<ResourceCleanupResponse>;
-  readSkillDetail(qualifiedId: string): Promise<SkillDetail>;
+  readSkillDetail(qualifiedId: string, scope?: SkillListScope): Promise<SkillDetail>;
   setSkillEnabled(qualifiedId: string, enabled: boolean): Promise<SkillMetadata>;
   removeSkill(qualifiedId: string): Promise<SkillRemoval>;
 

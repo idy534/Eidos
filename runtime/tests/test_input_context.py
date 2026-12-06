@@ -28,7 +28,7 @@ def _application(
     store.initialize()
     session = store.create_session(str(workspace))
     extension_api = extensions or SimpleNamespace(
-        list_skills=lambda: SimpleNamespace(skills=()),
+        list_skills=lambda _workspace=None: SimpleNamespace(skills=()),
         list_plugins=lambda: SimpleNamespace(plugins=()),
         list_mcp_servers=lambda: SimpleNamespace(servers=()),
     )
@@ -196,7 +196,7 @@ def test_selection_validation_rejects_changed_skill_content(tmp_path: Path) -> N
         content_hash="a" * 64,
     )
     extensions = SimpleNamespace(
-        list_skills=lambda: SimpleNamespace(skills=(skill,)),
+        list_skills=lambda _workspace=None: SimpleNamespace(skills=(skill,)),
         list_plugins=lambda: SimpleNamespace(plugins=()),
         list_mcp_servers=lambda: SimpleNamespace(servers=()),
     )
@@ -213,6 +213,43 @@ def test_selection_validation_rejects_changed_skill_content(tmp_path: Path) -> N
         with pytest.raises(ApplicationError) as error:
             application.validate_selections([snapshot])
         assert error.value.code == "INVALID_STATE"
+    finally:
+        store.close()
+
+
+def test_project_skill_selection_reads_the_session_or_draft_project_workspace(tmp_path: Path) -> None:
+    seen: list[Path | None] = []
+    skill = SimpleNamespace(
+        qualified_id="project:deploy", available=True, enabled=True,
+        name="deploy", description="Deploy", content_hash="a" * 64,
+    )
+
+    def list_skills(workspace: Path | None = None) -> SimpleNamespace:
+        seen.append(workspace)
+        return SimpleNamespace(skills=(skill,) if workspace is not None else ())
+
+    extensions = SimpleNamespace(
+        list_skills=list_skills,
+        list_plugins=lambda: SimpleNamespace(plugins=()),
+        list_mcp_servers=lambda: SimpleNamespace(servers=()),
+    )
+    store, _unused, session_id, workspace = _application(tmp_path, extensions)
+    try:
+        application = InputContextApplication(
+            store, extensions, lambda value: value,
+            skill_workspace=lambda session, project: (
+                workspace if session == session_id or project == "project-1" else None
+            ),
+        )
+        drafted = application.prepare(InputPrepareRequest(
+            projectId="project-1", kind="skill", source="project:deploy",
+        ))
+        # The Run of the created Session rechecks it against that Session.
+        application.validate_selections([application.repository.read(drafted.reference.id)], session_id)
+        with pytest.raises(ApplicationError):
+            application.prepare(InputPrepareRequest(kind="skill", source="project:deploy"))
+
+        assert seen == [workspace, workspace, None]
     finally:
         store.close()
 

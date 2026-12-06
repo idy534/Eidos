@@ -80,10 +80,11 @@ export function isInputPreview(value: unknown): value is InputPreview {
 export function isInputPrepareRequest(value: unknown): value is InputPrepareRequest {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
-  return Object.keys(v).every((key) => ["kind", "source", "label", "text", "comment", "itemIds", "pluginId", "startLine", "endLine", "sessionId", "origin"].includes(key))
+  return Object.keys(v).every((key) => ["kind", "source", "label", "text", "comment", "itemIds", "pluginId", "startLine", "endLine", "sessionId", "projectId", "origin"].includes(key))
     && typeof v.kind === "string" && INPUT_KINDS.includes(v.kind)
     && typeof v.source === "string" && v.source.length > 0 && v.source.length <= 4096
     && (v.sessionId === undefined || (typeof v.sessionId === "string" && v.sessionId.length <= 128))
+    && (v.projectId === undefined || (typeof v.projectId === "string" && v.projectId.length > 0 && v.projectId.length <= 256))
     && (v.origin === undefined || v.origin === "selected" || v.origin === "clipboard")
     && (v.label === undefined || (typeof v.label === "string" && v.label.length <= 512))
     && (v.kind === "text" ? typeof v.text === "string" && pastedTextFitsReference(v.text)

@@ -946,6 +946,39 @@ test("completes Git fetch, pull, push, merge, and rebase through typed contracts
   }
 });
 
+test("lists and reads the project Skills of a Session workspace", async () => {
+  const dataDirectory = await mkdtemp(path.join(os.tmpdir(), "eidos-data-"));
+  const workspaceRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), "eidos-project-skills-")));
+  await mkdir(path.join(workspaceRoot, ".eidos", "skills", "deploy"), { recursive: true });
+  await writeFile(
+    path.join(workspaceRoot, ".eidos", "skills", "deploy", "SKILL.md"),
+    "---\nname: deploy\ndescription: Deploy this project.\n---\nRun the deploy checklist.\n",
+    "utf8",
+  );
+  let client: RuntimeClient | undefined;
+  try {
+    client = new RuntimeClient({
+      pythonExecutable,
+      runtimeRoot: path.join(projectRoot, "runtime"),
+      dataDirectory,
+    });
+    await client.initialize();
+    const session = await client.createSession(workspaceRoot);
+
+    const scoped = await client.listSkills({ sessionId: session.id });
+    const project = scoped.skills.find((skill) => skill.qualifiedId === "project:deploy");
+    assert.equal(project?.sourceKind, "project");
+    assert.equal((await client.listSkills()).skills.some((skill) => skill.sourceKind === "project"), false);
+    const detail = await client.readSkillDetail("project:deploy", { sessionId: session.id });
+    assert.match(detail.body, /Run the deploy checklist\./);
+  } finally {
+    client?.terminate();
+    await client?.waitForExit().catch(() => undefined);
+    await rm(dataDirectory, { recursive: true, force: true });
+    await rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
 test("imports and manages closed Plugin Skill and MCP records", async () => {
   const dataDirectory = await mkdtemp(path.join(os.tmpdir(), "eidos-data-"));
   const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "eidos-plugin-"));

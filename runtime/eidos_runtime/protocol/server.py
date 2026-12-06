@@ -844,9 +844,9 @@ class _ServerRunEnvironment:
     def __init__(self, server: "RuntimeServer") -> None:
         self._server = server
 
-    def validate_input_selections(self, snapshots: list[InputSnapshot]) -> None:
+    def validate_input_selections(self, snapshots: list[InputSnapshot], session_id: str | None = None) -> None:
         try:
-            self._server._input_application().validate_selections(snapshots)
+            self._server._input_application().validate_selections(snapshots, session_id)
         except ValueError as error:
             raise ApplicationError("INVALID_STATE", "引用扩展不可用，请重新选择。") from error
 
@@ -868,10 +868,10 @@ class _ServerRunEnvironment:
     def discard_model_config(self, run_id: str) -> None:
         self._server._discard_model_config(run_id)
 
-    def extension_snapshot(self) -> dict[str, object] | None:
+    def extension_snapshot(self, workspace: Path | None = None) -> dict[str, object] | None:
         if self._server.plugins is None:
             return None
-        return SkillCatalog(self._server.plugins).extension_snapshot()
+        return SkillCatalog(self._server.plugins).extension_snapshot(workspace)
 
     def schedule_title_generation(
         self, session_id: str, user_input: str, model_id: str, run_id: str
@@ -1741,8 +1741,9 @@ class RuntimeServer:
                 "skill/list",
                 method_dtos.SkillListRequestDto,
                 method_dtos.SkillListResponseDto,
-                lambda _id,
-                _request: self._applications_or_error().extensions.list_skills(),
+                lambda _id, request: self._applications_or_error().extensions.list_skills(
+                    self._project_skill_workspace(request.session_id, request.project_id)
+                ),
             ),
             (
                 "resource/status", ResourceStatusRequest, ResourceStatus,
@@ -1761,7 +1762,8 @@ class RuntimeServer:
                 method_dtos.SkillDetailRequestDto,
                 method_dtos.SkillDetailResponseDto,
                 lambda _id, request: self._applications_or_error().extensions.skill_detail(
-                    qualified_id=request.qualified_id
+                    qualified_id=request.qualified_id,
+                    workspace=self._project_skill_workspace(request.session_id, request.project_id),
                 ),
             ),
             (
@@ -2404,7 +2406,13 @@ class RuntimeServer:
         return AgentDefinitionsApplication(AgentCatalog(self.store.database.data_directory, self.model_config))
 
     def _input_application(self) -> InputContextApplication:
-        return InputContextApplication(self.store, self._applications_or_error().extensions, self._scan_text, AgentCatalog(self.store.database.data_directory, self.model_config))
+        return InputContextApplication(self.store, self._applications_or_error().extensions, self._scan_text, AgentCatalog(self.store.database.data_directory, self.model_config),
+                                       skill_workspace=self._project_skill_workspace)
+
+    def _project_skill_workspace(self, session_id: str | None, project_id: str | None) -> Path | None:
+        if session_id is None and project_id is None:
+            return None
+        return self._applications_or_error().workspace.project_skill_workspace(session_id, project_id)
 
     def _applications_or_error(self) -> _RuntimeApplications:
         """Return initialized use cases, retaining no second state authority."""

@@ -66,7 +66,7 @@ from eidos_runtime.model.instructions import InstructionResolver, StepPermission
 from eidos_runtime.model.prompts import ResolvedInstructions
 from eidos_runtime.memory.context import MemoryContext, memory_context_kind
 from eidos_runtime.memory.contracts import MemoryProjection
-from eidos_runtime.extensions.skills import RetainedContextSection
+from eidos_runtime.extensions.skills import PROJECT_SKILL_CATALOG_SECTION, RetainedContextSection
 from eidos_runtime.runtime.resolution import RuleResolutionSnapshot
 from eidos_runtime.domain.goal import GoalSample
 from eidos_runtime.persistence.goals import GoalRepository
@@ -124,6 +124,7 @@ class ContextBuilder:
         goal = goal_view.goal
         goal_mode = goal is not None and goal.status == "active"
         catalog_context: RetainedContextSection | None = None
+        project_catalog_context: RetainedContextSection | None = None
         user_retained_context: list[RetainedContextSection] = []
         for section in retained_context:
             if section.role == "developer":
@@ -132,6 +133,9 @@ class ContextBuilder:
                         "developer retained context must be the skill catalog"
                     )
                 catalog_context = section
+            elif section.section_id == PROJECT_SKILL_CATALOG_SECTION:
+                # Sits with the project rules it shares an authority with.
+                project_catalog_context = section
             else:
                 user_retained_context.append(section)
         memory_access = self.store.database.memory.access(facts.session_id)
@@ -178,6 +182,7 @@ class ContextBuilder:
         instructions = InstructionResolver().resolve(
             rule_snapshot=rule_resolution_snapshot,
             skill_catalog_context=catalog_context,
+            project_skill_catalog_context=project_catalog_context,
             selected_skill_context=selected_skill_context,
             step_policy=step_policy,
             memory_tools=memory_tools,
@@ -256,7 +261,8 @@ class ContextBuilder:
                 "type": "context",
                 "sectionId": layer.id,
                 "source": layer.source,
-                **({"contextCategory": "skills"} if layer.id.startswith("selected-skill:") else {}),
+                **({"contextCategory": "skills"} if layer.id.startswith("selected-skill:")
+                   or layer.id == PROJECT_SKILL_CATALOG_SECTION else {}),
                 "content": layer.content,
             })
 
@@ -669,6 +675,7 @@ class ContextBuilder:
             if not any(layer.id == "memory-policy" for layer in instructions.layers):
                 instructions = InstructionResolver().resolve(
                     rule_snapshot=rule_resolution_snapshot, skill_catalog_context=catalog_context,
+                    project_skill_catalog_context=project_catalog_context,
                     selected_skill_context=selected_skill_context, step_policy=step_policy,
                     work_mode=str(self.store.read_run(run_id).get("workMode", "execute")),
                     memory_tools=memory_tools, memory_access=memory_access,

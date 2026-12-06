@@ -292,7 +292,7 @@ class _RunStartEnvironment:
     def discard_model_config(self, _run_id: str) -> None:
         pass
 
-    def extension_snapshot(self) -> dict[str, object]:
+    def extension_snapshot(self, _workspace: object = None) -> dict[str, object]:
         return {
             "schemaVersion": 1,
             "extensionContractVersion": 1,
@@ -496,8 +496,48 @@ def test_run_application_start_defers_worker_release_until_response_delivery(
 
 
 class _UnavailableSkillCatalogEnvironment(_RunStartEnvironment):
-    def extension_snapshot(self) -> dict[str, object]:
+    def extension_snapshot(self, _workspace: object = None) -> dict[str, object]:
         raise SkillReadError("skill_catalog_invalid")
+
+
+class _WorkspaceRecordingEnvironment(_RunStartEnvironment):
+    def __init__(self) -> None:
+        super().__init__()
+        self.workspaces: list[object] = []
+
+    def extension_snapshot(self, workspace: object = None) -> dict[str, object]:
+        self.workspaces.append(workspace)
+        return super().extension_snapshot(workspace)
+
+
+def test_run_start_reads_project_skills_from_the_session_workspace_only(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    store = _store(tmp_path)
+    try:
+        project_session = store.create_session(str(workspace))
+        projectless = SessionApplication(
+            store, scan_text=lambda value: value, repository_runtime=_RepositoryRuntimePort(),
+        ).create(SessionCreateRequestDto())
+        environment = _WorkspaceRecordingEnvironment()
+        application = RunApplication(
+            store=store, runtime=_RuntimePort(store), environment=environment,
+            scan_text=lambda value: value,
+        )
+
+        for session_id in (project_session["id"], str(projectless.root["id"])):
+            application.start(RunStartRequestDto(
+                sessionId=session_id,
+                userInput="inspect the workspace",
+                modelId="deepseek-v4-flash",
+                operationId=str(uuid4()),
+            ))
+
+        assert environment.workspaces == [workspace.resolve(), None]
+    finally:
+        store.close()
 
 
 def test_run_start_reports_an_unavailable_skill_catalog_with_a_stable_code(

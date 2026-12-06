@@ -304,6 +304,7 @@ import type {
   ToolTextPage,
   ToolContentChunk,
   SkillListResult,
+  SkillListScope,
   SkillDetail,
   SkillRemoval,
   SkillMetadata,
@@ -1499,8 +1500,8 @@ export class RuntimeClient {
     );
   }
 
-  listSkills(): Promise<{ skills: SkillMetadata[] }> {
-    return this.validatedRequest("skill/list", {}, isSkillListResult);
+  listSkills(scope: SkillListScope = {}): Promise<{ skills: SkillMetadata[] }> {
+    return this.validatedRequest("skill/list", { ...scope }, isSkillListResult);
   }
 
   async getResourceStatus(): Promise<ResourceStatus> {
@@ -1527,8 +1528,8 @@ export class RuntimeClient {
     return this.validatedRequest("resource/cleanup", {}, isResourceCleanupResponse);
   }
 
-  readSkillDetail(qualifiedId: string): Promise<SkillDetail> {
-    return this.validatedRequest("skill/detail", { qualifiedId }, isSkillDetail);
+  readSkillDetail(qualifiedId: string, scope: SkillListScope = {}): Promise<SkillDetail> {
+    return this.validatedRequest("skill/detail", { qualifiedId, ...scope }, isSkillDetail);
   }
 
   setSkillEnabled(qualifiedId: string, enabled: boolean): Promise<SkillMetadata> {
@@ -3112,7 +3113,7 @@ function isSkillMetadata(value: unknown): value is SkillMetadata {
       "schemaVersion", "qualifiedId", "name", "description", "pluginId",
       "pluginVersion", "pluginHash", "contentHash", "sourceKind", "enabled", "available", "icon",
     ])
-    && ["system", "user", "plugin"].includes(String(value.sourceKind))
+    && ["system", "user", "plugin", "project"].includes(String(value.sourceKind))
     && typeof value.enabled === "boolean"
     && typeof value.available === "boolean"
     && (value.icon === undefined || value.icon === null || typeof value.icon === "string")

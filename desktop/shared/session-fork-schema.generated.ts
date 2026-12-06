@@ -1388,6 +1388,18 @@ export const sessionForkSchema = {
           ],
           "default": null,
           "title": "Skillcatalogsnapshotjson"
+        },
+        "skillWorkspaceRoot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Skillworkspaceroot"
         }
       },
       "required": [

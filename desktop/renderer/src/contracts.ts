@@ -62,6 +62,7 @@ export type {
   SkillDetail,
   SkillRemoval,
   SkillListResult,
+  SkillListScope,
   McpServerRecord,
   McpCreateInput,
   McpUpdateInput,

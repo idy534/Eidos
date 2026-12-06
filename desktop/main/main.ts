@@ -95,6 +95,7 @@ import type {
   McpUpdateInput,
   ResponseFeedbackValue,
   ReviewCommentCreateInput,
+  SkillListScope,
 } from "../shared/index.js";
 import { IPC, MAX_APPROVAL_FEEDBACK_BYTES } from "../shared/index.js";
 import { isAgentChangesRequest, isAgentMessageFromUserRequest } from "../shared/collaboration.js";
@@ -2424,7 +2425,19 @@ handleIpc(IPC.PLUGIN_ACTIVATE, (_event, pluginId: unknown, contentHash: unknown)
   return clientOrThrow().activatePlugin(pluginId, contentHash);
 });
 
-handleIpc(IPC.SKILL_LIST, () => clientOrThrow().listSkills());
+function isSkillListScope(value: unknown): value is SkillListScope {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  return entries.length > 0 && entries.every(([key, item]) => (
+    (key === "sessionId" && typeof item === "string" && item.length > 0 && item.length <= 128)
+    || (key === "projectId" && typeof item === "string" && item.length > 0 && item.length <= 256)
+  ));
+}
+handleIpc(IPC.SKILL_LIST, (_event, scope: unknown) => {
+  if (scope === undefined) return clientOrThrow().listSkills();
+  if (!isSkillListScope(scope)) throw new Error("Skill 参数无效。");
+  return clientOrThrow().listSkills(scope);
+});
 handleIpc(IPC.RESOURCE_STATUS, () => clientOrThrow().getResourceStatus());
 handleIpc(IPC.RESOURCE_RETRY, (_event, request: unknown) => {
   if (!isResourceRetryRequest(request)) throw new Error("资源参数无效。");
@@ -2437,8 +2450,10 @@ function skillId(value: unknown): string {
   }
   return value;
 }
-handleIpc(IPC.SKILL_DETAIL, (_event, id: unknown) =>
-  clientOrThrow().readSkillDetail(skillId(id)));
+handleIpc(IPC.SKILL_DETAIL, (_event, id: unknown, scope: unknown) => {
+  if (scope !== undefined && !isSkillListScope(scope)) throw new Error("Skill 参数无效。");
+  return clientOrThrow().readSkillDetail(skillId(id), scope);
+});
 handleIpc(IPC.SKILL_SET_ENABLED, (_event, id: unknown, enabled: unknown) => {
   if (typeof enabled !== "boolean") throw new Error("技能状态无效。");
   return clientOrThrow().setSkillEnabled(skillId(id), enabled);

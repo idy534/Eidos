@@ -122,6 +122,35 @@ describe("InputPicker behavior", () => {
     expect(api.pickInputPaths).toHaveBeenCalledWith(true);
   });
 
+  it("lists the current project's skills, and a draft's through its project", async () => {
+    const api = setupRuntime({
+      listSkills: vi.fn().mockResolvedValue({
+        skills: [{
+          qualifiedId: "project:deploy",
+          name: "deploy",
+          description: "Deploy",
+          sourceKind: "project",
+          pluginId: "eidos-project",
+          available: true,
+          enabled: true,
+        }],
+      }),
+    });
+    const picker = (sessionId: string) => (
+      <InputContextProvider sessionId={sessionId} workspaceRoot="/workspace" projectId="project-1" ready onAdd={vi.fn()} onSettings={vi.fn()}>
+        <InputPicker {...pickerProps} mode="all" />
+      </InputContextProvider>
+    );
+
+    const view = render(picker("session-1"));
+
+    expect(await screen.findByRole("option", { name: /deploy.*skill · 项目/ })).toBeInTheDocument();
+    expect(api.listSkills).toHaveBeenLastCalledWith({ sessionId: "session-1" });
+
+    view.rerender(picker("draft-1"));
+    await waitFor(() => expect(api.listSkills).toHaveBeenLastCalledWith({ projectId: "project-1" }));
+  });
+
   it("hides unavailable skill, plugin, mcp, and agent candidates", async () => {
     setupRuntime({
       listSkills: vi.fn().mockResolvedValue({
