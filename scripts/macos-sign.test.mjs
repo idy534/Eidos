@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -34,6 +35,12 @@ test("mac sign wrapper refreshes manifest after nested children and preserves op
     await mkdir(path.dirname(pythonStdlib), { recursive: true });
     await writeFile(pythonStdlib, "import posix\n", "utf8");
     await writeExecutable(rg, "rg\n");
+    const rgManifest = path.join(runtime, "app", "eidos_runtime", "resources", "bin", "ripgrep", "manifest.json");
+    await writeFile(
+      rgManifest,
+      JSON.stringify({ version: "14.1.1", artifacts: { "darwin-arm64": { path: "darwin-arm64/rg", sha256: "0".repeat(64) } } }, null, 2) + "\n",
+      "utf8",
+    );
     await writeFile(
       path.join(runtime, "runtime.json"),
       JSON.stringify({
@@ -81,6 +88,7 @@ test("mac sign wrapper refreshes manifest after nested children and preserves op
       const childOptions = options.optionsForFile(child);
       assert.equal(childOptions.entitlements, `${child}.plist`);
       await writeFile(node, "child-after-sign\n", "utf8");
+      await writeFile(rg, "rg-after-sign\n", "utf8");
       const appOptions = options.optionsForFile(app);
       assert.equal(appOptions.entitlements, `${app}.plist`);
       return "signed";
@@ -101,7 +109,15 @@ test("mac sign wrapper refreshes manifest after nested children and preserves op
     assert.equal(manifest.preservedMetadata.signingProfile, "distribution");
     assert.equal(manifest.pythonPath.length, 1);
     assert.notEqual(manifest.executables[0].sha256, "");
-    assert.equal(manifest.files.length, 7);
+    const signedRg = createHash("sha256").update("rg-after-sign\n").digest("hex");
+    const rgPinned = JSON.parse(await readFile(rgManifest, "utf8"));
+    assert.equal(rgPinned.artifacts["darwin-arm64"].sha256, signedRg);
+    assert.equal(manifest.executables[1].sha256, signedRg);
+    assert.equal(
+      manifest.files.find((file) => file.path.endsWith("ripgrep/manifest.json"))?.sha256,
+      createHash("sha256").update(await readFile(rgManifest)).digest("hex"),
+    );
+    assert.equal(manifest.files.length, 8);
     assert.notEqual(manifest.files[0].sha256, "");
   } finally {
     await rm(app, { recursive: true, force: true });
