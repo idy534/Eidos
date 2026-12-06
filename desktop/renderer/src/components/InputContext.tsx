@@ -7,7 +7,7 @@ import { isInlineReference, isShelfReference, parseInlineSegments } from "../../
 import { formatDegradationNotice, type QueryClipboardPayload } from "../../../shared/query-clipboard.js";
 import { readSelectionAnchorFromDocument } from "../excerpt-dom.js";
 import { resolvePastedQueryReferences } from "../query-clipboard.js";
-import type { McpServerRecord } from "../contracts.js";
+import type { McpServerRecord, SkillListScope } from "../contracts.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
 import { ExcerptReferenceStrip, SentExcerptCards } from "./ExcerptAnnotations.js";
 import { ImageLightbox } from "./ImageLightbox.js";
@@ -75,6 +75,12 @@ interface InputContextValue {
   registerEditor?: ((bridge: InputEditorSelectionBridge) => () => void) | undefined;
 }
 const Context = createContext<InputContextValue | null>(null);
+
+/** Where project Skills come from: the Session, or for a draft its Project. */
+export function skillListScope(sessionId: string | undefined, projectId: string | undefined): SkillListScope {
+  if (sessionId && !sessionId.startsWith("draft-")) return { sessionId };
+  return projectId ? { projectId } : {};
+}
 const PASTED_IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|tiff?|bmp)$/i;
 export const useInputContext = () => useContext(Context);
 
@@ -203,10 +209,10 @@ export function InputContextProvider({
   }, [sessionId, ready, commitReference]);
 
   const add = useCallback((request: InputPrepareRequest, range?: { start: number; end: number }) => work(
-    () => window.eidosRuntime.prepareInput({ ...request, ...(sessionId && !sessionId.startsWith("draft-") ? { sessionId } : {}) }),
+    () => window.eidosRuntime.prepareInput({ ...request, ...skillListScope(sessionId, projectId) }),
     true,
     range,
-  ), [work, sessionId]);
+  ), [work, sessionId, projectId]);
 
   useEffect(() => {
     if (!actionsRef) return;
@@ -467,7 +473,7 @@ export function InputContextProvider({
     }
     setCounts((previous) => ({ ...previous, [owner]: (previous[owner] ?? 0) + 1 }));
     try {
-      const resolved = await resolvePastedQueryReferences(payload, { exemptReferenceIds });
+      const resolved = await resolvePastedQueryReferences(payload, { exemptReferenceIds, skillScope: skillListScope(sessionId, projectId) });
       if (owner !== sessionIdRef.current || generation !== pasteGenerationRef.current) return;
       let effectiveRange = initialRange;
       if (pasteApplyCountRef.current !== startApplyCount && lastPasteCaretRef.current !== null) {
@@ -479,7 +485,7 @@ export function InputContextProvider({
     } finally {
       setCounts((previous) => ({ ...previous, [owner]: Math.max(0, (previous[owner] ?? 1) - 1) }));
     }
-  }, [sessionId, ready, applyResolvedQuery]);
+  }, [sessionId, projectId, ready, applyResolvedQuery]);
 
   return <Context.Provider value={sessionId ? {
     sessionId, workspaceRoot: workspaceRoot ?? "", workspaceRoots: workspaceRoots ?? (workspaceRoot ? [workspaceRoot] : []), workspaceRevision, projectId, busy: Boolean(counts[sessionId]), error: errors[sessionId], notice: notices[sessionId], clearError, clearNotice, add, addExcerpt, updateExcerptComment, ensureExcerptPreview, excerptPreviews, currentReferences: currentReferences ?? [], activeCommentReferenceId, setActiveCommentReferenceId, inspectedReferenceId, setInspectedReferenceId, hoveredReferenceId, setHoveredReferenceId, recalledReference, setRecalledReference, paths, pastePaths,
@@ -617,6 +623,7 @@ export function useReferenceActivation() {
               contentHash: preview.reference.sha256 || "",
             }}
             readOnly
+            scope={skillListScope(context?.sessionId, context?.projectId)}
             onClose={() => setPreview(undefined)}
           />
         ) : (

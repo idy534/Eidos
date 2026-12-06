@@ -29,7 +29,7 @@ def setup(tmp_path: Path):
     store.initialize()
     session = store.create_session(str(workspace))
     extensions = SimpleNamespace(
-        list_skills=lambda: SimpleNamespace(skills=()),
+        list_skills=lambda _workspace=None: SimpleNamespace(skills=()),
         list_plugins=lambda: SimpleNamespace(plugins=()),
         list_mcp_servers=lambda: SimpleNamespace(servers=()),
     )

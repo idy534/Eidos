@@ -25,7 +25,7 @@ class ManagedSkill(EidosFrozenStrictModel):
     plugin_version: str
     plugin_hash: str
     content_hash: str
-    source_kind: Literal["system", "user", "plugin"]
+    source_kind: Literal["system", "user", "plugin", "project"]
     enabled: bool
     available: bool
     icon: str | None = None

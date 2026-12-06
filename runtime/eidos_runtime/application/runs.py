@@ -165,9 +165,9 @@ class RunStartEnvironmentPort(Protocol):
 
     def discard_model_config(self, run_id: str) -> None: ...
 
-    def extension_snapshot(self) -> dict[str, object]: ...
+    def extension_snapshot(self, workspace: Path | None = None) -> dict[str, object]: ...
 
-    def validate_input_selections(self, snapshots: list[InputSnapshot]) -> None: ...
+    def validate_input_selections(self, snapshots: list[InputSnapshot], session_id: str | None = None) -> None: ...
 
     def schedule_title_generation(
         self, session_id: str, user_input: str, model_id: str, run_id: str
@@ -370,10 +370,6 @@ class RunApplication:
             except (ValueError, OSError) as error:
                 raise ApplicationError("INVALID_STATE", str(error)) from error
         try:
-            extension_snapshot = environment.extension_snapshot()
-        except (SkillReadError, PluginImportError, OSError) as error:
-            raise ApplicationError("SKILL_CATALOG_UNAVAILABLE") from error
-        try:
             workspace = self._admit_session_workspace(
                 request.session_id, touch_last_used=False
             )
@@ -391,6 +387,14 @@ class RunApplication:
             raise ApplicationError("WORKSPACE_BOUNDARY_VIOLATION", str(error)) from error
         except StorageError as error:
             raise ApplicationError("INVALID_STATE", str(error)) from error
+        try:
+            # Project Skills come from the workspace this Run works in, a
+            # worktree included; a projectless Session has none.
+            extension_snapshot = environment.extension_snapshot(
+                None if store.session_is_projectless(request.session_id) else workspace.path
+            )
+        except (SkillReadError, PluginImportError, OSError) as error:
+            raise ApplicationError("SKILL_CATALOG_UNAVAILABLE") from error
         from eidos_runtime.extensions.hook_sources import HookSourceCatalog
         configured_hooks = HookSourceCatalog(store).bindings(workspace.path)
         if configured_hooks:
@@ -443,7 +447,9 @@ class RunApplication:
             except ValueError as error:
                 raise ApplicationError("INVALID_STATE", str(error)) from error
         if input_snapshots:
-            environment.validate_input_selections([value for value in input_snapshots if value.reference.kind != "agent"])
+            environment.validate_input_selections(
+                [value for value in input_snapshots if value.reference.kind != "agent"], request.session_id,
+            )
 
         try:
             with self._session_lifecycle.hold(request.session_id):

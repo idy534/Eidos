@@ -50,12 +50,14 @@ _LOGGER = logging.getLogger('eidos.input')
 
 
 class InputContextApplication:
-    def __init__(self, store: SessionStore, extensions: ExtensionApplication, scan_text: Callable[[str], str], agents: AgentCatalog | None = None):
+    def __init__(self, store: SessionStore, extensions: ExtensionApplication, scan_text: Callable[[str], str], agents: AgentCatalog | None = None,
+                 skill_workspace: Callable[[str | None, str | None], Path | None] = lambda _session, _project: None):
         self.store = store
         self.repository = InputContextRepository(store.database)
         self.extensions = extensions
         self.scan_text = scan_text
         self.agents = agents or AgentCatalog(store.database.data_directory)
+        self.skill_workspace = skill_workspace
 
     def prepare(self, request: InputPrepareRequest) -> InputReferenceResponse:
         try:
@@ -198,7 +200,8 @@ class InputContextApplication:
                         + agent_definition.instructions)
                 raw = agent_definition.model_dump_json().encode()
             elif kind == 'skill':
-                selected = next((item for item in self.extensions.list_skills().skills if item.qualified_id == source and item.available and item.enabled), None)
+                workspace = self.skill_workspace(request.session_id, request.project_id)
+                selected = next((item for item in self.extensions.list_skills(workspace).skills if item.qualified_id == source and item.available and item.enabled), None)
                 if selected is None:
                     raise ValueError('skill_unavailable')
                 label, text = selected.name, selected.description
@@ -279,13 +282,14 @@ class InputContextApplication:
         if key != 'new-conversation' and self.store.read_session(key) is None:
             raise ApplicationError('RESOURCE_NOT_FOUND')
 
-    def validate_selections(self, snapshots: list[InputSnapshot]) -> None:
+    def validate_selections(self, snapshots: list[InputSnapshot], session_id: str | None = None) -> None:
+        """Recheck selected extensions; ``session_id`` locates project Skills."""
         for snapshot in snapshots:
             if snapshot.reference.status != 'selection':
                 continue
             current = self._prepare(InputPrepareRequest(
                 kind=snapshot.reference.kind, source=snapshot.selection_id or snapshot.reference.source,
-                pluginId=snapshot.plugin_id,
+                pluginId=snapshot.plugin_id, sessionId=session_id,
             ))
             if current.reference.sha256 != snapshot.reference.sha256:
                 raise ApplicationError('INVALID_STATE', '扩展已经变化，请移除引用后重新选择。')

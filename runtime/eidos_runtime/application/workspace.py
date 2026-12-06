@@ -218,6 +218,33 @@ class WorkspaceExplorerApplication:
         except (WorkspacePathError, DiscoveryScopeError) as error:
             raise ApplicationError(_workspace_error_code(error)) from error
 
+    def project_skill_workspace(
+        self, session_id: str | None, project_id: str | None = None,
+    ) -> Path | None:
+        """The workspace whose project Skills a Session's next Run reads.
+
+        A draft has no Session yet and reads its Project's root. Projectless
+        Sessions have no project Skills, and listing never fails on a
+        workspace that cannot be resolved: it only leaves them out.
+        """
+        projection = (
+            self._sessions.read_session_projection(session_id)
+            if session_id is not None and not session_id.startswith("draft-")
+            else None
+        )
+        try:
+            if projection is not None:
+                if projection.project is None:
+                    return None
+                return self._execution_identity(projection.session.id).path
+            if project_id:
+                return capture_directory_identity(
+                    self._worktree_manager.project(project_id).workspace_root
+                ).path
+        except (ApplicationError, WorktreeError, OSError, ValueError):
+            return None
+        return None
+
     def _execution_identity(
         self,
         session_id: str,

@@ -65,6 +65,7 @@ import type {
   PluginListResult,
   PluginRecord,
   SkillListResult,
+  SkillListScope,
   SkillMetadata,
   SkillDetail,
   SkillRemoval,
@@ -518,12 +519,12 @@ const api: EidosRuntimeAPI = {
     ipcRenderer.invoke(IPC.PLUGIN_ACTIVATE, pluginId, contentHash),
 
   // Skills
-  listSkills: (): Promise<SkillListResult> => ipcRenderer.invoke(IPC.SKILL_LIST),
+  listSkills: (scope?: SkillListScope): Promise<SkillListResult> => ipcRenderer.invoke(IPC.SKILL_LIST, scope),
   getResourceStatus: () => ipcRenderer.invoke(IPC.RESOURCE_STATUS),
   retryResource: (request: ResourceRetryRequest) => ipcRenderer.invoke(IPC.RESOURCE_RETRY, request),
   cleanupResources: () => ipcRenderer.invoke(IPC.RESOURCE_CLEANUP),
-  readSkillDetail: (qualifiedId: string): Promise<SkillDetail> =>
-    ipcRenderer.invoke(IPC.SKILL_DETAIL, qualifiedId),
+  readSkillDetail: (qualifiedId: string, scope?: SkillListScope): Promise<SkillDetail> =>
+    ipcRenderer.invoke(IPC.SKILL_DETAIL, qualifiedId, scope),
   setSkillEnabled: (qualifiedId: string, enabled: boolean): Promise<SkillMetadata> =>
     ipcRenderer.invoke(IPC.SKILL_SET_ENABLED, qualifiedId, enabled),
   removeSkill: (qualifiedId: string): Promise<SkillRemoval> =>

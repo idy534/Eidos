@@ -159,6 +159,7 @@ class InstructionResolver:
         *,
         rule_snapshot: RuleResolutionSnapshot | None = None,
         skill_catalog_context: RetainedContextSection | None = None,
+        project_skill_catalog_context: RetainedContextSection | None = None,
         selected_skill_context: tuple[RetainedContextSection, ...] = (),
         step_policy: StepPermissionPolicy | None = None,
         work_mode: str = "execute",
@@ -351,6 +352,22 @@ class InstructionResolver:
                 for rule in rule_snapshot.rules
                 if rule.content
             )
+        # Project Skills come from workspace files, like project rules, so
+        # they never join the developer catalog of installed Skills.
+        if project_skill_catalog_context is not None:
+            if (
+                project_skill_catalog_context.role != "user"
+                or project_skill_catalog_context.section_id != "project-skill-catalog"
+                or not project_skill_catalog_context.content
+            ):
+                raise ValueError("project skill catalog section is invalid")
+            layers.append(InstructionLayer.create(
+                id="project-skill-catalog",
+                authority=PROJECT_RULE_AUTHORITY,
+                role="user",
+                source=project_skill_catalog_context.source or "project-skill-catalog",
+                content=project_skill_catalog_context.content,
+            ))
         # Selected Skill guidance has its own source and scope.
         for section in sorted(
             selected_skill_context,

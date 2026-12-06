@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, Fragment } from "r
 import type { RefObject, SVGProps } from "react";
 import { createPortal } from "react-dom";
 import type { InputPrepareRequest } from "../../../shared/input-context.js";
-import { useInputContext } from "./InputContext.js";
+import type { SkillMetadata } from "../contracts.js";
+import { skillListScope, useInputContext } from "./InputContext.js";
 import { userFacingError } from "../session-state.js";
 import { pathBasename } from "../platform.js";
 import { Tooltip } from "./Tooltip.js";
@@ -154,15 +155,16 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
   useEffect(() => {
     let active = true;
     setLoading(true);
+    const skillScope = skillListScope(context?.sessionId, context?.projectId);
     if (mode === "commands") {
       setCatalog(commandCandidates);
-      void window.eidosRuntime.listSkills().then(
+      void window.eidosRuntime.listSkills(skillScope).then(
         (skills) => {
           if (!active) return;
           const rows: Candidate[] = [...commandCandidates];
           for (const value of skills.skills) {
             if (!value.available || !value.enabled) continue;
-            const source = value.sourceKind === "system" ? "系统" : value.sourceKind === "user" ? "个人" : value.pluginId || "插件";
+            const source = skillSourceLabel(value);
             rows.push({
               id: `skill:${value.qualifiedId}`, label: value.name, detail: `skill · ${source}`,
               request: { kind: "skill", source: value.qualifiedId },
@@ -180,7 +182,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       return () => { active = false; };
     }
     void Promise.allSettled([
-      window.eidosRuntime.listSkills(), window.eidosRuntime.listPlugins(),
+      window.eidosRuntime.listSkills(skillScope), window.eidosRuntime.listPlugins(),
       window.eidosRuntime.listMcpServers(), window.eidosRuntime.listSessions(),
       window.eidosRuntime.listAgentTypes?.() ?? Promise.resolve({ agents: [], error: null }),
     ]).then(([skills, plugins, mcp, sessions, agents]) => {
@@ -188,7 +190,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       const rows: Candidate[] = [];
       if (skills.status === "fulfilled") for (const value of skills.value.skills) {
         if (!value.available || !value.enabled) continue;
-        const source = value.sourceKind === "system" ? "系统" : value.sourceKind === "user" ? "个人" : value.pluginId || "插件";
+        const source = skillSourceLabel(value);
         rows.push({
           id: `skill:${value.qualifiedId}`, label: value.name, detail: `skill · ${source}`,
           request: { kind: "skill", source: value.qualifiedId },
@@ -233,7 +235,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       setCatalog(rows); setLoading(false);
     });
     return () => { active = false; };
-  }, [mode, context?.sessionId]);
+  }, [mode, context?.sessionId, context?.projectId]);
 
   const needle = query.toLocaleLowerCase();
   const cleanNeedle = (mode === "commands" && needle.startsWith("/")) ? needle.slice(1) : needle;
@@ -614,6 +616,15 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
     </div>,
     document.body,
   );
+}
+
+function skillSourceLabel(skill: SkillMetadata): string {
+  switch (skill.sourceKind) {
+    case "system": return "系统";
+    case "user": return "个人";
+    case "project": return "项目";
+    default: return skill.pluginId || "插件";
+  }
 }
 
 function renderItemIcon(candidate: Candidate) {

@@ -24,6 +24,7 @@ from eidos_runtime.model.config import CustomModelSettings, QoderModelSettings
 
 from pydantic import Field, JsonValue, StrictInt, StrictStr
 from pydantic import field_validator, model_validator
+from pydantic.alias_generators import to_camel
 
 from eidos_runtime.protocol.schemas import (
     ClosedModel,
@@ -644,7 +645,15 @@ class PluginActivateRequestDto(_OperationRequest):
     content_hash: StrictStr = Field(alias="contentHash", pattern=r"^[0-9a-f]{64}$")
 
 
-class SkillListRequestDto(MethodRequestDto):
+class _ProjectSkillScopeRequestDto(MethodRequestDto):
+    """With a Session, or a draft bound to a Project, adds its project Skills."""
+
+    model_config = {"alias_generator": to_camel}
+    session_id: StrictStr | None = Field(default=None, min_length=1, max_length=128)
+    project_id: StrictStr | None = Field(default=None, min_length=1, max_length=256)
+
+
+class SkillListRequestDto(_ProjectSkillScopeRequestDto):
     pass
 
 
@@ -657,7 +666,7 @@ class _SkillIdRequestDto(MethodRequestDto):
     qualified_id: StrictStr = Field(alias="qualifiedId", min_length=1)
 
 
-class SkillDetailRequestDto(_SkillIdRequestDto):
+class SkillDetailRequestDto(_SkillIdRequestDto, _ProjectSkillScopeRequestDto):
     pass
 
 
@@ -1318,7 +1327,7 @@ class PluginRemoveResponseDto(_PluginResponseDto):
 
 
 class ManagedSkillDto(MethodResultDto, SkillMetadataDto):
-    source_kind: Literal["user", "system", "plugin"] = Field(alias="sourceKind")
+    source_kind: Literal["user", "system", "plugin", "project"] = Field(alias="sourceKind")
     enabled: bool
     available: bool
     icon: StrictStr | None = None

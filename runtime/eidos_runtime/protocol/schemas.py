@@ -23,6 +23,7 @@ from pydantic import (
     StrictStr,
     model_validator,
 )
+from pydantic.alias_generators import to_camel
 
 from eidos_runtime.domain.input_reference import InputReference
 from eidos_runtime.domain.hooks import HookActivity, HookBinding, PluginCompatibility, PluginHookReview
@@ -166,6 +167,7 @@ class RunPluginSnapshotDto(ClosedModel):
 
 
 class RunExtensionSnapshotDto(ClosedModel):
+    model_config = {"alias_generator": to_camel}
     schema_version: Literal[1] = Field(alias="schemaVersion")
     extension_contract_version: Literal[1] = Field(alias="extensionContractVersion")
     plugins: list[RunPluginSnapshotDto]
@@ -178,6 +180,7 @@ class RunExtensionSnapshotDto(ClosedModel):
     # Internal restart metadata is accepted when mapping a stored Run, never
     # projected into Desktop responses or model context as an opaque payload.
     skill_catalog_snapshot_json: StrictStr | None = Field(default=None, alias="skillCatalogSnapshotJson", exclude=True)
+    skill_workspace_root: StrictStr | None = Field(default=None, exclude=True)
 
 
 class SkillMetadataDto(ClosedModel):

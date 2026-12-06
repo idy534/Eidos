@@ -69,7 +69,10 @@ MAX_SKILL_ARCHIVE_EXPANDED_BYTES = 256 * 1024 * 1024
 BUNDLED_SYSTEM_SKILLS = (
     Path(__file__).resolve().parents[1] / "resources" / "skills" / ".system"
 )
-SkillSourceKind = Literal["plugin", "user", "system"]
+SkillSourceKind = Literal["plugin", "user", "system", "project"]
+# Project Skills live in the Session workspace, next to its other Eidos files.
+PROJECT_SKILLS_PATH = (".eidos", "skills")
+PROJECT_SKILL_CATALOG_SECTION = "project-skill-catalog"
 logger = logging.getLogger(__name__)
 
 
@@ -396,23 +399,35 @@ class SkillCatalog:
     def render_catalog(
         self, snapshot: SkillCatalogSnapshot
     ) -> RetainedContextSection:
-        lines = [
-            "Available Skills for this turn. Each name is the qualifiedId for skill_read.",
-            "<available_skills>",
-        ]
-        for entry in snapshot.entries:
-            lines.extend((
-                f'  <skill name="{escape(entry.qualified_id, quote=True)}">',
-                f"    <description>{escape(entry.description)}</description>",
-                "  </skill>",
-            ))
-        lines.append("</available_skills>")
+        """Installed Skills, which the user chose to trust, as developer guidance."""
         return RetainedContextSection(
             section_id="skill-catalog",
             version=snapshot.catalog_hash,
             role="developer",
             source="skill-catalog",
-            content="\n".join(lines),
+            content=_render_skill_list(
+                "Available Skills for this turn. Each name is the qualifiedId for skill_read.",
+                tuple(entry for entry in snapshot.entries if entry.source_kind != "project"),
+            ),
+        )
+
+    def render_project_catalog(
+        self, snapshot: SkillCatalogSnapshot
+    ) -> RetainedContextSection | None:
+        """Workspace Skills carry the same user-level authority as project rules."""
+        entries = tuple(entry for entry in snapshot.entries if entry.source_kind == "project")
+        if not entries:
+            return None
+        return RetainedContextSection(
+            section_id=PROJECT_SKILL_CATALOG_SECTION,
+            version=snapshot.catalog_hash,
+            role="user",
+            source="/".join(PROJECT_SKILLS_PATH),
+            content=_render_skill_list(
+                "Project Skills from this workspace's .eidos/skills. "
+                "Each name is the qualifiedId for skill_read.",
+                entries,
+            ),
         )
 
     def select_explicit(
@@ -420,7 +435,15 @@ class SkillCatalog:
         snapshot: dict[str, object] | SkillCatalogSnapshot,
         turn_id: str,
         user_input: str,
+        *,
+        preferred: frozenset[str] = frozenset(),
     ) -> SelectedSkillSet:
+        """Select Skills named in the input.
+
+        A bare name shared by several Skills resolves to the one the user picked
+        from the reference list, then to the project Skill; otherwise it is
+        ambiguous.
+        """
         catalog = self.catalog(snapshot)
         selected: set[str] = set()
         qualified = {
@@ -446,9 +469,14 @@ class SkillCatalog:
                 key=lambda value: value.encode("utf-8"),
             )
             if len(matches) > 1:
-                raise SkillReadError("skill_reference_ambiguous")
-            if matches:
-                selected.add(matches[0])
+                # A workspace holds at most one Skill per name.
+                matches = (
+                    [value for value in matches if value in preferred]
+                    or [value for value in matches if value.startswith("project:")]
+                )
+                if not matches:
+                    raise SkillReadError("skill_reference_ambiguous")
+            selected.update(matches)
         return SelectedSkillSet(
             turn_id=turn_id,
             selected_qualified_ids=tuple(sorted(
@@ -483,12 +511,15 @@ class SkillCatalog:
             ))
         return tuple(sections)
 
-    def extension_snapshot(self) -> dict[str, object]:
+    def extension_snapshot(self, workspace: Path | None = None) -> dict[str, object]:
+        """Freeze the Run's extensions; ``workspace`` adds its project Skills."""
         snapshot = self.plugins.extension_snapshot()
         snapshot["excludedSkillIds"] = [
             state.qualified_id for state in self.plugins.store.skill_states()
             if not state.enabled or state.removed
         ]
+        if workspace is not None:
+            snapshot["skillWorkspaceRoot"] = str(workspace)
         entries = tuple(_catalog_entry(source) for source in self._sources(snapshot, hash_mode="cached"))
         snapshot["skillCatalogHash"] = _catalog_hash(entries)
         snapshot["skillCatalogIds"] = sorted(entry.qualified_id for entry in entries)
@@ -666,7 +697,7 @@ class SkillCatalog:
                         # A personal Skill directory is writable by its own scripts
                         # (caches, outputs). Its tree hash is recorded provenance; the
                         # instruction identity is the SKILL.md content hash below.
-                        entry.source_hash if entry.source_kind in {'plugin', 'user'} else None,
+                        entry.source_hash if entry.source_kind in {'plugin', 'user', 'project'} else None,
                         private=entry.source_kind == 'system', owned=entry.source_kind != 'system', source_kind=entry.source_kind,
                     )
                 data_directory = self.plugins.store.data_directory
@@ -725,6 +756,18 @@ class SkillCatalog:
         )
         if len(ordered) > MAX_SKILLS or len({value.qualified_id for value in ordered}) != len(ordered):
             raise SkillReadError("skill_catalog_invalid")
+        workspace = snapshot.get("skillWorkspaceRoot")
+        if isinstance(workspace, str):
+            # Project Skills take only the room installed Skills leave, so a
+            # repository cannot push the catalog over its limit.
+            installed = {value.qualified_id for value in ordered}
+            project = [
+                source for source in _project_sources(Path(workspace), hash_mode=hash_mode)
+                if source.qualified_id not in installed and source.qualified_id not in excluded
+            ][:MAX_SKILLS - len(ordered)]
+            ordered = sorted(
+                (*ordered, *project), key=lambda value: value.qualified_id.encode("utf-8"),
+            )
         return ordered
 
     def _manifest_for_snapshot(self, plugin: dict[str, object]):
@@ -1600,6 +1643,45 @@ def _directory_sources(
                 raise SkillReadError("skill_catalog_invalid") from None
             continue
     return sources
+
+
+def _render_skill_list(header: str, entries: tuple[SkillCatalogEntry, ...]) -> str:
+    lines = [header, "<available_skills>"]
+    for entry in entries:
+        lines.extend((
+            f'  <skill name="{escape(entry.qualified_id, quote=True)}">',
+            f"    <description>{escape(entry.description)}</description>",
+            "  </skill>",
+        ))
+    lines.append("</available_skills>")
+    return "\n".join(lines)
+
+
+def _project_sources(workspace: Path, *, hash_mode: TreeHashMode) -> list[_SkillSource]:
+    """Read ``<workspace>/.eidos/skills`` without following links out of it.
+
+    A missing or unusable directory only leaves the project Skills out; it
+    never blocks the Run's other Skills.
+    """
+    metadata_directory = workspace.joinpath(PROJECT_SKILLS_PATH[0])
+    try:
+        metadata = metadata_directory.lstat()
+    except OSError:
+        return []
+    if (
+        local_files.is_link(metadata)
+        or not stat.S_ISDIR(metadata.st_mode)
+        or not local_files.owned_by_user(metadata_directory, metadata)
+    ):
+        return []
+    try:
+        return _directory_sources(
+            workspace.joinpath(*PROJECT_SKILLS_PATH), "project", "eidos-project", "workspace",
+            source_kind="project",
+            hash_mode=hash_mode,
+        )
+    except SkillReadError:
+        return []
 
 
 def _catalog_entry(source: _SkillSource) -> SkillCatalogEntry:

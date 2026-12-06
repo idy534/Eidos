@@ -414,19 +414,19 @@ class ExtensionApplication:
             operation_id, "plugin/remove", request, plugin
         )
 
-    def list_skills(self) -> SkillList:
+    def list_skills(self, workspace: Path | None = None) -> SkillList:
         manager = SkillManagement(self._skill_catalog())
         try:
             with manager.store.lock:
-                return SkillList(skills=manager.list())
+                return SkillList(skills=manager.list(workspace))
         except (SkillReadError, PluginImportError, OSError) as error:
             raise ApplicationError("SKILL_CATALOG_UNAVAILABLE") from error
 
-    def skill_detail(self, *, qualified_id: str) -> SkillDetail:
+    def skill_detail(self, *, qualified_id: str, workspace: Path | None = None) -> SkillDetail:
         manager = SkillManagement(self._skill_catalog())
         try:
             with manager.store.lock:
-                return manager.detail(qualified_id)
+                return manager.detail(qualified_id, workspace)
         except (SkillReadError, PluginImportError, OSError) as error:
             raise ApplicationError("SKILL_UNAVAILABLE") from error
 

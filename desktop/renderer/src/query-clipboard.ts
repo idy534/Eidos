@@ -14,6 +14,7 @@ import {
   serializeQueryClipboardPayload,
   type QueryClipboardPayload,
 } from "../../shared/query-clipboard.js";
+import type { SkillListScope } from "./contracts.js";
 
 export interface ClipboardDataLike {
   getData(format: string): string;
@@ -363,7 +364,7 @@ async function sha256HexUtf8(value: string): Promise<string | undefined> {
 
 export async function resolvePastedQueryReferences(
   payload: QueryClipboardPayload,
-  options?: { exemptReferenceIds?: ReadonlySet<string> | undefined },
+  options?: { exemptReferenceIds?: ReadonlySet<string> | undefined; skillScope?: SkillListScope | undefined },
 ): Promise<{ text: string; references: InputReference[]; degradedCount: number }> {
   const exemptIds = options?.exemptReferenceIds;
   const toCheck = payload.references.filter((ref) => !exemptIds?.has(ref.id));
@@ -386,7 +387,7 @@ export async function resolvePastedQueryReferences(
         )
       : Promise.resolve(undefined),
     kinds.has("skill") && typeof api?.listSkills === "function"
-      ? api.listSkills().then(
+      ? api.listSkills(options?.skillScope).then(
           (value) => ({ ok: true as const, value }),
           () => ({ ok: false as const }),
         )
@@ -466,7 +467,7 @@ export async function resolvePastedQueryReferences(
         if (digest !== undefined) return digest === ref.sha256;
         if (typeof api?.prepareInput === "function") {
           try {
-            const prepared = await api.prepareInput({ kind: "skill", source: ref.source });
+            const prepared = await api.prepareInput({ kind: "skill", source: ref.source, ...options?.skillScope });
             return prepared.id === ref.id && prepared.sha256 === ref.sha256;
           } catch {
             return false;

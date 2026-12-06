@@ -738,7 +738,7 @@ export interface SkillRemoval {
 }
 
 export interface SkillMetadata {
-  sourceKind: "system" | "user" | "plugin";
+  sourceKind: "system" | "user" | "plugin" | "project";
   enabled: boolean;
   available: boolean;
   schemaVersion: 1;
@@ -754,6 +754,12 @@ export interface SkillMetadata {
 
 export interface SkillListResult {
   skills: SkillMetadata[];
+}
+
+/** A Session, or a draft's Project, whose `.eidos/skills` the list adds. */
+export interface SkillListScope {
+  sessionId?: string;
+  projectId?: string;
 }
 
 export interface McpServerRecord {

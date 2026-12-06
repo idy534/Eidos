@@ -22,6 +22,7 @@ from eidos_runtime.extensions.skill_access import (
     SkillAccessError,
 )
 from eidos_runtime.extensions.skills import (
+    PROJECT_SKILL_CATALOG_SECTION,
     RetainedContextSection,
     SkillCatalog,
     SkillCatalogSnapshot,
@@ -177,8 +178,10 @@ class RunResources:
                 events=self.events,
             )
             self._set_registry()
+            project_catalog = self.skills.render_project_catalog(self.skill_catalog_snapshot)
             self.retained_context = (
                 self.skills.render_catalog(self.skill_catalog_snapshot),
+                *((project_catalog,) if project_catalog is not None else ()),
             )
             self._select_skills(self.user_input, turn_id=self.run_id)
             self._refresh_skill_dependency_diagnostics()
@@ -422,13 +425,13 @@ class RunResources:
     def _select_skills(self, user_input: str, *, turn_id: str) -> None:
         if self.skills is None or self.skill_catalog_snapshot is None:
             raise RuntimeError("run resources are not started")
-        selected = self.skills.select_explicit(
-            self.skill_catalog_snapshot, turn_id, user_input
-        )
         explicit_ids = {
             value.selection_id for value in InputContextRepository(self.store.database).for_run(self.run_id)
             if value.reference.kind == "skill" and value.selection_id is not None
         }
+        selected = self.skills.select_explicit(
+            self.skill_catalog_snapshot, turn_id, user_input, preferred=frozenset(explicit_ids),
+        )
         if explicit_ids:
             available = {str(entry["qualifiedId"]) for entry in self.skills.catalog(self.skill_catalog_snapshot)}
             if not explicit_ids.issubset(available):
@@ -514,7 +517,7 @@ class RunResources:
         catalog_context = tuple(
             section
             for section in self.retained_context
-            if section.section_id == "skill-catalog"
+            if section.section_id in {"skill-catalog", PROJECT_SKILL_CATALOG_SECTION}
         )
         self.retained_context = (
             *catalog_context,

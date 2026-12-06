@@ -56,16 +56,20 @@ class SkillManagement:
         self.catalog = catalog
         self.store = catalog.plugins.store
 
-    def _sources(self, hash_mode: TreeHashMode = "full") -> list[_SkillSource]:
-        return self.catalog._sources(
-            self.catalog.plugins.extension_snapshot(include_disabled=True),
-            hash_mode=hash_mode,
-        )
+    def _sources(
+        self, hash_mode: TreeHashMode = "full", workspace: Path | None = None,
+    ) -> list[_SkillSource]:
+        snapshot = self.catalog.plugins.extension_snapshot(include_disabled=True)
+        if workspace is not None:
+            snapshot["skillWorkspaceRoot"] = str(workspace)
+        return self.catalog._sources(snapshot, hash_mode=hash_mode)
 
-    def _source(self, qualified_id: str, hash_mode: TreeHashMode = "full") -> _SkillSource:
+    def _source(
+        self, qualified_id: str, hash_mode: TreeHashMode = "full", workspace: Path | None = None,
+    ) -> _SkillSource:
         if any(s.qualified_id == qualified_id and s.removed for s in self.store.skill_states()):
             raise SkillReadError("skill_unavailable")
-        for source in self._sources(hash_mode):
+        for source in self._sources(hash_mode, workspace):
             if source.qualified_id == qualified_id:
                 return source
         raise SkillReadError("skill_unavailable")
@@ -97,7 +101,12 @@ class SkillManagement:
                 ),
             ))
 
-    def list(self) -> tuple[ManagedSkill, ...]:
+    def list(self, workspace: Path | None = None) -> tuple[ManagedSkill, ...]:
+        """Installed Skills, plus the project Skills of ``workspace``.
+
+        Project Skills are files in the workspace: they are always enabled and
+        settings neither disable nor remove them.
+        """
         self.cleanup()
         states = {state.qualified_id: state for state in self.store.skill_states()}
         enabled_plugins = {
@@ -105,7 +114,7 @@ class SkillManagement:
             if plugin["enabled"]
         }
         result = []
-        for source in self._sources("cached"):
+        for source in self._sources("cached", workspace):
             state = states.get(source.qualified_id)
             if state and state.removed:
                 continue
@@ -121,8 +130,8 @@ class SkillManagement:
             ))
         return tuple(result)
 
-    def detail(self, qualified_id: str) -> SkillDetail:
-        source = self._source(qualified_id, "none")
+    def detail(self, qualified_id: str, workspace: Path | None = None) -> SkillDetail:
+        source = self._source(qualified_id, "none", workspace)
         content = _scan(_read_text(source.root / "SKILL.md", MAX_SKILL_BYTES))
         # Use the already validated frontmatter delimiter, preserving the raw file for copying.
         lines = content.splitlines(keepends=True)

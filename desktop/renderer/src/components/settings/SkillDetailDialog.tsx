@@ -1,7 +1,7 @@
 import { revealFileLabel } from "../../platform.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { SkillDetail, SkillMetadata, SkillRemoval } from "../../contracts.js";
+import type { SkillDetail, SkillListScope, SkillMetadata, SkillRemoval } from "../../contracts.js";
 import { userFacingError } from "../../session-state.js";
 import { ArtifactProvider } from "../ArtifactContext.js";
 import { Button } from "../Button.js";
@@ -40,7 +40,7 @@ export interface SkillDetailDialogProps {
     qualifiedId: string;
     name: string;
     description?: string | undefined;
-    sourceKind?: "system" | "user" | "plugin" | undefined;
+    sourceKind?: SkillMetadata["sourceKind"] | undefined;
     enabled?: boolean | undefined;
     available?: boolean | undefined;
     icon?: string | null | undefined;
@@ -54,6 +54,8 @@ export interface SkillDetailDialogProps {
   onClose: () => void;
   getFallbackFocus?: (() => HTMLElement | null) | undefined;
   readOnly?: boolean | undefined;
+  /** Session or draft Project whose project Skills the dialog can show. */
+  scope?: SkillListScope | undefined;
 }
 
 export function extractFrontmatterDescription(content?: string): string | undefined {
@@ -108,6 +110,7 @@ export function SkillDetailDialog({
   onClose,
   getFallbackFocus = () => null,
   readOnly = false,
+  scope,
 }: SkillDetailDialogProps) {
   const [detail, setDetail] = useState<SkillDetail>();
   const [matchedMetadata, setMatchedMetadata] = useState<SkillMetadata>();
@@ -138,7 +141,7 @@ export function SkillDetailDialog({
     if (!id) return;
     if (typeof window !== "undefined" && window.eidosRuntime?.listSkills) {
       let active = true;
-      void window.eidosRuntime.listSkills().then(
+      void (scope ? window.eidosRuntime.listSkills(scope) : window.eidosRuntime.listSkills()).then(
         (result) => {
           if (!active) return;
           const match = result?.skills?.find(
@@ -157,7 +160,7 @@ export function SkillDetailDialog({
         active = false;
       };
     }
-  }, [id, skill?.icon]);
+  }, [id, skill?.icon, scope?.sessionId, scope?.projectId]);
 
   useEffect(() => {
     setDetail(undefined);
@@ -168,13 +171,15 @@ export function SkillDetailDialog({
     if (!targetId) return;
     let active = true;
     if (typeof window !== "undefined" && window.eidosRuntime?.readSkillDetail) {
-      void window.eidosRuntime.readSkillDetail(targetId).then(
+      void (scope
+        ? window.eidosRuntime.readSkillDetail(targetId, scope)
+        : window.eidosRuntime.readSkillDetail(targetId)).then(
         (result) => { if (active) setDetail(result); },
         (cause: unknown) => { if (active) setLoadError(userFacingError(cause)); },
       );
     }
     return () => { active = false; };
-  }, [effectiveId, id, reload]);
+  }, [effectiveId, id, reload, scope?.sessionId, scope?.projectId]);
 
   useEffect(() => {
     if (!id) return;

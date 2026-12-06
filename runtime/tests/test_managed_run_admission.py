@@ -69,7 +69,7 @@ class _Environment:
     def discard_model_config(self, _run_id: str) -> None:
         pass
 
-    def extension_snapshot(self) -> dict[str, object]:
+    def extension_snapshot(self, _workspace: object = None) -> dict[str, object]:
         return {
             "schemaVersion": 1,
             "extensionContractVersion": 1,
