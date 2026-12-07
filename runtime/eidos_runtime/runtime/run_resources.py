@@ -4,13 +4,13 @@ from eidos_runtime.persistence.input_context import InputContextRepository
 from eidos_runtime.extensions.skills import SelectedSkillSet
 
 import hashlib
+import sys
 from typing import TYPE_CHECKING
 
 from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.extensions.browser_plugin import BROWSER_PLUGIN_ID, BROWSER_SERVER_ID, BrowserLaunch
 from eidos_runtime.infrastructure.browser_host import BrowserHost
 from eidos_runtime.runtime.browser_launch import resolve_browser_launch
-from eidos_runtime.extensions.mcp import McpManager
 from eidos_runtime.extensions.plugins import PluginCatalog
 from eidos_runtime.extensions.skill_dependencies import (
     SkillMcpDependencyDiagnostic,
@@ -38,6 +38,7 @@ from eidos_runtime.runtime.runtime_dependencies import (
     RuntimeDependencyCoordinator,
 )
 if TYPE_CHECKING:
+    from eidos_runtime.extensions.mcp import McpManager
     from eidos_runtime.runtime.hooks import HookService
 from eidos_runtime.runtime.shell_process_manager import ShellProcessManager
 from eidos_runtime.tools.registry import ToolRegistry, ToolRegistryEntry
@@ -66,6 +67,33 @@ def _is_bundled_browser_tool(entry: ToolRegistryEntry) -> bool:
         entry.provenance.plugin_id == BROWSER_PLUGIN_ID
         and entry.provenance.server_id == BROWSER_SERVER_ID
     )
+
+
+def __getattr__(name: str) -> object:
+    if name == "McpManager":
+        from eidos_runtime.extensions.mcp import McpManager
+
+        return McpManager
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+class _InactiveMcpManager:
+    """No-op MCP manager used when a Run has no authorized MCP servers."""
+
+    def __init__(self) -> None:
+        self.connections: list[object] = []
+
+    def start(self) -> tuple[ToolRegistryEntry, ...]:
+        return ()
+
+    def hook_tool_name(self, server_id: str, tool_name: str) -> str | None:
+        return None
+
+    def refresh_if_changed(self) -> tuple[ToolRegistryEntry, ...] | None:
+        return None
+
+    def close(self) -> bool:
+        return True
 
 
 class RunResourceError(RuntimeError):
@@ -113,7 +141,7 @@ class RunResources:
         )
         self.tool_executor: ToolExecutor | None = None
         self.skills: SkillCatalog | None = None
-        self.mcp: McpManager | None = None
+        self.mcp: McpManager | _InactiveMcpManager | None = None
         self.registry: ToolRegistry | None = None
         self.dispatcher: ToolDispatcher | None = None
         self.retained_context: tuple[RetainedContextSection, ...] = ()
@@ -148,18 +176,33 @@ class RunResources:
 
             check_workspace()
             self.skills = SkillCatalog(PluginCatalog(self.store))
-            self.mcp = McpManager(
-                self.skills.plugins,
-                self.extension_snapshot,
-                workspace.path,
-                additional_workspace_roots=tuple(root.path for root in workspace.additional_roots),
-                workspace_check=check_workspace,
-                async_kernel=self.async_kernel,
-                sandbox=self.mcp_sandbox and not self.tool_executor.full_access,
-                resource_registry=self.resources,
-                browser_launch=self._browser_launch,
-            )
-            self._external_entries = self.mcp.start()
+            mcp_manager_cls = globals().get("McpManager")
+            if (
+                mcp_manager_cls is not None
+                or "eidos_runtime.extensions.mcp" in sys.modules
+                or any(
+                    server["available"]
+                    for server in self.skills.plugins.list_mcp_servers()
+                )
+            ):
+                if mcp_manager_cls is None:
+                    from eidos_runtime.extensions.mcp import McpManager as mcp_manager_cls
+
+                self.mcp = mcp_manager_cls(
+                    self.skills.plugins,
+                    self.extension_snapshot,
+                    workspace.path,
+                    additional_workspace_roots=tuple(root.path for root in workspace.additional_roots),
+                    workspace_check=check_workspace,
+                    async_kernel=self.async_kernel,
+                    sandbox=self.mcp_sandbox and not self.tool_executor.full_access,
+                    resource_registry=self.resources,
+                    browser_launch=self._browser_launch,
+                )
+                self._external_entries = self.mcp.start()
+            else:
+                self.mcp = _InactiveMcpManager()
+                self._external_entries = ()
             self.skill_catalog_snapshot = self.skills.catalog_snapshot(
                 self.extension_snapshot
             )

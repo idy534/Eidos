@@ -724,6 +724,25 @@ class RuntimeDependencyCoordinator:
     def _validate_inventory_paths(self, paths: Iterable[str], bundle_root: Path) -> None:
         from eidos_runtime.infrastructure.managed_resource_catalog import ManagedResourceCatalog
         roots = self._catalog.trusted_roots if isinstance(self._catalog, ManagedResourceCatalog) else (bundle_root,)
+        if local_files.WINDOWS and all(root.is_absolute() for root in roots):
+            root_prefixes = tuple(_windows_root_prefix(root) for root in roots)
+            forbidden_prefixes = tuple(
+                _windows_root_prefix(forbidden) for forbidden in self._forbidden_roots
+            )
+            for value in paths:
+                if _windows_fast_inventory_path_allowed(value, root_prefixes, forbidden_prefixes):
+                    continue
+                path = Path(value)
+                if (
+                    not path.is_absolute()
+                    or ".." in path.parts
+                    or not any(_contained(path, root) for root in roots)
+                    or any(_contained(path, forbidden) for forbidden in self._forbidden_roots)
+                ):
+                    raise RuntimeDependencyPathError(
+                        "runtime_path_outside_bundle", "declared inventory path is outside the runtime bundle",
+                    )
+            return
         for value in paths:
             path = Path(value)
             if (
@@ -960,6 +979,37 @@ def _contained(path: Path, root: Path) -> bool:
     try:
         path.relative_to(root)
     except ValueError:
+        return False
+    return True
+
+
+def _windows_root_prefix(root: Path) -> tuple[str, str]:
+    exact = str(root).replace("/", "\\").lower()
+    if exact.endswith("\\"):
+        return exact, exact
+    return exact, f"{exact}\\"
+
+
+def _windows_fast_inventory_path_allowed(
+    value: str,
+    root_prefixes: tuple[tuple[str, str], ...],
+    forbidden_prefixes: tuple[tuple[str, str], ...],
+) -> bool:
+    if (
+        not value
+        or "/" in value
+        or ".." in value
+        or "\x00" in value
+        or "\\\\" in value[2:]
+        or "\\.\\" in value
+        or value.endswith("\\.")
+        or value.endswith("\\")
+    ):
+        return False
+    lowered = value.lower()
+    if not any(lowered == exact or lowered.startswith(with_sep) for exact, with_sep in root_prefixes):
+        return False
+    if any(lowered == exact or lowered.startswith(with_sep) for exact, with_sep in forbidden_prefixes):
         return False
     return True
 

@@ -9,20 +9,25 @@ from threading import Event, Lock
 import json
 import time
 import uuid
-from typing import cast
+from typing import Any, cast
 
 from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.application.extensions import McpServerRecord
 from eidos_runtime.db.database import canonical_hash, now_ms
 from eidos_runtime.domain.browser import browser_tool_class
 from eidos_runtime.extensions.browser_plugin import BROWSER_PERMISSION_PROFILE, BrowserLaunch, is_bundled_browser_server
-from eidos_runtime.extensions.mcp import McpConnection, McpUnavailable, _tool_entry
 from eidos_runtime.infrastructure.browser_runtime import BrowserRuntimeUnavailable
 from eidos_runtime.extensions.contracts import McpServerConfigV1
 from eidos_runtime.extensions.plugins import MANUAL_MCP_PLUGIN_ID, PluginCatalog
 from eidos_runtime.models.mcp_details import McpToolDetail, McpToolsRequest, McpToolsResponse
 from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel
 from eidos_runtime.runtime.resource_registry import ResourceRegistry
+
+
+def McpConnection(*args: Any, **kwargs: Any) -> Any:
+    from eidos_runtime.extensions.mcp import McpConnection as _McpConnection
+
+    return _McpConnection(*args, **kwargs)
 
 
 @dataclass(frozen=True)
@@ -68,6 +73,8 @@ class McpDetails:
         else:
             if cancel.is_set():
                 raise ApplicationError("RUNTIME_DRAINING")
+            from eidos_runtime.extensions.mcp import McpUnavailable
+
             try:
                 catalog = self._discover(plugins, server, identity, cancel)
             except McpUnavailable as error:
@@ -106,6 +113,8 @@ class McpDetails:
 
     def _discover(self, plugins: PluginCatalog, server: McpServerRecord,
                   identity: str, cancel: Event) -> _Catalog:
+        from eidos_runtime.extensions.mcp import McpUnavailable, _tool_entry
+
         plugin_id, server_id = server.plugin_id, server.server_id
         env: dict[str, str] = {}
         if plugin_id == MANUAL_MCP_PLUGIN_ID:

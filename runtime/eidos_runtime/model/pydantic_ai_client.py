@@ -14,7 +14,7 @@ import logging
 import re
 import threading
 import time
-from typing import Any, Callable, Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from anthropic import (
@@ -61,7 +61,7 @@ from eidos_runtime.model.client import (
     FunctionToolDefinition,
     MAX_TOOL_CALL_ID_BYTES as MODEL_TOOL_CALL_ID_BYTES,
     MAX_TOOL_NAME_BYTES as MODEL_TOOL_NAME_BYTES,
-    ModelClient,
+    ModelClientLease as ModelClientLease,
     ModelContextItem,
     ModelProfileSnapshot,
     ModelReasoningSelection,
@@ -92,11 +92,6 @@ from eidos_runtime.model.retry_transport import (
 )
 from eidos_runtime.model.request_scope import run_model_request
 from eidos_runtime.model.retry import retry_after_seconds
-from eidos_runtime.runtime.resource_registry import (
-    ResourceRegistry,
-    RuntimeResource,
-    RuntimeResourceKind,
-)
 from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel
 from eidos_runtime.runtime.fault_injection import hit_fault
 from eidos_runtime.runtime.protocol_diagnostics import undeclared_tool_feedback
@@ -536,48 +531,6 @@ class _RawThinkingForwarder:
     def emit(parts: list[tuple[str, str]], final: bool = False) -> None:
         for part_id, text in parts:
             emit_reasoning_summary(part_id, text, final=final, raw=True)
-
-
-class ModelClientLease:
-    def __init__(
-        self,
-        client: ModelClient,
-        release: Callable[[], None] | None = None,
-        *,
-        resource_registry: ResourceRegistry | None = None,
-        owner_id: str = "model",
-    ) -> None:
-        self.client = client
-        self._release = release
-        self._lock = threading.Lock()
-        self._closed = False
-        self._resource: RuntimeResource | None = (
-            resource_registry.register(
-                RuntimeResourceKind.MODEL_LEASE,
-                owner_id=owner_id,
-            )
-            if resource_registry is not None
-            else None
-        )
-        if self._resource is not None:
-            self._resource.start()
-
-    @property
-    def closed(self) -> bool:
-        with self._lock:
-            return self._closed
-
-    def close(self) -> None:
-        with self._lock:
-            if self._closed:
-                return
-            self._closed = True
-            release = self._release
-            self._release = None
-        if release is not None:
-            release()
-        if self._resource is not None:
-            self._resource.close()
 
 
 async def _close_provider_client(provider_client: Any) -> None:

@@ -23,8 +23,7 @@ from eidos_runtime.db.storage import (
     SessionStore,
     StorageError,
 )
-from eidos_runtime.model.client import ModelClient
-from eidos_runtime.model.pydantic_ai_client import ModelClientLease
+from eidos_runtime.model.client import ModelClient, ModelClientLease
 from eidos_runtime.runtime.approval import ApprovalDecision
 from eidos_runtime.runtime.async_kernel import (
     AsyncKernelClosedError,

@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import threading
-from typing import Annotated, Callable, Literal, Protocol, Sequence
+from typing import TYPE_CHECKING, Annotated, Callable, Literal, Protocol, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from eidos_runtime.file_limits import MAX_PATCH_BYTES
 from eidos_runtime.model.response_phase import AssistantMessagePhase, ResponsePhaseSource
 from eidos_runtime.model.replay import ModelReasoningPart
+
+if TYPE_CHECKING:
+    from eidos_runtime.runtime.resource_registry import ResourceRegistry, RuntimeResource
 
 
 MAX_FUNCTION_ARGUMENT_BYTES = 64 * 1024
@@ -278,3 +281,45 @@ class ScriptedModel:
         if response.text:
             on_text_delta(response.text)
         return response
+
+
+class ModelClientLease:
+    def __init__(
+        self,
+        client: ModelClient,
+        release: Callable[[], None] | None = None,
+        *,
+        resource_registry: ResourceRegistry | None = None,
+        owner_id: str = "model",
+    ) -> None:
+        self.client = client
+        self._release = release
+        self._lock = threading.Lock()
+        self._closed = False
+        if resource_registry is not None:
+            from eidos_runtime.runtime.resource_registry import RuntimeResourceKind
+
+            self._resource: RuntimeResource | None = resource_registry.register(
+                RuntimeResourceKind.MODEL_LEASE,
+                owner_id=owner_id,
+            )
+            self._resource.start()
+        else:
+            self._resource = None
+
+    @property
+    def closed(self) -> bool:
+        with self._lock:
+            return self._closed
+
+    def close(self) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._closed = True
+            release = self._release
+            self._release = None
+        if release is not None:
+            release()
+        if self._resource is not None:
+            self._resource.close()

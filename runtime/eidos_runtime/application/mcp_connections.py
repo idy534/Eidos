@@ -12,16 +12,9 @@ import uuid
 
 import anyio
 import httpx2
-from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.db.database import canonical_hash, now_ms
-from eidos_runtime.infrastructure.mcp_auth import (
-    Credentials, McpAuthError, OAuthStorage, client_kwargs, github_device_login,
-    oauth_callback, oauth_provider, refresh_github, verify_remote,
-    refresh_oauth,
-    credential_refresh_lock,
-)
 from eidos_runtime.infrastructure.secret_files import SecretFiles
 from eidos_runtime.models.mcp_connections import McpConnectionRequest, McpConnectionState, RemoteMcpAuth, StoredMcpConnection
 from eidos_runtime.persistence.mcp_connections import McpConnectionRepository
@@ -30,6 +23,13 @@ from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel, RuntimeAsyncT
 if TYPE_CHECKING:
     from eidos_runtime.extensions.contracts import McpServerConfigV1
     from eidos_runtime.extensions.plugins import PluginCatalog
+    from eidos_runtime.infrastructure.mcp_auth import Credentials
+
+
+async def refresh_oauth(credentials: Credentials) -> Credentials:
+    from eidos_runtime.infrastructure.mcp_auth import refresh_oauth as _refresh_oauth
+
+    return await _refresh_oauth(credentials)
 
 
 class _Bearer(httpx2.Auth):
@@ -152,6 +152,12 @@ class McpConnections:
         token: str | None,
         client_id: str | None = None,
     ) -> None:
+        from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+        from eidos_runtime.infrastructure.mcp_auth import (
+            Credentials, McpAuthError, OAuthStorage, github_device_login,
+            oauth_callback, oauth_provider, verify_remote,
+        )
+
         auth = config.auth or RemoteMcpAuth()
         credentials = Credentials(token=OAuthToken(access_token=token)) if token else Credentials()
 
@@ -208,6 +214,8 @@ class McpConnections:
                 self.secrets.prune(self.repository.retained)
 
     def _assert_current(self, record: StoredMcpConnection) -> StoredMcpConnection:
+        from eidos_runtime.infrastructure.mcp_auth import McpAuthError
+
         current = self.repository.get(record.plugin_id, record.server_id)
         _, identity = self.binding(record.plugin_id, record.server_id)
         plugin = self.plugins.store.plugin_record(record.plugin_id)
@@ -218,6 +226,8 @@ class McpConnections:
         return current
 
     def _publish(self, record: StoredMcpConnection, credentials: Credentials, *, status: str = "connected") -> None:
+        from eidos_runtime.infrastructure.mcp_auth import McpAuthError
+
         encoded = credentials.model_dump_json()
         if len(encoded.encode()) > 32768:
             raise McpAuthError("mcp_credential_invalid")
@@ -234,6 +244,8 @@ class McpConnections:
                 self.secrets.prune(self.repository.retained)
 
     def _load(self, record: StoredMcpConnection) -> Credentials:
+        from eidos_runtime.infrastructure.mcp_auth import Credentials, McpAuthError
+
         with self._lock, self.plugins.store.lock:
             current = self._assert_current(record)
             if current.status != "connected" or not current.credential_ref:
@@ -249,12 +261,18 @@ class McpConnections:
         record = self.repository.get(plugin_id, server_id)
 
         def check() -> None:
+            from eidos_runtime.infrastructure.mcp_auth import McpAuthError
+
             if record is None:
                 raise McpAuthError("mcp_login_required")
             self._load(record)
         return check
 
     def http_client(self, plugin_id: str, config: "McpServerConfigV1") -> httpx2.AsyncClient:
+        from eidos_runtime.infrastructure.mcp_auth import (
+            McpAuthError, client_kwargs, credential_refresh_lock, refresh_github,
+        )
+
         record = self.repository.get(plugin_id, config.id)
         if record is None:
             raise McpAuthError("mcp_login_required")

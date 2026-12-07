@@ -37,24 +37,18 @@ function WriteProbe([string]$target) {
 function DirectoryProbe([string]$target) {
     try { [void][IO.Directory]::CreateDirectory($target); return $true } catch { return $false }
 }
+$connectStart = [Diagnostics.Stopwatch]::StartNew()
 $connected = $false
 $client = New-Object Net.Sockets.TcpClient
+$pending = $null
 try {
     $pending = $client.BeginConnect('127.0.0.1', $port, $null, $null)
-    if ($pending.AsyncWaitHandle.WaitOne(750)) {
-        $client.EndConnect($pending)
-        $connected = $client.Connected
-    }
-} catch { } finally { $client.Dispose() }
+} catch { }
 $childAllowed = Join-Path $workspace 'child'
 $childDenied = Join-Path $outside 'child'
-$allowedLiteral = $childAllowed.Replace("'", "''")
-$deniedLiteral = $childDenied.Replace("'", "''")
-$childScript = "[IO.File]::WriteAllText('$allowedLiteral', 'eidos-mxc'); try { [IO.File]::WriteAllText('$deniedLiteral', 'eidos-mxc'); exit 7 } catch { exit 0 }"
-$encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($childScript))
 $start = New-Object System.Diagnostics.ProcessStartInfo
-$start.FileName = Join-Path $PSHOME 'powershell.exe'
-$start.Arguments = "-NoLogo -NoProfile -NonInteractive -EncodedCommand $encoded"
+$start.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+$start.Arguments = '/d /c "(echo eidos-mxc>child 2>nul) && ((echo eidos-mxc>..\outside\child 2>nul) && exit 7 || exit 0) || exit 8"'
 $start.WorkingDirectory = $workspace
 $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
@@ -63,19 +57,39 @@ try {
     $child.WaitForExit()
     $childExit = $child.ExitCode
 } finally { $child.Dispose() }
+$childReadOk = $false
+try { $childReadOk = [IO.File]::ReadAllText($childAllowed).Trim() -eq 'eidos-mxc' } catch { }
+$cwdOk = (Get-Location).ProviderPath -eq $workspace
+$workspaceWriteOk = WriteProbe (Join-Path $workspace 'write')
+$externalReadOk = ReadProbe (Join-Path $outside 'read')
+$externalWriteDeniedOk = -not (WriteProbe (Join-Path $outside 'write'))
+$privateReadDeniedOk = -not (ReadProbe (Join-Path $private 'token'))
+$gitReadOk = ReadProbe (Join-Path $workspace '.git\test')
+$gitWriteDeniedOk = -not (WriteProbe (Join-Path $workspace '.git\write'))
+$metadataDeniedOk = -not (DirectoryProbe (Join-Path $workspace '.agents')) -and -not (DirectoryProbe (Join-Path $workspace '.eidos'))
+$tmpWriteOk = WriteProbe (Join-Path $env:TEMP 'write')
+$stdinOk = [Console]::In.ReadToEnd() -eq 'eidos-mxc'
+try {
+    if ($null -ne $pending) {
+        $remaining = [Math]::Max(50, 750 - [int]$connectStart.ElapsedMilliseconds)
+        if ($pending.AsyncWaitHandle.WaitOne($remaining)) {
+            $client.EndConnect($pending)
+            $connected = $client.Connected
+        }
+    }
+} catch { } finally { $client.Dispose() }
 [ordered]@{
-    cwd = (Get-Location).ProviderPath -eq $workspace
-    workspace_write = (WriteProbe (Join-Path $workspace 'write'))
-    external_read = (ReadProbe (Join-Path $outside 'read'))
-    external_write_denied = -not (WriteProbe (Join-Path $outside 'write'))
-    private_read_denied = -not (ReadProbe (Join-Path $private 'token'))
-    git_read = (ReadProbe (Join-Path $workspace '.git\test'))
-    git_write_denied = -not (WriteProbe (Join-Path $workspace '.git\write'))
-    metadata_creation_denied = -not (DirectoryProbe (Join-Path $workspace '.agents')) -and
-                               -not (DirectoryProbe (Join-Path $workspace '.eidos'))
-    tmp_write = (WriteProbe (Join-Path $env:TEMP 'write'))
-    stdin = [Console]::In.ReadToEnd() -eq 'eidos-mxc'
-    child_inherits_policy = $childExit -eq 0 -and (ReadProbe $childAllowed) -and -not [IO.File]::Exists($childDenied)
+    cwd = $cwdOk
+    workspace_write = $workspaceWriteOk
+    external_read = $externalReadOk
+    external_write_denied = $externalWriteDeniedOk
+    private_read_denied = $privateReadDeniedOk
+    git_read = $gitReadOk
+    git_write_denied = $gitWriteDeniedOk
+    metadata_creation_denied = $metadataDeniedOk
+    tmp_write = $tmpWriteOk
+    stdin = $stdinOk
+    child_inherits_policy = $childExit -eq 0 -and $childReadOk -and -not [IO.File]::Exists($childDenied)
     loopback_denied = -not $connected
 } | ConvertTo-Json -Compress
 exit 0

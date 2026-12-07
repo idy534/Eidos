@@ -5,16 +5,29 @@ from dataclasses import dataclass, field
 import logging
 from shlex import quote
 from threading import Event
+from typing import TYPE_CHECKING
 
 import anyio
-import asyncssh
 
 from eidos_runtime.domain.remote_connections import RemoteConnection
 
+if TYPE_CHECKING:
+    import asyncssh
 
-# AsyncSSH's connection log includes the full remote command. Eidos records
-# its own bounded tool evidence and stable transport codes.
-asyncssh.set_log_level(logging.CRITICAL + 1)
+
+_ASYNCSSH_CONFIGURED = False
+
+
+def _asyncssh():
+    global _ASYNCSSH_CONFIGURED
+    import asyncssh
+
+    if not _ASYNCSSH_CONFIGURED:
+        # AsyncSSH's connection log includes the full remote command. Eidos records
+        # its own bounded tool evidence and stable transport codes.
+        asyncssh.set_log_level(logging.CRITICAL + 1)
+        _ASYNCSSH_CONFIGURED = True
+    return asyncssh
 
 SSH_CONNECT_SECONDS = 8
 MAX_REMOTE_OUTPUT_BYTES = 8192
@@ -25,6 +38,7 @@ def normalize_host_key(value: str) -> str:
     parts = value.strip().split(maxsplit=2)
     if len(parts) < 2 or len(value.strip().splitlines()) != 1:
         raise ValueError("expected one SSH host public key")
+    asyncssh = _asyncssh()
     try:
         key = asyncssh.import_public_key(" ".join(parts[:2]))
     except asyncssh.KeyImportError as error:
@@ -53,6 +67,7 @@ class _Output:
     truncated: bool = False
 
     async def read(self, stream: asyncssh.SSHReader[bytes]) -> None:
+        asyncssh = _asyncssh()
         try:
             while chunk := await stream.read(8192):
                 remaining = MAX_REMOTE_OUTPUT_BYTES - len(self.data)
@@ -75,6 +90,7 @@ async def _watch_cancel(cancel: Event, scope: anyio.CancelScope) -> None:
 
 async def _stop_process(process: asyncssh.SSHClientProcess[bytes]) -> None:
     if process.returncode is None:
+        asyncssh = _asyncssh()
         # The server may ignore the request. The caller still needs an SSH
         # exit report before it can say the command stopped.
         with anyio.move_on_after(0.7):
@@ -96,6 +112,7 @@ async def run_remote_command(
     cancel: Event,
     still_allowed: Callable[[], bool],
 ) -> SSHCommandResult:
+    asyncssh = _asyncssh()
     agent: asyncssh.SSHAgentClient | None = None
     connection: asyncssh.SSHClientConnection | None = None
     process: asyncssh.SSHClientProcess[bytes] | None = None

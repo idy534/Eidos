@@ -30,10 +30,19 @@ MAX_MANIFEST_DEPENDENCIES = 32
 RuntimeDependencyTarget = Literal["darwin-arm64", "win32-x64"]
 
 
+_WINDOWS_UNSAFE_PATH_CHARS = re.compile(r'[\x00-\x1f:*?"<>|]')
+_WINDOWS_RESERVED_PREFIXES = frozenset({"CON", "PRN", "AUX", "NUL", "COM", "LPT"})
+
+
 def validate_windows_resource_path(value: str) -> str:
+    if _WINDOWS_UNSAFE_PATH_CHARS.search(value) is not None:
+        raise ValueError("resource path contains an unsafe Windows name")
     for part in value.split("/"):
-        if (part.endswith((".", " ")) or any(ord(c) < 32 or c in ':*?"<>|' for c in part)
-            or PureWindowsPath(part).is_reserved()):
+        if part.endswith((".", " ")) or (
+            len(part) >= 3
+            and part[:3].upper() in _WINDOWS_RESERVED_PREFIXES
+            and PureWindowsPath(part).is_reserved()
+        ):
             raise ValueError("resource path contains an unsafe Windows name")
     return value
 

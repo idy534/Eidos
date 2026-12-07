@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import httpx2 as httpx
 from pydantic import Field
-from pydantic_ai.retries import wait_retry_after
 from tenacity import RetryCallState, wait_exponential, wait_random
 
 from eidos_runtime.models import EidosFrozenStrictModel, JsonSafeInt
@@ -94,6 +93,8 @@ def retry_after_seconds(headers: object) -> float | None:
     value = headers.get("retry-after")
     if not isinstance(value, str) or len(value) > 256:
         return None
+    from pydantic_ai.retries import wait_retry_after
+
     response = httpx.Response(429, headers={"retry-after": value}, request=httpx.Request("POST", "https://retry.invalid"))
     state = RetryCallState(None, None, (), {})
     error = httpx.HTTPStatusError("retry", request=response.request, response=response)

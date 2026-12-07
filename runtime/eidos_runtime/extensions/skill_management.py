@@ -80,8 +80,23 @@ class SkillManagement:
         Existing Runs retain their frozen catalog and personal directories.
         Users can explicitly re-enable their personal copy in settings.
         """
-        sources = {source.qualified_id: source for source in self._sources("none")}
         states = {state.qualified_id: state for state in self.store.skill_states()}
+        if all(f"system:{name}" in states for name in BUILTIN_DOCUMENT_SKILLS):
+            return
+        data_directory = self.store.data_directory
+        if data_directory is not None:
+            skills_root = data_directory / "skills"
+            try:
+                with os.scandir(skills_root) as entries:
+                    has_user_dir = any(
+                        not entry.name.startswith(".") and entry.is_dir(follow_symlinks=False)
+                        for entry in entries
+                    )
+            except OSError:
+                has_user_dir = False
+            if not has_user_dir:
+                return
+        sources = {source.qualified_id: source for source in self._sources("none")}
         for name in BUILTIN_DOCUMENT_SKILLS:
             system_id, user_id = f"system:{name}", f"user:{name}"
             if system_id in states or system_id not in sources or user_id not in sources:

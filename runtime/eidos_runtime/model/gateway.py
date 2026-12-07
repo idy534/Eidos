@@ -3,12 +3,10 @@ from __future__ import annotations
 import logging
 import uuid
 from pathlib import Path
-
-from openai import AsyncOpenAI
+from typing import Any
 
 from eidos_runtime.infrastructure.managed_resources import ManagedResourceManager, ResourceError
 from eidos_runtime.infrastructure.qoder_model_driver import QoderModelDriver, QoderWorkerBinding
-from eidos_runtime.model.qoder_client import QoderModelClient
 
 from eidos_runtime.model.config import (
     MODEL_CATALOG,
@@ -17,19 +15,19 @@ from eidos_runtime.model.config import (
     ModelConfigError,
     ModelReasoningSelection,
 )
-from eidos_runtime.model.client import ModelClient, ModelProfileSnapshot
+from eidos_runtime.model.client import ModelClient, ModelClientLease, ModelProfileSnapshot
 from eidos_runtime.model.gateway_types import RetryPolicy
-from eidos_runtime.model.pydantic_ai_client import (
-    ModelClientLease,
-    PydanticAIModelClient,
-)
-from eidos_runtime.model.native_custom import OpenAIResponsesModelClient
-from eidos_runtime.model.pydantic_factory import build_pydantic_model
 from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel
 from eidos_runtime.runtime.resource_registry import ResourceRegistry
 
 
 logger = logging.getLogger("eidos.runtime.model_gateway")
+
+
+def build_pydantic_model(*args: Any, **kwargs: Any) -> Any:
+    from eidos_runtime.model.pydantic_factory import build_pydantic_model as _build_pydantic_model
+
+    return _build_pydantic_model(*args, **kwargs)
 
 
 class ModelGatewayLease(ModelClientLease):
@@ -103,6 +101,8 @@ class ModelGateway:
                 if any(getattr(frozen_profile, name) != getattr(profile, name) for name in fields):
                     raise ModelConfigError("Qoder model snapshot no longer matches this configuration or resource release")
                 profile = frozen_profile
+            from eidos_runtime.model.qoder_client import QoderModelClient
+
             return ModelGatewayLease(QoderModelClient(profile, QoderModelDriver(binding), self.async_kernel),
                                      config, resource_registry=self.resources)
         built = (build_pydantic_model(config, wire_api=spec.wire_api, retry_policy=retry_policy)
@@ -111,6 +111,8 @@ class ModelGateway:
             config, reasoning_selection=reasoning_selection
         )
         if profile_snapshot.wire_api == "openai_responses":
+            from eidos_runtime.model.native_custom import OpenAIResponsesModelClient
+
             client: ModelClient = OpenAIResponsesModelClient(
                 spec,
                 openai_client=built.provider_client,
@@ -125,6 +127,9 @@ class ModelGateway:
                 async_kernel=self.async_kernel,
             )
         else:
+            from openai import AsyncOpenAI
+            from eidos_runtime.model.pydantic_ai_client import PydanticAIModelClient
+
             client = PydanticAIModelClient(
                 built.model,
                 spec,

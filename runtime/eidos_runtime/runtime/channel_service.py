@@ -12,9 +12,6 @@ from eidos_runtime.application.channels import ChannelApplication, accepts_messa
 from eidos_runtime.domain.channels import CHANNEL_NAMES, ChannelError, ChannelKind
 from eidos_runtime.protocol.channels import ChannelResponse
 from eidos_runtime.infrastructure.channel_adapter import ChannelAdapter, ChannelSendError
-from eidos_runtime.infrastructure.dingtalk import DingTalkAdapter
-from eidos_runtime.infrastructure.feishu import FeishuAdapter
-from eidos_runtime.infrastructure.wecom import WeComAdapter
 
 _LOGGER = logging.getLogger("eidos.channels")
 
@@ -29,8 +26,8 @@ class ChannelService:
         self.launch = launch
         self.on_change = on_change
         self._preparing = threading.Event()
-        self.adapter = DingTalkAdapter()
-        self.adapters: dict[ChannelKind, ChannelAdapter] = {"feishu": FeishuAdapter(), "wecom": WeComAdapter()}
+        self.adapter: ChannelAdapter | None = None
+        self.adapters: dict[ChannelKind, ChannelAdapter] = {}
         self.states: dict[ChannelKind, str] = {}
         self.reasons: dict[ChannelKind, str | None] = {}
 
@@ -60,7 +57,24 @@ class ChannelService:
         return response.model_copy(update={"state": self.states.get(channel, "connecting"), "reason": self.reasons.get(channel)})
 
     def _adapter(self, channel: ChannelKind) -> ChannelAdapter:
-        return self.adapter if channel == "dingtalk" else self.adapters[channel]
+        if channel == "dingtalk":
+            if self.adapter is None:
+                from eidos_runtime.infrastructure.dingtalk import DingTalkAdapter
+
+                self.adapter = DingTalkAdapter()
+            return self.adapter
+        adapter = self.adapters.get(channel)
+        if adapter is None:
+            if channel == "feishu":
+                from eidos_runtime.infrastructure.feishu import FeishuAdapter
+
+                adapter = FeishuAdapter()
+            else:
+                from eidos_runtime.infrastructure.wecom import WeComAdapter
+
+                adapter = WeComAdapter()
+            self.adapters[channel] = adapter
+        return adapter
 
     async def run(self) -> None:
         # Recovery runs once, before any provider can claim a delivery.
@@ -79,7 +93,6 @@ class ChannelService:
                 await anyio.sleep(3)
 
     async def _listen(self, channel: ChannelKind) -> None:
-        adapter = self._adapter(channel)
         try:
             while True:
                 try:
@@ -88,6 +101,7 @@ class ChannelService:
                         self._set_state(channel, "disabled", None)
                         await anyio.sleep(1)
                         continue
+                    adapter = self._adapter(channel)
                     secret = await anyio.to_thread.run_sync(self.application.secrets.read, connection.secret_ref)
                     self._set_state(channel, "connecting", None)
                     started = time.monotonic()

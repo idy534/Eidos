@@ -260,6 +260,8 @@ class RuntimeDependencyCatalog:
     def _declared_inventory(
         self,
     ) -> tuple[tuple[RuntimeDependencyVerifiedFile, ...], dict[Path, RuntimeDependencyInventoryFile]]:
+        if local_files.WINDOWS:
+            return self._declared_inventory_windows()
         # Build/release verifies bytes. Runtime normalizes aliases once per
         # directory to preserve snapshot IDs and indexes declarations once.
         parents: dict[Path, Path] = {}
@@ -279,6 +281,93 @@ class RuntimeDependencyCatalog:
             if path in canonical:
                 raise RuntimeDependencyCatalogError("inventory_duplicate_target", "inventory aliases share a target")
             declared.append(RuntimeDependencyVerifiedFile(path=str(path), sha256=entry.sha256))
+            canonical[path] = entry
+        return tuple(sorted(declared, key=lambda value: value.path.encode("utf-8"))), canonical
+
+    def _declared_inventory_windows(
+        self,
+    ) -> tuple[tuple[RuntimeDependencyVerifiedFile, ...], dict[Path, RuntimeDependencyInventoryFile]]:
+        # Batch directory inspection with os.scandir (one kernel directory scan
+        # per unique parent instead of one Win32 stat per declared file).
+        bundle_root = self._bundle_root
+        resolved_dirs: dict[str, tuple[Path, str]] = {"": (bundle_root, str(bundle_root))}
+        # Cache only subdirectories (for on-disk casing + link detection) and
+        # symlink/junction entries (for alias normalization). Ordinary regular
+        # files need no per-entry dict allocation.
+        scanned_dirs: dict[Path, tuple[dict[str, tuple[str, bool]], dict[str, str]] | None] = {}
+
+        def scan_dir(directory: Path) -> tuple[dict[str, tuple[str, bool]], dict[str, str]] | None:
+            if directory in scanned_dirs:
+                return scanned_dirs[directory]
+            try:
+                dirs: dict[str, tuple[str, bool]] = {}
+                links: dict[str, str] = {}
+                with os.scandir(directory) as scanner:
+                    for item in scanner:
+                        is_link = item.is_symlink() or item.is_junction()
+                        if is_link:
+                            key = item.name.casefold()
+                            links[key] = item.name
+                            dirs[key] = (item.name, True)
+                        elif item.is_dir(follow_symlinks=False):
+                            dirs[item.name.casefold()] = (item.name, False)
+                entries: tuple[dict[str, tuple[str, bool]], dict[str, str]] | None = (dirs, links)
+            except OSError:
+                entries = None
+            scanned_dirs[directory] = entries
+            return entries
+
+        def resolve_rel_dir(relative_dir: str) -> tuple[Path, str]:
+            cached = resolved_dirs.get(relative_dir)
+            if cached is not None:
+                return cached
+            parent_rel, _, name = relative_dir.rpartition("/")
+            parent_path, _ = resolve_rel_dir(parent_rel)
+            entries = scan_dir(parent_path)
+            info = entries[0].get(name.casefold()) if entries is not None else None
+            if info is not None:
+                actual_name, is_link = info
+                candidate = parent_path / actual_name
+                if is_link:
+                    resolved = candidate.resolve(strict=False)
+                    if not _is_contained(resolved, bundle_root):
+                        raise RuntimeDependencyCatalogError(
+                            "path_outside_bundle", "inventory alias escapes bundle root"
+                        )
+                else:
+                    resolved = candidate
+            else:
+                resolved = parent_path / name
+            result = (resolved, str(resolved))
+            resolved_dirs[relative_dir] = result
+            return result
+
+        declared: list[RuntimeDependencyVerifiedFile] = []
+        canonical: dict[Path, RuntimeDependencyInventoryFile] = {}
+        for entry in self._manifest.files:
+            rel_dir, _, name = entry.path.rpartition("/")
+            parent, parent_text = resolve_rel_dir(rel_dir)
+            entries = scan_dir(parent)
+            link_name = entries[1].get(name.casefold()) if entries is not None and entries[1] else None
+            if link_name is not None:
+                path = (parent / link_name).resolve(strict=False)
+                if not _is_contained(path, bundle_root):
+                    raise RuntimeDependencyCatalogError(
+                        "path_outside_bundle", "inventory alias escapes bundle root"
+                    )
+                path_text = str(path)
+            else:
+                path_text = f"{parent_text}\\{name}"
+                path = Path(path_text)
+            if path in canonical:
+                raise RuntimeDependencyCatalogError(
+                    "inventory_duplicate_target", "inventory aliases share a target"
+                )
+            if len(path_text) > MAX_RUNTIME_PATH_CHARS:
+                raise RuntimeDependencyCatalogError("path_invalid", "inventory path is too long")
+            declared.append(
+                RuntimeDependencyVerifiedFile.model_construct(path=path_text, sha256=entry.sha256)
+            )
             canonical[path] = entry
         return tuple(sorted(declared, key=lambda value: value.path.encode("utf-8"))), canonical
 
@@ -488,6 +577,23 @@ def _index_python_distribution_metadata(
     inventory: dict[Path, RuntimeDependencyInventoryFile],
 ) -> dict[str, list[Version]]:
     versions_by_name: dict[str, list[Version]] = {}
+    if local_files.WINDOWS:
+        from eidos_runtime.infrastructure import windows_files
+
+        by_root: dict[Path, list[tuple[Path, RuntimeDependencyInventoryFile]]] = {}
+        for path, entry in inventory.items():
+            if (
+                path.name == "METADATA"
+                and path.parent.name.endswith(".dist-info")
+                and path.parent.parent in python_paths
+            ):
+                by_root.setdefault(path.parent.parent, []).append((path, entry))
+        for python_path, items in by_root.items():
+            with windows_files.pinned_directory(python_path):
+                for path, entry in items:
+                    name, version = _read_python_metadata(path, f"pythonMetadata:{entry.path}")
+                    versions_by_name.setdefault(name, []).append(version)
+        return versions_by_name
     for path, entry in inventory.items():
         if (
             path.name == "METADATA"
@@ -968,6 +1074,51 @@ def _verify_regular_file(path: Path, label: str) -> os.stat_result:
 
 
 def _read_bounded_file(path: Path, limit: int, label: str) -> bytes:
+    if local_files.WINDOWS:
+        from eidos_runtime.infrastructure import windows_files
+
+        try:
+            descriptor = local_files.open_file(path)
+        except OSError as error:
+            raise RuntimeDependencyCatalogError(
+                "file_invalid", f"{label} cannot be read: {error}"
+            ) from None
+        try:
+            with os.fdopen(descriptor, "rb") as stream:
+                metadata = os.fstat(stream.fileno())
+                if not stat.S_ISREG(metadata.st_mode):
+                    raise RuntimeDependencyCatalogError(
+                        "file_type_invalid", f"{label} is not a regular file"
+                    )
+                if not windows_files.owner_matches(stream.fileno(), asset=True):
+                    raise RuntimeDependencyCatalogError(
+                        "owner_invalid", f"{label} is not owned by root or the current user"
+                    )
+                if metadata.st_nlink > 1:
+                    raise RuntimeDependencyCatalogError(
+                        "file_type_invalid", f"{label} is a hard link"
+                    )
+                if metadata.st_size > MAX_RUNTIME_FILE_BYTES:
+                    raise RuntimeDependencyCatalogError(
+                        "file_too_large", f"{label} exceeds the bounded file size"
+                    )
+                if metadata.st_size > limit:
+                    raise RuntimeDependencyCatalogError(
+                        "file_too_large", f"{label} exceeds the bounded manifest size"
+                    )
+                content = stream.read(limit + 1)
+        except RuntimeDependencyCatalogError:
+            raise
+        except OSError as error:
+            raise RuntimeDependencyCatalogError(
+                "file_unreadable", f"{label} cannot be read: {error}"
+            ) from None
+        if len(content) > limit:
+            raise RuntimeDependencyCatalogError(
+                "file_too_large", f"{label} exceeds the bounded manifest size"
+            )
+        return content
+
     metadata = _verify_regular_file(path, label)
     if metadata.st_size > limit:
         raise RuntimeDependencyCatalogError(

@@ -3,6 +3,7 @@ from __future__ import annotations
 from eidos_runtime.protocol import project_workspaces as project_workspace_dtos
 from eidos_runtime.protocol import schemas as schema_dtos
 
+from concurrent.futures import Future, ThreadPoolExecutor
 import json
 import logging
 import os
@@ -141,6 +142,7 @@ from eidos_runtime.application.task_lifecycle import (
 )
 from eidos_runtime.model.client import (
     ModelClient,
+    ModelClientLease,
     ModelResponse,
     ModelToolCall,
     ScriptedModel,
@@ -150,9 +152,6 @@ from eidos_runtime.model.config import (
     ModelConfig,
     ModelConfigError,
     ModelConfigStore,
-)
-from eidos_runtime.model.pydantic_ai_client import (
-    ModelClientLease,
 )
 from eidos_runtime.application.memory import MEMORY_METHODS, MemoryApplication
 from eidos_runtime.db.maintenance import StorageMaintenance
@@ -224,7 +223,7 @@ from eidos_runtime.sandbox.sensitive import (
 from eidos_runtime.sandbox.seatbelt import (
     run_seatbelt_self_test,
 )
-from eidos_runtime.sandbox.windows_mxc import run_mxc_self_test
+from eidos_runtime.sandbox.windows_mxc import MxcSelfTestResult, run_mxc_self_test
 from eidos_runtime.db.storage import (
     ResourceNotFoundError,
     SessionStore,
@@ -2556,6 +2555,8 @@ class RuntimeServer:
 
         startup_started = time.perf_counter()
         model_configured = False
+        mxc_executor: ThreadPoolExecutor | None = None
+        mxc_future: Future[MxcSelfTestResult] | None = None
         try:
             with startup_phase("storage"):
                 self.store.initialize()
@@ -2566,6 +2567,13 @@ class RuntimeServer:
                     if isinstance(self.runtime_dependency_catalog, ManagedResourceCatalog):
                         self.managed_resources.manager = self.runtime_dependency_catalog.resources
                     self.supervisor.bind_runtime_dependency_catalog(self.runtime_dependency_catalog)
+                if sys.platform == "win32":
+                    def _run_windows_self_test() -> MxcSelfTestResult:
+                        with startup_phase("mxc_self_test"):
+                            return run_mxc_self_test(self.runtime_dependency_catalog)
+
+                    mxc_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="eidos-mxc-self-test")
+                    mxc_future = mxc_executor.submit(_run_windows_self_test)
                 self._attach_storage_logging()
                 self.worktree_manager = WorktreeManager(self.store.database)
                 with startup_phase("worktree_recovery"):
@@ -2664,17 +2672,30 @@ class RuntimeServer:
             OSError,
             RuntimeError,
         ):
+            if mxc_executor is not None:
+                mxc_executor.shutdown(wait=True)
+                mxc_executor = None
+                mxc_future = None
             self._close_async_kernel()
             self._detach_storage_logging()
             logger.exception("Runtime storage initialization failed")
             self.send(business_error(request_id, "INTERNAL_ERROR"))
             return
+        except BaseException:
+            if mxc_executor is not None:
+                mxc_executor.shutdown(wait=True)
+            raise
 
         if self.store.health_state == "ready":
             if sys.platform == "win32":
                 backend = "MXC"
-                with startup_phase("mxc_self_test"):
-                    sandbox_test = run_mxc_self_test(self.runtime_dependency_catalog)
+                try:
+                    assert mxc_future is not None
+                    sandbox_test = mxc_future.result()
+                finally:
+                    if mxc_executor is not None:
+                        mxc_executor.shutdown(wait=True)
+                        mxc_executor = None
             else:
                 backend = "Seatbelt"
                 with startup_phase("seatbelt_self_test"):

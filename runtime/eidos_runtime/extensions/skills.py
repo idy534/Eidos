@@ -2052,6 +2052,10 @@ def _read_tree(
     then deploy the same tree, and the deployed tree compares equal to its
     source because the private read also skips Finder metadata.
     """
+    if local_files.WINDOWS and (private or owned):
+        return _read_tree_windows(
+            root, private=private, owned=owned, exclude_generated=exclude_generated,
+        )
     try:
         metadata = root.lstat()
     except OSError:
@@ -2124,6 +2128,81 @@ def _read_tree(
                 raise SkillReadError("system_skills_unavailable")
     files.executable_paths = frozenset(executable_paths)
     return files
+
+
+def _read_tree_windows(
+    root: Path,
+    *,
+    private: bool,
+    owned: bool,
+    exclude_generated: bool,
+) -> _SkillFiles:
+    from contextlib import nullcontext
+    from eidos_runtime.infrastructure import windows_files
+
+    try:
+        metadata = root.lstat()
+    except OSError:
+        raise SkillReadError("system_skills_unavailable") from None
+    if local_files.is_link(metadata) or not stat.S_ISDIR(metadata.st_mode):
+        raise SkillReadError("system_skills_unavailable")
+    try:
+        with windows_files.pinned_directory(root):
+            if not windows_files.owner_matches(root, private=private):
+                raise SkillReadError("system_skills_unavailable")
+            files = _SkillFiles()
+            executable_paths: set[str] = set()
+            total = 0
+            for directory, names, filenames in os.walk(root, followlinks=False):
+                if exclude_generated:
+                    names[:] = [name for name in names if name != "__pycache__"]
+                directory_path = Path(directory)
+                pin_ctx = (
+                    nullcontext()
+                    if directory_path == root
+                    else windows_files.pinned_directory(directory_path)
+                )
+                with pin_ctx:
+                    for name in names:
+                        candidate = directory_path / name
+                        entry = candidate.lstat()
+                        if (
+                            local_files.is_link(entry)
+                            or not stat.S_ISDIR(entry.st_mode)
+                            or (private and name == "__pycache__")
+                            or not windows_files.owner_matches(candidate, private=private)
+                        ):
+                            raise SkillReadError("system_skills_unavailable")
+                    for name in filenames:
+                        if (private or exclude_generated) and name == ".DS_Store":
+                            continue
+                        candidate = directory_path / name
+                        entry = candidate.lstat()
+                        if (
+                            local_files.is_link(entry)
+                            or not stat.S_ISREG(entry.st_mode)
+                            or entry.st_size > MAX_SKILL_FILE_BYTES
+                        ):
+                            raise SkillReadError("system_skills_unavailable")
+                        data = windows_files.read_verified_file(
+                            candidate,
+                            max_bytes=MAX_SKILL_FILE_BYTES,
+                            private=private,
+                            owned=owned,
+                        )
+                        relative = candidate.relative_to(root).as_posix()
+                        total += len(data)
+                        files[relative] = data
+                        if _is_executable_mode(entry.st_mode):
+                            executable_paths.add(relative)
+                        if len(files) > MAX_SKILL_FILES or total > MAX_SKILL_TOTAL_BYTES:
+                            raise SkillReadError("system_skills_unavailable")
+            files.executable_paths = frozenset(executable_paths)
+            return files
+    except SkillReadError:
+        raise
+    except OSError:
+        raise SkillReadError("system_skills_unavailable") from None
 
 
 _TREE_HASH_CACHE: dict[tuple[str, bool, bool], tuple[str, str]] = {}
@@ -2199,33 +2278,45 @@ def _write_tree(
     files: dict[str, bytes],
     executable_paths: frozenset[str] = frozenset(),
 ) -> None:
+    from contextlib import nullcontext
+
     if not executable_paths:
         executable_paths = getattr(files, "executable_paths", frozenset())
     destination.mkdir(mode=0o700)
     os.chmod(destination, 0o700)
-    for relative, data in files.items():
-        safe_relative = _safe_relative(relative)
-        target = destination.joinpath(*safe_relative.parts)
-        # mkdir(parents=True) applies mode only to the leaf. Deep resource
-        # trees need every intermediate directory to satisfy private reads.
-        parent = destination
-        for part in safe_relative.parts[:-1]:
-            parent = parent / part
-            _private_directory(parent)
-        mode = 0o700 if safe_relative.as_posix() in executable_paths else 0o600
-        descriptor = local_files.open_file(
-            target,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-            mode,
-        )
-        try:
-            local_files.set_file_mode(descriptor, mode)
-            offset = 0
-            while offset < len(data):
-                offset += os.write(descriptor, data[offset:])
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+    if local_files.WINDOWS:
+        from eidos_runtime.infrastructure import windows_files
+
+        pin_ctx = windows_files.pinned_directory(destination)
+    else:
+        pin_ctx = nullcontext()
+    verified_parents: set[Path] = {destination}
+    with pin_ctx:
+        for relative, data in files.items():
+            safe_relative = _safe_relative(relative)
+            target = destination.joinpath(*safe_relative.parts)
+            # mkdir(parents=True) applies mode only to the leaf. Deep resource
+            # trees need every intermediate directory to satisfy private reads.
+            parent = destination
+            for part in safe_relative.parts[:-1]:
+                parent = parent / part
+                if parent not in verified_parents:
+                    _private_directory(parent)
+                    verified_parents.add(parent)
+            mode = 0o700 if safe_relative.as_posix() in executable_paths else 0o600
+            descriptor = local_files.open_file(
+                target,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+                mode,
+            )
+            try:
+                local_files.set_file_mode(descriptor, mode)
+                offset = 0
+                while offset < len(data):
+                    offset += os.write(descriptor, data[offset:])
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
     _fsync_directory(destination)
 
 

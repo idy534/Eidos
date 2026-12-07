@@ -10,7 +10,9 @@ from functools import lru_cache
 import msvcrt
 import os
 from pathlib import Path, PureWindowsPath
+import re
 import stat
+import threading
 
 
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -124,23 +126,29 @@ def _check_local_path(path: Path) -> None:
         raise PermissionError("Windows paths must be on NTFS")
 
 
+_WINDOWS_UNSAFE_NAME_CHARS = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
+_WINDOWS_RESERVED_PREFIXES = frozenset({"CON", "PRN", "AUX", "NUL", "COM", "LPT"})
+_PINNED_DIRECTORIES = threading.local()
+
+
 def valid_name(name: str) -> bool:
-    return (
-        bool(name)
-        and name[-1] not in ". "
-        and not PureWindowsPath(name).is_reserved()
-        and all(ord(character) >= 32 and character not in '<>:"/\\|?*' for character in name)
-    )
+    if not name or name[-1] in ". " or _WINDOWS_UNSAFE_NAME_CHARS.search(name) is not None:
+        return False
+    if len(name) >= 3 and name[:3].upper() in _WINDOWS_RESERVED_PREFIXES:
+        return not PureWindowsPath(name).is_reserved()
+    return True
 
 
 def _path_for_handle(handle: int) -> Path:
-    size = _final_path(handle, None, 0, 0)
-    if size == 0 or size > 32768:
+    buffer = ctypes.create_unicode_buffer(512)
+    result = _final_path(handle, buffer, len(buffer), 0)
+    if result == 0 or result > 32768:
         raise _error()
-    buffer = ctypes.create_unicode_buffer(size)
-    result = _final_path(handle, buffer, size, 0)
-    if not 0 < result < size:
-        raise _error()
+    if result >= len(buffer):
+        buffer = ctypes.create_unicode_buffer(result)
+        result = _final_path(handle, buffer, len(buffer), 0)
+        if not 0 < result < len(buffer):
+            raise _error()
     if not buffer.value.startswith(_EXTENDED_PREFIX):
         raise PermissionError("Windows file has no local DOS path")
     return Path(buffer.value[len(_EXTENDED_PREFIX):])
@@ -180,8 +188,61 @@ def _open_handle(
         raise
 
 
+def _active_pinned_directories() -> list[tuple[Path, int]]:
+    stack = getattr(_PINNED_DIRECTORIES, "stack", None)
+    if stack is None:
+        stack = []
+        _PINNED_DIRECTORIES.stack = stack
+    return stack
+
+
+def _find_pinned_ancestor(path: Path) -> tuple[Path, int] | None:
+    best: tuple[Path, int] | None = None
+    best_depth = -1
+    path_parts = path.parts
+    for pinned_path, pinned_handle in _active_pinned_directories():
+        pinned_parts = pinned_path.parts
+        depth = len(pinned_parts)
+        if depth > best_depth and path_parts[:depth] == pinned_parts:
+            best = (pinned_path, pinned_handle)
+            best_depth = depth
+    return best
+
+
+@contextmanager
+def pinned_directory(path: Path) -> Iterator[int]:
+    """Pin ``path`` and all its ancestors on the current thread for batched reads."""
+    with _pinned_directory(path) as handle:
+        stack = _active_pinned_directories()
+        entry = (path, handle)
+        stack.append(entry)
+        try:
+            yield handle
+        finally:
+            stack.pop()
+
+
 @contextmanager
 def _pinned_directory(path: Path, *, rename_target: Path | None = None) -> Iterator[int]:
+    if rename_target is None:
+        ancestor = _find_pinned_ancestor(path)
+        if ancestor is not None:
+            base_path, base_handle = ancestor
+            if path == base_path:
+                yield base_handle
+                return
+            relative_parts = path.parts[len(base_path.parts):]
+            if any(not valid_name(part) for part in relative_parts):
+                raise PermissionError("Windows paths must be on a local drive")
+            with ExitStack() as stack:
+                current = base_path
+                handle = base_handle
+                for part in relative_parts:
+                    current = current / part
+                    handle = _open_handle(current, _LIST_DIRECTORY | _READ_ATTRIBUTES, directory=True, share=1)
+                    stack.callback(_close, handle)
+                yield handle
+            return
     _check_local_path(path)
     with ExitStack() as stack:
         anchor = Path(path.anchor)
@@ -199,7 +260,11 @@ def _pinned_directory(path: Path, *, rename_target: Path | None = None) -> Itera
 def _pinned_parent(path: Path | str, dir_fd: int | None) -> Iterator[Path]:
     name = Path(path)
     if dir_fd is None:
-        _check_local_path(name)
+        if _find_pinned_ancestor(name.parent) is not None:
+            if not valid_name(name.name):
+                raise PermissionError("Windows paths must be on a local drive")
+        else:
+            _check_local_path(name)
         with _pinned_directory(name.parent):
             yield name
         return
@@ -514,6 +579,32 @@ def owner_matches(path: Path | int, *, private: bool = False, asset: bool = Fals
                 _close(handle)
     except OSError:
         return False
+
+
+def read_verified_file(
+    path: Path, *, max_bytes: int, private: bool = False, owned: bool = False,
+) -> bytes:
+    """Open one regular file, verify owner/ACL on the open handle, and read its bytes."""
+    access = _GENERIC_READ | _READ_ATTRIBUTES
+    if private or owned:
+        access |= _READ_CONTROL
+    with _pinned_parent(path, None) as target:
+        handle = _open_handle(target, access, directory=False)
+        try:
+            if (private or owned) and not _check_security(handle, private=private, asset=False):
+                raise PermissionError("Windows file ownership or ACL check failed")
+            descriptor = _as_fd(handle, os.O_RDONLY)
+        except BaseException:
+            _close(handle)
+            raise
+    with os.fdopen(descriptor, "rb") as stream:
+        metadata = os.fstat(stream.fileno())
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > max_bytes:
+            raise PermissionError("Windows file is invalid or exceeds size limit")
+        data = stream.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise PermissionError("Windows file exceeds size limit")
+    return data
 
 
 def executable_version(path: Path) -> str:

@@ -61,7 +61,10 @@ class ManagedResourceCatalog(RuntimeDependencyCatalog):
             root = self.resources.location(pack_id)
             manifest = pack.manifest
             roots.append(str(root))
-            files.extend(RuntimeDependencyVerifiedFile(path=str(root / f.path), sha256=f.sha256) for f in manifest.files)
+            files.extend(
+                RuntimeDependencyVerifiedFile.model_construct(path=str(root / f.path), sha256=f.sha256)
+                for f in manifest.files
+            )
             executables.extend(RuntimeDependencyExecutablePath(
                 name=item.name, version=item.version, sha256=item.sha256, path=str(root / item.path),
             ) for item in manifest.executables)

@@ -7,7 +7,6 @@ from typing import Literal, get_args
 
 import anyio
 import httpx2 as httpx
-from openai import APIConnectionError, APIStatusError, APITimeoutError, AsyncOpenAI, Omit
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError, ValidatorFunctionWrapHandler, field_validator
 
 from eidos_runtime.model.config import (
@@ -164,6 +163,8 @@ async def discover_custom_models(
     base_url: str, api_key: str, cancel: threading.Event,
     *, transport: httpx.AsyncBaseTransport | None = None,
 ) -> CustomProviderResult:
+    from openai import APIConnectionError, APIStatusError, APITimeoutError
+
     async def watch_cancel(scope: anyio.CancelScope) -> None:
         while not cancel.is_set():
             await anyio.sleep(0.05)
@@ -192,6 +193,8 @@ async def discover_custom_models(
 
 
 def _failure(error: BaseException) -> CustomProviderResult:
+    from openai import APIConnectionError, APIStatusError, APITimeoutError
+
     if isinstance(error, APIStatusError):
         if error.status_code in {404, 405}:
             return CustomProviderResult(state="unavailable", message="此接口未提供模型列表，你可以手动填写模型 ID。")
@@ -213,6 +216,8 @@ def _failure(error: BaseException) -> CustomProviderResult:
 
 
 async def _fetch_models(base_url: str, api_key: str, *, transport: httpx.AsyncBaseTransport | None) -> CustomProviderResult:
+    from openai import AsyncOpenAI, Omit
+
     headers = {} if api_key else {"Authorization": Omit()}
     async with httpx.AsyncClient(transport=transport, timeout=10, follow_redirects=False) as http_client:
         async with AsyncOpenAI(
