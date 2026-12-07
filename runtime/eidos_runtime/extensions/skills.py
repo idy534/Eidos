@@ -70,8 +70,10 @@ BUNDLED_SYSTEM_SKILLS = (
     Path(__file__).resolve().parents[1] / "resources" / "skills" / ".system"
 )
 SkillSourceKind = Literal["plugin", "user", "system", "project"]
-# Project Skills live in the Session workspace, next to its other Eidos files.
-PROJECT_SKILLS_PATH = (".eidos", "skills")
+# Project Skills live in ``<directory>/skills`` of the Session workspace. The
+# Codex (.agents) and Claude Code (.claude) layouts are read as they are; for a
+# name found in several, the earlier directory wins.
+PROJECT_SKILL_DIRECTORIES = (".eidos", ".agents", ".claude")
 PROJECT_SKILL_CATALOG_SECTION = "project-skill-catalog"
 logger = logging.getLogger(__name__)
 
@@ -422,9 +424,9 @@ class SkillCatalog:
             section_id=PROJECT_SKILL_CATALOG_SECTION,
             version=snapshot.catalog_hash,
             role="user",
-            source="/".join(PROJECT_SKILLS_PATH),
+            source=PROJECT_SKILL_CATALOG_SECTION,
             content=_render_skill_list(
-                "Project Skills from this workspace's .eidos/skills. "
+                "Project Skills from this workspace's .eidos/skills, .agents/skills or .claude/skills. "
                 "Each name is the qualifiedId for skill_read.",
                 entries,
             ),
@@ -1658,30 +1660,35 @@ def _render_skill_list(header: str, entries: tuple[SkillCatalogEntry, ...]) -> s
 
 
 def _project_sources(workspace: Path, *, hash_mode: TreeHashMode) -> list[_SkillSource]:
-    """Read ``<workspace>/.eidos/skills`` without following links out of it.
+    """Read the workspace's project Skill directories without following links.
 
-    A missing or unusable directory only leaves the project Skills out; it
-    never blocks the Run's other Skills.
+    A missing or unusable directory only leaves its own Skills out; it never
+    blocks the Run's other Skills.
     """
-    metadata_directory = workspace.joinpath(PROJECT_SKILLS_PATH[0])
-    try:
-        metadata = metadata_directory.lstat()
-    except OSError:
-        return []
-    if (
-        local_files.is_link(metadata)
-        or not stat.S_ISDIR(metadata.st_mode)
-        or not local_files.owned_by_user(metadata_directory, metadata)
-    ):
-        return []
-    try:
-        return _directory_sources(
-            workspace.joinpath(*PROJECT_SKILLS_PATH), "project", "eidos-project", "workspace",
-            source_kind="project",
-            hash_mode=hash_mode,
-        )
-    except SkillReadError:
-        return []
+    sources: dict[str, _SkillSource] = {}
+    for name in PROJECT_SKILL_DIRECTORIES:
+        metadata_directory = workspace / name
+        try:
+            metadata = metadata_directory.lstat()
+        except OSError:
+            continue
+        if (
+            local_files.is_link(metadata)
+            or not stat.S_ISDIR(metadata.st_mode)
+            or not local_files.owned_by_user(metadata_directory, metadata)
+        ):
+            continue
+        try:
+            found = _directory_sources(
+                metadata_directory / "skills", "project", "eidos-project", "workspace",
+                source_kind="project",
+                hash_mode=hash_mode,
+            )
+        except SkillReadError:
+            continue
+        for source in found:
+            sources.setdefault(source.qualified_id, source)
+    return sorted(sources.values(), key=lambda value: value.qualified_id.encode("utf-8"))
 
 
 def _catalog_entry(source: _SkillSource) -> SkillCatalogEntry:

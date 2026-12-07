@@ -140,6 +140,42 @@ class ProjectSkillCatalogTests(unittest.TestCase):
         (self.project_skills / "linked").symlink_to(self.outside / "skills" / "escaped", target_is_directory=True)
         self.assertEqual({"project:deploy"}, self._project_ids(catalog.extension_snapshot(self.workspace)))
 
+    def test_codex_and_claude_code_skill_directories_are_project_skills(self) -> None:
+        _write_skill(self.project_skills, "deploy", "Eidos deploy.")
+        _write_skill(self.workspace / ".agents" / "skills", "deploy", "Codex deploy.")
+        _write_skill(self.workspace / ".agents" / "skills", "review", "Codex review.")
+        _write_skill(self.workspace / ".claude" / "skills", "review", "Claude review.")
+        claude_only = self.workspace / ".claude" / "skills" / "triage"
+        claude_only.mkdir(parents=True)
+        # Claude Code frontmatter: no name, plus keys Eidos does not use.
+        (claude_only / "SKILL.md").write_text(
+            "---\ndescription: Triage issues.\nallowed-tools: Read, Grep\n"
+            "disable-model-invocation: true\n---\nLabel the issue.\n",
+            encoding="utf-8",
+        )
+        catalog = self._catalog()
+
+        snapshot = catalog.extension_snapshot(self.workspace)
+        frozen = catalog.catalog_snapshot(snapshot)
+
+        self.assertEqual({"project:deploy", "project:review", "project:triage"}, self._project_ids(snapshot))
+        # For a name in several directories, .eidos wins over .agents over .claude.
+        self.assertIn("Eidos deploy.", catalog.read_skill(frozen, "project:deploy")["content"])
+        self.assertIn("Codex review.", catalog.read_skill(frozen, "project:review")["content"])
+        self.assertIn("Label the issue.", catalog.read_skill(frozen, "project:triage")["content"])
+        project = catalog.render_project_catalog(frozen)
+        assert project is not None
+        self.assertIn(".claude/skills", project.content)
+
+    def test_a_linked_claude_directory_leaves_only_its_skills_out(self) -> None:
+        _write_skill(self.workspace / ".agents" / "skills", "review")
+        _write_skill(self.outside / "skills", "escaped")
+        (self.workspace / ".claude").symlink_to(self.outside, target_is_directory=True)
+
+        snapshot = self._catalog().extension_snapshot(self.workspace)
+
+        self.assertEqual({"project:review"}, self._project_ids(snapshot))
+
     def test_project_skills_only_take_room_installed_skills_leave(self) -> None:
         _write_skill(self.user_skills, "personal")
         for name in ("alpha", "beta", "gamma"):
