@@ -756,7 +756,7 @@ export interface SkillListResult {
   skills: SkillMetadata[];
 }
 
-/** A Session, or a draft's Project, whose `.eidos/skills` the list adds. */
+/** A Session, or a draft's Project, whose project Skills the list adds. */
 export interface SkillListScope {
   sessionId?: string;
   projectId?: string;
