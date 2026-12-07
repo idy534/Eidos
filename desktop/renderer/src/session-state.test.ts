@@ -621,9 +621,12 @@ test("task statuses use compact accessible indicators", () => {
   assert.equal(taskStatusPresentation("canceled"), undefined);
 });
 
-test("waiting approval has a distinct non-spinning session status", () => {
+test("waiting approval and input use a distinct waiting session status", () => {
   assert.deepEqual(taskStatusPresentation("in_progress", false, "waiting_approval"), {
-    label: "等待批准", tone: "progress", spinning: false,
+    label: "等待批准", tone: "waiting", spinning: false,
+  });
+  assert.deepEqual(taskStatusPresentation("in_progress", false, "waiting_input"), {
+    label: "等待回答", tone: "waiting", spinning: false,
   });
   assert.equal(taskStatusPresentation("in_progress", false, "running")?.label, "进行中");
 });

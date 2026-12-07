@@ -2,7 +2,7 @@ import { formatPlatformShortcut, revealFileLabel } from "../platform.js";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Project, Session, SessionGitStatus } from "../contracts.js";
-import type { ProjectSessionGroup, RuntimePresentation } from "../session-state.js";
+import type { ProjectSessionGroup, RuntimePresentation, TaskStatusTone } from "../session-state.js";
 import { groupSessionsByProject, projectSidebarGroups, sidebarTargetKey, taskStatusPresentation } from "../session-state.js";
 import type { SidebarTarget } from "../../../shared/sidebar.js";
 import { ContextMenu } from "./DropdownMenu.js";
@@ -897,7 +897,7 @@ interface ProjectSessionListProps {
     projectDisplayName: string,
     element: HTMLElement,
     statusLabel?: string,
-    statusTone?: "success" | "progress" | "error",
+    statusTone?: TaskStatusTone,
   ) => void;
   onLeaveSession?: () => void;
   onDismissTooltip?: () => void;

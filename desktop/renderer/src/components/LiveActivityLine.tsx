@@ -69,16 +69,16 @@ function useSteadyText(next: string, immediate = false): string {
   return immediate ? next : shown;
 }
 
-const MARK_PATH = "M5 2.5H11A2.5 2.5 0 0 1 13.5 5V10L10 13.5H5A2.5 2.5 0 0 1 2.5 11V5A2.5 2.5 0 0 1 5 2.5Z";
 const SHIELD_PATH = "M8 1.9L13.2 4.1V8.1C13.2 11.4 10.9 13.7 8 14.7C5.1 13.7 2.8 11.4 2.8 8.1V4.1L8 1.9Z";
 
-/** The Eidos mark's outline with one bright segment travelling around it. */
-function MarkTraceIcon() {
+/** Three softly breathing dots drifting in a gentle constellation while thinking. */
+function ThinkingTriadIcon() {
   return (
-    <svg viewBox="0 0 16 16" width="15" height="15" fill="none" strokeWidth="1.5" aria-hidden="true">
-      <path className="live-activity-track" pathLength={100} d={MARK_PATH} />
-      <path className="live-activity-trace" pathLength={100} d={MARK_PATH} />
-    </svg>
+    <span className="live-activity-triad" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+    </span>
   );
 }
 
@@ -178,7 +178,7 @@ export function LiveActivityLine({
   const label = (
     <>
       <span className="live-activity-lead" aria-hidden="true">
-        {iconKind === "shield" ? <ShieldTraceIcon /> : <MarkTraceIcon />}
+        {iconKind === "shield" ? <ShieldTraceIcon /> : <ThinkingTriadIcon />}
       </span>
       <span className="live-activity-text" key={shown} title={shown}>{shown}</span>
     </>

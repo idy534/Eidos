@@ -519,6 +519,7 @@ def prepare_shell_launch(
         execution_command = "\\builtin \\unsetopt NOMATCH\n" + command
     if shell.kind == "powershell":
         script = (
+            "$ProgressPreference = 'SilentlyContinue'\n"
             "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)\n"
             "$OutputEncoding = [Console]::OutputEncoding\n" + execution_command
         )

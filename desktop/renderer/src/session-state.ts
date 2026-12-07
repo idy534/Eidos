@@ -66,9 +66,11 @@ export function projectSidebarGroups(
   };
 }
 
+export type TaskStatusTone = "success" | "progress" | "waiting" | "error";
+
 export interface TaskStatusPresentation {
   label: string;
-  tone: "success" | "progress" | "error";
+  tone: TaskStatusTone;
   spinning: boolean;
 }
 
@@ -78,8 +80,8 @@ export function taskStatusPresentation(
   activeRunStatus?: Session["activeRunStatus"],
 ): TaskStatusPresentation | undefined {
   if (activeRunStatus === "waiting_agents") return { label: "等待子任务", tone: "progress", spinning: false };
-  if (activeRunStatus === "waiting_input") return { label: "等待回答", tone: "progress", spinning: false };
-  if (activeRunStatus === "waiting_approval") return { label: "等待批准", tone: "progress", spinning: false };
+  if (activeRunStatus === "waiting_input") return { label: "等待回答", tone: "waiting", spinning: false };
+  if (activeRunStatus === "waiting_approval") return { label: "等待批准", tone: "waiting", spinning: false };
   switch (status) {
     case "completed":
       return completedRead

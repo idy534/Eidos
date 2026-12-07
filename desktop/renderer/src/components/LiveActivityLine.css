@@ -51,6 +51,39 @@ button.live-activity-row:focus-visible {
   stroke-linecap: round;
   animation: live-activity-trace 1.7s linear infinite;
 }
+/* T2 · Orbital Triad: three dots breathing outward/inward in a slow constellation. */
+.live-activity-triad {
+  position: relative;
+  display: block;
+  width: 15px;
+  height: 15px;
+  animation: live-activity-triad-spin 5.4s linear infinite;
+}
+.live-activity-triad i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.4px;
+  height: 3.4px;
+  margin: -1.7px 0 0 -1.7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.live-activity-triad i:nth-child(1) {
+  transform: translate(0, -4px);
+  opacity: 0.92;
+  animation: live-activity-triad-a 1.8s ease-in-out infinite;
+}
+.live-activity-triad i:nth-child(2) {
+  transform: translate(3.5px, 2.2px);
+  opacity: 0.72;
+  animation: live-activity-triad-b 1.8s ease-in-out infinite 0.25s;
+}
+.live-activity-triad i:nth-child(3) {
+  transform: translate(-3.5px, 2.2px);
+  opacity: 0.55;
+  animation: live-activity-triad-c 1.8s ease-in-out infinite 0.5s;
+}
 .live-activity-text {
   min-width: 0;
   overflow: hidden;
@@ -227,6 +260,19 @@ button.live-activity-row[aria-expanded="true"] .live-activity-more {
 }
 
 @keyframes live-activity-trace { to { stroke-dashoffset: -100; } }
+@keyframes live-activity-triad-spin { to { transform: rotate(360deg); } }
+@keyframes live-activity-triad-a {
+  0%, 100% { transform: translate(0, -3.2px) scale(0.85); opacity: 0.45; }
+  50% { transform: translate(0, -4.8px) scale(1.08); opacity: 1; }
+}
+@keyframes live-activity-triad-b {
+  0%, 100% { transform: translate(2.8px, 1.8px) scale(0.85); opacity: 0.45; }
+  50% { transform: translate(4.2px, 2.6px) scale(1.08); opacity: 1; }
+}
+@keyframes live-activity-triad-c {
+  0%, 100% { transform: translate(-2.8px, 1.8px) scale(0.85); opacity: 0.45; }
+  50% { transform: translate(-4.2px, 2.6px) scale(1.08); opacity: 1; }
+}
 @keyframes live-activity-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @keyframes live-activity-text-in {
   from { opacity: 0; transform: translateY(5px); filter: blur(1.5px); }
@@ -238,6 +284,8 @@ button.live-activity-row[aria-expanded="true"] .live-activity-more {
 @media (prefers-reduced-motion: reduce) {
   .live-activity-row,
   .live-activity-popover,
-  .live-activity-trace { animation: none; }
+  .live-activity-trace,
+  .live-activity-triad,
+  .live-activity-triad i { animation: none; }
   .live-activity-text { animation: none; color: var(--tg-text); background: none; }
 }

@@ -130,6 +130,7 @@ def test_powershell_job_output_and_cancel(tmp_path: Path, tty: bool) -> None:
             assert "中文" in outcome["data"]["stdout"]
         else:
             assert outcome["data"]["stdout"].strip() == "中文"
+            assert outcome["data"]["stderr"] == ""
         launch = prepare_shell_launch_for_execution(
             root, """
 $child = Start-Process (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 60' -PassThru

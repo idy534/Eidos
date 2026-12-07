@@ -8,10 +8,11 @@ const thinking = { summaryId: "rs:0", title: "确认技能目录", receivedAt: 1
 afterEach(() => vi.useRealTimers());
 
 describe("LiveActivityLine", () => {
-  it("is a plain status without summary text", () => {
-    render(<LiveActivityLine text="正在思考" />);
+  it("is a plain status without summary text and renders the orbital triad lead indicator", () => {
+    const { container } = render(<LiveActivityLine text="正在思考" />);
     expect(screen.getByRole("status")).toHaveTextContent("正在思考");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(container.querySelectorAll(".live-activity-triad i")).toHaveLength(3);
   });
 
   it("opens a summary popover from the row and closes it with Escape, returning focus", () => {

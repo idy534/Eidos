@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
 import type { Project, Session } from "../contracts.js";
+import type { TaskStatusTone } from "../session-state.js";
 import { pathBasename } from "../platform.js";
 import { ChatHistoryIcon } from "./InputPicker.js";
 
@@ -11,7 +12,7 @@ export interface SessionTooltipData {
   projectDisplayName?: string | undefined;
   projectless?: boolean | undefined;
   statusLabel?: string | undefined;
-  statusTone?: "success" | "progress" | "error" | undefined;
+  statusTone?: TaskStatusTone | undefined;
   rect: DOMRect;
 }
 
