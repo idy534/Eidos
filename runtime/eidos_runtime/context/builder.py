@@ -55,9 +55,10 @@ from eidos_runtime.context.policy import CONTINUITY_SECTION_ID, context_threshol
 from eidos_runtime.context.summary_evidence import continuity_context
 from eidos_runtime.context.agent_evidence import build_agent_evidence, message_page_delivery
 from eidos_runtime.context.background_tasks import build_background_section
+from eidos_runtime.context.deferred_completion import deferred_completion_section, has_deferred_reply
 from eidos_runtime.context.progress_reminder import progress_reminder_anchors, progress_reminder_section
 from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
-from eidos_runtime.domain.collaboration import AgentTextPage
+from eidos_runtime.domain.collaboration import ACTIVE_STATUSES, AgentTextPage
 from eidos_runtime.persistence.context_snapshots import ContextSnapshotRepository
 from eidos_runtime.context.repository import RunRepositoryContext
 from eidos_runtime.db.storage import SessionStore
@@ -602,9 +603,8 @@ class ContextBuilder:
         # Background command results change while the Run works, so they join
         # the request tail. The section is rebuilt from SQLite every Step and
         # therefore survives compaction.
-        background = build_background_section(
-            BackgroundTaskRepository(self.store.database).notices(run_id), time.time_ns() // 1_000_000,
-        )
+        background_notices = BackgroundTaskRepository(self.store.database).notices(run_id)
+        background = build_background_section(background_notices, time.time_ns() // 1_000_000)
         if background is not None:
             context.append(background)
         if team_context is not None:
@@ -638,6 +638,17 @@ class ContextBuilder:
                     "and current file identity/version checks."
                 ),
             })
+        if has_deferred_reply(facts.items, run_id):
+            context.append(deferred_completion_section(
+                children=any(
+                    agent.parent_run_id == run_id and agent.required_for_completion
+                    and agent.status.value in ACTIVE_STATUSES for agent in agent_state.agents
+                ),
+                background=any(
+                    not notice.delivered and notice.status == "running" and not notice.leader_exited
+                    for notice in background_notices
+                ),
+            ))
         from eidos_runtime.runtime.resolution import canonical_sha256
         calibration = ContextSnapshotRepository(self.store.database).latest_token_calibration(
             run_id, profile_hash=canonical_sha256(profile.model_dump(mode="json")),

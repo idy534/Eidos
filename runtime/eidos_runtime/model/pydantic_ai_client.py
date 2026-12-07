@@ -99,7 +99,7 @@ from eidos_runtime.runtime.resource_registry import (
 )
 from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel
 from eidos_runtime.runtime.fault_injection import hit_fault
-from eidos_runtime.runtime.protocol_diagnostics import undeclared_tool_feedback
+from eidos_runtime.runtime.protocol_diagnostics import EMPTY_RESPONSE_FEEDBACK, undeclared_tool_feedback
 from eidos_runtime.telemetry.provider import tracing_enabled
 from eidos_runtime.model.tool_content import encode_tool_content
 
@@ -733,6 +733,9 @@ def encode_context(
                     user_turn(render_reminder(
                         undeclared_tool_feedback(item.get("toolName"))
                     ))
+                    continue
+                if code == "empty_response":
+                    user_turn(render_reminder(EMPTY_RESPONSE_FEEDBACK))
                     continue
                 details: dict[str, object] = {}
                 for key in (

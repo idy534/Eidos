@@ -812,6 +812,14 @@ class ProtocolRepairRegressionTests(unittest.TestCase):
         self.assertIn("Correct the tool call", _context_feedback("protocol_error", declared))
         self.assertIn('"mcp__browser__browser_tabs" is not available', _context_feedback("protocol_error", undeclared))
 
+    def test_empty_response_repair_does_not_ask_for_a_tool_correction(self) -> None:
+        from eidos_runtime.model.native_custom import _context_feedback
+
+        feedback = _context_feedback("protocol_error", {"type": "protocol_error", "code": "empty_response"})
+        self.assertIn("no text and no tool call", feedback)
+        self.assertNotIn("Correct the tool call", feedback)
+        self.assertNotIn("invalid", feedback)
+
     def test_argument_summary_keeps_shape_without_parameter_digest(self) -> None:
         argument_bytes, keys, types, truncated = argument_summary({
             "a" * 257: "secret",

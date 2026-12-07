@@ -179,28 +179,34 @@ class CollaborationApplication:
              cancel: Event | None = None, keep_worker: bool = False,
              interruptible: bool = True,
              background_arrived: Callable[[], bool] | None = None,
-             activity: Event | None = None) -> tuple[CollaborationState, AgentWaitOutcome]:
+             activity: Event | None = None,
+             deadline: bool = True) -> tuple[CollaborationState, AgentWaitOutcome]:
         """Wait for children, or return early for a parent message or user input.
 
         Internal loops that cannot consume messages or input pass
         interruptible=False so they do not return to the same wait at once.
         A resource-owning wait also returns when a background command's result
         arrives; activity wakes it as soon as a command exits.
+        The Runtime's completion wait passes deadline=False and has no
+        timeout; a durable wait without a ToolCall never times out either.
         """
+        if not deadline and item_id is not None:
+            raise ValueError('a wait_agents call keeps its timeout')
         if keep_worker:
             # A live Shell belongs to this Worker. Durable suspension would
             # close RunResources and kill it. Keep only its owner alive; never
             # hold a DB transaction or a shared execution permit while waiting.
             if cancel is None:
                 raise ValueError('resource-owning wait requires cancellation')
-            deadline = time.monotonic() + request.timeout_ms / 1000
+            until = time.monotonic() + request.timeout_ms / 1000 if deadline else float('inf')
             targets = self.repository.wait_targets(run_id, request)
-            logger.info("Agent wait retains live resources run_id=%s timeout_ms=%s", run_id, request.timeout_ms)
+            logger.info("Agent wait retains live resources run_id=%s timeout_ms=%s", run_id,
+                        request.timeout_ms if deadline else None)
             while True:
                 if cancel.is_set():
                     logger.info("Resource-owning agent wait canceled run_id=%s", run_id)
                     raise RuntimeCancelled
-                remaining = deadline - time.monotonic()
+                remaining = until - time.monotonic()
                 state, outcome = self.repository.inspect_wait(
                     run_id, item_id, targets, request.mode, remaining <= 0, interruptible)
                 if outcome is None and interruptible and background_arrived is not None and background_arrived():

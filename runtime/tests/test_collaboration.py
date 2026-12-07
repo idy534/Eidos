@@ -648,6 +648,136 @@ def test_timed_out_wait_reports_timeout_and_running_children(tmp_path: Path) -> 
         store.close()
 
 
+def _completion_wait(store: SessionStore, parent: dict[str, object]) -> CollaborationApplication:
+    app = CollaborationApplication(store, lambda: None, lambda _run_id: None, lambda: None)
+    with pytest.raises(AgentSuspended):
+        app.wait(str(parent["id"]), None, WaitAgents(), deadline=False)
+    # A deadline in the past must not matter for a Runtime completion wait.
+    store.connection.execute("UPDATE agent_waits SET deadline_at=0 WHERE run_id=?", (parent["id"],))
+    store.connection.commit()
+    return app
+
+
+def test_completion_wait_has_no_timeout_and_wakes_when_children_finish(tmp_path: Path) -> None:
+    store, _session, parent = _parent(tmp_path)
+    try:
+        repository, child, _item = _spawn(store, parent, 0)
+        _completion_wait(store, parent)
+        repository.wake()
+        assert store.read_run(str(parent["id"]))["status"] == "waiting_agents"
+        assert repository.wait_record(str(parent["id"])).status == "pending"
+
+        assert store.claim_next_run_committed().value["id"] == child.run_id
+        store.fail_run(child.run_id, "child_done")
+        repository.wake()
+        assert store.read_run(str(parent["id"]))["status"] == "queued"
+        assert repository.wait_record(str(parent["id"])).status == "ready"
+    finally:
+        store.close()
+
+
+def test_completion_wait_wakes_for_a_child_message(tmp_path: Path) -> None:
+    store, _session, parent = _parent(tmp_path)
+    try:
+        repository, child, _item = _spawn(store, parent, 0)
+        assert store.claim_next_run_committed().value["id"] == child.run_id
+        _completion_wait(store, parent)
+        repository.wake()
+        assert store.read_run(str(parent["id"]))["status"] == "waiting_agents"
+
+        repository.send(child.run_id, "child-question", "parent", "Which directory?")
+        repository.wake()
+        assert store.read_run(str(parent["id"]))["status"] == "queued"
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("call_id", [None, "wait-team"])
+def test_team_mail_ends_a_completion_wait_but_not_a_wait_agents_call(tmp_path: Path, call_id: str | None) -> None:
+    store, session, parent = _parent(tmp_path)
+    try:
+        repository, _child, _item = _spawn(store, parent, 0)
+        if call_id is None:
+            _completion_wait(store, parent)
+        else:
+            _suspend(store, parent, call_id, "{}", WaitAgents(timeout_ms=300000))
+        store.connection.execute(
+            "INSERT INTO teams (id,lead_session_id,status,objective,run_settings_json,created_at,updated_at) "
+            "VALUES ('team',?,'active','ship','{}',1,1)", (session["id"],))
+        store.connection.execute(
+            "INSERT INTO team_messages (id,team_id,seq,channel,author_kind,recipients_json,content,created_at) "
+            "VALUES ('mail','team',1,'direct','member','[\"lead\"]','Review my patch',1)")
+        store.connection.execute("INSERT INTO team_message_deliveries (message_id,recipient) VALUES ('mail','lead')")
+        store.connection.commit()
+        repository.wake()
+        expected = "queued" if call_id is None else "waiting_agents"
+        assert store.read_run(str(parent["id"]))["status"] == expected
+    finally:
+        store.close()
+
+
+def test_canceled_completion_wait_is_not_woken(tmp_path: Path) -> None:
+    store, _session, parent = _parent(tmp_path)
+    try:
+        repository, child, _item = _spawn(store, parent, 0)
+        _completion_wait(store, parent)
+        store.cancel_run(child.run_id)
+        store.cancel_run(str(parent["id"]))
+        repository.wake()
+        assert store.read_run(str(parent["id"]))["status"] == "canceled"
+        assert repository.wait_record(str(parent["id"])).status == "canceled"
+    finally:
+        store.close()
+
+
+def test_wait_agents_call_keeps_its_timeout(tmp_path: Path) -> None:
+    store, _session, parent = _parent(tmp_path)
+    try:
+        _spawn(store, parent, 0)
+        item = store.create_tool_item(str(parent["id"]), 1, 20, "wait-call", "wait_agents", "{}")
+        app = CollaborationApplication(store, lambda: None, lambda _run_id: None, lambda: None)
+        with pytest.raises(ValueError, match="keeps its timeout"):
+            app.wait(str(parent["id"]), str(item["id"]), WaitAgents(), deadline=False)
+        assert store.read_run(str(parent["id"]))["status"] == "running"
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("deadline", [True, False])
+def test_resource_owning_completion_wait_outlives_the_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deadline: bool,
+) -> None:
+    import types
+    import eidos_runtime.application.collaboration as module
+
+    store, _session, parent = _parent(tmp_path)
+    try:
+        _repository, child, _item = _spawn(store, parent, 0)
+        assert store.claim_next_run_committed().value["id"] == child.run_id
+        app = CollaborationApplication(store, lambda: None, lambda _run_id: None, lambda: None)
+        # Every clock read jumps a day, so any deadline has passed at once.
+        clock = iter(range(0, 10**12, 86400))
+        monkeypatch.setattr(module, "time", types.SimpleNamespace(monotonic=lambda: next(clock)))
+        inspect = app.repository.inspect_wait
+        timed_out: list[bool] = []
+
+        def inspect_wait(*args: object):
+            timed_out.append(bool(args[4]))
+            if len(timed_out) == 3:
+                store.fail_run(child.run_id, "child_done")
+            return inspect(*args)
+
+        app.repository.inspect_wait = inspect_wait  # type: ignore[method-assign]
+        _state, outcome = app.wait(str(parent["id"]), None, WaitAgents(timeout_ms=1000),
+                                   cancel=threading.Event(), keep_worker=True, deadline=deadline)
+        if deadline:
+            assert outcome.reason == "timeout" and timed_out == [True]
+        else:
+            assert outcome.reason == "agents_finished" and timed_out == [False, False, False]
+    finally:
+        store.close()
+
+
 @pytest.mark.parametrize('role', ['default', 'explorer', 'worker'])
 def test_parent_cancel_stops_active_children_and_rejects_late_child_message(
     tmp_path: Path, role: AgentRole,
