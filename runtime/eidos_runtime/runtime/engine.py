@@ -1500,8 +1500,9 @@ class RuntimeEngine:
                     self._await_background(run_id, resources, cancel)
                 else:
                     self.collaboration.wait(
-                        run_id, None, WaitAgents(timeout_ms=300000), cancel=cancel,
+                        run_id, None, WaitAgents(), cancel=cancel,
                         keep_worker=resources.shell_process_manager.has_running(),
+                        deadline=False,
                     )
                 return SampleBoundaryAction.REBUILD_CONTEXT
             if awaited_background:
@@ -1547,7 +1548,7 @@ class RuntimeEngine:
                 if deferred.reason == "active_children":
                     if self.collaboration is None:
                         raise InvalidRunStateError("active children require collaboration runtime") from deferred
-                    self.collaboration.wait(run_id, None, WaitAgents(timeout_ms=300000))
+                    self.collaboration.wait(run_id, None, WaitAgents(), deadline=False)
                 return SampleBoundaryAction.REBUILD_CONTEXT
             item, completed = mutation.value
             self.events.publish(mutation, item=item, run=completed)

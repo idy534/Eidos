@@ -20,6 +20,7 @@ from eidos_runtime.domain.collaboration import (
     CollaborationRejected, CollaborationState, ReadAgentResult, SpawnAgent, WaitAgents, WaitMode, WaitReason,
 )
 from eidos_runtime.model.client import ModelProfileSnapshot
+from eidos_runtime.persistence.teams import TeamRepository
 
 if TYPE_CHECKING:
     from eidos_runtime.application.agent_workspaces import PreparedAgentWorkspace
@@ -511,8 +512,12 @@ class CollaborationRepository:
         with self.database.transaction() as connection:
             rows = connection.execute("SELECT w.* FROM agent_waits w JOIN runs r ON r.id=w.run_id WHERE w.status='pending' AND r.status='waiting_agents' AND r.cancel_requested_at IS NULL LIMIT 256").fetchall()
             for row in rows:
+                # Only a wait_agents ToolCall has a timeout. A Runtime
+                # completion wait (no ToolCall) has none: waking the model
+                # while required work runs only makes it repeat its answer.
+                timed_out = row['item_id'] is not None and row['deadline_at'] <= now_ms()
                 if self._wait_outcome(connection, row['run_id'], row['item_id'], json.loads(row['agent_ids_json']),
-                        self._saved_wait_mode(connection, row['item_id']), row['deadline_at'] <= now_ms(), True) is None:
+                        self._saved_wait_mode(connection, row['item_id']), timed_out, True) is None:
                     continue
                 connection.execute("UPDATE agent_waits SET status='ready' WHERE run_id=?", (row['run_id'],))
                 transition_run(connection, row['run_id'], frozenset({RunStatus.WAITING_AGENTS}), RunStatus.QUEUED, 'agents_wait_completed')
@@ -538,7 +543,11 @@ class CollaborationRepository:
         reason: WaitReason
         if not pending or (mode == 'any' and len(pending) < len(targets)):
             reason = 'agents_finished'
-        elif interruptible and self._new_parent_message(connection, run_id, item_id):
+        elif interruptible and (
+                self._new_parent_message(connection, run_id, item_id)
+                # A completion wait has no timeout, so team mail ends it too;
+                # the next Step reads that mail. wait_agents keeps its reasons.
+                or (item_id is None and TeamRepository.has_undelivered_in_connection(connection, run_id))):
             reason = 'agent_message'
         elif interruptible and connection.execute(
                 "SELECT 1 FROM input_mailbox WHERE run_id=? AND status='pending' LIMIT 1", (run_id,)).fetchone():

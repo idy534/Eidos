@@ -157,6 +157,14 @@ def undeclared_tool_feedback(tool_name: object) -> str:
     )
 
 
+# A response with neither text nor a tool call has nothing to correct; saying
+# "correct the tool call" sends the model after a call it never made.
+EMPTY_RESPONSE_FEEDBACK = (
+    "Your previous response was empty: it had no text and no tool call. "
+    "Continue the task: call the tools you need, or reply to the user."
+)
+
+
 def _json_type(value: object) -> ArgumentType:
     if value is None:
         return "null"

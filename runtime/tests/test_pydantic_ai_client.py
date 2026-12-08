@@ -342,6 +342,13 @@ class PydanticAIModelClientTests(unittest.TestCase):
         self.assertIn("No tool calls", feedback)
         self.assertNotIn("invalid", feedback)
 
+    def test_empty_response_repair_does_not_ask_for_a_tool_correction(self) -> None:
+        messages = encode_context(({"type": "protocol_error", "code": "empty_response"},))
+        feedback = messages[0].parts[0].content
+        self.assertIn("no text and no tool call", feedback)
+        self.assertNotIn("Correct the reported field", feedback)
+        self.assertNotIn("invalid", feedback)
+
     def test_undeclared_tool_repair_says_the_tool_is_unavailable(self) -> None:
         messages = encode_context(({
             "type": "protocol_error", "code": "invalid_tool_call",
