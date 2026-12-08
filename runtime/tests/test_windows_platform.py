@@ -395,3 +395,144 @@ def test_skill_creator_scripts_run_without_posix_owner_ids(tmp_path: Path) -> No
         capture_output=True, text=True, encoding="utf-8", env=environment, check=False,
     )
     assert validated.returncode == 0, validated.stdout + validated.stderr
+
+
+def test_windows_administrators_owner_requires_workspace_opt_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from eidos_runtime.infrastructure import local_files, windows_files
+
+    workspace = tmp_path / "admin-repo"
+    workspace.mkdir()
+    sample = workspace / "app.css"
+    sample.write_text(".row { text-align: left; }\n", encoding="utf-8")
+
+    # Simulate files owned by BUILTIN\Administrators (S-1-5-32-544) while the
+    # current user is a member of Administrators.
+    user_sid = windows_files._current_sid()
+    monkeypatch.setattr(windows_files, "_current_sid", lambda: user_sid)
+    monkeypatch.setattr(
+        windows_files, "_current_owner_sids",
+        lambda: frozenset({user_sid, windows_files._ADMIN_SID}),
+    )
+    monkeypatch.setattr(windows_files, "_sid_text", lambda _sid: windows_files._ADMIN_SID)
+    assert not local_files.owned_by_user(sample, sample.stat())
+    assert local_files.owned_by_user(sample, sample.stat(), allow_windows_administrators=True)
+    assert not windows_files.owner_matches(sample, private=True, allow_administrators=True)
+    assert windows_files.owner_matches(sample, asset=True) is True
+
+    # Workspace writes still require either the current user or their administrator group.
+    monkeypatch.setattr(windows_files, "_sid_text", lambda _sid: windows_files._SYSTEM_SID)
+    assert not windows_files.owner_matches(sample, allow_administrators=True)
+    monkeypatch.setattr(windows_files, "_sid_text", lambda _sid: "S-1-5-21-1-2-3-9999")
+    assert not windows_files.owner_matches(sample, allow_administrators=True)
+
+    # Non-admin accounts must still reject BUILTIN\Administrators ownership.
+    monkeypatch.setattr(windows_files, "_current_owner_sids", lambda: frozenset({user_sid}))
+    monkeypatch.setattr(windows_files, "_sid_text", lambda _sid: windows_files._ADMIN_SID)
+    assert not windows_files.owner_matches(sample, allow_administrators=True)
+
+
+def test_windows_apply_patch_succeeds_on_administrators_owned_workspace(tmp_path: Path) -> None:
+    from ctypes import windll
+
+    from eidos_runtime.infrastructure import windows_files
+
+    if not windll.shell32.IsUserAnAdmin():
+        pytest.skip("requires an elevated Windows token to assign Administrators ownership")
+
+    workspace = tmp_path / "elevated-workspace"
+    workspace.mkdir()
+    target = workspace / "style.css"
+    target.write_text(".a { color: red; }\n", encoding="utf-8")
+    # The Runtime fixture makes the personal SID the default owner. Assign both
+    # entries explicitly to the group and verify they require the exception.
+    for path in (workspace, target):
+        assigned = subprocess.run(
+            ["icacls", str(path), "/setowner", f"*{windows_files._ADMIN_SID}"],
+            capture_output=True, check=False,
+        )
+        assert assigned.returncode == 0, (assigned.stdout, assigned.stderr)
+        assert not windows_files.owner_matches(path)
+        assert windows_files.owner_matches(path, allow_administrators=True)
+
+    profile = materialize_effective_profile(
+        BasePermissionProfile.for_workspace(workspace_root=workspace),
+        AdditionalPermissionProfile(),
+    )
+    cancel = threading.Event()
+    with ToolExecutor(workspace) as tools, tools.external_write_scope((), profile, lambda: profile):
+        prepared = tools.prepare_file_change(
+            "apply_patch",
+            {
+                "patch": (
+                    "*** Begin Patch\n"
+                    "*** Update File: style.css\n"
+                    "@@\n"
+                    "-.a { color: red; }\n"
+                    "+.a { color: blue; }\n"
+                    "*** Add File: added.css\n"
+                    "+.b { display: block; }\n"
+                    "*** End Patch\n"
+                )
+            },
+            cancel,
+        )
+        assert not isinstance(prepared, dict), prepared
+        result, _delta = tools.commit_patch("apply_patch", prepared, cancel)
+
+    assert result["outcome"] == "success", result
+    assert target.read_text(encoding="utf-8") == ".a { color: blue; }\n"
+    assert (workspace / "added.css").read_text(encoding="utf-8") == ".b { display: block; }\n"
+
+
+def test_windows_retry_sharing_violation_retries_and_respects_cancel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from eidos_runtime.infrastructure import windows_files
+
+    monkeypatch.setattr(windows_files, "_SHARE_RETRY_DELAYS", (0.001, 0.001, 0.001))
+
+    attempts = 0
+
+    def flaky_open() -> str:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            err = OSError("sharing violation")
+            err.winerror = 32
+            raise err
+        return "ok"
+
+    assert windows_files._retry_sharing_violation(flaky_open) == "ok"
+    assert attempts == 3
+
+    # Non-sharing errors must fail immediately without retrying.
+    denied_attempts = 0
+
+    def access_denied() -> str:
+        nonlocal denied_attempts
+        denied_attempts += 1
+        err = PermissionError("access denied")
+        err.winerror = 5
+        raise err
+
+    with pytest.raises(PermissionError):
+        windows_files._retry_sharing_violation(access_denied)
+    assert denied_attempts == 1
+
+    # Canceled retries stop immediately.
+    cancel = threading.Event()
+    cancel.set()
+    canceled_attempts = 0
+
+    def always_locked() -> str:
+        nonlocal canceled_attempts
+        canceled_attempts += 1
+        err = OSError("locked")
+        err.winerror = 32
+        raise err
+
+    with pytest.raises(OSError):
+        windows_files._retry_sharing_violation(always_locked, cancel=cancel)
+    assert canceled_attempts == 1

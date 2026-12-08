@@ -141,9 +141,11 @@ def is_link(metadata: os.stat_result) -> bool:
     )
 
 
-def owned_by_user(path: Path | int, metadata: os.stat_result) -> bool:
+def owned_by_user(
+    path: Path | int, metadata: os.stat_result, *, allow_windows_administrators: bool = False,
+) -> bool:
     if WINDOWS:
-        return windows_files.owner_matches(path)
+        return windows_files.owner_matches(path, allow_administrators=allow_windows_administrators)
     return metadata.st_uid == os.getuid()
 
 

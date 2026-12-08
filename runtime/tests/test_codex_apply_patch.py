@@ -741,3 +741,73 @@ def test_openai_codex_profile_enables_custom_patch_grammar(tmp_path: Path) -> No
         assert apply_spec.input_kind == "custom"
         assert apply_spec.input_schema is None
         assert apply_spec.description.startswith("This is a FREEFORM tool.")
+
+
+def test_prepare_preserves_utf8_bom_when_updating_first_line(tmp_path: Path) -> None:
+    target = tmp_path / "bom.txt"
+    target.write_bytes(b"\xef\xbb\xbffirst = 1\r\nsecond = 2\r\n")
+    with _executor(tmp_path) as executor:
+        prepared = executor.prepare_file_change(
+            "apply_patch",
+            {
+                "patch": (
+                    "*** Begin Patch\n"
+                    "*** Update File: bom.txt\n"
+                    "@@\n"
+                    "-first = 1\n"
+                    "+first = 42\n"
+                    "*** End Patch\n"
+                )
+            },
+            threading.Event(),
+        )
+    assert not isinstance(prepared, dict), prepared
+    assert prepared.changes[0].content == b"\xef\xbb\xbffirst = 42\r\nsecond = 2\r\n"
+
+
+def test_prepare_path_errors_include_target_path_and_actionable_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from eidos_runtime.infrastructure import local_files
+
+    existing = tmp_path / "owned.txt"
+    existing.write_text("hello\n", encoding="utf-8")
+    with _executor(tmp_path) as executor:
+        missing = executor.prepare_file_change(
+            "apply_patch",
+            {
+                "patch": (
+                    "*** Begin Patch\n"
+                    "*** Update File: missing/file.ts\n"
+                    "@@\n"
+                    "-old\n"
+                    "+new\n"
+                    "*** End Patch\n"
+                )
+            },
+            threading.Event(),
+        )
+        assert isinstance(missing, dict)
+        assert missing["code"] == "file_unavailable"
+        assert "missing/file.ts" in str(missing["summary"])
+        assert "*** Add File" in str(missing["summary"])
+
+        monkeypatch.setattr(local_files, "owned_by_user", lambda *_args, **_kwargs: False)
+        unowned = executor.prepare_file_change(
+            "apply_patch",
+            {
+                "patch": (
+                    "*** Begin Patch\n"
+                    "*** Update File: owned.txt\n"
+                    "@@\n"
+                    "-hello\n"
+                    "+world\n"
+                    "*** End Patch\n"
+                )
+            },
+            threading.Event(),
+        )
+        assert isinstance(unowned, dict)
+        assert unowned["code"] == "unsupported_file_owner"
+        assert "owned.txt" in str(unowned["summary"])
+        assert "owner" in str(unowned["summary"]).lower()

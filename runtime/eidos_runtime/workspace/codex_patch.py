@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import re
 from typing import Callable, NoReturn
 
 from lark import Lark, Token, Tree
@@ -156,6 +157,9 @@ def patch_grammar() -> str:
     return Path(__file__).with_name("apply_patch.lark").read_text(encoding="utf-8")
 
 
+_FENCE_OPEN_RE = re.compile(r"^```[a-zA-Z0-9_-]*$")
+
+
 def _normalize_patch_text(text: str) -> str:
     if not isinstance(text, str):
         raise PatchError("patch_format_error", "Patch must be text")
@@ -169,14 +173,89 @@ def _normalize_patch_text(text: str) -> str:
     while lines and not lines[-1].strip():
         lines.pop()
 
+    # Strip a single outer Markdown code fence pair produced by non-grammar models.
+    if (
+        len(lines) >= 2
+        and _FENCE_OPEN_RE.match(lines[0].strip())
+        and lines[-1].strip() == "```"
+    ):
+        lines = lines[1:-1]
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+
     # Only the two boundary markers are wrapper syntax without payload. Keep
     # all internal lines byte-for-byte after newline normalization so a path
     # such as ``a `` is not silently changed to ``a``.
-    if lines and lines[0].strip() == BEGIN_PATCH:
-        lines[0] = BEGIN_PATCH
     if lines and lines[-1].strip() == END_PATCH:
         lines[-1] = END_PATCH
+    if lines and lines[0].strip() == BEGIN_PATCH:
+        lines[0] = BEGIN_PATCH
+    elif (
+        len(lines) >= 2
+        and lines[0].strip() == "*** Patch"
+        and lines[-1] == END_PATCH
+    ):
+        lines[0] = BEGIN_PATCH
+
+    if len(lines) >= 2 and lines[0] == BEGIN_PATCH:
+        lines = _normalize_hunk_lines(lines)
     return "\n".join(lines)
+
+
+def _normalize_hunk_lines(lines: list[str]) -> list[str]:
+    """Conservatively normalize harmless non-grammar slips without shifting line numbers."""
+    result = list(lines)
+    mode: str | None = None
+    in_update_change = False
+    for idx in range(1, len(result)):
+        line = result[idx]
+        if line == END_PATCH:
+            mode = None
+            in_update_change = False
+            continue
+        if line.startswith(ADD_FILE):
+            mode = "add"
+            in_update_change = False
+            continue
+        if line.startswith(UPDATE_FILE):
+            mode = "update"
+            in_update_change = False
+            continue
+        if line.startswith(DELETE_FILE):
+            mode = "delete"
+            in_update_change = False
+            continue
+        if mode == "add":
+            # A bare blank line inside Add File is unambiguously an empty added line.
+            if line == "":
+                result[idx] = "+"
+            continue
+        if mode == "update":
+            if not in_update_change and line.startswith(MOVE_TO):
+                continue
+            if line.startswith("@@"):
+                # Everything after `@@ ` is literal Codex context, even if it looks like a diff range.
+                in_update_change = True
+                continue
+            if line == "":
+                next_line = result[idx + 1] if idx + 1 < len(result) else ""
+                if in_update_change or (
+                    next_line != ""
+                    and not next_line.startswith(MOVE_TO)
+                    and (
+                        next_line[0] in {" ", "+", "-"}
+                        or next_line.startswith("@@")
+                        or next_line == END_OF_FILE
+                    )
+                ):
+                    in_update_change = True
+                    result[idx] = " "
+                continue
+            if line and line[0] in {" ", "+", "-"}:
+                in_update_change = True
+    return result
 
 
 def _normalize_line_endings(text: str) -> str:
@@ -475,12 +554,13 @@ def _target_before_line(
 
 
 def apply_update(original: str, action: UpdateFile) -> str:
-    """Apply one parsed update action using exact, forward-only matching.
+    """Apply one parsed update action using forward-first matching with unique fallback.
 
-    Matching occurs against the original file lines. Replacements are then
-    applied from the end toward the beginning so earlier edits do not shift
-    later offsets. Files produced by this function end with the source's
-    first observed newline style.
+    Matching prefers forward-only positions against the original file lines,
+    falling back to a whole-file unique, non-overlapping match when chunks are
+    submitted out of line order. Replacements are applied from the end toward
+    the beginning so earlier edits do not shift later offsets. Files produced
+    by this function end with the source's first observed newline style.
     """
 
     if not isinstance(action, UpdateFile):
@@ -493,23 +573,37 @@ def apply_update(original: str, action: UpdateFile) -> str:
     original_lines, newline, had_final_newline = _split_content_lines(original)
     if not action.chunks:
         return original
-    replacements: list[tuple[int, int, tuple[str, ...]]] = []
+    replacements: list[tuple[int, int, int, tuple[str, ...]]] = []
     search_start = 0
 
-    for chunk in action.chunks:
+    for order_index, chunk in enumerate(action.chunks):
+        chunk_search_start = search_start
         if chunk.context is not None:
             context_match, context_reason = _find_line_sequence_tiered(
                 original_lines,
                 (chunk.context,),
-                search_start,
+                chunk_search_start,
             )
+            if (
+                context_match is None
+                and context_reason != "ambiguous"
+                and chunk_search_start > 0
+            ):
+                fallback_context, fallback_reason = _find_unique_line_sequence(
+                    original_lines, (chunk.context,),
+                )
+                if fallback_context is not None:
+                    context_match = fallback_context
+                    context_reason = None
+                elif fallback_reason == "ambiguous":
+                    context_reason = "ambiguous"
             if context_match is None:
                 detail = (
                     "Multiple tolerant matches found; include more surrounding context."
                     if context_reason == "ambiguous"
                     else None
                 )
-                snippet = _nearby_snippet(original_lines, (chunk.context,), search_start)
+                snippet = _nearby_snippet(original_lines, (chunk.context,), chunk_search_start)
                 hint = "\n".join(part for part in (detail, snippet) if part) or None
                 raise PatchError(
                     "patch_context_mismatch",
@@ -518,15 +612,39 @@ def apply_update(original: str, action: UpdateFile) -> str:
                     target_path=action.path,
                     hint=hint,
                 )
-            search_start = context_match + 1
+            chunk_search_start = context_match + 1
 
         if chunk.old_lines:
             match, reason = _find_line_sequence_tiered(
                 original_lines,
                 chunk.old_lines,
-                search_start,
+                chunk_search_start,
                 require_end=chunk.is_end_of_file,
             )
+            if (
+                match is not None
+                and _overlaps_existing(match, len(chunk.old_lines), replacements)
+            ):
+                match = None
+                reason = "not_found"
+            if (
+                match is None
+                and reason != "ambiguous"
+                and chunk.context is None
+                and chunk_search_start > 0
+            ):
+                fallback_match, fallback_reason = _find_unique_line_sequence(
+                    original_lines,
+                    chunk.old_lines,
+                    require_end=chunk.is_end_of_file,
+                )
+                if fallback_match is not None and not _overlaps_existing(
+                    fallback_match, len(chunk.old_lines), replacements
+                ):
+                    match = fallback_match
+                    reason = None
+                elif fallback_reason == "ambiguous":
+                    reason = "ambiguous"
             if match is None:
                 expected = "\n".join(chunk.old_lines)
                 detail = (
@@ -534,7 +652,7 @@ def apply_update(original: str, action: UpdateFile) -> str:
                     if reason == "ambiguous"
                     else None
                 )
-                snippet = _nearby_snippet(original_lines, chunk.old_lines, search_start)
+                snippet = _nearby_snippet(original_lines, chunk.old_lines, chunk_search_start)
                 hint = "\n".join(part for part in (detail, snippet) if part) or None
                 raise PatchError(
                     "patch_context_mismatch",
@@ -543,17 +661,19 @@ def apply_update(original: str, action: UpdateFile) -> str:
                     target_path=action.path,
                     hint=hint,
                 )
-            replacements.append((match, len(chunk.old_lines), chunk.new_lines))
+            replacements.append((match, order_index, len(chunk.old_lines), chunk.new_lines))
             search_start = match + len(chunk.old_lines)
             continue
 
         # Codex treats an addition-only chunk as an append operation. A context
         # header still validates the named context but does not make this an
         # in-place replacement.
-        replacements.append((len(original_lines), 0, chunk.new_lines))
+        replacements.append((len(original_lines), order_index, 0, chunk.new_lines))
 
     updated_lines = list(original_lines)
-    for start, old_length, new_lines in reversed(replacements):
+    for start, _order_index, old_length, new_lines in sorted(
+        replacements, key=lambda item: (item[0], item[1]), reverse=True
+    ):
         updated_lines[start : start + old_length] = new_lines
     if not updated_lines:
         return ""
@@ -664,6 +784,64 @@ def _find_line_sequence_tiered(
     return None, "not_found"
 
 
+def _overlaps_existing(
+    start: int,
+    length: int,
+    replacements: list[tuple[int, int, int, tuple[str, ...]]],
+) -> bool:
+    end = start + length
+    for existing_start, _order_index, existing_length, _new_lines in replacements:
+        existing_end = existing_start + existing_length
+        if length == 0 and existing_length == 0:
+            if start == existing_start:
+                return True
+        elif start < existing_end and existing_start < end:
+            return True
+    return False
+
+
+def _find_unique_line_sequence(
+    source: list[str],
+    pattern: tuple[str, ...],
+    *,
+    require_end: bool = False,
+) -> tuple[int | None, str | None]:
+    if not pattern:
+        return 0, None
+    last_start = len(source) - len(pattern)
+    if last_start < 0:
+        return None, "not_found"
+    candidate_range = (
+        (last_start,) if require_end else range(0, last_start + 1)
+    )
+    exact_matches = [
+        candidate
+        for candidate in candidate_range
+        if tuple(source[candidate : candidate + len(pattern)]) == pattern
+    ]
+    if len(exact_matches) == 1:
+        return exact_matches[0], None
+    if len(exact_matches) > 1:
+        return None, "ambiguous"
+    normalizers: tuple[Callable[[str], str], ...] = (
+        str.rstrip,
+        str.strip,
+        _normalize_unicode_line,
+    )
+    for normalize in normalizers:
+        norm_pattern = tuple(normalize(line) for line in pattern)
+        matches = [
+            candidate
+            for candidate in candidate_range
+            if tuple(normalize(line) for line in source[candidate : candidate + len(pattern)]) == norm_pattern
+        ]
+        if len(matches) == 1:
+            return matches[0], None
+        if len(matches) > 1:
+            return None, "ambiguous"
+    return None, "not_found"
+
+
 def _find_line_sequence(
     source: list[str],
     pattern: tuple[str, ...],
@@ -677,6 +855,45 @@ def _find_line_sequence(
     return match
 
 
+def _select_anchor_line(pattern: tuple[str, ...]) -> str:
+    stripped = [line.strip() for line in pattern if line.strip()]
+    if not stripped:
+        return ""
+    informative = [line for line in stripped if any(ch.isalnum() for ch in line)]
+    candidates = informative or stripped
+    return max(candidates, key=len)
+
+
+def _line_similarity(norm_anchor: str, norm_candidate: str) -> float:
+    if not norm_anchor or not norm_candidate:
+        return 0.0
+    if norm_anchor in norm_candidate or norm_candidate in norm_anchor:
+        return 95.0
+    score = float(fuzz.ratio(norm_anchor, norm_candidate))
+    if len(norm_anchor) >= 8 and len(norm_candidate) >= 8:
+        score = max(score, float(fuzz.partial_ratio(norm_anchor, norm_candidate)) * 0.92)
+    return score
+
+
+def _excerpt_line(line: str, anchor: str, *, max_chars: int = 320) -> str:
+    if len(line) <= max_chars:
+        return line
+    if anchor:
+        probe = anchor[: min(len(anchor), 32)]
+        pos = line.find(probe)
+        if pos < 0:
+            norm_line = _normalize_unicode_line(line)
+            norm_probe = _normalize_unicode_line(probe)
+            pos = norm_line.find(norm_probe) if norm_probe else -1
+        if pos >= 0:
+            start = max(0, pos - max_chars // 4)
+            end = min(len(line), start + max_chars)
+            prefix = "..." if start > 0 else ""
+            suffix = "..." if end < len(line) else ""
+            return f"{prefix}{line[start:end]}{suffix}"
+    return f"{line[: max_chars - 3]}..."
+
+
 def _nearby_snippet(
     original_lines: list[str],
     pattern: tuple[str, ...],
@@ -684,28 +901,40 @@ def _nearby_snippet(
 ) -> str:
     if not original_lines:
         return ""
-    anchor = next((line.strip() for line in pattern if line.strip()), "")
+    anchor = _select_anchor_line(pattern)
+    norm_anchor = _normalize_unicode_line(anchor)
     start_bound = max(0, min(search_start, len(original_lines) - 1))
     best_idx = start_bound
     best_score = -1.0
-    if anchor:
+    if norm_anchor:
         for idx in range(start_bound, len(original_lines)):
-            candidate = original_lines[idx].strip()
-            if not candidate:
+            norm_candidate = _normalize_unicode_line(original_lines[idx])
+            if not norm_candidate:
                 continue
-            score = fuzz.ratio(anchor, candidate)
+            score = _line_similarity(norm_anchor, norm_candidate)
             if score > best_score:
                 best_score = score
                 best_idx = idx
+        if best_score < 60.0 and start_bound > 0:
+            for idx in range(0, start_bound):
+                norm_candidate = _normalize_unicode_line(original_lines[idx])
+                if not norm_candidate:
+                    continue
+                score = _line_similarity(norm_anchor, norm_candidate)
+                if score > best_score:
+                    best_score = score
+                    best_idx = idx
         if best_score < 45.0:
             best_idx = start_bound
     window_start = max(0, best_idx - 2)
     window_end = min(len(original_lines), window_start + 8)
+    max_total_chars = 1200
     rendered: list[str] = []
     total_chars = 0
     for idx in range(window_start, window_end):
-        entry = f"L{idx + 1}: {original_lines[idx]}"
-        if total_chars + len(entry) > 600 and rendered:
+        text = _excerpt_line(original_lines[idx], anchor)
+        entry = f"L{idx + 1}: {text}"
+        if idx > best_idx and total_chars + len(entry) > max_total_chars and rendered:
             break
         rendered.append(entry)
         total_chars += len(entry) + 1

@@ -252,7 +252,7 @@ def test_context_and_expected_line_errors_are_actionable() -> None:
     )
 
 
-def test_matching_is_exact_and_forward_only() -> None:
+def test_matching_prefers_forward_order_and_allows_unique_out_of_order_chunks() -> None:
     action = parse_patch(
         "*** Begin Patch\n"
         "*** Update File: notes.txt\n"
@@ -266,6 +266,7 @@ def test_matching_is_exact_and_forward_only() -> None:
     )[0]
     assert apply_update("first\nsecond\n", action) == "FIRST\nSECOND\n"
 
+    # Unique, non-overlapping out-of-order chunks succeed via whole-file fallback.
     out_of_order = parse_patch(
         "*** Begin Patch\n"
         "*** Update File: notes.txt\n"
@@ -277,8 +278,42 @@ def test_matching_is_exact_and_forward_only() -> None:
         "+FIRST\n"
         "*** End Patch"
     )[0]
+    assert apply_update("first\nsecond\n", out_of_order) == "FIRST\nSECOND\n"
+
+    # Ambiguous out-of-order chunks still fail closed.
+    ambiguous_out_of_order = parse_patch(
+        "*** Begin Patch\n"
+        "*** Update File: notes.txt\n"
+        "@@\n"
+        "-tail\n"
+        "+TAIL\n"
+        "@@\n"
+        "-dup\n"
+        "+DUP\n"
+        "*** End Patch"
+    )[0]
+    with pytest.raises(PatchError) as ambiguous_error:
+        apply_update("dup\nmiddle\ndup\ntail\n", ambiguous_out_of_order)
+    assert ambiguous_error.value.code == "patch_context_mismatch"
+    assert ambiguous_error.value.hint is not None
+    assert "Multiple tolerant matches found" in ambiguous_error.value.hint
+
+    # Overlapping chunks still fail closed.
+    overlapping = parse_patch(
+        "*** Begin Patch\n"
+        "*** Update File: notes.txt\n"
+        "@@\n"
+        "-alpha\n"
+        "-beta\n"
+        "+ALPHA\n"
+        "+BETA\n"
+        "@@\n"
+        "-beta\n"
+        "+BETA2\n"
+        "*** End Patch"
+    )[0]
     with pytest.raises(PatchError, match="Failed to find expected lines"):
-        apply_update("first\nsecond\n", out_of_order)
+        apply_update("alpha\nbeta\ngamma\n", overlapping)
 
 
 def test_parse_reports_format_error_location_and_target() -> None:
@@ -325,3 +360,74 @@ def test_update_preserves_missing_final_newline() -> None:
         "*** Begin Patch\n*** Update File: notes.txt\n@@\n-old\n+new\n*** End Patch"
     )[0]
     assert apply_update("old", action) == "new"
+
+
+def test_parse_normalizes_fences_and_blank_lines() -> None:
+    fenced = (
+        "```diff\n"
+        "*** Patch\n"
+        "*** Add File: doc.md\n"
+        "+# Title\n"
+        "\n"
+        "+Body\n"
+        "*** Update File: app.py\n"
+        "@@ def target():\n"
+        " a = 1\n"
+        "\n"
+        "-b = 2\n"
+        "+b = 3\n"
+        "@@\n"
+        "-c = 4\n"
+        "+c = 5\n"
+        "*** End Patch\n"
+        "```\n"
+    )
+    actions = parse_patch(fenced)
+    assert [type(action) for action in actions] == [AddFile, UpdateFile]
+    assert actions[0].content == "# Title\n\nBody\n"
+    update = actions[1]
+    assert isinstance(update, UpdateFile)
+    assert update.chunks[0].context == "def target():"
+    assert update.chunks[0].old_lines == ("a = 1", "", "b = 2")
+    assert update.chunks[0].new_lines == ("a = 1", "", "b = 3")
+    assert update.chunks[1].context is None
+    assert (
+        apply_update("def target():\na = 1\n\nb = 2\nc = 4\n", update)
+        == "def target():\na = 1\n\nb = 3\nc = 5\n"
+    )
+
+
+def test_range_like_hunk_header_requires_matching_literal_context() -> None:
+    action = parse_patch(
+        "*** Begin Patch\n*** Update File: notes.txt\n@@ -3 +3 @@\n"
+        "-match\n+changed\n*** End Patch"
+    )[0]
+    assert apply_update("match\n-3 +3 @@\nmatch\n", action) == "match\n-3 +3 @@\nchanged\n"
+
+    with pytest.raises(PatchError) as raised:
+        apply_update("match\nbetween\nmatch\n", action)
+    assert raised.value.code == "patch_context_mismatch"
+
+
+def test_nearby_snippet_locates_and_excerpts_long_paragraph_substrings() -> None:
+    filler = [f"L{i} unrelated filler line." for i in range(1, 30)]
+    target_line = (
+        "**82.8% 是服务业主导，不等于服务业吸纳。** "
+        + ("背景说明内容很长很长，" * 20)
+        + "这说明北京服务业单位产出吸纳的就业相对更少，二产相对更劳动密集。"
+    )
+    source = "\n".join([*filler, target_line, "after target"]) + "\n"
+    action = parse_patch(
+        "*** Begin Patch\n"
+        "*** Update File: report.md\n"
+        "@@\n"
+        "-这说明北京服务业单位产出吸纳的就业相对更少，二产相对更劳动密集。\n"
+        "+改写后的句子。\n"
+        "*** End Patch"
+    )[0]
+    with pytest.raises(PatchError) as raised:
+        apply_update(source, action)
+
+    hint = raised.value.hint or ""
+    assert "L30:" in hint
+    assert "二产相对更劳动密集" in hint

@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from eidos_runtime.git.backend import DulwichGitBackend
 from eidos_runtime.git.errors import GitError
@@ -365,6 +366,7 @@ def secure_workspace_move(
     candidate_sha256: str | None = None,
     content: bytes | None = None,
     root_fd: int | None = None,
+    cancel: threading.Event | None = None,
 ) -> str:
     """Commit one file in the approved execution environment."""
     workspace = workspace_root.resolve()
@@ -395,6 +397,7 @@ def secure_workspace_move(
         return commit(
             root_fd, workspace, source_path, target_path, expected_sha256,
             delete=delete, candidate=candidate_sha256, content=content,
+            cancel=cancel,
         )
 
     python_executable = runtime_python_executable()

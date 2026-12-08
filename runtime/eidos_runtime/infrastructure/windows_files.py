@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
 import ctypes
 from ctypes import wintypes
@@ -13,6 +13,8 @@ from pathlib import Path, PureWindowsPath
 import re
 import stat
 import threading
+import time
+from typing import TypeVar
 
 
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -75,9 +77,19 @@ _CREATE_NEW = 1
 _TOKEN_QUERY = 0x0008
 _TOKEN_ADJUST_DEFAULT = 0x0080
 _TOKEN_USER = 1
+_TOKEN_GROUPS = 2
 _TOKEN_OWNER = 4
+_ADMIN_SID = "S-1-5-32-544"
+_SYSTEM_SID = "S-1-5-18"
+_TRANSIENT_SHARE_ERRORS = frozenset({32, 33})  # ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+_SHARE_RETRY_DELAYS = (0.02, 0.05, 0.1, 0.2)
 _DIRECTORY_AND_REPARSE_FLAGS = 0x02200000
 _EXTENDED_PREFIX = "\\\\?\\"
+_T = TypeVar("_T")
+
+
+class _SidAndAttributes(ctypes.Structure):
+    _fields_ = [("sid", _PTR), ("attributes", _DWORD)]
 
 
 class _FileAttributes(ctypes.Structure):
@@ -297,16 +309,38 @@ def named_directory(descriptor: int, *, rename_target: Path | None = None) -> It
         yield root
 
 
+def _retry_sharing_violation(
+    operation: Callable[[], _T], *, cancel: threading.Event | None = None,
+) -> _T:
+    for delay in _SHARE_RETRY_DELAYS:
+        try:
+            return operation()
+        except OSError as error:
+            if getattr(error, "winerror", None) not in _TRANSIENT_SHARE_ERRORS:
+                raise
+            if cancel is not None and cancel.is_set():
+                raise
+            if cancel is not None:
+                if cancel.wait(delay):
+                    raise
+            else:
+                time.sleep(delay)
+    return operation()
+
+
 def replace_in(descriptor: int, source: str, target: str) -> None:
     """Rename one entry of an open directory, sharing writes only on that directory."""
     if not valid_name(source) or not valid_name(target):
         raise PermissionError("invalid Windows file name")
     root = _path_for_handle(msvcrt.get_osfhandle(descriptor))
     # As in replace(), MoveFileExW opens this parent for writing.
-    with _pinned_directory(root, rename_target=root):
-        _require_named_directory(root, descriptor)
-        if not _move(_extended(root / source), _extended(root / target), 0x9):  # REPLACE_EXISTING | WRITE_THROUGH
-            raise _error()
+    def _attempt() -> None:
+        with _pinned_directory(root, rename_target=root):
+            _require_named_directory(root, descriptor)
+            if not _move(_extended(root / source), _extended(root / target), 0x9):  # REPLACE_EXISTING | WRITE_THROUGH
+                raise _error()
+
+    _retry_sharing_violation(_attempt)
 
 
 def remove_tree_in(descriptor: int, name: str) -> None:
@@ -421,7 +455,8 @@ def mark_for_deletion(handle: int) -> None:
 
 @contextmanager
 def commit_handle(
-    path: Path, *, write: bool = False, delete_access: bool = False, rename_target: Path | None = None,
+    path: Path, *, write: bool = False, delete_access: bool = False,
+    rename_target: Path | None = None, cancel: threading.Event | None = None,
 ) -> Iterator[int]:
     """Hold an existing regular file against rename, deletion and other writers.
 
@@ -437,7 +472,10 @@ def commit_handle(
         access |= _DELETE
     _check_local_path(path)
     with _pinned_directory(path.parent, rename_target=rename_target):
-        handle = _open_handle(path, access, directory=False, share=1)
+        handle = _retry_sharing_violation(
+            lambda: _open_handle(path, access, directory=False, share=1),
+            cancel=cancel,
+        )
         descriptor = _as_fd(handle, flags)
         try:
             yield descriptor
@@ -449,33 +487,43 @@ def delete_open_file(descriptor: int) -> None:
     mark_for_deletion(msvcrt.get_osfhandle(descriptor))
 
 
-def publish_open_file(descriptor: int, target: Path) -> None:
+def publish_open_file(
+    descriptor: int, target: Path, *, cancel: threading.Event | None = None,
+) -> None:
     # The source is the validated open handle. FileRenameInfo with Replace
     # false provides an exclusive, same-volume name publication. As with
     # MoveFileExW in replace(), the rename opens the destination directory for
     # writing, so every pin the caller holds on it must share writes.
     _check_local_path(target)
-    with _pinned_directory(target.parent, rename_target=target.parent):
-        name = _extended(target).encode("utf-16-le")
-        size = _RenameInfo.name.offset + len(name) + 2
-        buffer = ctypes.create_string_buffer(max(size, ctypes.sizeof(_RenameInfo)))
-        info = _RenameInfo.from_buffer(buffer)
-        info.length = len(name)
-        ctypes.memmove(ctypes.addressof(buffer) + _RenameInfo.name.offset, name, len(name))
-        handle = msvcrt.get_osfhandle(descriptor)
-        if not _set_file_info(handle, 3, buffer, size):
-            raise _error()
+    name = _extended(target).encode("utf-16-le")
+    size = _RenameInfo.name.offset + len(name) + 2
+    buffer = ctypes.create_string_buffer(max(size, ctypes.sizeof(_RenameInfo)))
+    info = _RenameInfo.from_buffer(buffer)
+    info.length = len(name)
+    ctypes.memmove(ctypes.addressof(buffer) + _RenameInfo.name.offset, name, len(name))
+    handle = msvcrt.get_osfhandle(descriptor)
+
+    def _attempt() -> None:
+        with _pinned_directory(target.parent, rename_target=target.parent):
+            if not _set_file_info(handle, 3, buffer, size):
+                raise _error()
+
+    _retry_sharing_violation(_attempt, cancel=cancel)
 
 
-def replace(source: Path, target: Path) -> None:
+def replace(source: Path, target: Path, *, cancel: threading.Event | None = None) -> None:
     _check_local_path(source)
     _check_local_path(target)
-    with (
-        _pinned_directory(source.parent, rename_target=target.parent),
-        _pinned_directory(target.parent, rename_target=target.parent),
-    ):
-        if not _move(_extended(source), _extended(target), 0x9):  # REPLACE_EXISTING | WRITE_THROUGH
-            raise _error()
+
+    def _attempt() -> None:
+        with (
+            _pinned_directory(source.parent, rename_target=target.parent),
+            _pinned_directory(target.parent, rename_target=target.parent),
+        ):
+            if not _move(_extended(source), _extended(target), 0x9):  # REPLACE_EXISTING | WRITE_THROUGH
+                raise _error()
+
+    _retry_sharing_violation(_attempt, cancel=cancel)
 
 
 def _sid_text(sid: int) -> str:
@@ -511,6 +559,51 @@ def _current_sid() -> str:
         _close(token)
 
 
+def _token_has_group_sid(token: _HANDLE, expected_sid: str) -> bool:
+    try:
+        buffer = _token_sid_info(token, _TOKEN_GROUPS)
+    except OSError:
+        return False
+    count = ctypes.c_uint32.from_buffer(buffer, 0).value
+    # TOKEN_GROUPS starts with DWORD GroupCount followed by a pointer-aligned
+    # SID_AND_ATTRIBUTES array.
+    offset = ctypes.alignment(_SidAndAttributes)
+    entry_size = ctypes.sizeof(_SidAndAttributes)
+    for index in range(count):
+        position = offset + index * entry_size
+        if position + entry_size > len(buffer):
+            break
+        entry = _SidAndAttributes.from_buffer(buffer, position)
+        if entry.sid and _sid_text(entry.sid) == expected_sid:
+            return True
+    return False
+
+
+@lru_cache(maxsize=1)
+def _current_owner_sids() -> frozenset[str]:
+    """Return NTFS owner SIDs allowed for a controlled workspace write.
+
+    Windows assigns BUILTIN\\Administrators (S-1-5-32-544) as the default NTFS
+    owner for files created by elevated shells, IDEs, or git clones run under
+    an administrator account. Accept S-1-5-32-544 only when the current account
+    actually belongs to BUILTIN\\Administrators (including UAC split tokens),
+    while continuing to reject SYSTEM, TrustedInstaller, and other user SIDs.
+    """
+    owners = {_current_sid()}
+    token = _HANDLE()
+    if _open_token(_get_process(), _TOKEN_QUERY, ctypes.byref(token)):
+        try:
+            owner_buffer = _token_sid_info(token, _TOKEN_OWNER)
+            default_owner = _sid_text(ctypes.cast(owner_buffer, _PTR_PTR).contents.value)
+            if default_owner == _ADMIN_SID or _token_has_group_sid(token, _ADMIN_SID):
+                owners.add(_ADMIN_SID)
+        except OSError:
+            pass
+        finally:
+            _close(token)
+    return frozenset(owners)
+
+
 def configure_process_file_owner() -> None:
     """Use the current user as the default owner, including in elevated Runtime processes."""
     token = _HANDLE()
@@ -527,7 +620,9 @@ def configure_process_file_owner() -> None:
         _close(token)
 
 
-def _check_security(handle: int, *, private: bool, asset: bool) -> bool:
+def _check_security(
+    handle: int, *, private: bool, asset: bool, allow_administrators: bool = False,
+) -> bool:
     owner, dacl, descriptor = _PTR(), _PTR(), _PTR()
     status = _security_info(
         handle, 1, 0x5 if private or asset else 0x1, ctypes.byref(owner), None,
@@ -537,8 +632,13 @@ def _check_security(handle: int, *, private: bool, asset: bool) -> bool:
         raise _error(status)
     try:
         sid = _current_sid()
-        allowed = {sid, "S-1-5-18", "S-1-5-32-544"}  # SYSTEM, Administrators
-        if not owner or _sid_text(owner.value) not in (allowed if asset else {sid}):
+        allowed = {sid, _SYSTEM_SID, _ADMIN_SID}  # SYSTEM, Administrators
+        permitted_owners = {sid}
+        if asset:
+            permitted_owners = allowed
+        elif allow_administrators and not private:
+            permitted_owners = _current_owner_sids()
+        if not owner or _sid_text(owner.value) not in permitted_owners:
             return False
         if not (private or asset):
             return True
@@ -566,15 +666,24 @@ def _check_security(handle: int, *, private: bool, asset: bool) -> bool:
         _local_free(descriptor)
 
 
-def owner_matches(path: Path | int, *, private: bool = False, asset: bool = False) -> bool:
+def owner_matches(
+    path: Path | int, *, private: bool = False, asset: bool = False,
+    allow_administrators: bool = False,
+) -> bool:
+    """Check NTFS ownership. Only controlled workspace writes may opt in to group ownership."""
     try:
         if isinstance(path, int):
-            return _check_security(msvcrt.get_osfhandle(path), private=private, asset=asset)
+            return _check_security(
+                msvcrt.get_osfhandle(path), private=private, asset=asset,
+                allow_administrators=allow_administrators,
+            )
         with _pinned_parent(path, None) as target:
             metadata = target.lstat()
             handle = _open_handle(target, _READ_CONTROL | _READ_ATTRIBUTES, directory=stat.S_ISDIR(metadata.st_mode))
             try:
-                return _check_security(handle, private=private, asset=asset)
+                return _check_security(
+                    handle, private=private, asset=asset, allow_administrators=allow_administrators,
+                )
             finally:
                 _close(handle)
     except OSError:

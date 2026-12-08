@@ -940,6 +940,7 @@ class ToolExecutor:
             prepared: list[FileChange] = []
             diffs: list[str] = []
             working_bytes = 0
+            current_path: str | None = None
             for hunk in hunks:
                 _check_cancel(cancel)
                 if isinstance(hunk, AddFile):
@@ -953,7 +954,9 @@ class ToolExecutor:
                         "patch_format_error", "Patch format error: unknown file hunk"
                     )
                 path_value = hunk.path
+                current_path = path_value
                 path = self._resolve_write_path(path_value)
+                current_path = path
                 existing = planned.get(path, _MISSING)
                 if existing is _MISSING:
                     existing = self._read_existing_for_change(
@@ -1009,9 +1012,11 @@ class ToolExecutor:
                     )
                 if existing is None:
                     raise WorkspacePathError("file_unavailable")
-                original_text = existing[0].decode("utf-8", errors="strict")
+                has_utf8_bom = existing[0].startswith(b"\xef\xbb\xbf")
+                original_bytes = existing[0][3:] if has_utf8_bom else existing[0]
+                original_text = original_bytes.decode("utf-8", errors="strict")
                 candidate_text = apply_update(original_text, hunk)
-                candidate = candidate_text.encode("utf-8")
+                candidate = (b"\xef\xbb\xbf" if has_utf8_bom else b"") + candidate_text.encode("utf-8")
                 _validate_patch_content(candidate)
                 if len(candidate) > MAX_FILE_CHANGE_BYTES:
                     raise WorkspacePathError("file_too_large")
@@ -1025,7 +1030,9 @@ class ToolExecutor:
                             "patch_format_error",
                             f"Patch format error in Update File hunk for {path}: move destination is invalid",
                         )
+                    current_path = move_value
                     destination = self._resolve_write_path(move_value)
+                    current_path = destination
                     destination_existing = planned.get(destination, _MISSING)
                     if destination_existing is _MISSING:
                         destination_existing = self._read_existing_for_change(
@@ -1066,12 +1073,14 @@ class ToolExecutor:
                     planned[path] = (candidate, existing[1])
                     prepared.append(change)
                     diffs.append(_patch_diff(path, existing[0], candidate))
+            current_path = None
             diff = "".join(diffs)
             if len(diff.encode("utf-8")) > MAX_DIFF_BYTES:
                 raise WorkspacePathError("diff_too_large")
             return PreparedPatch(tuple(prepared), diff)
         except UnicodeDecodeError:
-            return _error(tool_name, "invalid_utf8", "File is not valid UTF-8")
+            target_hint = f" ({current_path})" if locals().get("current_path") else ""
+            return _error(tool_name, "invalid_utf8", f"File is not valid UTF-8{target_hint}")
         except ToolCancelled:
             return _error(tool_name, "canceled", "Tool was canceled")
         except CodexPatchError as error:
@@ -1080,7 +1089,7 @@ class ToolExecutor:
             return _error(
                 tool_name,
                 error.code,
-                f"File change could not be prepared: {error.code}",
+                _format_prepare_path_error(error.code, locals().get("current_path")),
             )
 
     def commit_file_change(
@@ -1140,7 +1149,7 @@ class ToolExecutor:
                     self.workspace.path / change.path, change.base_sha256,
                     effective_permissions=self.write_permissions,
                     unsandboxed=self.unsandboxed_write, delete=True,
-                    root_fd=self.root_fd,
+                    root_fd=self.root_fd, cancel=cancel,
                 )
                 if status == "committed":
                     return _success(tool_name, "File deleted", {"path": change.path})
@@ -1191,6 +1200,7 @@ class ToolExecutor:
                 candidate_sha256=hashlib.sha256(change.content).hexdigest(),
                 content=change.content if change.base_sha256 is not None else None,
                 root_fd=self.root_fd,
+                cancel=cancel,
             )
             if move_status == "uncertain":
                 preserve_temporary = True
@@ -1856,7 +1866,7 @@ class ToolExecutor:
                 raise WorkspacePathError("unsupported_file_mode")
             if metadata.st_nlink != 1:
                 raise WorkspacePathError("unsupported_workspace_hardlink")
-            if not local_files.owned_by_user(descriptor, metadata):
+            if not local_files.owned_by_user(descriptor, metadata, allow_windows_administrators=True):
                 raise WorkspacePathError("unsupported_file_owner")
             if getattr(metadata, "st_flags", 0) != 0:
                 raise WorkspacePathError("unsupported_file_flags")
@@ -2243,6 +2253,50 @@ def _validate_patch_content(content: bytes) -> None:
         raise WorkspacePathError("invalid_utf8") from None
     if _has_unsupported_text_control(text):
         raise WorkspacePathError("unsupported_text_content")
+
+
+def _format_prepare_path_error(code: str, path: str | None) -> str:
+    target = f" for {path}" if path else ""
+    reasons = {
+        "file_unavailable": (
+            "target file does not exist or cannot be opened; "
+            "use *** Add File to create a new file or verify the path"
+        ),
+        "unsupported_file_owner": (
+            "target file owner is not permitted for the current user"
+        ),
+        "unsupported_workspace_hardlink": (
+            "hard-linked files cannot be edited safely"
+        ),
+        "unsupported_file_hardlink": (
+            "hard-linked files cannot be edited safely"
+        ),
+        "workspace_boundary_violation": (
+            "path is outside the allowed workspace boundary or uses an unsupported path"
+        ),
+        "permission_not_requestable": (
+            "writing to this path is not permitted by the active workspace permissions"
+        ),
+        "file_too_large": (
+            "file exceeds the maximum editable size limit"
+        ),
+        "unsupported_text_content": (
+            "file contains unsupported binary or control characters"
+        ),
+        "unsupported_file_type": (
+            "target is not a regular file"
+        ),
+        "unsupported_file_mode": (
+            "target file has unsupported special permission bits"
+        ),
+        "unsupported_file_flags": (
+            "target file has unsupported filesystem flags"
+        ),
+    }
+    reason = reasons.get(code)
+    if reason is None:
+        return f"File change could not be prepared{target}: {code}"
+    return f"File change could not be prepared{target} ({code}): {reason}."
 
 
 def _file_change_committed(result: dict[str, object]) -> bool:
