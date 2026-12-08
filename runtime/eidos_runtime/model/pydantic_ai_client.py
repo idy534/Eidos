@@ -192,16 +192,28 @@ class PydanticAIModelClient:
             and reasoning_selection in ("none", "low", "medium", "high", "max")
         ) or (
             profile_spec.provider_id == "volcengine"
-            and profile_spec.model_id == "kimi-k3.1-pro"
+            and profile_spec.model_id in ("volcengine-glm-5.4", "kimi-k3.1-pro")
             and reasoning_selection in ("low", "high", "max")
+        ) or (
+            profile_spec.provider_id == "volcengine"
+            and profile_spec.model_id == "minimax-m4"
+            and reasoning_selection in ("low", "medium", "high", "xhigh", "max")
         ):
             self._reasoning_effort = reasoning_selection
         elif (
             profile_spec.provider_id == "deepseek"
             and reasoning_selection in ("low", "high", "max")
         ) or (
+            profile_spec.provider_id == "minimax"
+            and profile_spec.model_id == "MiniMax-M4"
+            and reasoning_selection in ("low", "medium", "high", "xhigh", "max")
+        ) or (
             profile_spec.provider_id == "kimi"
             and profile_spec.model_id == "kimi-k3"
+            and reasoning_selection in ("low", "high", "max")
+        ) or (
+            profile_spec.provider_id == "zhipu"
+            and profile_spec.model_id == "glm-5.4"
             and reasoning_selection in ("low", "high", "max")
         ) or (
             profile_spec.provider_id == "gemini"

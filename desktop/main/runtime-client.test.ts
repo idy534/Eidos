@@ -349,7 +349,8 @@ test("accepts saved model API keys and legacy responses without API keys or reas
       "import json, sys",
       "model = {'id': 'deepseek-v4-flash-ga-260731', 'name': 'DeepSeek V4 Flash GA', 'vendor': 'Volcengine', 'provider': 'volcengine', 'url': 'https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions', 'supportsToolCall': True, 'supportsImages': False, 'supportsReasoning': False, 'reasoning': None}",
       "preset_model = {key: value for key, value in model.items() if key not in ('vendor', 'provider')}",
-      "presets = {'providers': [{'id': 'volcengine', 'name': '火山引擎 / Volcengine', 'models': [preset_model]}]}",
+      "zhipu_model = {'id': 'glm-5.4', 'name': 'GLM 5.4', 'url': 'https://open.bigmodel.cn/api/paas/v4/chat/completions', 'supportsToolCall': True, 'supportsImages': True, 'supportsReasoning': True, 'reasoning': {'defaultSelection': 'max', 'selections': ['low', 'high', 'max']}}",
+      "presets = {'providers': [{'id': 'volcengine', 'name': '火山引擎 / Volcengine', 'models': [preset_model]}, {'id': 'zhipu', 'name': '智谱 / Zhipu', 'models': [zhipu_model]}]}",
       "listed_model = dict(model)",
       "del listed_model['reasoning']",
       `with open(${JSON.stringify(path.join(projectRoot, "protocol/fixtures/custom-models-v1.json"))}) as fixture: saved_model = json.load(fixture)['modelOption']`,
@@ -377,6 +378,7 @@ test("accepts saved model API keys and legacy responses without API keys or reas
 
     const presets = await client.listModelPresets();
     assert.equal(presets.providers[0]?.id, "volcengine");
+    assert.equal(presets.providers[1]?.id, "zhipu");
     const models = await client.listModels();
     assert.equal(models.models[0]?.id, "deepseek-v4-flash-ga-260731");
     assert.equal(models.models[0]?.reasoning, undefined);

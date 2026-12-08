@@ -571,7 +571,7 @@ export interface ModelListResult {
 export interface ModelPresetModel extends Omit<ModelOption, "vendor" | "provider"> {}
 
 export interface ModelProviderPreset {
-  id: "deepseek" | "minimax" | "kimi" | "volcengine" | "openai" | "anthropic" | "gemini";
+  id: "deepseek" | "minimax" | "kimi" | "zhipu" | "volcengine" | "openai" | "anthropic" | "gemini";
   name: string;
   models: ModelPresetModel[];
 }

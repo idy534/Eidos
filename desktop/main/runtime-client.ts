@@ -2146,7 +2146,7 @@ function isModelPresetsResult(value: unknown): value is ModelPresetsResult {
     && value.providers.every((provider) => (
       isRecord(provider)
       && hasOnlyKeys(provider, ["id", "name", "models"])
-      && ["deepseek", "minimax", "kimi", "volcengine", "openai", "anthropic", "gemini"].includes(String(provider.id))
+      && ["deepseek", "minimax", "kimi", "zhipu", "volcengine", "openai", "anthropic", "gemini"].includes(String(provider.id))
       && typeof provider.name === "string"
       && Array.isArray(provider.models)
       && provider.models.every((model) => (

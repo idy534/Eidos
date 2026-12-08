@@ -29,6 +29,7 @@ def test_model_presets_only_expose_the_supported_catalog() -> None:
         "deepseek",
         "minimax",
         "kimi",
+        "zhipu",
         "volcengine",
         "openai",
         "anthropic",
@@ -40,15 +41,19 @@ def test_model_presets_only_expose_the_supported_catalog() -> None:
         for model in provider["models"]
     ] == [
         "deepseek-flash",
+        "MiniMax-M4",
         "MiniMax-M3",
         "kimi-k3",
         "kimi-k2.7-code-highspeed",
+        "glm-5.4",
         "deepseek-v4.1-flash",
         "deepseek-v4-pro-ga-260813",
         "deepseek-v4-flash-ga-260731",
+        "volcengine-glm-5.4",
         "glm-5.3",
         "glm-5.3-flash",
         "kimi-k3.1-pro",
+        "minimax-m4",
         "minimax-m3",
         "gpt-6.2-astra",
         "gpt-6.2-sol",
@@ -77,15 +82,19 @@ def test_model_catalog_declares_each_model_reasoning_choices_and_default() -> No
     }
     expected = {
         "deepseek-flash": (True, "high", ["none", "low", "high", "max"]),
+        "MiniMax-M4": (True, "max", ["low", "medium", "high", "xhigh", "max"]),
         "MiniMax-M3": (True, "thinking", ["none", "thinking"]),
         "kimi-k3": (True, "max", ["low", "high", "max"]),
         "kimi-k2.7-code-highspeed": (True, None, None),
+        "glm-5.4": (True, "max", ["low", "high", "max"]),
         "deepseek-v4.1-flash": (True, "high", ["none", "low", "medium", "high", "max"]),
         "deepseek-v4-pro-ga-260813": (True, "high", ["none", "low", "high", "max"]),
         "deepseek-v4-flash-ga-260731": (True, "high", ["none", "low", "high", "max"]),
+        "volcengine-glm-5.4": (True, "max", ["low", "high", "max"]),
         "glm-5.3": (True, None, None),
         "glm-5.3-flash": (True, "max", ["low", "high", "max"]),
         "kimi-k3.1-pro": (True, "max", ["low", "high", "max"]),
+        "minimax-m4": (True, "max", ["low", "medium", "high", "xhigh", "max"]),
         "minimax-m3": (False, None, None),
         "gpt-6.2-astra": (True, "high", ["low", "medium", "high", "xhigh", "max"]),
         "gpt-6.2-sol": (True, "medium", ["low", "medium", "high", "xhigh", "max"]),
@@ -269,9 +278,11 @@ def test_volcengine_agent_plan_catalog_uses_the_documented_endpoint_and_limits()
         "deepseek-v4.1-flash",
         "deepseek-v4-pro-ga-260813",
         "deepseek-v4-flash-ga-260731",
+        "volcengine-glm-5.4",
         "glm-5.3",
         "glm-5.3-flash",
         "kimi-k3.1-pro",
+        "minimax-m4",
         "minimax-m3",
     ]
     assert all(
@@ -283,9 +294,11 @@ def test_volcengine_agent_plan_catalog_uses_the_documented_endpoint_and_limits()
         "deepseek-v4.1-flash": (1_048_576, 131_072),
         "deepseek-v4-pro-ga-260813": (1_048_576, 131_072),
         "deepseek-v4-flash-ga-260731": (1_048_576, 393_216),
+        "volcengine-glm-5.4": (1_048_576, 131_072),
         "glm-5.3": (1_048_576, 131_072),
         "glm-5.3-flash": (1_048_576, 131_072),
         "kimi-k3.1-pro": (1_024_000, 131_072),
+        "minimax-m4": (1_000_000, 131_072),
         "minimax-m3": (524_288, 131_072),
     }
     for model_id, (context_window, max_output) in expected_limits.items():
@@ -294,18 +307,59 @@ def test_volcengine_agent_plan_catalog_uses_the_documented_endpoint_and_limits()
         assert profile.max_output_tokens == max_output
 
     v4_1_flash = next(model for model in provider["models"] if model["id"] == "deepseek-v4.1-flash")
+    glm_54 = next(model for model in provider["models"] if model["id"] == "volcengine-glm-5.4")
     glm = next(model for model in provider["models"] if model["id"] == "glm-5.3")
     glm_flash = next(
         model for model in provider["models"] if model["id"] == "glm-5.3-flash"
     )
     kimi = next(model for model in provider["models"] if model["id"] == "kimi-k3.1-pro")
+    minimax_m4 = next(model for model in provider["models"] if model["id"] == "minimax-m4")
     minimax = next(model for model in provider["models"] if model["id"] == "minimax-m3")
     assert v4_1_flash["supportsImages"] is True
+    assert glm_54["supportsImages"] is True
+    assert glm_54["name"] == "GLM 5.4"
+    assert MODEL_CATALOG.profile("volcengine-glm-5.4").remote_model_id == "glm-5.4"
     assert glm["supportsImages"] is False
     assert glm_flash["supportsImages"] is True
     assert kimi["supportsImages"] is True
     assert kimi["supportsToolCall"] is True
+    assert minimax_m4["supportsImages"] is True
+    assert minimax_m4["supportsReasoning"] is True
     assert minimax["supportsImages"] is True
+
+
+def test_zhipu_and_minimax_m4_presets_coexist_with_volcengine_variants(tmp_path: Path) -> None:
+    presets = model_presets()
+    zhipu = next(item for item in presets["providers"] if item["id"] == "zhipu")
+    assert zhipu["name"] == "智谱 / Zhipu"
+    assert [model["id"] for model in zhipu["models"]] == ["glm-5.4"]
+    assert zhipu["models"][0]["url"] == "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+    assert zhipu["models"][0]["supportsImages"] is True
+    assert MODEL_CATALOG.profile("glm-5.4").context_window_tokens == 1_000_000
+    assert MODEL_CATALOG.profile("glm-5.4").max_output_tokens == 131_072
+    assert MODEL_CATALOG.profile("glm-5.4").remote_model_id is None
+
+    assert MODEL_CATALOG.profile("MiniMax-M4").context_window_tokens == 1_000_000
+    assert MODEL_CATALOG.profile("MiniMax-M4").max_output_tokens == 131_072
+
+    store = _store(tmp_path)
+    zhipu_saved = store.create(provider_id="zhipu", model_id="glm-5.4", api_key="zhipu-secret")
+    volc_glm = store.create(provider_id="volcengine", model_id="volcengine-glm-5.4", api_key="volc-secret")
+    minimax_m4 = store.create(provider_id="minimax", model_id="MiniMax-M4", api_key="minimax-secret")
+    volc_m4 = store.create(provider_id="volcengine", model_id="minimax-m4", api_key="volc-secret")
+    assert [model.id for model in store.list()] == [
+        "glm-5.4",
+        "volcengine-glm-5.4",
+        "MiniMax-M4",
+        "minimax-m4",
+    ]
+    assert zhipu_saved.vendor == "Zhipu"
+    assert volc_glm.vendor == "Volcengine"
+    assert minimax_m4.vendor == "MiniMax"
+    assert volc_m4.vendor == "Volcengine"
+    volc_snapshot = MODEL_CATALOG.profile(volc_glm.id).snapshot(volc_glm, reasoning_selection="max")
+    assert volc_snapshot.model_id == "volcengine-glm-5.4"
+    assert volc_snapshot.remote_model_id == "glm-5.4"
 
 
 def test_missing_models_file_lists_an_empty_array(tmp_path: Path) -> None:

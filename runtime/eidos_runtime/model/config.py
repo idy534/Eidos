@@ -301,6 +301,7 @@ class ModelPublicConfig(EidosFrozenStrictModel):
 class ModelProfileSpec(EidosFrozenStrictModel):
     provider_id: str
     model_id: str
+    remote_model_id: str | None = None
     wire_api: Literal["chat_completions", "openai_responses", "anthropic_messages", "qoder_sdk"] = "chat_completions"
     context_window_tokens: int = Field(gt=0)
     max_output_tokens: int = Field(gt=0)
@@ -350,7 +351,11 @@ class ModelProfileSpec(EidosFrozenStrictModel):
             account_ref="default" if qoder else None,
             provider_id=self.provider_id,
             model_id=config.id if isinstance(config, ModelConfig) and (config.custom or config.qoder) else self.model_id,
-            remote_model_id=self.model_id if isinstance(config, ModelConfig) and (config.custom or config.qoder) else None,
+            remote_model_id=(
+                self.model_id
+                if isinstance(config, ModelConfig) and (config.custom or config.qoder)
+                else self.remote_model_id
+            ),
             wire_api=self.wire_api,
             context_window_tokens=self.context_window_tokens,
             max_output_tokens=self.max_output_tokens,
@@ -371,6 +376,7 @@ class ModelProfileSpec(EidosFrozenStrictModel):
 
 class CatalogModel(EidosFrozenStrictModel):
     id: str
+    remote_model_id: str | None = None
     name: str
     url: str | None
     supports_tool_call: bool
@@ -390,6 +396,7 @@ class CatalogProvider(EidosFrozenStrictModel):
         "deepseek",
         "minimax",
         "kimi",
+        "zhipu",
         "volcengine",
         "openai",
         "anthropic",
@@ -426,6 +433,21 @@ MODEL_PROVIDERS = (
         name="MiniMax",
         vendor="MiniMax",
         models=(
+            CatalogModel(
+                id="MiniMax-M4",
+                name="MiniMax M4",
+                url="https://api.minimaxi.com/v1/chat/completions",
+                supportsToolCall=True,
+                supportsImages=True,
+                supportsReasoning=True,
+                reasoning=ModelReasoningConfig(
+                    defaultSelection="max",
+                    selections=("low", "medium", "high", "xhigh", "max"),
+                ),
+                contextWindowTokens=1_000_000,
+                maxOutputTokens=131_072,
+                inputModalities=("text", "image", "audio", "video"),
+            ),
             CatalogModel(
                 id="MiniMax-M3",
                 name="MiniMax M3",
@@ -471,6 +493,28 @@ MODEL_PROVIDERS = (
                 reasoning=None,
                 contextWindowTokens=262_144,
                 inputModalities=("text", "image", "audio", "video"),
+            ),
+        ),
+    ),
+    CatalogProvider(
+        id="zhipu",
+        name="智谱 / Zhipu",
+        vendor="Zhipu",
+        models=(
+            CatalogModel(
+                id="glm-5.4",
+                name="GLM 5.4",
+                url="https://open.bigmodel.cn/api/paas/v4/chat/completions",
+                supportsToolCall=True,
+                supportsImages=True,
+                supportsReasoning=True,
+                reasoning=ModelReasoningConfig(
+                    defaultSelection="max",
+                    selections=("low", "high", "max"),
+                ),
+                contextWindowTokens=1_000_000,
+                maxOutputTokens=131_072,
+                inputModalities=("text", "image", "video"),
             ),
         ),
     ),
@@ -524,6 +568,22 @@ MODEL_PROVIDERS = (
                 maxOutputTokens=393_216,
             ),
             CatalogModel(
+                id="volcengine-glm-5.4",
+                remote_model_id="glm-5.4",
+                name="GLM 5.4",
+                url="https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+                supportsToolCall=True,
+                supportsImages=True,
+                supportsReasoning=True,
+                reasoning=ModelReasoningConfig(
+                    defaultSelection="max",
+                    selections=("low", "high", "max"),
+                ),
+                contextWindowTokens=1_048_576,
+                maxOutputTokens=131_072,
+                inputModalities=("text", "image", "video"),
+            ),
+            CatalogModel(
                 id="glm-5.3",
                 name="GLM 5.3",
                 url="https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
@@ -561,6 +621,21 @@ MODEL_PROVIDERS = (
                 ),
                 contextWindowTokens=1_024_000,
                 maxOutputTokens=131_072,
+            ),
+            CatalogModel(
+                id="minimax-m4",
+                name="MiniMax M4",
+                url="https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+                supportsToolCall=True,
+                supportsImages=True,
+                supportsReasoning=True,
+                reasoning=ModelReasoningConfig(
+                    defaultSelection="max",
+                    selections=("low", "medium", "high", "xhigh", "max"),
+                ),
+                contextWindowTokens=1_000_000,
+                maxOutputTokens=131_072,
+                inputModalities=("text", "image", "audio", "video"),
             ),
             CatalogModel(
                 id="minimax-m3",
@@ -784,6 +859,7 @@ class ModelCatalog:
         provider, model = self.lookup(provider_id, model_id)
         return ModelConfig.model_validate({
             **model.model_dump(mode="python", by_alias=True, exclude={
+                "remote_model_id",
                 "context_window_tokens", "max_output_tokens",
                 "wire_api", "supports_custom_tools", "supports_tool_grammar",
                 "input_modalities",
@@ -791,6 +867,10 @@ class ModelCatalog:
             "vendor": provider.vendor,
             "apiKey": api_key,
         })
+
+    def remote_model_id(self, model_id: str) -> str | None:
+        selected = self._models.get(self.canonical_id(model_id))
+        return selected[1].remote_model_id if selected is not None else None
 
     @staticmethod
     def canonical_id(model_id: str) -> str:
@@ -844,6 +924,7 @@ class ModelCatalog:
             return ModelProfileSpec(
                 provider_id=provider.id,
                 model_id=model_id,
+                remote_model_id=model.remote_model_id,
                 context_window_tokens=model.context_window_tokens,
                 max_output_tokens=model.max_output_tokens,
                 request_timeout_seconds=DEFAULT_REQUEST_TIMEOUT_SECONDS,
@@ -927,6 +1008,7 @@ class ModelCatalog:
                             mode="json",
                             by_alias=True,
                             exclude={
+                                "remote_model_id",
                                 "context_window_tokens",
                                 "max_output_tokens",
                                 "wire_api",

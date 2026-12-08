@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import deepseekLogo from "../assets/providers/deepseek.svg";
 import minimaxLogo from "../assets/providers/minimax.svg";
 import volcengineLogo from "../assets/providers/volcengine.svg";
+import zhipuLogo from "../assets/providers/zhipu.svg";
 import type {
   EidosRuntimeAPI,
   McpServerRecord,
@@ -33,16 +34,30 @@ const presets: ModelPresetsResult = {
       id: "deepseek", name: "深度求索 / DeepSeek", models: [modelList.models[0]!],
     },
     {
-      id: "minimax", name: "MiniMax", models: [{
-        id: "MiniMax-M3", name: "MiniMax M3", url: "https://api.minimaxi.com/v1/chat/completions",
-        supportsToolCall: true, supportsImages: false, supportsReasoning: true,
-        reasoning: { defaultSelection: "thinking", selections: ["none", "thinking"] },
-      }],
+      id: "minimax", name: "MiniMax", models: [
+        {
+          id: "MiniMax-M3", name: "MiniMax M3", url: "https://api.minimaxi.com/v1/chat/completions",
+          supportsToolCall: true, supportsImages: false, supportsReasoning: true,
+          reasoning: { defaultSelection: "thinking", selections: ["none", "thinking"] },
+        },
+        {
+          id: "MiniMax-M4", name: "MiniMax M4", url: "https://api.minimaxi.com/v1/chat/completions",
+          supportsToolCall: true, supportsImages: true, supportsReasoning: true,
+          reasoning: { defaultSelection: "max", selections: ["low", "medium", "high", "xhigh", "max"] },
+        },
+      ],
     },
     {
       id: "kimi", name: "月之暗面 / Kimi", models: [{
         id: "kimi-k3", name: "Kimi K3", url: "https://api.moonshot.cn/v1/chat/completions",
         supportsToolCall: true, supportsImages: false, supportsReasoning: true,
+        reasoning: { defaultSelection: "max", selections: ["low", "high", "max"] },
+      }],
+    },
+    {
+      id: "zhipu", name: "智谱 / Zhipu", models: [{
+        id: "glm-5.4", name: "GLM 5.4", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
+        supportsToolCall: true, supportsImages: true, supportsReasoning: true,
         reasoning: { defaultSelection: "max", selections: ["low", "high", "max"] },
       }],
     },
@@ -223,6 +238,26 @@ describe("Model settings", () => {
 
     expect(createModel).toHaveBeenCalledWith({
       provider: "volcengine", modelId: "kimi-k3.1-pro", apiKey: "volcengine-secret",
+    });
+  });
+
+  it("offers Zhipu GLM 5.4 and MiniMax M4 and saves their model IDs", async () => {
+    const user = userEvent.setup();
+    const createModel = vi.fn().mockResolvedValue(modelList.models[0]);
+    (window as unknown as { eidosRuntime: EidosRuntimeAPI }).eidosRuntime = {
+      listModelPresets: vi.fn().mockResolvedValue(presets), createModel,
+    } as EidosRuntimeAPI;
+    const { container } = render(<SettingsPage {...props({ modelList: { models: [], defaultModelId: null } })} />);
+
+    await user.click(await screen.findByRole("button", { name: "添加模型" }));
+    await user.selectOptions(screen.getByLabelText("提供商"), "zhipu");
+    expect(container.querySelector(".model-provider-control img")).toHaveAttribute("src", zhipuLogo);
+    expect(screen.getByRole("option", { name: "GLM 5.4" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("API Key"), "zhipu-secret");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+
+    expect(createModel).toHaveBeenCalledWith({
+      provider: "zhipu", modelId: "glm-5.4", apiKey: "zhipu-secret",
     });
   });
 

@@ -534,9 +534,13 @@ def test_multi_tool_reasoning_is_not_counted_once_per_tool_in_projection(tmp_pat
     [
         ("deepseek", "deepseek-flash"),
         ("kimi", "kimi-k3"),
+        ("minimax", "MiniMax-M4"),
         ("minimax", "MiniMax-M3"),
+        ("zhipu", "glm-5.4"),
+        ("volcengine", "volcengine-glm-5.4"),
         ("volcengine", "glm-5.3-flash"),
         ("volcengine", "kimi-k3.1-pro"),
+        ("volcengine", "minimax-m4"),
     ],
 )
 def test_provider_wire_replays_reasoning_and_grouped_tool_calls(provider, model_name):

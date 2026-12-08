@@ -1285,6 +1285,7 @@ class ProviderPresetDto(ClosedModel):
         "deepseek",
         "minimax",
         "kimi",
+        "zhipu",
         "volcengine",
         "openai",
         "anthropic",

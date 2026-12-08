@@ -1067,13 +1067,20 @@ class PydanticAIModelClientTests(unittest.TestCase):
         scenarios = [
             ("deepseek", "deepseek-flash", "none", {"type": "disabled"}, None),
             ("deepseek", "deepseek-flash", "high", {"type": "enabled"}, "high"),
+            ("minimax", "MiniMax-M4", "low", None, "low"),
+            ("minimax", "MiniMax-M4", "max", None, "max"),
             ("minimax", "MiniMax-M3", "none", {"type": "disabled"}, None),
             ("minimax", "MiniMax-M3", "thinking", {"type": "adaptive"}, None),
             ("kimi", "kimi-k3", "low", None, "low"),
             ("kimi", "kimi-k3", "max", None, "max"),
+            ("zhipu", "glm-5.4", "low", None, "low"),
+            ("zhipu", "glm-5.4", "max", None, "max"),
+            ("volcengine", "volcengine-glm-5.4", "high", None, "high"),
+            ("volcengine", "volcengine-glm-5.4", "max", None, "max"),
             ("volcengine", "kimi-k3.1-pro", "low", None, "low"),
             ("volcengine", "kimi-k3.1-pro", "high", None, "high"),
             ("volcengine", "kimi-k3.1-pro", "max", None, "max"),
+            ("volcengine", "minimax-m4", "xhigh", None, "xhigh"),
             # Other Volcengine models remain without model-specific fields.
             ("volcengine", "glm-5.3-flash", "max", None, None),
         ]
@@ -1081,6 +1088,7 @@ class PydanticAIModelClientTests(unittest.TestCase):
             "deepseek": "https://api.deepseek.com",
             "minimax": "https://api.minimaxi.com/v1",
             "kimi": "https://api.moonshot.cn/v1",
+            "zhipu": "https://open.bigmodel.cn/api/paas/v4",
             "volcengine": "https://ark.cn-beijing.volces.com/api/plan/v3",
         }
 
@@ -1120,7 +1128,7 @@ class PydanticAIModelClientTests(unittest.TestCase):
                     provider = OpenAIProvider(openai_client=openai_client)
                 kernel = RuntimeAsyncKernel()
                 kernel.start()
-                if model_id == "kimi-k3.1-pro":
+                if model_id in {"kimi-k3.1-pro", "glm-5.4", "volcengine-glm-5.4", "MiniMax-M4", "minimax-m4"}:
                     spec = MODEL_CATALOG.profile(model_id)
                     config = MODEL_CATALOG.materialize(provider_id, model_id, "sk-example-key-for-tests")
                     snapshot = spec.snapshot(config, reasoning_selection=selection)
@@ -1138,8 +1146,9 @@ class PydanticAIModelClientTests(unittest.TestCase):
                     )
                     snapshot = None
                     context = ({"type": "user", "content": "Reply with OK."},)
+                wire_model = spec.remote_model_id or model_id
                 client = PydanticAIModelClient(
-                    OpenAIChatModel(model_id, provider=provider),
+                    OpenAIChatModel(wire_model, provider=provider),
                     spec,
                     openai_client=openai_client,
                     profile_snapshot=snapshot,
@@ -1164,8 +1173,8 @@ class PydanticAIModelClientTests(unittest.TestCase):
                         self.assertNotIn("reasoning_effort", payload)
                     else:
                         self.assertEqual(payload.get("reasoning_effort"), expected_effort)
-                    if model_id == "kimi-k3.1-pro":
-                        self.assertEqual(payload["model"], model_id)
+                    if model_id in {"kimi-k3.1-pro", "glm-5.4", "volcengine-glm-5.4", "MiniMax-M4", "minimax-m4"}:
+                        self.assertEqual(payload["model"], wire_model)
                         image = payload["messages"][-1]["content"][-1]
                         self.assertEqual(image["type"], "image_url")
                         self.assertEqual(image["image_url"]["url"], "data:image/png;base64,cG5n")

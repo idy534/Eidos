@@ -74,7 +74,7 @@ def build_provider(
         provider: OpenAICompatibleProvider = DeepSeekProvider(openai_client=client)
     elif provider_id == "kimi":
         provider = MoonshotAIProvider(openai_client=client)
-    elif provider_id in {"minimax", "volcengine"}:
+    elif provider_id in {"minimax", "zhipu", "volcengine"}:
         provider = OpenAIProvider(openai_client=client)
     else:
         provider = OpenAIProvider(openai_client=client)
@@ -86,16 +86,21 @@ async def _omit_authentication(request: httpx.Request) -> None:
 
 
 def build_model(config: ModelConfig, provider: ModelProvider) -> Model:
+    remote_id = (
+        config.model_id
+        or (None if config.custom or config.qoder else MODEL_CATALOG.remote_model_id(config.id))
+        or config.id
+    )
     if isinstance(provider, AnthropicProvider):
-        return AnthropicModel(config.model_id or config.id, provider=provider)
+        return AnthropicModel(remote_id, provider=provider)
     if config.custom:
         profile = OpenAIModelProfile({
-            **(provider.model_profile(config.model_id or config.id) or {}),
+            **(provider.model_profile(remote_id) or {}),
             "openai_chat_supports_max_completion_tokens": config.custom.output_token_field == "max_completion_tokens",
             "openai_system_prompt_role": "system",
         })
-        return OpenAIChatModel(config.model_id or config.id, provider=provider, profile=profile)
-    return OpenAIChatModel(config.model_id or config.id, provider=provider)
+        return OpenAIChatModel(remote_id, provider=provider, profile=profile)
+    return OpenAIChatModel(remote_id, provider=provider)
 
 
 def build_pydantic_model(
