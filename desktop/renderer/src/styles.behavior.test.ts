@@ -401,5 +401,7 @@ describe("windows platform styles", () => {
     expect(styles).toMatch(/\.session-menu-popover,\s*\.task-context-menu,\s*\.dropdown-menu\s*\{[^}]*-webkit-app-region:\s*no-drag !important;/s);
     expect(styles).toMatch(/\.workspace-explorer--side\.workspace-explorer--unified \.workspace-tree-pane\s*\{[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*transform:\s*translateX\(0\);/s);
     expect(styles).toMatch(/\.workspace-explorer--side\.workspace-explorer--unified\.workspace-explorer--tree-collapsed \.workspace-tree-pane\s*\{[^}]*transform:\s*translateX\(100%\);/s);
+    expect(styles).toMatch(/\.workspace-file-crumb\s*\{[^}]*justify-content:\s*flex-start;/s);
+    expect(styles).toMatch(/\.workspace-tree-flat-item\s*\{[^}]*justify-content:\s*flex-start;/s);
   });
 });

@@ -1,7 +1,45 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ContextDetails } from "../../../shared/context-management.js";
 import type { ContextUsage } from "../contracts.js";
 import { contextSectionPercentages, contextUsageFromDetails, formatTokenCount } from "../context-usage.js";
+
+const PANEL_GAP = 10;
+const VIEWPORT_MARGIN = 8;
+
+function computePanelPosition(
+  trigger: DOMRect,
+  panel: DOMRect,
+  viewportWidth: number,
+  viewportHeight: number,
+  container?: DOMRect | null,
+): { left: number; top: number } {
+  const viewportMinLeft = VIEWPORT_MARGIN;
+  const viewportMaxLeft = Math.max(VIEWPORT_MARGIN, viewportWidth - panel.width - VIEWPORT_MARGIN);
+  const preferredLeft = trigger.right - panel.width;
+
+  let left: number;
+  if (container && container.width > 0) {
+    const containerMinLeft = Math.max(viewportMinLeft, container.left + VIEWPORT_MARGIN);
+    const containerMaxLeft = Math.min(viewportMaxLeft, container.right - panel.width - VIEWPORT_MARGIN);
+    if (containerMaxLeft >= containerMinLeft) {
+      left = Math.max(containerMinLeft, Math.min(preferredLeft, containerMaxLeft));
+    } else {
+      left = Math.max(viewportMinLeft, Math.min(container.left + VIEWPORT_MARGIN, viewportMaxLeft));
+    }
+  } else {
+    left = Math.max(viewportMinLeft, Math.min(preferredLeft, viewportMaxLeft));
+  }
+
+  const above = trigger.top - panel.height - PANEL_GAP;
+  const maxTop = Math.max(VIEWPORT_MARGIN, viewportHeight - panel.height - VIEWPORT_MARGIN);
+  const top =
+    above >= VIEWPORT_MARGIN
+      ? above
+      : Math.max(VIEWPORT_MARGIN, Math.min(trigger.bottom + PANEL_GAP, maxTop));
+
+  return { left: Math.round(left), top: Math.round(top) };
+}
 
 const SECTION_CONFIG: Record<string, { label: string; color: string }> = {
   instructions: { label: "系统提示词", color: "#5260f8" },
@@ -41,23 +79,52 @@ export function ContextDetailsPanel({
   onClose,
 }: ContextDetailsPanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [panelPosition, setPanelPosition] = useState({ left: VIEWPORT_MARGIN, top: VIEWPORT_MARGIN });
   const loading = !details;
 
   useEffect(() => {
-    dialog.current?.focus();
+    dialog.current?.focus({ preventScroll: true });
   }, []);
 
   useLayoutEffect(() => {
-    if (!dialog.current) return;
-    const rect = dialog.current.getBoundingClientRect();
-    if (rect.left < 8) {
-      const shift = 8 - rect.left;
-      dialog.current.style.transform = `translateX(${shift}px)`;
-    } else if (rect.right > window.innerWidth - 8) {
-      const shift = rect.right - (window.innerWidth - 8);
-      dialog.current.style.transform = `translateX(-${shift}px)`;
+    const updatePosition = () => {
+      const panelEl = dialog.current;
+      const triggerEl = triggerRef?.current;
+      if (!panelEl || !triggerEl) return;
+      const boundsContainer = triggerEl.closest(".workspace-main-column");
+      const next = computePanelPosition(
+        triggerEl.getBoundingClientRect(),
+        panelEl.getBoundingClientRect(),
+        window.innerWidth,
+        window.innerHeight,
+        boundsContainer?.getBoundingClientRect() ?? null,
+      );
+      setPanelPosition((prev) =>
+        prev.left === next.left && prev.top === next.top ? prev : next,
+      );
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updatePosition);
+      if (dialog.current) observer.observe(dialog.current);
+      if (triggerRef?.current) {
+        observer.observe(triggerRef.current);
+        const boundsContainer = triggerRef.current.closest(".workspace-main-column");
+        if (boundsContainer) observer.observe(boundsContainer);
+      }
     }
-  }, [details]);
+
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+      observer?.disconnect();
+    };
+  }, [details, triggerRef]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -101,12 +168,13 @@ export function ContextDetailsPanel({
   });
   const shares = details ? contextSectionPercentages(details) : new Map<string, number>();
 
-  return (
+  const dialogElement = (
     <dialog
       ref={dialog}
       open
       tabIndex={-1}
       className="context-details-dialog"
+      style={panelPosition}
       aria-label="上下文详情"
       onClose={onClose}
     >
@@ -217,4 +285,6 @@ export function ContextDetailsPanel({
       </div>
     </dialog>
   );
+
+  return typeof document !== "undefined" ? createPortal(dialogElement, document.body) : dialogElement;
 }

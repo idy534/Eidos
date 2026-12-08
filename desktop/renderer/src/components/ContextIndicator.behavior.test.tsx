@@ -84,3 +84,53 @@ it("opens the detail dialog imperatively when runId is present and ignores open(
   fireEvent.keyDown(document, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "上下文详情" })).toBeNull());
 });
+
+it("portals the detail dialog to document.body and keeps it within a narrowed workspace column", async () => {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: 600 });
+
+  let columnRect = new DOMRect(275, 0, 410, 600);
+  let triggerRect = new DOMRect(410, 540, 18, 18);
+  const dialogRect = new DOMRect(0, 0, 280, 310);
+
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (this.classList.contains("workspace-main-column")) return columnRect;
+    if (this.classList.contains("context-indicator-trigger")) return triggerRect;
+    if (this.classList.contains("context-details-dialog")) return dialogRect;
+    return new DOMRect(0, 0, 0, 0);
+  });
+
+  const { container } = render(
+    <div className="workspace-main-column">
+      <ContextIndicator usage={usage} details={details} runId="run-1" />
+    </div>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "查看上下文详情" }));
+  const dialog = await screen.findByRole("dialog", { name: "上下文详情" });
+
+  // Portaled out of the clipping container into document.body
+  expect(dialog.parentElement).toBe(document.body);
+  expect(container.querySelector(".context-details-dialog")).toBeNull();
+
+  // Trigger right (428) - panel width (280) = 148 would spill left of column (275),
+  // so it clamps inside the workspace column at 275 + 8 = 283.
+  expect(dialog).toHaveStyle({ left: "283px", top: "220px" });
+
+  // Clicking inside the portaled dialog keeps it open
+  fireEvent.pointerDown(dialog);
+  expect(screen.getByRole("dialog", { name: "上下文详情" })).toBeInTheDocument();
+
+  // When the workspace column narrows further than the dialog (e.g. 256px) and window resizes,
+  // it recalculates and stays within the viewport without clipping.
+  columnRect = new DOMRect(280, 0, 256, 600);
+  triggerRect = new DOMRect(382, 540, 18, 18);
+  act(() => {
+    window.dispatchEvent(new Event("resize"));
+  });
+  expect(dialog).toHaveStyle({ left: "288px", top: "220px" });
+
+  // Clicking outside closes the portaled dialog
+  fireEvent.pointerDown(document.body);
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "上下文详情" })).toBeNull());
+});

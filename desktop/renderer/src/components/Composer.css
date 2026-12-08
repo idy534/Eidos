@@ -380,11 +380,11 @@ button.composer-context-project--empty:hover:not(:disabled) {
 
 /* Context details popover */
 .context-details-dialog {
-  position: absolute;
-  inset: auto 0 calc(100% + 10px) auto;
+  position: fixed;
+  inset: auto;
   width: 280px;
-  max-width: calc(100vw - 2rem);
-  max-height: calc(100vh - 4rem);
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100vh - 1rem);
   overflow-y: auto;
   overflow-x: hidden;
   padding: 0;
@@ -395,7 +395,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
   color: var(--text);
   font-size: var(--font-size-sidebar);
   box-shadow: var(--shadow-popover, 0 10px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.05));
-  z-index: 100;
+  z-index: 1000;
   outline: none;
   box-sizing: border-box;
 }
