@@ -1,0 +1,2570 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-layout="expanded">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eidos · 清爽玉瓷风 Tab 全局统一与多文件夹工作区设计稿 v4</title>
+  <style>
+    /* =========================================================================
+       1. Eidos Airy Porcelain & Forest-Green Tokens (Light & Dark)
+       吸收 Codex 的明亮通透清爽感，同时坚守 Eidos 的森林绿微指示与柔和层次
+       ========================================================================= */
+    :root {
+      color-scheme: light;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      --font-code: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Cascadia Mono", "PingFang SC", monospace;
+
+      --page-bg: #eef0f4;
+      --canvas: #ffffff;
+      --surface: #fafbfc;
+      --surface-raised: #ffffff;
+      --surface-muted: #f2f4f7;
+      --dock-header-bg: #f8f9fb;
+      --tree-bg: #fafbfc;
+      --surface-hover: rgba(24, 24, 27, 0.042);
+
+      --text: #1c1d20;
+      --text-secondary: #4a4d54;
+      --text-tertiary: #8c919b;
+      --muted: #6c7079;
+
+      --line: rgba(0, 0, 0, 0.072);
+      --line-subtle: rgba(0, 0, 0, 0.05);
+      --line-strong: rgba(0, 0, 0, 0.12);
+      --ink-rgb: 24 24 27;
+
+      /* Eidos Signature Forest Green */
+      --accent: #2e624c;
+      --accent-rgb: 46 98 76;
+      --accent-soft: #e6efe9;
+      --accent-soft-hover: #dbe8e0;
+      --accent-tint: rgba(46, 98, 76, 0.075);
+      --accent-border: rgba(46, 98, 76, 0.22);
+      --accent-text: #204535;
+
+      --status-warning: #8a6723;
+      --status-warning-bg: #fcf6e8;
+      --status-warning-border: rgba(138, 103, 35, 0.24);
+      --status-success: #246845;
+      --status-success-bg: rgba(36, 104, 69, 0.085);
+      --status-danger: #9e352b;
+      --status-danger-bg: rgba(158, 53, 43, 0.08);
+
+      /* Unified Eidos Global Tab Tokens */
+      --tab-chrome-active-bg: #ffffff;
+      --tab-chrome-active-border: rgba(0, 0, 0, 0.075);
+      --tab-chrome-active-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 0.5px 1px rgba(15, 23, 42, 0.025);
+      --tab-chrome-hover-bg: rgba(0, 0, 0, 0.038);
+      --tab-indicator: var(--accent);
+
+      --tab-seg-track: #f1f3f6;
+      --tab-seg-border: rgba(0, 0, 0, 0.048);
+      --tab-seg-active-bg: #ffffff;
+      --tab-seg-active-shadow: 0 1px 2px rgba(15, 23, 42, 0.065), 0 0 0 0.5px rgba(0, 0, 0, 0.045);
+
+      --radius-xs: 4px;
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius: 10px;
+      --radius-lg: 14px;
+      --radius-pill: 9999px;
+
+      --focus-ring: 2px solid rgba(46, 98, 76, 0.45);
+      --apple-spring: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --shadow-window: 0 22px 54px -12px rgba(15, 23, 42, 0.12), 0 4px 16px -2px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(0, 0, 0, 0.065);
+      --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.035), 0 0 0 1px rgba(0, 0, 0, 0.055);
+      --shadow-menu: 0 12px 30px -4px rgba(15, 23, 42, 0.14), 0 2px 8px -1px rgba(15, 23, 42, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+
+      /* Syntax */
+      --syn-kw: #8b2e83;
+      --syn-str: #235882;
+      --syn-num: #1f5c99;
+      --syn-fn: #2e624c;
+      --syn-comment: #8a9099;
+      --syn-const: #7b4e18;
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --page-bg: #0c0e11;
+      --canvas: #14161a;
+      --surface: #171a1f;
+      --surface-raised: #1e2229;
+      --surface-muted: #20242c;
+      --dock-header-bg: #171a20;
+      --tree-bg: #16191e;
+      --surface-hover: rgba(255, 255, 255, 0.058);
+
+      --text: #eef0f3;
+      --text-secondary: #c4c8d0;
+      --text-tertiary: #7f8691;
+      --muted: #989fa9;
+
+      --line: rgba(255, 255, 255, 0.085);
+      --line-subtle: rgba(255, 255, 255, 0.055);
+      --line-strong: rgba(255, 255, 255, 0.14);
+      --ink-rgb: 255 255 255;
+
+      --accent: #4aa37d;
+      --accent-rgb: 74 163 125;
+      --accent-soft: rgba(61, 139, 107, 0.2);
+      --accent-soft-hover: rgba(61, 139, 107, 0.28);
+      --accent-tint: rgba(74, 163, 125, 0.13);
+      --accent-border: rgba(114, 198, 160, 0.3);
+      --accent-text: #95dfc0;
+
+      --status-warning: #e0b458;
+      --status-warning-bg: rgba(224, 180, 88, 0.14);
+      --status-warning-border: rgba(224, 180, 88, 0.28);
+      --status-success: #5cc98f;
+      --status-success-bg: rgba(92, 201, 143, 0.13);
+      --status-danger: #f07b6e;
+      --status-danger-bg: rgba(240, 123, 110, 0.13);
+
+      --tab-chrome-active-bg: #232831;
+      --tab-chrome-active-border: rgba(255, 255, 255, 0.1);
+      --tab-chrome-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+      --tab-chrome-hover-bg: rgba(255, 255, 255, 0.055);
+      --tab-indicator: #5cc98f;
+
+      --tab-seg-track: #1d2128;
+      --tab-seg-border: rgba(255, 255, 255, 0.065);
+      --tab-seg-active-bg: #282d37;
+      --tab-seg-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+
+      --focus-ring: 2px solid rgba(149, 223, 192, 0.55);
+      --shadow-window: 0 24px 62px -12px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.07);
+      --shadow-menu: 0 14px 32px -4px rgba(0, 0, 0, 0.58), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+
+      --syn-kw: #d291ff;
+      --syn-str: #8ec5ff;
+      --syn-num: #79b8ff;
+      --syn-fn: #7ee2b8;
+      --syn-comment: #6f7681;
+      --syn-const: #f2c078;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 18px 24px 64px;
+      background: var(--page-bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* =========================================================================
+       2. Top Prototype Control Bar
+       ========================================================================= */
+    .proto-bar {
+      position: sticky;
+      top: 10px;
+      z-index: 50;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+    }
+
+    .proto-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .proto-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 22px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-size: 11px;
+      font-weight: 640;
+    }
+
+    .proto-mark-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .proto-brand h1 {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 620;
+      letter-spacing: -0.015em;
+    }
+
+    .proto-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* =========================================================================
+       3. UNIFIED EIDOS GLOBAL TAB PRIMITIVES (T2 Segmented & T3 Filter & T4)
+       ========================================================================= */
+    .eidos-segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      background: var(--tab-seg-track);
+      border: 1px solid var(--tab-seg-border);
+      border-radius: 8px;
+      max-width: 100%;
+    }
+
+    .eidos-segmented--xs { height: 26px; border-radius: 7px; }
+    .eidos-segmented--sm { height: 28px; border-radius: 8px; }
+    .eidos-segmented--md { height: 32px; border-radius: 9px; }
+
+    .eidos-segmented--fill { display: flex; width: 100%; }
+    .eidos-segmented--fill .eidos-segmented__tab { flex: 1 1 0; min-width: 0; }
+
+    .eidos-segmented__tab {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 100%;
+      padding: 0 9px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 80ms ease;
+    }
+
+    .eidos-segmented--xs .eidos-segmented__tab { border-radius: 5px; padding: 0 8px; font-size: 11.5px; }
+    .eidos-segmented--md .eidos-segmented__tab { border-radius: 7px; padding: 0 12px; font-size: 12.5px; }
+
+    .eidos-segmented__tab:hover:not([aria-selected="true"]) { color: var(--text); }
+    .eidos-segmented__tab:active { transform: scale(0.98); }
+
+    .eidos-segmented__tab[aria-selected="true"] {
+      background: var(--tab-seg-active-bg);
+      color: var(--text);
+      box-shadow: var(--tab-seg-active-shadow);
+      font-weight: 580;
+    }
+
+    .eidos-segmented__tab:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+
+    .eidos-segmented__tab svg {
+      width: 13px;
+      height: 13px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .eidos-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4.5px;
+      border-radius: var(--radius-pill);
+      background: rgb(var(--ink-rgb) / 0.06);
+      color: var(--text-tertiary);
+      font-size: 10.5px;
+      font-weight: 560;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    [aria-selected="true"] .eidos-count {
+      background: rgb(var(--ink-rgb) / 0.08);
+      color: var(--text-secondary);
+    }
+
+    /* T3 · Filter / Category Tabs */
+    .eidos-filter-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .eidos-filter-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), border-color 120ms ease, transform 80ms ease;
+    }
+
+    .eidos-filter-tab:hover:not([aria-selected="true"]) {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+
+    .eidos-filter-tab:active { transform: scale(0.97); }
+
+    .eidos-filter-tab[aria-selected="true"] {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      border-color: var(--accent-border);
+      font-weight: 580;
+    }
+
+    .eidos-filter-tab[aria-selected="true"] .eidos-count {
+      background: rgb(var(--accent-rgb) / 0.14);
+      color: var(--accent-text);
+    }
+
+    .eidos-filter-tab--warning[aria-selected="true"] {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      border-color: var(--status-warning-border);
+    }
+
+    .eidos-filter-tab--warning[aria-selected="true"] .eidos-count {
+      background: color-mix(in srgb, var(--status-warning) 16%, transparent);
+      color: var(--status-warning);
+    }
+
+    .eidos-filter-tab:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+
+    /* T4 · Quiet Underline Tabs */
+    .eidos-underline-tabs {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eidos-underline-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .eidos-underline-tab:hover { color: var(--text); }
+    .eidos-underline-tab[aria-selected="true"] { color: var(--text); font-weight: 600; }
+
+    .eidos-underline-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: var(--tab-indicator);
+    }
+
+    /* =========================================================================
+       4. EIDOS WORKBENCH WINDOW (Clean Airy Codex Freshness × Eidos DNA)
+       ========================================================================= */
+    .workbench-frame {
+      width: 100%;
+      height: 620px;
+      display: flex;
+      background: var(--canvas);
+      border-radius: 16px;
+      box-shadow: var(--shadow-window);
+      overflow: hidden;
+    }
+
+    /* Left Chat Column (split mode, flush 44px header) */
+    .chat-col {
+      display: none;
+      width: 39%;
+      min-width: 320px;
+      flex: 0 0 39%;
+      flex-direction: column;
+      background: var(--surface);
+      border-right: 1px solid var(--line);
+    }
+
+    html[data-layout="split"] .chat-col { display: flex; }
+
+    .chat-header {
+      height: 44px;
+      flex: 0 0 44px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--dock-header-bg);
+    }
+
+    .chat-header__title { font-size: 13px; font-weight: 580; color: var(--text); }
+
+    .chat-feed {
+      flex: 1 1 auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .msg-user {
+      align-self: flex-end;
+      max-width: 85%;
+      padding: 9px 13px;
+      border-radius: 12px;
+      background: var(--surface-muted);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .msg-ai { font-size: 13px; line-height: 1.68; color: var(--text-secondary); }
+
+    .ref-link {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-family: var(--font-code);
+      font-size: 11.5px;
+      font-weight: 550;
+      border: 0;
+      cursor: pointer;
+    }
+
+    .ref-link:hover { background: var(--accent-soft-hover); }
+
+    .chat-composer {
+      margin: 0 14px 14px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: var(--canvas);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text-tertiary);
+      font-size: 12.5px;
+    }
+
+    /* =========================================================================
+       5. WORKSPACE DOCK COLUMN
+       ========================================================================= */
+    .dock-col {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--canvas);
+    }
+
+    /* ROW 1: 44px Unified Top Header — NO left tree button! Directly starts with tabs */
+    .dock-header {
+      flex: 0 0 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 12px;
+      background: var(--dock-header-bg);
+      border-bottom: 1px solid var(--line-subtle);
+      user-select: none;
+    }
+
+    .header-chat-anchor {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      max-width: 184px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      flex: 0 1 auto;
+      min-width: 0;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+
+    .header-chat-anchor__title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .header-chat-anchor:hover {
+      background: var(--tab-chrome-hover-bg);
+      color: var(--text);
+    }
+
+    .header-chat-anchor svg {
+      width: 14.5px;
+      height: 14.5px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .header-chat-chev {
+      display: inline-grid;
+      place-items: center;
+      color: var(--text-tertiary);
+      opacity: 0.65;
+      flex: none;
+    }
+
+    .header-chat-chev svg {
+      width: 12px;
+      height: 12px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    html[data-layout="split"] .header-chat-anchor,
+    html[data-layout="split"] .header-chat-chev {
+      display: none;
+    }
+
+    .header-icon-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 7px;
+      padding: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color 110ms ease, color 110ms ease, transform 80ms ease;
+    }
+
+    .header-icon-btn:hover {
+      background: var(--tab-chrome-hover-bg);
+      color: var(--text);
+    }
+
+    .header-icon-btn:active { transform: scale(0.95); }
+
+    .header-icon-btn svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* T1 Unified Tab Strip (+ immediately follows tabs) */
+    .dock-tabs-strip {
+      display: flex;
+      align-items: center;
+      flex: 1 1 auto;
+      min-width: 0;
+      gap: 3px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .dock-tabs-strip::-webkit-scrollbar { display: none; }
+
+    /* Eidos Signature T1 Tab: Porcelain card + 16px centered Forest-Green anchor */
+    .eidos-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex: 0 0 auto;
+      height: 30px;
+      max-width: 204px;
+      border-radius: 8px;
+      border: 0.5px solid transparent;
+      color: var(--muted);
+      background: transparent;
+      transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), border-color 120ms ease, box-shadow 120ms ease;
+    }
+
+    .eidos-tab:hover:not([data-active="true"]) {
+      background: var(--tab-chrome-hover-bg);
+      color: var(--text);
+    }
+
+    .eidos-tab[data-active="true"] {
+      background: var(--tab-chrome-active-bg);
+      color: var(--text);
+      border-color: var(--tab-chrome-active-border);
+      box-shadow: var(--tab-chrome-active-shadow);
+    }
+
+    .eidos-tab__btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 100%;
+      min-width: 0;
+      padding: 0 4px 0 9px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .eidos-tab[data-active="true"] .eidos-tab__btn { font-weight: 580; }
+
+    .eidos-tab__btn:focus-visible {
+      outline: var(--focus-ring);
+      outline-offset: -2px;
+      border-radius: 8px;
+    }
+
+    .eidos-tab__icon {
+      display: inline-grid;
+      place-items: center;
+      width: 15px;
+      height: 15px;
+      flex: 0 0 15px;
+    }
+
+    .eidos-tab__icon svg { width: 15px; height: 15px; }
+
+    .eidos-tab__title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .eidos-tab__dot {
+      width: 5.5px;
+      height: 5.5px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex: none;
+    }
+
+    .eidos-tab__close {
+      display: inline-grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      margin-right: 4px;
+      border: 0;
+      border-radius: 5px;
+      padding: 0;
+      background: transparent;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      flex: none;
+      opacity: 0;
+      transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease;
+    }
+
+    .eidos-tab[data-active="true"] .eidos-tab__close,
+    .eidos-tab:hover .eidos-tab__close,
+    .eidos-tab:focus-within .eidos-tab__close {
+      opacity: 1;
+    }
+
+    .eidos-tab__close:hover {
+      background: rgb(var(--ink-rgb) / 0.08);
+      color: var(--text);
+    }
+
+    .eidos-tab__close svg {
+      width: 11px;
+      height: 11px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+    }
+
+    .tab-group-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--line);
+      margin: 0 3px;
+      flex: none;
+    }
+
+    .add-tab-wrap { position: relative; flex: none; }
+
+    .dock-right-actions {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex: none;
+    }
+
+    /* =========================================================================
+       6. ROW 2: FULL-WIDTH AIRY FILE CONTEXT BAR (40px)
+       Left: Clean Path Breadcrumb | Right: 更改 · 打开 ▾ · 右侧文件列表开关
+       (All using Eidos's real existing SVG icons!)
+       ========================================================================= */
+    .file-subbar {
+      flex: 0 0 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 12px 0 16px;
+      background: var(--canvas);
+      border-bottom: 1px solid var(--line-subtle);
+    }
+
+    .subbar-crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      height: 28px;
+      padding: 0 8px;
+      margin-left: -8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-tertiary);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      transition: background-color 110ms ease, color 110ms ease;
+    }
+
+    .subbar-crumb:hover {
+      background: var(--surface-hover);
+      color: var(--text-secondary);
+    }
+
+    .subbar-crumb__root {
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .subbar-crumb__leaf {
+      color: var(--text);
+      font-weight: 580;
+    }
+
+    .subbar-crumb__copied {
+      color: var(--accent-text);
+      font-size: 11px;
+      font-weight: 600;
+      margin-left: 5px;
+    }
+
+    .subbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: none;
+    }
+
+    /* Crisp, airy action buttons (Codex lightness + Eidos 8px geometry) */
+    .subbar-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--canvas);
+      color: var(--text-secondary);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease, transform 80ms ease;
+    }
+
+    .subbar-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--line-strong);
+      color: var(--text);
+    }
+
+    .subbar-btn:active { transform: scale(0.98); }
+    .subbar-btn:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+
+    .subbar-btn--icon {
+      width: 28px;
+      padding: 0;
+    }
+
+    .subbar-btn--active {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+
+    .subbar-btn--active:hover {
+      background: var(--accent-soft-hover);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+
+    .subbar-btn svg {
+      width: 14.5px;
+      height: 14.5px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .subbar-btn__chev {
+      width: 12px !important;
+      height: 12px !important;
+      color: var(--muted);
+      margin-left: -1px;
+    }
+
+    /* =========================================================================
+       7. DROPDOWN POPOVERS (Add Tool / Open File / Multi-Folder Switcher)
+       ========================================================================= */
+    .eidos-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 45;
+      min-width: 176px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--surface-raised);
+      box-shadow: var(--shadow-menu);
+      display: none;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .eidos-menu--left { right: auto; left: 0; }
+    .eidos-menu--full { left: 0; right: 0; min-width: 224px; }
+    .eidos-menu.is-open { display: flex; }
+
+    .eidos-menu__header {
+      padding: 5px 9px 4px;
+      font-size: 11px;
+      font-weight: 560;
+      color: var(--text-tertiary);
+      user-select: none;
+    }
+
+    .eidos-menu__item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 30px;
+      padding: 4px 9px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      cursor: pointer;
+      text-align: left;
+      width: 100%;
+    }
+
+    .eidos-menu__item:hover { background: var(--surface-hover); }
+
+    .eidos-menu__item svg {
+      width: 14px;
+      height: 14px;
+      flex: none;
+      color: var(--muted);
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Rich Multi-Folder Option Item */
+    .root-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-ui);
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 100ms ease;
+    }
+
+    .root-option:hover { background: var(--surface-hover); }
+    .root-option.is-active { background: var(--accent-tint); }
+
+    .root-option__icon {
+      display: inline-grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--surface-muted);
+      color: var(--muted);
+      flex: none;
+    }
+
+    .root-option.is-active .root-option__icon {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .root-option__icon svg {
+      width: 14.5px;
+      height: 14.5px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .root-option__copy {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .root-option__top {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .root-option__name {
+      font-size: 12.5px;
+      font-weight: 560;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .root-option__tag {
+      display: inline-flex;
+      align-items: center;
+      height: 16px;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--surface-muted);
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 560;
+      flex: none;
+    }
+
+    .root-option.is-active .root-option__tag {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .root-option__path {
+      font-family: var(--font-code);
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .root-option__check {
+      width: 14px;
+      height: 14px;
+      color: var(--accent);
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* =========================================================================
+       8. WORKSPACE BODY: LUMINOUS CODE CANVAS + RIGHT COLLAPSIBLE FILE DRAWER
+       ========================================================================= */
+    .dock-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+      background: var(--canvas);
+    }
+
+    .explorer-split {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .code-scroll {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      scrollbar-gutter: stable;
+      background: var(--canvas);
+    }
+
+    .code-pre {
+      margin: 0;
+      padding: 16px 22px 40px;
+      font-family: var(--font-code);
+      font-size: 12.5px;
+      line-height: 21px;
+      color: var(--text);
+      white-space: pre;
+    }
+
+    .code-line {
+      display: flex;
+      border-radius: 3px;
+      padding: 0 6px;
+      margin: 0 -6px;
+    }
+
+    .code-line--add { background: var(--status-success-bg); }
+    .code-line--del { background: var(--status-danger-bg); opacity: 0.85; }
+
+    .code-ln {
+      width: 34px;
+      margin-right: 6px;
+      text-align: right;
+      color: var(--text-tertiary);
+      user-select: none;
+      font-variant-numeric: tabular-nums;
+      flex: none;
+    }
+
+    .code-sign {
+      width: 16px;
+      text-align: center;
+      flex: none;
+      font-weight: 600;
+      user-select: none;
+      color: var(--text-tertiary);
+    }
+
+    .code-line--add .code-sign { color: var(--status-success); }
+    .code-line--del .code-sign { color: var(--status-danger); }
+
+    .syn-kw { color: var(--syn-kw); }
+    .syn-str { color: var(--syn-str); }
+    .syn-num { color: var(--syn-num); }
+    .syn-fn { color: var(--syn-fn); }
+    .syn-comment { color: var(--syn-comment); }
+    .syn-const { color: var(--syn-const); }
+
+    .md-view { padding: 22px 30px 44px; max-width: 680px; line-height: 1.72; }
+    .md-view h2 { margin: 0 0 10px; font-size: 18px; font-weight: 640; letter-spacing: -0.02em; }
+    .md-view p { margin: 0 0 12px; color: var(--text-secondary); font-size: 13.5px; }
+    .md-view code { font-family: var(--font-code); font-size: 12px; padding: 1.5px 6px; border-radius: 4px; background: var(--surface-muted); }
+
+    /* Right Collapsible File List Drawer (Airy Codex Feel × Eidos Forest Green) */
+    .tree-drawer {
+      width: 264px;
+      flex: 0 0 264px;
+      display: flex;
+      flex-direction: column;
+      background: var(--tree-bg);
+      border-left: 1px solid var(--line);
+      overflow: hidden;
+      transition: width 220ms var(--apple-spring), flex-basis 220ms var(--apple-spring), opacity 150ms ease;
+    }
+
+    .tree-drawer.is-collapsed {
+      width: 0;
+      flex-basis: 0;
+      border-left-color: transparent;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tree-top {
+      padding: 10px 10px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-bottom: 1px solid var(--line-subtle);
+      flex: none;
+    }
+
+    /* Multi-Folder Root Switcher Trigger */
+    .root-switcher-wrap {
+      position: relative;
+    }
+
+    .root-switcher-trigger {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      height: 30px;
+      padding: 0 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--canvas);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      font-weight: 560;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 110ms ease, border-color 110ms ease;
+    }
+
+    .root-switcher-trigger:hover {
+      background: var(--surface-hover);
+      border-color: var(--line-strong);
+    }
+
+    .root-switcher-trigger[aria-expanded="true"] {
+      border-color: var(--accent-border);
+      background: var(--canvas);
+    }
+
+    .root-switcher-trigger svg {
+      width: 15px;
+      height: 15px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .root-switcher-trigger__name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .root-switcher-trigger__badge {
+      display: inline-flex;
+      align-items: center;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 4px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-size: 10.5px;
+      font-weight: 580;
+      flex: none;
+    }
+
+    .root-switcher-trigger__chev {
+      width: 12px !important;
+      height: 12px !important;
+      color: var(--muted);
+      transition: transform 160ms var(--apple-spring);
+    }
+
+    .root-switcher-trigger[aria-expanded="true"] .root-switcher-trigger__chev {
+      transform: rotate(180deg);
+      color: var(--text);
+    }
+
+    /* Single-Folder Quiet Root Title */
+    .single-root-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 2px 4px;
+      font-size: 12.5px;
+      font-weight: 580;
+      color: var(--text);
+    }
+
+    .single-root-title svg {
+      width: 15px;
+      height: 15px;
+      color: var(--muted);
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Filter Input + Refresh */
+    .tree-filter-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .tree-filter-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--canvas);
+      transition: border-color 120ms ease;
+    }
+
+    .tree-filter-input:focus-within { border-color: var(--accent-border); }
+
+    .tree-filter-input input {
+      width: 100%;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 12px;
+    }
+
+    .tree-filter-input input::placeholder { color: var(--text-tertiary); }
+
+    .tree-refresh-btn {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      flex: none;
+    }
+
+    .tree-refresh-btn:hover { background: var(--surface-hover); color: var(--text); }
+
+    .tree-refresh-btn svg {
+      width: 14.5px;
+      height: 14.5px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Tree Rows */
+    .tree-list {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 6px 8px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .tree-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-ui);
+      font-size: 12.5px;
+      text-align: left;
+      width: 100%;
+      cursor: pointer;
+      transition: background-color 100ms ease, color 100ms ease;
+    }
+
+    .tree-row:hover { background: var(--surface-hover); color: var(--text); }
+
+    .tree-row.is-selected {
+      background: var(--accent-tint);
+      color: var(--text);
+      font-weight: 560;
+    }
+
+    .tree-row--d1 { padding-left: 20px; }
+    .tree-row--d2 { padding-left: 34px; }
+
+    .tree-chev {
+      width: 12px;
+      height: 12px;
+      color: var(--text-tertiary);
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .tree-row__name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-row__stat { font-family: var(--font-code); font-size: 10.5px; font-weight: 600; color: var(--accent-text); flex: none; }
+
+    .term-view {
+      flex: 1 1 auto;
+      padding: 18px 22px;
+      font-family: var(--font-code);
+      font-size: 12.5px;
+      line-height: 1.7;
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    /* =========================================================================
+       9. SECTION 2: GLOBAL TAB SYSTEM & ICON REUSE REFERENCE
+       ========================================================================= */
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 0 2px;
+    }
+
+    .section-head h2 { margin: 0; font-size: 14.5px; font-weight: 640; letter-spacing: -0.015em; }
+    .section-head span { font-size: 12px; color: var(--muted); }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 840px) { .spec-grid { grid-template-columns: 1fr; } }
+
+    .spec-card {
+      background: var(--surface-raised);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .spec-card--full { grid-column: 1 / -1; }
+
+    .spec-card__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .spec-card__head h3 { margin: 0; font-size: 13.5px; font-weight: 620; }
+
+    .code-tag {
+      font-family: var(--font-code);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--surface-muted);
+      color: var(--muted);
+    }
+
+    .demo-block { display: flex; flex-direction: column; gap: 6px; }
+    .demo-caption { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-tertiary); }
+
+    .demo-tray {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .demo-tray--dock {
+      background: var(--dock-header-bg);
+      padding: 7px 10px;
+      justify-content: flex-start;
+      gap: 4px;
+    }
+
+    .matrix {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .matrix th, .matrix td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--line-subtle);
+      vertical-align: middle;
+    }
+
+    .matrix th { font-size: 11.5px; font-weight: 560; color: var(--text-tertiary); }
+    .matrix tr:last-child td { border-bottom: 0; }
+    .matrix code { font-family: var(--font-code); font-size: 11px; padding: 1.5px 5px; border-radius: 4px; background: var(--surface-muted); color: var(--text-secondary); }
+
+    .icon-preview-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-weight: 520;
+    }
+
+    .icon-preview-chip svg {
+      width: 15px;
+      height: 15px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.45;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      color: var(--text-secondary);
+    }
+
+    .tier-chip {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 5px;
+      font-family: var(--font-code);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .tier-chip--1 { background: var(--accent-soft); color: var(--accent-text); }
+    .tier-chip--2 { background: var(--tab-seg-track); color: var(--text-secondary); }
+    .tier-chip--3 { background: var(--status-warning-bg); color: var(--status-warning); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+
+    <!-- =====================================================================
+         Prototype Controls
+         ===================================================================== -->
+    <div class="proto-bar">
+      <div class="proto-brand">
+        <span class="proto-mark"><span class="proto-mark-dot"></span>Eidos 设计稿 · v4</span>
+        <h1>清爽单行 Tab + 贯穿上下文栏 + 多文件夹下拉 + 100% 复用 Eidos 图标</h1>
+      </div>
+
+      <div class="proto-controls">
+        <div class="eidos-segmented eidos-segmented--sm" role="tablist" aria-label="项目形态">
+          <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true" data-set-project="multi">多文件夹项目 (3)</button>
+          <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false" data-set-project="single">单文件夹项目</button>
+        </div>
+
+        <div class="eidos-segmented eidos-segmented--sm" role="tablist" aria-label="布局视角">
+          <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true" data-set-layout="expanded">全屏视图</button>
+          <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false" data-set-layout="split">对话 + 侧栏</button>
+        </div>
+
+        <div class="eidos-segmented eidos-segmented--sm" role="tablist" aria-label="主题">
+          <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true" data-set-theme="light">亮色</button>
+          <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false" data-set-theme="dark">暗色</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         SECTION 1: INTERACTIVE WORKSPACE PROTOTYPE
+         ===================================================================== -->
+    <section style="display:flex; flex-direction:column; gap:10px;">
+      <div class="section-head">
+        <h2>一、工作区文件页实景原型（体验：点右上文件夹图标收起/展开右侧列表、点右侧顶部下拉切换多文件夹、点「更改 / 打开」）</h2>
+        <span>顶栏已移除左上按钮 · 副栏仅留「更改 / 打开 / 文件列表」3 个高频动作 · 全部复用现有系统图标</span>
+      </div>
+
+      <div class="workbench-frame">
+        <!-- Left Chat Column (Split Mode) -->
+        <aside class="chat-col" aria-label="对话列">
+          <header class="chat-header">
+            <span class="chat-header__title">Wallpaper 回归测试与多仓库联调</span>
+            <span style="font-size:11.5px; color:var(--muted);">main</span>
+          </header>
+          <div class="chat-feed">
+            <div class="msg-user">检查一下 test_p1.py 的超时配置，再看看 shared-ui 里的 tabs.css。</div>
+            <div class="msg-ai">
+              我核对了 <button type="button" class="ref-link" data-open-file="wallpaper/tests/test_p1.py">test_p1.py</button>，已将 <code>TIMEOUT</code> 调宽至 <code>5</code>；共享样式位于右侧切换器中的 <code>shared-ui</code> 目录。
+            </div>
+          </div>
+          <div class="chat-composer">
+            <span>向 Eidos 发送指令…</span>
+            <span style="font-size:11px; padding:2px 8px; border-radius:999px; background:var(--accent-soft); color:var(--accent-text); font-weight:580;">执行</span>
+          </div>
+        </aside>
+
+        <!-- Right / Expanded Workspace Dock -->
+        <div class="dock-col">
+          <!-- ROW 1: 44px Unified Top Tab Bar (Leftmost extra button REMOVED!) -->
+          <header class="dock-header">
+            <!-- Fullscreen return-to-chat anchor showing active session title -->
+            <button type="button" class="header-chat-anchor" id="backToChatBtn" title="返回对话：Wallpaper 回归测试与多仓库联调">
+              <svg viewBox="0 0 16 16"><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H6.8L3.5 14v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z" /></svg>
+              <span class="header-chat-anchor__title">Wallpaper 回归测试与多仓库联调</span>
+            </button>
+            <span class="header-chat-chev" aria-hidden="true">
+              <svg viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5-4.5 4.5" /></svg>
+            </span>
+
+            <div class="dock-tabs-strip" id="dockTabsStrip" role="tablist" aria-label="工作区与文件标签"></div>
+
+            <div class="dock-right-actions">
+              <!-- Exact WorkspaceDock.tsx fullscreen / exit-fullscreen SVG -->
+              <button type="button" class="header-icon-btn" id="layoutToggleBtn" title="切换全屏 / 并排" aria-label="切换全屏或并排">
+                <svg viewBox="0 0 24 24" style="stroke-width:1.75;" id="layoutToggleIcon"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" /></svg>
+              </button>
+              <!-- Exact WorkspaceDock.tsx WorkspaceDockToggle SVG -->
+              <button type="button" class="header-icon-btn" title="关闭工作区面板" aria-label="关闭工作区面板">
+                <svg viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="13" rx="3" /><path d="M12.5 3.5v13" /></svg>
+              </button>
+            </div>
+          </header>
+
+          <!-- ROW 2: Full-width Airy File Sub-bar (spans across code + right drawer!) -->
+          <div class="file-subbar" id="fileSubbar"></div>
+
+          <!-- BODY -->
+          <div class="dock-body" id="dockBody"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         SECTION 2: GLOBAL UNIFIED TAB SYSTEM & EXISTING ICON REUSE MAP
+         ===================================================================== -->
+    <section style="display:flex; flex-direction:column; gap:10px;">
+      <div class="section-head">
+        <h2>二、全局 Tab 样式统一规范与 Eidos 现有图标复用表</h2>
+        <span>T1 顶栏白瓷卡 · T2 分段控制 · T3 苔绿筛选 · T4 下划线子页签 · 0 新增冗余图标</span>
+      </div>
+
+      <div class="spec-grid">
+        <!-- T1 Chrome Tabs -->
+        <div class="spec-card spec-card--full">
+          <div class="spec-card__head">
+            <h3>T1 · 顶栏窗口 / 文件标签（WorkspaceDock + 打开的文件合二为一）</h3>
+            <span class="code-tag">.eidos-tab · 44px 顶栏 / 30px 项 / 8px 圆角</span>
+          </div>
+          <div class="demo-tray demo-tray--dock">
+            <div class="eidos-tab" data-active="true">
+              <button type="button" class="eidos-tab__btn">
+                <span class="eidos-tab__icon"><svg viewBox="0 0 16 16" fill="none"><path d="M7.9 1.5c-2.6 0-2.4 1.1-2.4 1.1v1.2h2.5v.4H4.5S2.8 4 2.8 6.6c0 2.6 1.5 2.5 1.5 2.5h.9V7.8s-.1-1.5 1.5-1.5h2.5s1.4 0 1.4-1.4V2.8S10.8 1.5 7.9 1.5Z" fill="#3776AB"/><path d="M8.1 14.5c2.6 0 2.4-1.1 2.4-1.1v-1.2H8v-.4h3.5s1.7.2 1.7-2.4c0-2.6-1.5-2.5-1.5-2.5h-.9v1.3s.1 1.5-1.5 1.5H6.8s-1.4 0-1.4 1.4v2.1s-.2 1.3 2.7 1.3Z" fill="#FFD343"/></svg></span>
+                <span class="eidos-tab__title">test_p1.py</span>
+                <span class="eidos-tab__dot"></span>
+              </button>
+              <button type="button" class="eidos-tab__close" aria-label="关闭"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+            </div>
+            <div class="eidos-tab" data-active="false">
+              <button type="button" class="eidos-tab__btn">
+                <span class="eidos-tab__icon"><svg viewBox="0 0 16 16" fill="none" stroke="#4c7eb8" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h5.5L13 5.5V14H4z" /><path d="M9.5 2v3.5H13M6 8.5h4M6 11h3" /></svg></span>
+                <span class="eidos-tab__title">README.md</span>
+              </button>
+              <button type="button" class="eidos-tab__close" aria-label="关闭"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+            </div>
+            <span class="tab-group-sep"></span>
+            <div class="eidos-tab" data-active="false">
+              <button type="button" class="eidos-tab__btn">
+                <span class="eidos-tab__icon"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="3" /><path d="m6 8 2 2-2 2M10.5 12h3" /></svg></span>
+                <span class="eidos-tab__title">终端</span>
+              </button>
+              <button type="button" class="eidos-tab__close" aria-label="关闭"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+            </div>
+            <button type="button" class="header-icon-btn" title="添加窗口" aria-label="添加窗口">
+              <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- T2 Segmented -->
+        <div class="spec-card">
+          <div class="spec-card__head">
+            <h3>T2 · 分段控制标签（xs 26px / sm 28px / md 32px）</h3>
+            <span class="code-tag">.eidos-segmented</span>
+          </div>
+
+          <div class="demo-block">
+            <div class="demo-caption"><span>GitReview / TextReview（sm · 28px）</span><span>8px 槽 / 6px 白瓷滑块</span></div>
+            <div class="demo-tray">
+              <div class="eidos-segmented eidos-segmented--sm" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">本轮改动</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">未提交</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">分支对比</button>
+              </div>
+              <div class="eidos-segmented eidos-segmented--sm" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">统一</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">分栏</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="demo-block">
+            <div class="demo-caption"><span>MarkdownEditor / AgentEditor（复用 MenuIcons EditIcon + PreviewIcon）</span><span>统一圆角</span></div>
+            <div class="demo-tray">
+              <span style="font-family:var(--font-code); font-size:12px; font-weight:600;">AGENTS.md</span>
+              <div class="eidos-segmented eidos-segmented--sm" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">
+                  <svg viewBox="0 0 16 16"><path d="M11.3 2.7a1.41 1.41 0 0 1 2 2L4.7 13.3 2 14l.7-2.7L11.3 2.7z" /><path d="m10 4 2 2" /></svg>
+                  编辑
+                </button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">
+                  <svg viewBox="0 0 16 16"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" /></svg>
+                  预览
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="demo-block">
+            <div class="demo-caption"><span>InputPicker / TeamPanel（等宽 --fill）</span><span>铺满容器宽度</span></div>
+            <div class="demo-tray" style="display:block;">
+              <div class="eidos-segmented eidos-segmented--sm eidos-segmented--fill" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">全部</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">文件</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">会话</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">技能</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- T2-md, T3 Filter & T4 -->
+        <div class="spec-card">
+          <div class="spec-card__head">
+            <h3>T2 标准 · T3 苔绿筛选 · T4 下划线子页签</h3>
+            <span class="code-tag">.eidos-filter-tabs / .eidos-underline-tabs</span>
+          </div>
+
+          <div class="demo-block">
+            <div class="demo-caption"><span>McpSettings / RemoteConnectionSettings（T2 · md 32px）</span><span>tabular-nums 计数</span></div>
+            <div class="demo-tray">
+              <div class="eidos-segmented eidos-segmented--md" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">远程主机 <span class="eidos-count">2</span></button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">活跃会话 <span class="eidos-count">1</span></button>
+              </div>
+              <div class="eidos-segmented eidos-segmented--md" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">全部</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">已启用 <span class="eidos-count">5</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="demo-block">
+            <div class="demo-caption"><span>AgentPanel / BackgroundTasks / PluginMarketplace（T3 · 26px）</span><span>浅苔绿激活态</span></div>
+            <div class="demo-tray">
+              <div class="eidos-filter-tabs" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-filter-tab" role="tab" aria-selected="true">全部 <span class="eidos-count">6</span></button>
+                <button type="button" class="eidos-filter-tab" role="tab" aria-selected="false">运行中 <span class="eidos-count">2</span></button>
+                <button type="button" class="eidos-filter-tab eidos-filter-tab--warning" role="tab" aria-selected="false">待审批 <span class="eidos-count">1</span></button>
+                <button type="button" class="eidos-filter-tab" role="tab" aria-selected="false">已完成 <span class="eidos-count">3</span></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="demo-block">
+            <div class="demo-caption"><span>T4 · 详情/弹窗子页签</span><span>2px 森林绿底线</span></div>
+            <div class="demo-tray" style="padding-bottom:6px;">
+              <div class="eidos-underline-tabs" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-underline-tab" role="tab" aria-selected="true">概览</button>
+                <button type="button" class="eidos-underline-tab" role="tab" aria-selected="false">工具列表 <span class="eidos-count">12</span></button>
+                <button type="button" class="eidos-underline-tab" role="tab" aria-selected="false">日志</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Existing Eidos Icon Reuse Verification Table -->
+        <div class="spec-card spec-card--full">
+          <div class="spec-card__head">
+            <h3>系统已有图标 100% 复用清单（不新增任何重复图标）</h3>
+            <span class="code-tag">MenuIcons.tsx · FileIcons.tsx · EnvironmentPopover.tsx · GitChangesPanel.tsx</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="matrix">
+              <thead>
+                <tr>
+                  <th>界面位置与操作</th>
+                  <th>复用组件 / 源文件</th>
+                  <th>说明</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <span class="icon-preview-chip">
+                      <svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="2.2" /><path d="M8 5.25v3.5M6.25 7h3.5M6.25 10.75h3.5" /></svg>
+                      更改（显示/隐藏更改）
+                    </span>
+                  </td>
+                  <td><code>EnvironmentPopover.tsx</code> 已有 Diff 图标（抽入 <code>MenuIcons.tsx</code> 共用）</td>
+                  <td>复用环境弹层中已有的 ± 方形差异图标</td>
+                </tr>
+                <tr>
+                  <td>
+                    <span class="icon-preview-chip">
+                      <svg viewBox="0 0 16 16"><path d="M12 9v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4" /><path d="M9.5 2H14v4.5" /><path d="M6.5 9.5 13.8 2.2" /></svg>
+                      打开 ▾（外部应用 / 资源管理器 / 复制路径）
+                    </span>
+                  </td>
+                  <td><code>MenuIcons.tsx</code> → <code>ExternalLinkIcon</code> / <code>FinderIcon</code> / <code>CopyIcon</code> / <code>ChevronDownIcon</code></td>
+                  <td>全部直接导入现有导出组件</td>
+                </tr>
+                <tr>
+                  <td>
+                    <span class="icon-preview-chip">
+                      <svg viewBox="0 0 20 20"><path d="M3 8V6.5A1.5 1.5 0 0 1 4.5 5h4l1.5 2h5.5A1.5 1.5 0 0 1 17 8.5V14.5A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5Z" /></svg>
+                      右侧文件列表开关 &amp; 多文件夹切换器
+                    </span>
+                  </td>
+                  <td><code>FileIcons.tsx</code> → <code>WorkspaceFolderIcon</code> + <code>MenuIcons.tsx</code> → <code>CheckmarkIcon</code></td>
+                  <td>与现有工作区「文件」图标完全一致</td>
+                </tr>
+                <tr>
+                  <td>
+                    <span class="icon-preview-chip">
+                      <svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+                      <svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg>
+                      <svg viewBox="0 0 20 20"><path d="M16.5 8a6.5 6.5 0 0 0-11.1-2L4 7.5M3.5 4.5v3h3M3.5 12a6.5 6.5 0 0 0 11.1 2L16 12.5M16.5 15.5v-3h-3" /></svg>
+                      关闭 / 新建 / 刷新 / 返回对话
+                    </span>
+                  </td>
+                  <td><code>MenuIcons.tsx</code> → <code>CloseIcon</code> / <code>PlusIcon</code> / <code>QuoteChatIcon</code>；<code>GitChangesPanel.tsx</code> → <code>RefreshIcon</code></td>
+                  <td>用标准 SVG <code>CloseIcon</code> 替换原文本字符 <code>×</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // Exact Eidos Existing SVG Icons (Verbatim from Eidos codebase)
+    // =========================================================================
+    const EIDOS_ICONS = {
+      // FileIcons.tsx -> WorkspaceFolderIcon
+      folder: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V6.5A1.5 1.5 0 0 1 4.5 5h4l1.5 2h5.5A1.5 1.5 0 0 1 17 8.5V14.5A1.5 1.5 0 0 1 15.5 16h-11A1.5 1.5 0 0 1 3 14.5Z" /></svg>`,
+      // WorkspaceExplorer.tsx L960 -> tree folder icon
+      treeFolder: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5h5l1.5 2h8.5v9.5h-15zM2.5 7h15" /></svg>`,
+      // EnvironmentPopover.tsx L336 -> Diff box (+/-) icon
+      diff: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2.2" /><path d="M8 5.25v3.5M6.25 7h3.5M6.25 10.75h3.5" /></svg>`,
+      // MenuIcons.tsx -> ExternalLinkIcon
+      externalLink: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h4" /><path d="M9.5 2H14v4.5" /><path d="M6.5 9.5 13.8 2.2" /></svg>`,
+      // MenuIcons.tsx -> FinderIcon
+      finder: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5C2 2.67 2.67 2 3.5 2H6.2C6.6 2 6.98 2.16 7.26 2.44L8.56 3.74C8.84 4.02 9.22 4.18 9.62 4.18H12.5C13.33 4.18 14 4.85 14 5.68V12.5C14 13.33 13.33 14 12.5 14H3.5C2.67 14 2 13.33 2 12.5V3.5Z" /><path d="M6 9.5H10M8 7.5V11.5" /></svg>`,
+      // MenuIcons.tsx -> CopyIcon
+      copy: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.5" /><path d="M4 10.5H3.5A1.5 1.5 0 0 1 2 9V3.5A1.5 1.5 0 0 1 3.5 2H9a1.5 1.5 0 0 1 1.5 1.5V4" /></svg>`,
+      // MenuIcons.tsx -> ChevronDownIcon
+      chevronDown: `<svg class="subbar-btn__chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 6 4.5 4.5 4.5-4.5" /></svg>`,
+      // MenuIcons.tsx -> CloseIcon
+      close: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8" /></svg>`,
+      // MenuIcons.tsx -> PlusIcon
+      plus: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5v9M3.5 8h9" /></svg>`,
+      // MenuIcons.tsx -> CheckmarkIcon
+      check: `<svg class="root-option__check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>`,
+      // GitChangesPanel.tsx -> RefreshIcon
+      refresh: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 8a6.5 6.5 0 0 0-11.1-2L4 7.5M3.5 4.5v3h3M3.5 12a6.5 6.5 0 0 0 11.1 2L16 12.5M16.5 15.5v-3h-3" /></svg>`,
+      // WorkspaceDock.tsx -> ToolIcon terminal
+      terminal: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="3" /><path d="m6 8 2 2-2 2M10.5 12h3" /></svg>`,
+      // WorkspaceDock.tsx -> ToolIcon review
+      review: `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5h7l3 3v12H5zM12 2.5v3h3M7.5 10h4M9.5 8v4M7.5 14h4" /></svg>`
+    };
+
+    function fileTypeIcon(type) {
+      if (type === "py") {
+        return `<svg viewBox="0 0 16 16" fill="none">
+          <path d="M7.9 1.5c-2.6 0-2.4 1.1-2.4 1.1v1.2h2.5v.4H4.5S2.8 4 2.8 6.6c0 2.6 1.5 2.5 1.5 2.5h.9V7.8s-.1-1.5 1.5-1.5h2.5s1.4 0 1.4-1.4V2.8S10.8 1.5 7.9 1.5Zm-1.4.8a.45.45 0 1 1 0 .9.45.45 0 0 1 0-.9Z" fill="#3776AB"/>
+          <path d="M8.1 14.5c2.6 0 2.4-1.1 2.4-1.1v-1.2H8v-.4h3.5s1.7.2 1.7-2.4c0-2.6-1.5-2.5-1.5-2.5h-.9v1.3s.1 1.5-1.5 1.5H6.8s-1.4 0-1.4 1.4v2.1s-.2 1.3 2.7 1.3Zm1.4-.8a.45.45 0 1 1 0-.9.45.45 0 0 1 0 .9Z" fill="#FFD343"/>
+        </svg>`;
+      }
+      if (type === "css") {
+        return `<svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="2" width="11" height="12" rx="2" fill="#2965f1" opacity=".14"/><path d="M5 5.5h6l-.5 5-2.5 1-2.5-1-.2-2h1.6l.1 1 1 .4 1-.4.1-1.5H5.2" stroke="#2965f1" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      }
+      return `<svg viewBox="0 0 16 16" fill="none" stroke="#4c7eb8" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2h5.5L13 5.5V14H4z" /><path d="M9.5 2v3.5H13M6 8.5h4M6 11h3" /></svg>`;
+    }
+
+    // =========================================================================
+    // Multi-Root Project Data
+    // =========================================================================
+    const ROOTS = [
+      {
+        id: "wallpaper-app",
+        name: "wallpaper-app",
+        path: "D:\\Projects\\wallpaper-app",
+        shared: false,
+        tree: [
+          { kind: "dir", name: ".claude", depth: 0, open: false },
+          { kind: "dir", name: ".idea", depth: 0, open: false },
+          { kind: "dir", name: "wallpaper", depth: 0, open: true },
+          { kind: "dir", name: "clean_env", depth: 1, open: false },
+          { kind: "dir", name: "tests", depth: 1, open: true },
+          { kind: "file", name: "test_p1.py", path: "wallpaper/tests/test_p1.py", type: "py", depth: 2 },
+          { kind: "file", name: "README.md", path: "wallpaper/README.md", type: "md", depth: 1 },
+          { kind: "file", name: "settings.py", path: "wallpaper/settings.py", type: "py", depth: 1 },
+          { kind: "file", name: "wallpaper.py", path: "wallpaper/wallpaper.py", type: "py", depth: 1 },
+          { kind: "file", name: "AGENTS.md", path: "AGENTS.md", type: "md", depth: 0 }
+        ]
+      },
+      {
+        id: "eidos-runtime",
+        name: "eidos-runtime",
+        path: "D:\\Agent Framework\\Eidos\\runtime",
+        shared: false,
+        tree: [
+          { kind: "dir", name: "eidos_runtime", depth: 0, open: true },
+          { kind: "file", name: "server.py", path: "eidos_runtime/server.py", type: "py", depth: 1 },
+          { kind: "file", name: "engine.py", path: "eidos_runtime/engine.py", type: "py", depth: 1 }
+        ]
+      },
+      {
+        id: "shared-ui",
+        name: "shared-ui",
+        path: "D:\\Shared\\eidos-shared-ui",
+        shared: true,
+        tree: [
+          { kind: "dir", name: "tokens", depth: 0, open: true },
+          { kind: "file", name: "tabs.css", path: "tokens/tabs.css", type: "css", depth: 1 },
+          { kind: "file", name: "README.md", path: "shared/README.md", type: "md", depth: 0 }
+        ]
+      }
+    ];
+
+    const FILES = {
+      "wallpaper/tests/test_p1.py": {
+        rootId: "wallpaper-app",
+        name: "test_p1.py",
+        type: "py",
+        modified: true,
+        diffStat: "+1 -1",
+        lines: [
+          { num: 1, html: `<span class="syn-str">"""P1 回归测试: 只调用应用逻辑，不打开窗口或托盘。"""</span>` },
+          { num: 2, html: `` },
+          { num: 3, html: `<span class="syn-kw">import</span> ctypes` },
+          { num: 4, html: `<span class="syn-kw">import</span> importlib.util` },
+          { num: 5, html: `<span class="syn-kw">import</span> logging` },
+          { num: 6, html: `<span class="syn-kw">import</span> logging.handlers` },
+          { num: 7, html: `<span class="syn-kw">import</span> os` },
+          { num: 8, html: `<span class="syn-kw">import</span> queue` },
+          { num: 9, html: `<span class="syn-kw">import</span> sys` },
+          { num: 10, html: `<span class="syn-kw">import</span> tempfile` },
+          { num: 11, html: `<span class="syn-kw">import</span> threading` },
+          { num: 12, html: `<span class="syn-kw">import</span> unittest` },
+          { num: 13, html: `<span class="syn-kw">from</span> datetime <span class="syn-kw">import</span> datetime` },
+          { num: 14, html: `<span class="syn-kw">from</span> pathlib <span class="syn-kw">import</span> Path` },
+          { num: 15, html: `<span class="syn-kw">from</span> types <span class="syn-kw">import</span> SimpleNamespace` },
+          { num: 16, html: `<span class="syn-kw">from</span> unittest <span class="syn-kw">import</span> mock` },
+          { num: 17, html: `` },
+          { num: 18, html: `<span class="syn-const">APP_DIR</span> = Path(__file__).resolve().parents[<span class="syn-num">1</span>]` },
+          { num: 19, html: `<span class="syn-const">STOP</span> = (<span class="syn-str">"stop"</span>, <span class="syn-kw">None</span>, <span class="syn-kw">None</span>)` },
+          { num: 20, html: `<span class="syn-const">TIMEOUT</span> = <span class="syn-num">3</span>`, diff: "del", diffAlt: `<span class="syn-const">TIMEOUT</span> = <span class="syn-num">5</span>  <span class="syn-comment"># 放宽 Windows CI 唤醒阈值</span>` },
+          { num: 21, html: `` },
+          { num: 22, html: `<span class="syn-kw">def</span> <span class="syn-fn">setUpModule</span>():` },
+          { num: 23, html: `    <span class="syn-kw">global</span> app` },
+          { num: 24, html: `    spec = importlib.util.spec_from_file_location(<span class="syn-str">"wallpaper_under_test"</span>, APP_DIR / <span class="syn-str">"wallpaper.py"</span>)` },
+          { num: 25, html: `    app = importlib.util.module_from_spec(spec)` }
+        ]
+      },
+      "wallpaper/settings.py": {
+        rootId: "wallpaper-app",
+        name: "settings.py",
+        type: "py",
+        modified: true,
+        diffStat: "+2",
+        lines: [
+          { num: 1, html: `<span class="syn-comment"># 壁纸守护服务配置模型</span>` },
+          { num: 2, html: `<span class="syn-kw">from</span> dataclasses <span class="syn-kw">import</span> dataclass` },
+          { num: 3, html: `<span class="syn-kw">from</span> pathlib <span class="syn-kw">import</span> Path` },
+          { num: 4, html: `` },
+          { num: 5, html: `@dataclass(frozen=<span class="syn-kw">True</span>)` },
+          { num: 6, html: `<span class="syn-kw">class</span> <span class="syn-fn">WallpaperConfig</span>:` },
+          { num: 7, html: `    interval_minutes: int = <span class="syn-num">30</span>` },
+          { num: 8, html: `    fit_mode: str = <span class="syn-str">"fill"</span>` },
+          { num: 9, html: `    cache_dir: Path = Path.home() / <span class="syn-str">".wallpaper-cache"</span>`, diff: "add" },
+          { num: 10, html: `    respect_battery_saver: bool = <span class="syn-kw">True</span>`, diff: "add" }
+        ]
+      },
+      "wallpaper/wallpaper.py": {
+        rootId: "wallpaper-app",
+        name: "wallpaper.py",
+        type: "py",
+        modified: false,
+        lines: [
+          { num: 1, html: `<span class="syn-comment"># Entry point for wallpaper rotation daemon</span>` },
+          { num: 2, html: `<span class="syn-kw">import</span> logging` },
+          { num: 3, html: `<span class="syn-kw">def</span> <span class="syn-fn">apply_wallpaper</span>(image_path: str) -&gt; bool:` },
+          { num: 4, html: `    logging.info(<span class="syn-str">"Applying wallpaper: %s"</span>, image_path)` },
+          { num: 5, html: `    <span class="syn-kw">return</span> <span class="syn-kw">True</span>` }
+        ]
+      },
+      "wallpaper/README.md": {
+        rootId: "wallpaper-app",
+        name: "README.md",
+        type: "md",
+        modified: false,
+        html: `<h2>Wallpaper Guard</h2><p>轻量化桌面壁纸守护工具。当前工作区顶栏已去掉左上多余按钮，文件列表收归右侧抽屉，由第二行最右侧的 <code>WorkspaceFolderIcon</code> 一键开关。</p>`
+      },
+      "AGENTS.md": {
+        rootId: "wallpaper-app",
+        name: "AGENTS.md",
+        type: "md",
+        modified: false,
+        html: `<h2>AGENTS.md</h2><p>Eidos 桌面端规范：纯语义 CSS + <code>tokens.css</code>，所有操作图标直接复用系统组件。</p>`
+      },
+      "eidos_runtime/server.py": {
+        rootId: "eidos-runtime",
+        name: "server.py",
+        type: "py",
+        modified: true,
+        diffStat: "+1",
+        lines: [
+          { num: 1, html: `<span class="syn-comment"># JSON-RPC 2.0 over stdio control server</span>` },
+          { num: 2, html: `<span class="syn-kw">async def</span> <span class="syn-fn">serve_stdio</span>(dispatcher):` },
+          { num: 3, html: `    <span class="syn-kw">while</span> line := <span class="syn-kw">await</span> read_message():` },
+          { num: 4, html: `        <span class="syn-kw">await</span> dispatcher.handle(line)`, diff: "add" }
+        ]
+      },
+      "eidos_runtime/engine.py": {
+        rootId: "eidos-runtime",
+        name: "engine.py",
+        type: "py",
+        modified: false,
+        lines: [
+          { num: 1, html: `<span class="syn-kw">class</span> <span class="syn-fn">RunEngine</span>:` },
+          { num: 2, html: `    <span class="syn-kw">def</span> <span class="syn-fn">transition</span>(self, state, event):` },
+          { num: 3, html: `        <span class="syn-kw">return</span> state.apply(event)` }
+        ]
+      },
+      "tokens/tabs.css": {
+        rootId: "shared-ui",
+        name: "tabs.css",
+        type: "css",
+        modified: true,
+        diffStat: "+3",
+        lines: [
+          { num: 1, html: `<span class="syn-comment">/* Eidos Unified Global Tab Tokens */</span>` },
+          { num: 2, html: `:root {` },
+          { num: 3, html: `  --tab-chrome-active-bg: #ffffff;`, diff: "add" },
+          { num: 4, html: `  --tab-indicator: var(--accent);`, diff: "add" },
+          { num: 5, html: `  --tab-seg-track: #f1f3f6;`, diff: "add" },
+          { num: 6, html: `}` }
+        ]
+      },
+      "shared/README.md": {
+        rootId: "shared-ui",
+        name: "README.md",
+        type: "md",
+        modified: false,
+        html: `<h2>shared-ui · 共享目录</h2><p>跨仓库复用的基础 Design Tokens 与样式契约，切换右侧顶部的多文件夹下拉菜单即可在各根目录之间无缝切换。</p>`
+      }
+    };
+
+    const state = {
+      projectMode: "multi", // "multi" | "single"
+      selectedRootId: "wallpaper-app",
+      openFiles: ["wallpaper/tests/test_p1.py", "wallpaper/README.md"],
+      tools: [{ id: "terminal", kind: "terminal", title: "终端" }],
+      active: { kind: "file", path: "wallpaper/tests/test_p1.py" },
+      treeOpen: true,
+      treeFilter: "",
+      treeScope: "all", // "all" | "changed"
+      showDiff: false,
+      copied: false,
+      openMenu: null // "add" | "openFile" | "rootSwitcher" | null
+    };
+
+    function isFilesView() {
+      return state.active.kind === "file" || state.active.kind === "files-empty";
+    }
+
+    function currentRoot() {
+      return ROOTS.find((r) => r.id === state.selectedRootId) || ROOTS[0];
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderSubbar();
+      renderBody();
+    }
+
+    function renderHeader() {
+      const strip = document.getElementById("dockTabsStrip");
+      let html = "";
+
+      if (state.openFiles.length > 0) {
+        state.openFiles.forEach((path) => {
+          const f = FILES[path];
+          const active = state.active.kind === "file" && state.active.path === path;
+          html += `
+            <div class="eidos-tab" data-active="${active}" title="${path}">
+              <button type="button" class="eidos-tab__btn" role="tab" aria-selected="${active}" data-select-file="${path}">
+                <span class="eidos-tab__icon">${fileTypeIcon(f.type)}</span>
+                <span class="eidos-tab__title">${f.name}</span>
+                ${f.modified ? `<span class="eidos-tab__dot" title="有未提交更改"></span>` : ""}
+              </button>
+              <button type="button" class="eidos-tab__close" aria-label="关闭 ${f.name}" data-close-file="${path}">${EIDOS_ICONS.close}</button>
+            </div>
+          `;
+        });
+      } else if (state.active.kind === "files-empty") {
+        html += `
+          <div class="eidos-tab" data-active="true">
+            <button type="button" class="eidos-tab__btn" role="tab" aria-selected="true">
+              <span class="eidos-tab__icon">${EIDOS_ICONS.folder}</span>
+              <span class="eidos-tab__title">文件</span>
+            </button>
+          </div>
+        `;
+      }
+
+      if ((state.openFiles.length > 0 || state.active.kind === "files-empty") && state.tools.length > 0) {
+        html += `<span class="tab-group-sep" aria-hidden="true"></span>`;
+      }
+
+      state.tools.forEach((tool) => {
+        const active = state.active.kind === "tool" && state.active.id === tool.id;
+        html += `
+          <div class="eidos-tab" data-active="${active}">
+            <button type="button" class="eidos-tab__btn" role="tab" aria-selected="${active}" data-select-tool="${tool.id}">
+              <span class="eidos-tab__icon">${tool.kind === "terminal" ? EIDOS_ICONS.terminal : EIDOS_ICONS.review}</span>
+              <span class="eidos-tab__title">${tool.title}</span>
+            </button>
+            <button type="button" class="eidos-tab__close" aria-label="关闭${tool.title}" data-close-tool="${tool.id}">${EIDOS_ICONS.close}</button>
+          </div>
+        `;
+      });
+
+      html += `
+        <div class="add-tab-wrap">
+          <button type="button" class="header-icon-btn" id="inlineAddBtn" title="添加窗口" aria-label="添加窗口">
+            ${EIDOS_ICONS.plus}
+          </button>
+          <div class="eidos-menu eidos-menu--left ${state.openMenu === "add" ? "is-open" : ""}">
+            <button type="button" class="eidos-menu__item" data-add-item="files">${EIDOS_ICONS.folder}<span>文件</span></button>
+            <button type="button" class="eidos-menu__item" data-add-item="terminal">${EIDOS_ICONS.terminal}<span>终端</span></button>
+            <button type="button" class="eidos-menu__item" data-add-item="review">${EIDOS_ICONS.review}<span>审查</span></button>
+          </div>
+        </div>
+      `;
+
+      strip.innerHTML = html;
+    }
+
+    function renderSubbar() {
+      const subbar = document.getElementById("fileSubbar");
+      if (!isFilesView()) {
+        subbar.style.display = "none";
+        return;
+      }
+      subbar.style.display = "flex";
+
+      const path = state.active.kind === "file" ? state.active.path : null;
+      const file = path ? FILES[path] : null;
+      const fileRoot = file ? ROOTS.find((r) => r.id === file.rootId) : currentRoot();
+
+      let crumbHtml = `<span style="color:var(--muted);">未选择文件</span>`;
+      if (path) {
+        const segs = path.split("/");
+        const prefix = state.projectMode === "multi" && fileRoot
+          ? `<span class="subbar-crumb__root">${fileRoot.name}</span><span style="opacity:.4">/</span>`
+          : "";
+        crumbHtml = prefix + segs.map((s, i) =>
+          `${i > 0 ? `<span style="opacity:.4">/</span>` : ""}<span class="${i === segs.length - 1 ? "subbar-crumb__leaf" : ""}">${s}</span>`
+        ).join("");
+      }
+
+      subbar.innerHTML = `
+        <button type="button" class="subbar-crumb" id="copyCrumbBtn" title="点击复制相对路径">
+          ${crumbHtml}
+          ${state.copied ? `<span class="subbar-crumb__copied">已复制</span>` : ""}
+        </button>
+
+        <div class="subbar-actions">
+          ${file && file.modified ? `
+            <button type="button" class="subbar-btn ${state.showDiff ? "subbar-btn--active" : ""}" id="toggleDiffBtn" title="显示或隐藏当前文件更改">
+              ${EIDOS_ICONS.diff}
+              <span>${state.showDiff ? "隐藏更改" : "显示更改"}</span>
+            </button>
+          ` : ""}
+
+          ${file ? `
+            <div style="position:relative;">
+              <button type="button" class="subbar-btn" id="openMenuBtn" aria-expanded="${state.openMenu === "openFile"}">
+                ${EIDOS_ICONS.externalLink}
+                <span>打开</span>
+                ${EIDOS_ICONS.chevronDown}
+              </button>
+              <div class="eidos-menu ${state.openMenu === "openFile" ? "is-open" : ""}">
+                <button type="button" class="eidos-menu__item" data-file-act="external">${EIDOS_ICONS.externalLink}<span>系统应用打开</span></button>
+                <button type="button" class="eidos-menu__item" data-file-act="finder">${EIDOS_ICONS.finder}<span>在资源管理器中显示</span></button>
+                <button type="button" class="eidos-menu__item" data-file-act="copy">${EIDOS_ICONS.copy}<span>复制相对路径</span></button>
+              </div>
+            </div>
+          ` : ""}
+
+          <!-- Codex-style right file list toggle using Eidos WorkspaceFolderIcon -->
+          <button type="button" class="subbar-btn subbar-btn--icon ${state.treeOpen ? "subbar-btn--active" : ""}" id="toggleTreeBtn" title="${state.treeOpen ? "隐藏文件列表" : "打开文件列表"}" aria-label="切换右侧文件列表" aria-pressed="${state.treeOpen}">
+            ${EIDOS_ICONS.folder}
+          </button>
+        </div>
+      `;
+    }
+
+    function renderBody() {
+      const body = document.getElementById("dockBody");
+
+      if (isFilesView()) {
+        const activePath = state.active.kind === "file" ? state.active.path : null;
+        const file = activePath ? FILES[activePath] : null;
+        const root = currentRoot();
+
+        // Code / Markdown canvas
+        let contentHtml = `<div style="margin:auto; padding:48px; color:var(--muted); text-align:center;">从右侧文件列表选择一个文件预览</div>`;
+        if (file) {
+          if (file.lines) {
+            const rows = [];
+            file.lines.forEach((line) => {
+              if (state.showDiff && line.diff === "del" && line.diffAlt) {
+                rows.push(`<div class="code-line code-line--del"><span class="code-ln">${line.num}</span><span class="code-sign">-</span><span>${line.html}</span></div>`);
+                rows.push(`<div class="code-line code-line--add"><span class="code-ln">${line.num}</span><span class="code-sign">+</span><span>${line.diffAlt}</span></div>`);
+              } else if (state.showDiff && line.diff === "add") {
+                rows.push(`<div class="code-line code-line--add"><span class="code-ln">${line.num}</span><span class="code-sign">+</span><span>${line.html}</span></div>`);
+              } else {
+                rows.push(`<div class="code-line"><span class="code-ln">${line.num}</span><span class="code-sign"></span><span>${line.html || " "}</span></div>`);
+              }
+            });
+            contentHtml = `<pre class="code-pre">${rows.join("")}</pre>`;
+          } else {
+            contentHtml = `<div class="md-view">${file.html}</div>`;
+          }
+        }
+
+        // Right File Tree (scoped to selected root)
+        const rootFiles = root.tree.filter((n) => n.kind === "file");
+        const modifiedCount = rootFiles.filter((n) => FILES[n.path]?.modified).length;
+        const q = state.treeFilter.trim().toLowerCase();
+
+        const visibleNodes = root.tree.filter((item) => {
+          if (state.treeScope === "changed") return item.kind === "file" && FILES[item.path]?.modified;
+          if (q) return item.kind === "file" && (item.name.toLowerCase().includes(q) || item.path.toLowerCase().includes(q));
+          return true;
+        });
+
+        const treeRowsHtml = visibleNodes.map((item) => {
+          const depthCls = (!q && state.treeScope === "all" && item.depth) ? `tree-row--d${item.depth}` : "";
+          if (item.kind === "dir") {
+            const rot = item.open ? `style="transform:rotate(90deg)"` : "";
+            return `
+              <div class="tree-row ${depthCls}" style="cursor:default;">
+                <svg class="tree-chev" ${rot} viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5" /></svg>
+                <span class="eidos-tab__icon" style="color:var(--muted);">${EIDOS_ICONS.treeFolder}</span>
+                <span class="tree-row__name">${item.name}</span>
+              </div>
+            `;
+          }
+          const sel = activePath === item.path;
+          const meta = FILES[item.path];
+          return `
+            <button type="button" class="tree-row ${depthCls} ${sel ? "is-selected" : ""}" data-open-file="${item.path}">
+              <span style="width:12px; flex:none;"></span>
+              <span class="eidos-tab__icon">${fileTypeIcon(item.type)}</span>
+              <span class="tree-row__name">${item.name}</span>
+              ${meta?.diffStat ? `<span class="tree-row__stat">${meta.diffStat}</span>` : ""}
+            </button>
+          `;
+        }).join("");
+
+        // Multi-folder switcher OR Single-folder quiet header
+        const rootHeaderHtml = state.projectMode === "multi" ? `
+          <div class="root-switcher-wrap">
+            <button type="button" class="root-switcher-trigger" id="rootSwitcherBtn" aria-expanded="${state.openMenu === "rootSwitcher"}" aria-haspopup="listbox">
+              <span style="color:var(--muted); display:inline-grid; place-items:center;">${EIDOS_ICONS.folder}</span>
+              <span class="root-switcher-trigger__name">${root.name}</span>
+              ${root.shared ? `<span class="root-switcher-trigger__badge">共享</span>` : ""}
+              <svg class="root-switcher-trigger__chev" viewBox="0 0 16 16"><path d="m3.5 6 4.5 4.5 4.5-4.5" /></svg>
+            </button>
+
+            <div class="eidos-menu eidos-menu--full ${state.openMenu === "rootSwitcher" ? "is-open" : ""}" role="listbox" aria-label="切换项目文件夹">
+              <div class="eidos-menu__header">项目文件夹 (${ROOTS.length})</div>
+              ${ROOTS.map((r) => {
+                const isAct = r.id === root.id;
+                return `
+                  <button type="button" class="root-option ${isAct ? "is-active" : ""}" role="option" aria-selected="${isAct}" data-select-root="${r.id}">
+                    <span class="root-option__icon">${EIDOS_ICONS.folder}</span>
+                    <span class="root-option__copy">
+                      <span class="root-option__top">
+                        <span class="root-option__name">${r.name}</span>
+                        ${r.shared ? `<span class="root-option__tag">共享</span>` : ""}
+                      </span>
+                      <span class="root-option__path">${r.path}</span>
+                    </span>
+                    ${isAct ? EIDOS_ICONS.check : ""}
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        ` : `
+          <div class="single-root-title">
+            ${EIDOS_ICONS.folder}
+            <span>${ROOTS[0].name}</span>
+          </div>
+        `;
+
+        body.innerHTML = `
+          <div class="explorer-split">
+            <main class="code-scroll">${contentHtml}</main>
+            <aside class="tree-drawer ${state.treeOpen ? "" : "is-collapsed"}" aria-label="文件列表">
+              <div class="tree-top">
+                ${rootHeaderHtml}
+                <div class="tree-filter-row">
+                  <div class="tree-filter-input">
+                    <input type="text" id="treeFilterInput" placeholder="筛选文件…" value="${state.treeFilter}" />
+                  </div>
+                  <button type="button" class="tree-refresh-btn" id="treeRefreshBtn" title="刷新目录" aria-label="刷新目录">
+                    ${EIDOS_ICONS.refresh}
+                  </button>
+                </div>
+                <div class="eidos-segmented eidos-segmented--xs eidos-segmented--fill" role="tablist" aria-label="文件列表视图">
+                  <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="${state.treeScope === "all"}" data-tree-scope="all">全部文件</button>
+                  <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="${state.treeScope === "changed"}" data-tree-scope="changed">已更改 <span class="eidos-count">${modifiedCount}</span></button>
+                </div>
+              </div>
+              <div class="tree-list">
+                ${treeRowsHtml || `<div style="padding:14px 8px; color:var(--muted); font-size:12px;">没有匹配的文件</div>`}
+              </div>
+            </aside>
+          </div>
+        `;
+      } else if (state.active.kind === "tool" && state.active.id === "terminal") {
+        body.innerHTML = `
+          <div class="term-view">
+            <div><span style="color:var(--accent-text); font-weight:600;">PS D:\\Projects\\wallpaper-app&gt;</span> uv run --locked pytest wallpaper/tests/test_p1.py -q</div>
+            <div style="color:var(--status-success);">......                                                                 [100%]</div>
+            <div style="color:var(--muted);">6 passed in 0.39s</div>
+            <div style="margin-top:8px;"><span style="color:var(--accent-text); font-weight:600;">PS D:\\Projects\\wallpaper-app&gt;</span> <span style="opacity:.65;">▍</span></div>
+          </div>
+        `;
+      } else if (state.active.kind === "tool" && state.active.id === "review") {
+        body.innerHTML = `
+          <div style="flex:1; display:flex; flex-direction:column;">
+            <div style="display:flex; justify-content:space-between; padding:8px 16px; border-bottom:1px solid var(--line-subtle); background:var(--canvas);">
+              <div class="eidos-segmented eidos-segmented--sm" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">本轮改动</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">未提交</button>
+              </div>
+              <div class="eidos-segmented eidos-segmented--sm" role="tablist" data-demo-tabs>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="true">统一</button>
+                <button type="button" class="eidos-segmented__tab" role="tab" aria-selected="false">分栏</button>
+              </div>
+            </div>
+            <pre class="code-pre"><div class="code-line code-line--del"><span class="code-ln">20</span><span class="code-sign">-</span><span>TIMEOUT = 3</span></div><div class="code-line code-line--add"><span class="code-ln">20</span><span class="code-sign">+</span><span>TIMEOUT = 5  # 放宽 Windows CI 唤醒阈值</span></div></pre>
+          </div>
+        `;
+      }
+    }
+
+    function openFile(path) {
+      if (!state.openFiles.includes(path)) state.openFiles.push(path);
+      state.active = { kind: "file", path };
+      if (FILES[path]?.rootId && state.projectMode === "multi") {
+        state.selectedRootId = FILES[path].rootId;
+      }
+      state.showDiff = false;
+      state.openMenu = null;
+      renderAll();
+    }
+
+    function setLayout(mode) {
+      document.documentElement.dataset.layout = mode;
+      document.querySelectorAll("[data-set-layout]").forEach((b) =>
+        b.setAttribute("aria-selected", String(b.dataset.setLayout === mode))
+      );
+      document.getElementById("layoutToggleIcon").innerHTML = mode === "expanded"
+        ? `<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />`
+        : `<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />`;
+    }
+
+    document.addEventListener("click", (e) => {
+      const t = e.target;
+
+      const sf = t.closest("[data-select-file]");
+      if (sf) {
+        const path = sf.dataset.selectFile;
+        state.active = { kind: "file", path };
+        if (FILES[path]?.rootId && state.projectMode === "multi") {
+          state.selectedRootId = FILES[path].rootId;
+        }
+        state.showDiff = false;
+        state.openMenu = null;
+        renderAll();
+        return;
+      }
+
+      const cf = t.closest("[data-close-file]");
+      if (cf) {
+        const path = cf.dataset.closeFile;
+        const idx = state.openFiles.indexOf(path);
+        state.openFiles = state.openFiles.filter((p) => p !== path);
+        if (state.active.kind === "file" && state.active.path === path) {
+          if (state.openFiles.length) state.active = { kind: "file", path: state.openFiles[Math.min(idx, state.openFiles.length - 1)] };
+          else if (state.tools.length) state.active = { kind: "tool", id: state.tools[0].id };
+          else { state.active = { kind: "files-empty" }; state.treeOpen = true; }
+        }
+        renderAll();
+        return;
+      }
+
+      const st = t.closest("[data-select-tool]");
+      if (st) { state.active = { kind: "tool", id: st.dataset.selectTool }; state.openMenu = null; renderAll(); return; }
+
+      const ct = t.closest("[data-close-tool]");
+      if (ct) {
+        const id = ct.dataset.closeTool;
+        state.tools = state.tools.filter((x) => x.id !== id);
+        if (state.active.kind === "tool" && state.active.id === id) {
+          if (state.openFiles.length) state.active = { kind: "file", path: state.openFiles[0] };
+          else if (state.tools.length) state.active = { kind: "tool", id: state.tools[0].id };
+          else state.active = { kind: "files-empty" };
+        }
+        renderAll();
+        return;
+      }
+
+      const of = t.closest("[data-open-file]");
+      if (of) { openFile(of.dataset.openFile); return; }
+
+      if (t.closest("#inlineAddBtn")) {
+        e.stopPropagation();
+        state.openMenu = state.openMenu === "add" ? null : "add";
+        renderHeader();
+        return;
+      }
+
+      const ai = t.closest("[data-add-item]");
+      if (ai) {
+        const kind = ai.dataset.addItem;
+        state.openMenu = null;
+        if (kind === "files") {
+          state.treeOpen = true;
+          state.active = state.openFiles[0] ? { kind: "file", path: state.openFiles[0] } : { kind: "files-empty" };
+        } else {
+          if (!state.tools.some((x) => x.id === kind)) {
+            state.tools.push({ id: kind, kind, title: kind === "terminal" ? "终端" : "审查" });
+          }
+          state.active = { kind: "tool", id: kind };
+        }
+        renderAll();
+        return;
+      }
+
+      // Subbar interactions
+      if (t.closest("#copyCrumbBtn")) {
+        state.copied = true; renderSubbar();
+        setTimeout(() => { state.copied = false; renderSubbar(); }, 1300);
+        return;
+      }
+
+      if (t.closest("#toggleDiffBtn")) { state.showDiff = !state.showDiff; renderSubbar(); renderBody(); return; }
+
+      if (t.closest("#openMenuBtn")) {
+        e.stopPropagation();
+        state.openMenu = state.openMenu === "openFile" ? null : "openFile";
+        renderSubbar();
+        return;
+      }
+
+      if (t.closest("[data-file-act]")) {
+        const act = t.closest("[data-file-act]").dataset.fileAct;
+        state.openMenu = null;
+        if (act === "copy") {
+          state.copied = true;
+          setTimeout(() => { state.copied = false; renderSubbar(); }, 1300);
+        }
+        renderSubbar();
+        return;
+      }
+
+      if (t.closest("#toggleTreeBtn")) {
+        state.treeOpen = !state.treeOpen;
+        state.openMenu = null;
+        renderSubbar();
+        renderBody();
+        return;
+      }
+
+      // Multi-folder switcher dropdown
+      if (t.closest("#rootSwitcherBtn")) {
+        e.stopPropagation();
+        state.openMenu = state.openMenu === "rootSwitcher" ? null : "rootSwitcher";
+        renderBody();
+        return;
+      }
+
+      const sr = t.closest("[data-select-root]");
+      if (sr) {
+        state.selectedRootId = sr.dataset.selectRoot;
+        state.treeFilter = "";
+        state.treeScope = "all";
+        state.openMenu = null;
+        renderBody();
+        return;
+      }
+
+      const ts = t.closest("[data-tree-scope]");
+      if (ts) { state.treeScope = ts.dataset.treeScope; renderBody(); return; }
+
+      if (t.closest("#treeRefreshBtn")) { state.treeFilter = ""; state.treeScope = "all"; renderBody(); return; }
+
+      if (t.closest("#backToChatBtn")) { setLayout("split"); return; }
+      if (t.closest("#layoutToggleBtn")) {
+        setLayout(document.documentElement.dataset.layout === "expanded" ? "split" : "expanded");
+        return;
+      }
+
+      const dt = t.closest("[data-demo-tabs] [role='tab']");
+      if (dt) {
+        dt.closest("[data-demo-tabs]").querySelectorAll("[role='tab']").forEach((x) =>
+          x.setAttribute("aria-selected", String(x === dt))
+        );
+        return;
+      }
+
+      if (state.openMenu) { state.openMenu = null; renderAll(); }
+    });
+
+    document.addEventListener("input", (e) => {
+      if (e.target.id === "treeFilterInput") {
+        state.treeFilter = e.target.value;
+        const pos = e.target.selectionStart;
+        renderBody();
+        const inp = document.getElementById("treeFilterInput");
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      }
+    });
+
+    // Prototype top controls
+    document.querySelectorAll("[data-set-project]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.projectMode = b.dataset.setProject;
+        if (state.projectMode === "single") state.selectedRootId = "wallpaper-app";
+        document.querySelectorAll("[data-set-project]").forEach((x) =>
+          x.setAttribute("aria-selected", String(x === b))
+        );
+        renderAll();
+      })
+    );
+
+    document.querySelectorAll("[data-set-layout]").forEach((b) =>
+      b.addEventListener("click", () => setLayout(b.dataset.setLayout))
+    );
+
+    document.querySelectorAll("[data-set-theme]").forEach((b) =>
+      b.addEventListener("click", () => {
+        document.documentElement.dataset.theme = b.dataset.setTheme;
+        document.querySelectorAll("[data-set-theme]").forEach((x) =>
+          x.setAttribute("aria-selected", String(x === b))
+        );
+      })
+    );
+
+    renderAll();
+  </script>
+</body>
+</html>

@@ -438,7 +438,7 @@ describe("WorkspaceExplorer", () => {
       expect(screen.getByRole("separator", { name: "调整文件树大小" })).toHaveAttribute("aria-valuenow", "88");
       rerender(<WorkspaceExplorer sessionId="session-a" layout="expanded" listDirectory={listDirectory} />);
       expect(screen.getByRole("separator", { name: "调整文件树大小" }))
-        .toHaveAttribute("aria-valuenow", String(sideWidth - 16));
+        .toHaveAttribute("aria-valuenow", String(sideWidth + 16));
     } finally {
       rectSpy.mockRestore();
     }
@@ -1161,5 +1161,137 @@ describe("WorkspaceExplorer", () => {
     await waitFor(() => expect(container.querySelector(".workspace-code-preview"))
       .toHaveTextContent("export const ok = true;"));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("omits second tab bar in externalTabs mode and renders subbar with diff toggle, open menu, and collapsible right file drawer", async () => {
+    const onOpenFileTab = vi.fn();
+    const listDirectory = vi.fn(async () => ({
+      path: ".",
+      entries: [
+        { name: "test_p1.py", relativePath: "test_p1.py", kind: "file" as const, sizeBytes: 42 },
+        { name: "README.md", relativePath: "README.md", kind: "file" as const, sizeBytes: 18 },
+      ],
+      truncated: false,
+    }));
+    const readPreview = vi.fn(async (_sid: string, path: string) => ({
+      path,
+      kind: "code" as const,
+      sizeBytes: 42,
+      truncated: false,
+      content: "TIMEOUT = 5\n",
+      language: "python",
+    }));
+    const readFileDiff = vi.fn(async () => ({
+      scope: "head" as const,
+      compareRef: null,
+      baseCommit: null,
+      head: "abc",
+      dirty: true,
+      changedFiles: ["test_p1.py"],
+      unifiedDiff: "diff --git a/test_p1.py b/test_p1.py\n--- a/test_p1.py\n+++ b/test_p1.py\n@@ -1 +1 @@\n-TIMEOUT = 3\n+TIMEOUT = 5\n",
+      diffHash: "h1",
+      truncated: false,
+      additions: 1,
+      deletions: 1,
+      statsIncomplete: false,
+      fileStats: [{ path: "test_p1.py", additions: 1, deletions: 1, status: "modified" as const }],
+      observedAt: 1,
+    }));
+
+    const { container } = render(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        layout="expanded"
+        externalTabs
+        activeFilePath="test_p1.py"
+        onOpenFileTab={onOpenFileTab}
+        gitFileStats={[{ path: "test_p1.py", additions: 1, deletions: 1, status: "modified" }]}
+        readFileDiff={readFileDiff}
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+      />,
+    );
+
+    await waitFor(() => expect(container.querySelector(".workspace-code-preview")).toBeInTheDocument());
+    expect(container.querySelector(".workspace-preview-bar")).not.toBeInTheDocument();
+    expect(container.querySelector(".workspace-file-subbar")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /查找/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^引用$/ })).not.toBeInTheDocument();
+
+    // Toggle inline diff with stable gutter sign column
+    const diffBtn = screen.getByRole("button", { name: "显示更改" });
+    fireEvent.click(diffBtn);
+    await waitFor(() => expect(readFileDiff).toHaveBeenCalledWith("session-a", "test_p1.py", undefined));
+    expect(screen.getByRole("button", { name: "隐藏更改" })).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(container.querySelector(".preview-line--del")).toHaveTextContent("TIMEOUT = 3"));
+    expect(container.querySelector(".preview-line--add")).toHaveTextContent("TIMEOUT = 5");
+    expect(container.querySelector(".preview-line-sign")).toBeInTheDocument();
+
+    // Toggle right file list drawer closed and reopened
+    const toggleDrawer = screen.getByRole("button", { name: "隐藏文件列表" });
+    fireEvent.click(toggleDrawer);
+    expect(container.querySelector(".workspace-explorer")).toHaveClass("workspace-explorer--tree-collapsed");
+    fireEvent.click(screen.getByRole("button", { name: "打开文件列表" }));
+    expect(container.querySelector(".workspace-explorer")).not.toHaveClass("workspace-explorer--tree-collapsed");
+
+    // Switch to "已更改" tab in tree and click changed file
+    fireEvent.click(screen.getByRole("tab", { name: /已更改/ }));
+    const changedList = screen.getByRole("list", { name: "已更改文件" });
+    const changedItem = within(changedList).getByRole("button", { name: /test_p1\.py/ });
+    fireEvent.click(changedItem);
+    expect(onOpenFileTab).toHaveBeenCalledWith("test_p1.py", undefined);
+  });
+
+  it("slides the file list out as a right drawer in unified side mode without a top-bottom splitter", async () => {
+    const onOpenFileTab = vi.fn();
+    const listDirectory = vi.fn(async () => ({
+      path: ".",
+      entries: [
+        { name: "AGENTS.md", relativePath: "AGENTS.md", kind: "file" as const, sizeBytes: 24 },
+      ],
+      truncated: false,
+    }));
+    const readPreview = vi.fn(async (_sid: string, path: string) => ({
+      path,
+      kind: "text" as const,
+      sizeBytes: 24,
+      truncated: false,
+      content: "hello\n",
+    }));
+
+    const { container } = render(
+      <WorkspaceExplorer
+        sessionId="session-a"
+        layout="side"
+        externalTabs
+        onOpenFileTab={onOpenFileTab}
+        listDirectory={listDirectory}
+        readPreview={readPreview}
+      />,
+    );
+
+    const explorer = container.querySelector(".workspace-explorer")!;
+    expect(explorer).toHaveClass("workspace-explorer--side", "workspace-explorer--unified", "workspace-explorer--drawer");
+    expect(explorer).not.toHaveClass("workspace-explorer--tree-collapsed");
+    // No top-bottom splitter in unified side drawer mode
+    expect(screen.queryByRole("separator", { name: "调整文件树大小" })).not.toBeInTheDocument();
+
+    // Selecting a file from the drawer opens it and slides the drawer closed
+    const row = await screen.findByText("AGENTS.md");
+    fireEvent.click(row);
+    expect(onOpenFileTab).toHaveBeenCalledWith("AGENTS.md", undefined);
+    expect(explorer).toHaveClass("workspace-explorer--tree-collapsed");
+
+    // Reopen drawer with folder toggle and dismiss via backdrop click
+    fireEvent.click(screen.getByRole("button", { name: "打开文件列表" }));
+    expect(explorer).not.toHaveClass("workspace-explorer--tree-collapsed");
+    fireEvent.click(container.querySelector(".workspace-tree-backdrop")!);
+    expect(explorer).toHaveClass("workspace-explorer--tree-collapsed");
+
+    // Reopen drawer and dismiss with Escape inside the drawer
+    fireEvent.click(screen.getByRole("button", { name: "打开文件列表" }));
+    expect(explorer).not.toHaveClass("workspace-explorer--tree-collapsed");
+    fireEvent.keyDown(container.querySelector(".workspace-tree-pane")!, { key: "Escape" });
+    expect(explorer).toHaveClass("workspace-explorer--tree-collapsed");
   });
 });

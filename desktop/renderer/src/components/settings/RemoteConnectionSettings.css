@@ -13,48 +13,60 @@
 .remote-connection-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
-  background: var(--surface-muted);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  background: var(--tab-seg-track);
+  border: 1px solid var(--tab-seg-border);
+  border-radius: 9px;
+  box-sizing: border-box;
 }
 
 .remote-connection-tab {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
   border: none;
-  border-radius: calc(var(--radius) - 3px);
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
+  box-shadow: none;
   font-family: var(--font-ui);
-  font-size: 0.8125rem;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
-.remote-connection-tab--active {
-  background: var(--surface-raised);
+.remote-connection-tab:hover:not(.remote-connection-tab--active) {
   color: var(--text);
-  font-weight: 600;
-  box-shadow: var(--apple-shadow-sm);
+  background: transparent;
+  box-shadow: none;
+}
+
+.remote-connection-tab--active,
+.remote-connection-tab--active:hover {
+  background: var(--tab-seg-active-bg);
+  color: var(--text);
+  font-weight: 580;
+  box-shadow: var(--tab-seg-active-shadow);
 }
 
 .remote-connection-tab-count {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4.5px;
   border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  color: var(--muted);
-  font-size: 0.71875rem;
-  font-weight: 550;
+  background: rgb(var(--ink-rgb) / 0.06);
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
 }
 
 .remote-connection-card {

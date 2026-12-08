@@ -80,40 +80,48 @@
 }
 
 .markdown-editor__segmented-bar {
+  height: 28px;
   padding: 2px;
-  background: var(--surface-muted);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  background: var(--tab-seg-track);
+  border: 1px solid var(--tab-seg-border);
+  border-radius: var(--radius-md);
   display: inline-flex;
+  align-items: center;
   gap: 2px;
+  box-sizing: border-box;
 }
 
 .markdown-editor__toolbar-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.32rem;
-  padding: 3.5px 9px;
+  height: 100%;
+  padding: 0 9px;
   border: none;
   background: transparent;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   user-select: none;
-  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
   line-height: 1;
 }
 
 .markdown-editor__toolbar-tab:hover:not(.markdown-editor__toolbar-tab--active) {
   color: var(--text);
+  background: transparent;
+  box-shadow: none;
 }
 
-.markdown-editor__toolbar-tab--active {
-  background: var(--surface-raised);
+.markdown-editor__toolbar-tab--active,
+.markdown-editor__toolbar-tab--active:hover {
+  background: var(--tab-seg-active-bg);
   color: var(--text);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font-weight: 580;
+  box-shadow: var(--tab-seg-active-shadow);
 }
 
 .markdown-editor__tab-icon {

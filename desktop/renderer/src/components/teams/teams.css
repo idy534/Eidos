@@ -625,9 +625,12 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
-  padding: 2.5px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--tab-seg-border);
   border-radius: var(--radius-md);
-  background: var(--surface-muted);
+  background: var(--tab-seg-track);
+  box-sizing: border-box;
 }
 
 .team-panel__view {
@@ -635,7 +638,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 25px;
+  height: 100%;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -645,7 +648,7 @@
   font-size: var(--font-size-caption);
   font-weight: 500;
   white-space: nowrap;
-  transition: background-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
 .team-panel__view:hover:not(:disabled):not(.team-panel__view--active) {
@@ -656,10 +659,10 @@
 
 .team-panel__view--active,
 .team-panel__view--active:hover:not(:disabled) {
-  background: var(--surface-raised);
+  background: var(--tab-seg-active-bg);
   color: var(--text);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  font-weight: 580;
+  box-shadow: var(--tab-seg-active-shadow);
 }
 
 .team-panel__view-count {

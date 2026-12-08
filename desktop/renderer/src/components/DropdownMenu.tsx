@@ -119,9 +119,9 @@ export function DropdownMenu({
       left: `${left}px`,
       zIndex: 9999,
     });
-  }, [open]);
+  }, [align, open]);
 
-  // Close on outside click, window resize, or scroll
+  // Close on outside click, window resize, or relevant ancestor scroll
   useEffect(() => {
     if (!open) return;
 
@@ -136,18 +136,30 @@ export function DropdownMenu({
       }
     }
 
-    function handleClose() {
+    function handleResize() {
       setOpen(false);
     }
 
+    function handleScroll(event: Event) {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      if (
+        target === document
+        || target === window
+        || (target instanceof Node && triggerRef.current && target.contains(triggerRef.current))
+      ) {
+        setOpen(false);
+      }
+    }
+
     window.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("resize", handleClose);
-    window.addEventListener("scroll", handleClose, true);
+    window.addEventListener("resize", handleResize);
+    window.addEventListener("scroll", handleScroll, true);
 
     return () => {
       window.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("resize", handleClose);
-      window.removeEventListener("scroll", handleClose, true);
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("scroll", handleScroll, true);
     };
   }, [open]);
 
@@ -432,16 +444,27 @@ function Submenu({
   }, [parentAnchor]);
 
   useEffect(() => {
-    function handleWindowClose() {
+    function handleWindowResize() {
       onCloseAll();
     }
-    window.addEventListener("resize", handleWindowClose);
-    window.addEventListener("scroll", handleWindowClose, true);
+    function handleWindowScroll(event: Event) {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      if (
+        target === document
+        || target === window
+        || (target instanceof Node && parentAnchor && target.contains(parentAnchor))
+      ) {
+        onCloseAll();
+      }
+    }
+    window.addEventListener("resize", handleWindowResize);
+    window.addEventListener("scroll", handleWindowScroll, true);
     return () => {
-      window.removeEventListener("resize", handleWindowClose);
-      window.removeEventListener("scroll", handleWindowClose, true);
+      window.removeEventListener("resize", handleWindowResize);
+      window.removeEventListener("scroll", handleWindowScroll, true);
     };
-  }, [onCloseAll]);
+  }, [onCloseAll, parentAnchor]);
 
   useEffect(() => {
     const buttons = menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]");
@@ -600,29 +623,45 @@ export function ContextMenu({
     });
   }, [x, y]);
 
-  // Close on outside pointer, window resize, or scroll
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Close on outside pointer, window resize, or relevant ancestor scroll
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
       const isInsideSubmenu = Boolean((event.target as HTMLElement | null)?.closest?.(".dropdown-submenu"));
       if (menuRef.current && !menuRef.current.contains(event.target as Node) && !isInsideSubmenu) {
-        onClose();
+        onCloseRef.current();
       }
     }
 
-    function handleWindowClose() {
-      onClose();
+    function handleWindowResize() {
+      onCloseRef.current();
+    }
+
+    function handleWindowScroll(event: Event) {
+      const target = event.target;
+      if (target instanceof Node && menuRef.current?.contains(target)) return;
+      if (
+        target === document
+        || target === window
+        || !restoreFocusElement
+        || (target instanceof Node && target.contains(restoreFocusElement))
+      ) {
+        onCloseRef.current();
+      }
     }
 
     window.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("resize", handleWindowClose);
-    window.addEventListener("scroll", handleWindowClose, true);
+    window.addEventListener("resize", handleWindowResize);
+    window.addEventListener("scroll", handleWindowScroll, true);
 
     return () => {
       window.removeEventListener("pointerdown", handlePointerDown);
-      window.removeEventListener("resize", handleWindowClose);
-      window.removeEventListener("scroll", handleWindowClose, true);
+      window.removeEventListener("resize", handleWindowResize);
+      window.removeEventListener("scroll", handleWindowScroll, true);
     };
-  }, [onClose]);
+  }, [restoreFocusElement]);
 
   // Synchronize focus to focusedIndex item
   useEffect(() => {

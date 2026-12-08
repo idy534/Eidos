@@ -536,7 +536,7 @@
   flex: 0 0 auto;
 }
 
-/* Unified Segmented Controls (28px height, 7px radius, 5px thumb) */
+/* Unified Segmented Controls (28px height, 8px radius, 6px thumb) */
 .git-changes-panel .git-changes-toolbar .git-scope-tabs,
 .git-diff-view-toggle {
   display: inline-flex;
@@ -544,9 +544,9 @@
   gap: 2px;
   height: 1.75rem;
   padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface-muted);
+  border: 1px solid var(--tab-seg-border);
+  border-radius: var(--radius-md);
+  background: var(--tab-seg-track);
   flex: 0 0 auto;
   box-sizing: border-box;
 }
@@ -556,7 +556,7 @@
   height: 1.375rem;
   min-height: 1.375rem;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   padding: 0 9px;
   color: var(--muted);
   background: transparent;
@@ -586,9 +586,9 @@
 .git-diff-view-tab[aria-pressed="true"]:hover:not(:disabled),
 .git-diff-view-tab[aria-pressed="true"]:active:not(:disabled) {
   color: var(--text);
-  background: var(--surface-raised);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  background: var(--tab-seg-active-bg);
+  font-weight: 580;
+  box-shadow: var(--tab-seg-active-shadow);
 }
 
 /* Unified Dropdown Triggers (28px height, 7px radius) */

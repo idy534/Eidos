@@ -79,6 +79,7 @@ import { resolveSessionRun } from "./session-model-resolver.js";
 import { useExtensionController } from "./useExtensionController.js";
 import { McpPluginNamesContext } from "../components/McpToolDetails.js";
 import { useGitReviewController } from "./useGitReviewController.js";
+import { gitWorkspaceClient } from "./git-workspace-client.js";
 import { useDraftGit } from "./useDraftGit.js";
 import { applyThinking, clearThinking, type LiveThinkingMap } from "../live-thinking.js";
 import {
@@ -2064,6 +2065,43 @@ export function AppShell({ runtime }: AppShellProps) {
     await window.eidosRuntime.showItemInFolder(joinWorkspacePath(root, resolved));
   }
 
+  const openFileTabInDock = useCallback((path: string, rootId?: string): void => {
+    if (!availableTools.includes("files")) return;
+    const id = rootId ? `file:${rootId}:${path}` : `file:${path}`;
+    const title = pathBasename(path) || path;
+    updateSessionDock(dockSessionKey, (previous) => {
+      const existing = previous.openTabs.find((entry) => entry.id === id);
+      if (existing) {
+        return { ...previous, activeTabId: existing.id, dockOpen: true };
+      }
+      const nextTab: WorkspaceTab = {
+        id,
+        kind: "files",
+        title,
+        filePath: path,
+        ...(rootId ? { rootId } : {}),
+      };
+      const placeholderIndex = previous.openTabs.findIndex(
+        (entry) => entry.kind === "files" && !entry.filePath,
+      );
+      if (placeholderIndex >= 0) {
+        const nextTabs = [...previous.openTabs];
+        nextTabs[placeholderIndex] = nextTab;
+        return { ...previous, openTabs: nextTabs, activeTabId: id, dockOpen: true };
+      }
+      let insertAt = 0;
+      for (let index = 0; index < previous.openTabs.length; index += 1) {
+        if (previous.openTabs[index]?.kind === "files") insertAt = index + 1;
+      }
+      const nextTabs = [
+        ...previous.openTabs.slice(0, insertAt),
+        nextTab,
+        ...previous.openTabs.slice(insertAt),
+      ];
+      return { ...previous, openTabs: nextTabs, activeTabId: id, dockOpen: true };
+    });
+  }, [availableTools, dockSessionKey, updateSessionDock]);
+
   const handleOpenFileInDock = useCallback((path: string, position?: WorkspaceFilePosition): void => {
     if (!currentSnapshot) return;
     const selected = currentSnapshot.session.roots?.find((root) => root.id === position?.rootId)
@@ -2071,7 +2109,7 @@ export function AppShell({ runtime }: AppShellProps) {
     const root = selected?.path ?? currentSnapshot.session.roots?.[0]?.path ?? currentSnapshot.session.worktree?.worktreeRoot ?? currentSnapshot.session.workspaceRoot;
     const resolved = artifactPath(path, root, undefined, true);
     if (!resolved) return;
-    openTool("files");
+    openFileTabInDock(resolved, selected?.id);
     setExplorerOpenRequest({
       path: resolved,
       ...(selected ? { rootId: selected.id } : {}),
@@ -2079,7 +2117,37 @@ export function AppShell({ runtime }: AppShellProps) {
       ...(position?.line === undefined ? {} : { line: position.line }),
       ...(position?.column === undefined ? {} : { column: position.column }),
     });
-  }, [currentSnapshot, openTool]);
+  }, [currentSnapshot, openFileTabInDock]);
+
+  const changedFileSet = useMemo(
+    () => new Set(gitReviewState.summary?.changedFiles ?? []),
+    [gitReviewState.summary?.changedFiles],
+  );
+
+  const decoratedOpenTabs = useMemo(() => (
+    changedFileSet.size === 0
+      ? openTabs
+      : openTabs.map((tab) => (
+          tab.kind === "files" && tab.filePath
+            ? { ...tab, modified: changedFileSet.has(tab.filePath) }
+            : tab
+        ))
+  ), [changedFileSet, openTabs]);
+
+  const readExplorerFileDiff = useCallback((
+    sid: string,
+    filePath: string,
+    rootId?: string,
+  ) => {
+    if (rootId && currentSnapshot?.session.roots && currentSnapshot.session.roots.length > 1) {
+      return gitWorkspaceClient(
+        rootId,
+        undefined,
+        currentSnapshot.session.project?.id,
+      ).readSessionGitDiff(sid, "head", filePath);
+    }
+    return window.eidosRuntime.readSessionGitDiff(sid, "head", filePath);
+  }, [currentSnapshot?.session.project?.id, currentSnapshot?.session.roots]);
 
   function toggleDock(): void {
     if (dockOpen) {
@@ -2759,7 +2827,8 @@ export function AppShell({ runtime }: AppShellProps) {
                 activeTabId={activeTabId}
                 availableTools={availableTools}
                 expanded={dockExpanded}
-                openTabs={openTabs}
+                openTabs={decoratedOpenTabs}
+                sessionTitle={currentSnapshot.session.title}
                 onAddTool={openTool}
                 onCloseTab={closeTab}
                 onSelectTab={setActiveTabId}
@@ -2924,6 +2993,12 @@ export function AppShell({ runtime }: AppShellProps) {
                       executionKey={executionKey}
                       layout={dockExpanded ? "expanded" : "side"}
                       openRequest={explorerOpenRequest}
+                      externalTabs
+                      activeFilePath={tab.filePath}
+                      activeFileRootId={tab.rootId}
+                      onOpenFileTab={openFileTabInDock}
+                      gitFileStats={sessionHasGitRepositories ? (gitReviewState.summary?.fileStats ?? []) : undefined}
+                      readFileDiff={sessionHasGitRepositories ? readExplorerFileDiff : undefined}
                       {...(isDraft && currentSnapshot.session.workspaceRoot ? {
                         listDirectory: (sid: string, path: string, selectedRoot?: string) =>
                           window.eidosRuntime.listWorkspaceDirectory(

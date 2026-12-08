@@ -388,4 +388,18 @@ describe("windows platform styles", () => {
     expect(styles).toMatch(/\.workspace-tree-list\s*\{[^}]*overflow-x:\s*hidden !important;[^}]*overscroll-behavior:\s*contain;/s);
     expect(styles).toMatch(/\.workspace-tree-list \[role="treeitem"\]\s*\{[^}]*min-width:\s*0 !important;[^}]*max-width:\s*100%;/s);
   });
+
+  it("defines unified global tab tokens, zero-jitter diff sign gutter, and clean selected tree rows", () => {
+    expect(styles).toContain("--tab-chrome-active-bg:");
+    expect(styles).toContain("--tab-seg-track:");
+    expect(styles).toContain("--tab-seg-active-bg:");
+    expect(styles).toContain("--tab-tree-selected-bg:");
+    expect(styles).toMatch(/\.workspace-preview-pane\s*\{[^}]*scrollbar-gutter:\s*stable;/s);
+    expect(styles).toMatch(/\.preview-line-sign\s*\{[^}]*width:\s*16px;/s);
+    expect(styles).not.toMatch(/\.workspace-tree-row\.is-selected::before/);
+    expect(dockStyles).not.toMatch(/\.workspace-dock__tab:has\(\[aria-selected="true"\]\)::after/);
+    expect(styles).toMatch(/\.session-menu-popover,\s*\.task-context-menu,\s*\.dropdown-menu\s*\{[^}]*-webkit-app-region:\s*no-drag !important;/s);
+    expect(styles).toMatch(/\.workspace-explorer--side\.workspace-explorer--unified \.workspace-tree-pane\s*\{[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*transform:\s*translateX\(0\);/s);
+    expect(styles).toMatch(/\.workspace-explorer--side\.workspace-explorer--unified\.workspace-explorer--tree-collapsed \.workspace-tree-pane\s*\{[^}]*transform:\s*translateX\(100%\);/s);
+  });
 });

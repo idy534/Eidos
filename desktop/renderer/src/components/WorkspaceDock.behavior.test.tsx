@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   WorkspaceDock,
   WorkspaceDockToggle,
@@ -233,6 +233,87 @@ describe("WorkspaceDock", () => {
     expect(emptyList).toBeInTheDocument();
     expect(emptyList).toHaveClass("workspace-dock__empty-list--single");
     expect(screen.getByRole("button", { name: "网页" })).toBeInTheDocument();
+  });
+
+  it("renders opened files as top-level tabs sharing one mounted panel and shows session title return button when expanded", () => {
+    const renderCalls: string[] = [];
+    const onToggleExpanded = vi.fn();
+    const { container } = render(
+      <WorkspaceDock
+        activeTabId="file:test_p1.py"
+        availableTools={["files", "terminal"]}
+        expanded={true}
+        sessionTitle="Wallpaper 回归测试"
+        openTabs={[
+          { id: "file:test_p1.py", kind: "files", filePath: "wallpaper/tests/test_p1.py", title: "test_p1.py", modified: true },
+          { id: "file:README.md", kind: "files", filePath: "README.md", title: "README.md" },
+          { id: "terminal-1", kind: "terminal", title: "终端 1" },
+        ]}
+        onAddTool={() => undefined}
+        onCloseTab={() => undefined}
+        onSelectTab={() => undefined}
+        onToggleExpanded={onToggleExpanded}
+        renderTab={(tab) => {
+          renderCalls.push(tab.id);
+          return <div>{tab.title}</div>;
+        }}
+      />,
+    );
+
+    const backBtn = screen.getByRole("button", { name: "Wallpaper 回归测试" });
+    expect(backBtn).toBeInTheDocument();
+    fireEvent.click(backBtn);
+    expect(onToggleExpanded).toHaveBeenCalledTimes(1);
+
+    expect(screen.getByRole("tab", { name: "test_p1.py" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "README.md" })).toBeInTheDocument();
+    expect(container.querySelector(".workspace-dock__tab-dot")).toBeInTheDocument();
+    expect(container.querySelector(".workspace-dock__tab-sep")).toBeInTheDocument();
+    // Both file tabs share one mounted files tabpanel (plus one terminal tabpanel = 2 total)
+    expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(2);
+    expect(renderCalls).toEqual(["file:test_p1.py", "terminal-1"]);
+  });
+
+  it("keeps expanded add-window menu and tab context menu interactive even when unrelated panes scroll", () => {
+    const onAddTool = vi.fn();
+    const onCloseTab = vi.fn();
+    const { container } = render(
+      <>
+        <div data-testid="unrelated-scroll" />
+        <WorkspaceDock
+          activeTabId="file:AGENTS.md"
+          availableTools={["files", "terminal", "browser"]}
+          expanded={true}
+          sessionTitle="测试对话"
+          openTabs={[
+            { id: "file:AGENTS.md", kind: "files", filePath: "AGENTS.md", title: "AGENTS.md" },
+            { id: "file:README.md", kind: "files", filePath: "README.md", title: "README.md" },
+          ]}
+          onAddTool={onAddTool}
+          onCloseTab={onCloseTab}
+          onSelectTab={() => undefined}
+          onToggleExpanded={() => undefined}
+          renderTab={(tab) => <div>{tab.title}</div>}
+        />
+      </>,
+    );
+
+    // Open '+' dropdown in expanded mode, fire an unrelated scroll event, and select '终端'
+    fireEvent.click(screen.getByRole("button", { name: "添加窗口" }));
+    expect(screen.getByRole("menu", { name: "添加窗口" })).toBeInTheDocument();
+    fireEvent.scroll(screen.getByTestId("unrelated-scroll"));
+    expect(screen.getByRole("menu", { name: "添加窗口" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "终端" }));
+    expect(onAddTool).toHaveBeenCalledWith("terminal");
+
+    // Right-click tab wrapper in expanded mode, fire an unrelated scroll event, and click '关闭其他标签页'
+    const firstTabPill = container.querySelector(".workspace-dock__tab")!;
+    fireEvent.contextMenu(firstTabPill, { clientX: 200, clientY: 20 });
+    expect(screen.getByRole("menu", { name: "标签操作：AGENTS.md" })).toBeInTheDocument();
+    fireEvent.scroll(screen.getByTestId("unrelated-scroll"));
+    expect(screen.getByRole("menu", { name: "标签操作：AGENTS.md" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "关闭其他标签页" }));
+    expect(onCloseTab).toHaveBeenCalledWith("file:README.md");
   });
 });
 

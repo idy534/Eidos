@@ -147,6 +147,18 @@
   --primary-action-muted: rgba(41, 72, 58, 0.48);
   --primary-action-muted-hover: rgba(41, 72, 58, 0.75);
   --primary-action-subtitle: rgba(48, 70, 58, 0.62);
+
+  /* Unified Global Tab System Tokens */
+  --tab-chrome-hover-bg: rgba(0, 0, 0, 0.042);
+  --tab-chrome-active-bg: #ffffff;
+  --tab-chrome-active-border: rgba(0, 0, 0, 0.075);
+  --tab-chrome-active-shadow: 0 1px 2px rgba(15, 23, 42, 0.055), 0 0.5px 1px rgba(15, 23, 42, 0.03);
+  --tab-seg-track: #f0f2f5;
+  --tab-seg-border: rgba(0, 0, 0, 0.055);
+  --tab-seg-active-bg: #ffffff;
+  --tab-seg-active-shadow: 0 1px 2px rgba(15, 23, 42, 0.07), 0 0 0 0.5px rgba(0, 0, 0, 0.045);
+  --tab-filter-active-border: rgba(46, 98, 76, 0.22);
+  --tab-tree-selected-bg: rgba(46, 98, 76, 0.08);
 }
 
 :root[data-platform="windows"] {
@@ -237,6 +249,18 @@
   --primary-action-muted: rgba(167, 227, 200, 0.55);
   --primary-action-muted-hover: rgba(167, 227, 200, 0.85);
   --primary-action-subtitle: rgba(167, 227, 200, 0.68);
+
+  /* Unified Global Tab System Tokens (Dark) */
+  --tab-chrome-hover-bg: rgba(255, 255, 255, 0.06);
+  --tab-chrome-active-bg: #242932;
+  --tab-chrome-active-border: rgba(255, 255, 255, 0.1);
+  --tab-chrome-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --tab-seg-track: #1e2229;
+  --tab-seg-border: rgba(255, 255, 255, 0.07);
+  --tab-seg-active-bg: #292e38;
+  --tab-seg-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --tab-filter-active-border: rgba(114, 198, 160, 0.3);
+  --tab-tree-selected-bg: rgba(74, 163, 125, 0.14);
 }
 
 :root[data-platform="windows"][data-theme="dark"] {
@@ -328,6 +352,18 @@
     --primary-action-muted: rgba(167, 227, 200, 0.55);
     --primary-action-muted-hover: rgba(167, 227, 200, 0.85);
     --primary-action-subtitle: rgba(167, 227, 200, 0.68);
+
+    /* Unified Global Tab System Tokens (Dark) */
+    --tab-chrome-hover-bg: rgba(255, 255, 255, 0.06);
+    --tab-chrome-active-bg: #242932;
+    --tab-chrome-active-border: rgba(255, 255, 255, 0.1);
+    --tab-chrome-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+    --tab-seg-track: #1e2229;
+    --tab-seg-border: rgba(255, 255, 255, 0.07);
+    --tab-seg-active-bg: #292e38;
+    --tab-seg-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+    --tab-filter-active-border: rgba(114, 198, 160, 0.3);
+    --tab-tree-selected-bg: rgba(74, 163, 125, 0.14);
   }
   :root[data-platform="windows"]:not([data-theme="light"]) {
     --sidebar: var(--sidebar-solid);

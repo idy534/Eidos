@@ -1,3 +1,4 @@
+import { parsePatch } from "diff";
 import { joinWorkspacePath, pathBasename, revealFileLabel } from "../platform.js";
 import type { ProjectRootDto } from "../../../shared/project-workspaces.js";
 import { ArtifactProvider } from "./ArtifactContext.js";
@@ -8,16 +9,27 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { Tree, type NodeRendererProps, type TreeApi } from "react-arborist";
 
 import type {
+  SessionGitDiff,
+  SessionGitFileStat,
   WorkspaceDirectoryEntry,
   WorkspaceDirectoryListing,
   WorkspaceFilePreview,
 } from "../contracts.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
 import { useArtifacts, usePreviewUrl, type WorkspaceFilePosition } from "./ArtifactContext.js";
-import { ContextMenu } from "./DropdownMenu.js";
+import { ContextMenu, DropdownMenu } from "./DropdownMenu.js";
 import { Select } from "./Select.js";
 import { ToastContainer } from "./ToastContainer.js";
-import { FinderIcon, CopyIcon, ExternalLinkIcon, CloseIcon, CloseOthersIcon } from "./MenuIcons.js";
+import {
+  ChevronDownIcon,
+  CloseIcon,
+  CloseOthersIcon,
+  CopyIcon,
+  DiffBoxIcon,
+  ExternalLinkIcon,
+  FinderIcon,
+  RefreshIcon,
+} from "./MenuIcons.js";
 import { WorkspaceFileIcon, WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { PdfViewer } from "./PdfViewer.js";
@@ -47,6 +59,18 @@ interface WorkspaceExplorerProps {
   layout?: "side" | "expanded";
   openRequest?: WorkspaceFileOpenRequest | undefined;
   onSelectedFileChange?: (path?: string) => void;
+  /** When true, file tabs live in WorkspaceDock's top bar and the second preview tab bar is omitted */
+  externalTabs?: boolean | undefined;
+  /** Active file path controlled by WorkspaceDock when externalTabs is true */
+  activeFilePath?: string | undefined;
+  /** Active file root ID controlled by WorkspaceDock when externalTabs is true */
+  activeFileRootId?: string | undefined;
+  /** Notify parent WorkspaceDock to add/focus a file tab when clicked from the file tree */
+  onOpenFileTab?: ((path: string, rootId?: string) => void) | undefined;
+  /** Git changed file stats for diff toggle, tree diff stats, and "已更改" filter */
+  gitFileStats?: readonly SessionGitFileStat[] | undefined;
+  /** Read unified diff for a specific file when "显示更改" is toggled on */
+  readFileDiff?: ((sessionId: string, path: string, rootId?: string) => Promise<SessionGitDiff>) | undefined;
   listDirectory?: (
     sessionId: string,
     path: string,
@@ -158,6 +182,118 @@ function isValidProgrammaticFilePath(value: string): boolean {
 }
 
 
+function flattenLoadedFiles(nodes: WorkspaceTreeNode[]): WorkspaceTreeNode[] {
+  const result: WorkspaceTreeNode[] = [];
+  for (const node of nodes) {
+    if (node.kind === "file") {
+      result.push(node);
+    } else if (node.children?.length) {
+      result.push(...flattenLoadedFiles(node.children));
+    }
+  }
+  return result;
+}
+
+interface InlineDiffRow {
+  kind: "normal" | "add" | "del";
+  lineNumber: number | undefined;
+  sign: "" | "+" | "-";
+  text: string;
+}
+
+function buildInlineDiffRows(content: string, unifiedDiff: string): InlineDiffRow[] {
+  const sourceLines = content.split("\n");
+  if (sourceLines.length > 1 && sourceLines.at(-1) === "") sourceLines.pop();
+  if (!unifiedDiff.trim()) {
+    return sourceLines.map((text, index) => ({
+      kind: "normal",
+      lineNumber: index + 1,
+      sign: "",
+      text,
+    }));
+  }
+
+  let parsed: ReturnType<typeof parsePatch>;
+  try {
+    parsed = parsePatch(unifiedDiff);
+  } catch {
+    return sourceLines.map((text, index) => ({
+      kind: "normal",
+      lineNumber: index + 1,
+      sign: "",
+      text,
+    }));
+  }
+
+  const hunks = parsed.flatMap((file) => file.hunks ?? []);
+  if (hunks.length === 0) {
+    return sourceLines.map((text, index) => ({
+      kind: "normal",
+      lineNumber: index + 1,
+      sign: "",
+      text,
+    }));
+  }
+
+  const sortedHunks = [...hunks].sort((a, b) => a.newStart - b.newStart);
+  const rows: InlineDiffRow[] = [];
+  let cursor = 1; // 1-based index into sourceLines (new file)
+
+  for (const hunk of sortedHunks) {
+    const hunkStart = Math.max(1, hunk.newStart);
+    while (cursor < hunkStart && cursor <= sourceLines.length) {
+      rows.push({
+        kind: "normal",
+        lineNumber: cursor,
+        sign: "",
+        text: sourceLines[cursor - 1] ?? "",
+      });
+      cursor += 1;
+    }
+
+    let oldLine = hunk.oldStart;
+    let newLine = hunk.newStart;
+    for (const raw of hunk.lines) {
+      if (raw.startsWith("\\")) continue;
+      const prefix = raw[0];
+      const text = raw.slice(1);
+      if (prefix === "-") {
+        rows.push({ kind: "del", lineNumber: oldLine, sign: "-", text });
+        oldLine += 1;
+      } else if (prefix === "+") {
+        rows.push({ kind: "add", lineNumber: newLine, sign: "+", text });
+        newLine += 1;
+        cursor = Math.max(cursor, newLine);
+      } else {
+        rows.push({ kind: "normal", lineNumber: newLine, sign: "", text });
+        oldLine += 1;
+        newLine += 1;
+        cursor = Math.max(cursor, newLine);
+      }
+    }
+  }
+
+  while (cursor <= sourceLines.length) {
+    rows.push({
+      kind: "normal",
+      lineNumber: cursor,
+      sign: "",
+      text: sourceLines[cursor - 1] ?? "",
+    });
+    cursor += 1;
+  }
+
+  return rows;
+}
+
+function formatDiffStat(stat: SessionGitFileStat | undefined): string {
+  if (!stat) return "";
+  const parts: string[] = [];
+  if (stat.additions > 0) parts.push(`+${stat.additions}`);
+  if (stat.deletions > 0) parts.push(`-${stat.deletions}`);
+  return parts.join(" ");
+}
+
 function previewReadError(cause: unknown): string {
   return runtimeBusinessCode(cause)
     ? userFacingError(cause)
@@ -166,7 +302,7 @@ function previewReadError(cause: unknown): string {
 
 export function WorkspaceExplorer(props: WorkspaceExplorerProps) {
   const roots = props.roots ?? [];
-  const [selected, setSelected] = useState(roots[0]?.id ?? "");
+  const [selected, setSelected] = useState(props.activeFileRootId ?? roots[0]?.id ?? "");
   const [localRequest, setLocalRequest] = useState<WorkspaceFileOpenRequest>();
   const sequence = useRef(0);
   const actions = useArtifacts();
@@ -174,17 +310,28 @@ export function WorkspaceExplorer(props: WorkspaceExplorerProps) {
     setSelected((current) => roots.some((root) => root.id === current) ? current : roots[0]?.id ?? "");
   }, [props.roots]);
   useEffect(() => { if (props.openRequest?.rootId) setSelected(props.openRequest.rootId); }, [props.openRequest?.requestId]);
+  useEffect(() => {
+    if (props.activeFileRootId && roots.some((r) => r.id === props.activeFileRootId)) {
+      setSelected(props.activeFileRootId);
+    }
+  }, [props.activeFileRootId, roots]);
   const root = roots.find((entry) => entry.id === selected) ?? roots[0];
   const list = useCallback((id: string, path: string) => (props.listDirectory ?? defaultListDirectory)(id, path, root?.path), [props.listDirectory, root?.path]);
   const read = useCallback((id: string, path: string) => (props.readPreview ?? defaultReadPreview)(id, path, root?.path), [props.readPreview, root?.path]);
   if (roots.length < 2 || !root) return <WorkspaceExplorerContent {...props} />;
   const requested = localRequest?.rootId === selected ? localRequest : props.openRequest?.rootId === selected
     || (!props.openRequest?.rootId && root.id === roots[0]?.id) ? props.openRequest : undefined;
+  const scopedActivePath = props.activeFileRootId
+    ? (props.activeFileRootId === root.id ? props.activeFilePath : undefined)
+    : props.activeFilePath;
   const content = <WorkspaceExplorerContent {...props} key={`${props.sessionId}:${root.id}`} executionKey={`${props.executionKey}:${root.id}:${root.path}`}
-    openRequest={requested} listDirectory={list} readPreview={read}
+    openRequest={requested} activeFilePath={scopedActivePath} listDirectory={list} readPreview={read}
     roots={roots} selectedRootId={root.id} onSelectRoot={(id) => { setSelected(id); setLocalRequest(undefined); }} />;
   return <ArtifactProvider value={actions ? { ...actions, executionRoot: root.path, rootId: root.id,
-    openFile: (path, position) => setLocalRequest({ path, ...position, rootId: root.id, requestId: ++sequence.current }),
+    openFile: (path, position) => {
+      if (props.externalTabs) props.onOpenFileTab?.(path, root.id);
+      setLocalRequest({ path, ...position, rootId: root.id, requestId: ++sequence.current });
+    },
     openExternal: actions.openExternal ? (path) => actions.openExternal?.(joinWorkspacePath(root.path, path)) : undefined,
     showInFinder: actions.showInFinder ? (path) => actions.showInFinder?.(joinWorkspacePath(root.path, path)) : undefined,
   } : undefined}>{content}</ArtifactProvider>;
@@ -196,6 +343,11 @@ function WorkspaceExplorerContent({
   layout = "expanded",
   openRequest,
   onSelectedFileChange,
+  externalTabs = false,
+  activeFilePath,
+  onOpenFileTab,
+  gitFileStats,
+  readFileDiff,
   listDirectory = defaultListDirectory,
   readPreview = defaultReadPreview,
   subscribeChanges = defaultSubscribeChanges,
@@ -233,6 +385,17 @@ function WorkspaceExplorerContent({
   const [error, setError] = useState<string>();
   const [treeHeight, setTreeHeight] = useState(320);
   const [splitSizes, setSplitSizes] = useState<Partial<Record<ExplorerLayout, number>>>({});
+  const [treeOpen, setTreeOpen] = useState(
+    () => !(externalTabs && layout === "side" && Boolean(activeFilePath)),
+  );
+  const prevLayoutRef = useRef<ExplorerLayout>(layout);
+  const [treeFilter, setTreeFilter] = useState("");
+  const [treeScope, setTreeScope] = useState<"all" | "changed">("all");
+  const [showDiff, setShowDiff] = useState(false);
+  const [fileDiffs, setFileDiffs] = useState<Record<string, string>>({});
+  const [loadingDiffPath, setLoadingDiffPath] = useState<string>();
+  const [copiedPathNotice, setCopiedPathNotice] = useState(false);
+  const copiedTimerRef = useRef<number | undefined>(undefined);
   const requestVersion = useRef(0);
   const revealSequenceRef = useRef(0);
   const appliedRevealTokenRef = useRef(0);
@@ -242,6 +405,7 @@ function WorkspaceExplorerContent({
   const expandedSplitAdjustedRef = useRef(false);
   const treeResizeObserverRef = useRef<ResizeObserver | null>(null);
   const previewsRef = useRef(previews);
+  const activePreviewPathRef = useRef(activePreviewPath);
   const selectedFileCallbackRef = useRef(onSelectedFileChange);
   const nodesRef = useRef(nodes);
   const openPreviewPathsRef = useRef(openPreviewPaths);
@@ -255,6 +419,7 @@ function WorkspaceExplorerContent({
     startSize: number;
   } | undefined>(undefined);
   previewsRef.current = previews;
+  activePreviewPathRef.current = activePreviewPath;
   selectedFileCallbackRef.current = onSelectedFileChange;
   nodesRef.current = nodes;
   openPreviewPathsRef.current = openPreviewPaths;
@@ -283,15 +448,32 @@ function WorkspaceExplorerContent({
   }, [layout]);
 
   useEffect(() => {
+    if (prevLayoutRef.current === layout) return;
+    prevLayoutRef.current = layout;
+    if (!externalTabs) return;
+    if (layout === "expanded") {
+      setTreeOpen(true);
+    } else {
+      setTreeOpen(!activePreviewPathRef.current);
+    }
+  }, [externalTabs, layout]);
+
+  useEffect(() => {
     const version = ++requestVersion.current;
     setNodes([]);
     setPreviews({});
     setOpenPreviewPaths([]);
+    activePreviewPathRef.current = undefined;
     setActivePreviewPath(undefined);
     setPreviewNavigation(undefined);
     setPreviewLoadingPath(undefined);
     setRevealTarget(undefined);
     setReadyReveal(undefined);
+    setShowDiff(false);
+    setFileDiffs({});
+    setLoadingDiffPath(undefined);
+    setTreeFilter("");
+    setTreeScope("all");
     setError(undefined);
     setLoadingRoot(true);
     void listDirectory(sessionId, ".")
@@ -331,6 +513,7 @@ function WorkspaceExplorerContent({
   useEffect(() => () => {
     treeResizeObserverRef.current?.disconnect();
     treeResizeObserverRef.current = null;
+    if (copiedTimerRef.current !== undefined) window.clearTimeout(copiedTimerRef.current);
   }, []);
 
   const loadDirectory = useCallback((path: string, force = false) => {
@@ -383,6 +566,7 @@ function WorkspaceExplorerContent({
   ) => {
     if (!refresh) setPreviewNavigation(navigation);
     setOpenPreviewPaths((current) => current.includes(path) ? current : [...current, path]);
+    activePreviewPathRef.current = path;
     setActivePreviewPath(path);
     if (!refresh && revealInTree) requestTreeReveal(path);
     if (!refresh && previewsRef.current[path]) return;
@@ -412,8 +596,13 @@ function WorkspaceExplorerContent({
   }, [readPreview, requestTreeReveal, sessionId]);
 
   const openFileFromTree = useCallback((path: string) => {
+    setShowDiff(false);
     openFile(path, false, undefined, false);
-  }, [openFile]);
+    if (externalTabs) {
+      onOpenFileTab?.(path, selectedRootId);
+      if (layout === "side") setTreeOpen(false);
+    }
+  }, [externalTabs, layout, onOpenFileTab, openFile, selectedRootId]);
 
   loadDirectoryRef.current = loadDirectory;
   openFileRef.current = openFile;
@@ -423,8 +612,10 @@ function WorkspaceExplorerContent({
       setError(INVALID_FILE_PATH_ERROR);
       return;
     }
+    setShowDiff(false);
     openFile(request.path, false, request);
-  }, [openFile]);
+    if (externalTabs && layout === "side") setTreeOpen(false);
+  }, [externalTabs, layout, openFile]);
 
   // Respond to programmatic file open requests from parent
   useEffect(() => {
@@ -433,6 +624,20 @@ function WorkspaceExplorerContent({
     handledRequestIdRef.current = openRequest.requestId;
     void openRequestedFile(openRequest);
   }, [openRequest, openRequestedFile]);
+
+  // Sync active file controlled by WorkspaceDock when externalTabs is enabled
+  useEffect(() => {
+    if (!externalTabs) return;
+    if (!activeFilePath) {
+      activePreviewPathRef.current = undefined;
+      setActivePreviewPath(undefined);
+      setShowDiff(false);
+      return;
+    }
+    if (activePreviewPathRef.current === activeFilePath) return;
+    setShowDiff(false);
+    openFile(activeFilePath, false, undefined, true);
+  }, [activeFilePath, externalTabs, openFile]);
 
   useEffect(() => {
     if (!revealTarget || loadingRoot) return;
@@ -555,7 +760,7 @@ function WorkspaceExplorerContent({
     if (!drag || drag.pointerId !== event.pointerId) return;
     const delta = drag.layout === "side"
       ? event.clientY - drag.startCoordinate
-      : event.clientX - drag.startCoordinate;
+      : drag.startCoordinate - event.clientX;
     setSplitSize(drag.startSize + delta, drag.layout);
   }
 
@@ -564,8 +769,8 @@ function WorkspaceExplorerContent({
   }
 
   function handleSplitterKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
-    const increase = layout === "side" ? event.key === "ArrowDown" : event.key === "ArrowRight";
-    const decrease = layout === "side" ? event.key === "ArrowUp" : event.key === "ArrowLeft";
+    const increase = layout === "side" ? event.key === "ArrowDown" : event.key === "ArrowLeft";
+    const decrease = layout === "side" ? event.key === "ArrowUp" : event.key === "ArrowRight";
     if (increase) {
       event.preventDefault();
       setSplitSize(getSplitSize() + 16);
@@ -611,15 +816,62 @@ function WorkspaceExplorerContent({
     });
   }, []);
 
+  const gitStatsByPath = useMemo(() => {
+    const map = new Map<string, SessionGitFileStat>();
+    for (const stat of gitFileStats ?? []) {
+      map.set(stat.path, stat);
+    }
+    return map;
+  }, [gitFileStats]);
+
+  const activeFileDiffStat = activePreviewPath ? gitStatsByPath.get(activePreviewPath) : undefined;
+  const activeUnifiedDiff = activePreviewPath ? fileDiffs[activePreviewPath] : undefined;
+
+  const handleToggleDiff = useCallback(() => {
+    if (!activePreviewPath || !readFileDiff) return;
+    if (showDiff) {
+      setShowDiff(false);
+      return;
+    }
+    setShowDiff(true);
+    if (fileDiffs[activePreviewPath] !== undefined) return;
+    const targetPath = activePreviewPath;
+    const version = requestVersion.current;
+    setLoadingDiffPath(targetPath);
+    void readFileDiff(sessionId, targetPath, selectedRootId)
+      .then((result) => {
+        if (requestVersion.current !== version) return;
+        setFileDiffs((current) => ({ ...current, [targetPath]: result.unifiedDiff }));
+      })
+      .catch((cause: unknown) => {
+        if (requestVersion.current !== version) return;
+        setError(cause instanceof Error ? cause.message : "读取文件更改失败");
+        setShowDiff(false);
+      })
+      .finally(() => {
+        if (requestVersion.current === version) {
+          setLoadingDiffPath((current) => current === targetPath ? undefined : current);
+        }
+      });
+  }, [activePreviewPath, fileDiffs, readFileDiff, selectedRootId, sessionId, showDiff]);
+
+  const handleCopyRelativePath = useCallback((path: string) => {
+    void navigator?.clipboard?.writeText(path);
+    setCopiedPathNotice(true);
+    if (copiedTimerRef.current !== undefined) window.clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = window.setTimeout(() => setCopiedPathNotice(false), 1400);
+  }, []);
+
   const renderNode = useCallback((props: NodeRendererProps<WorkspaceTreeNode>) => (
     <WorkspaceTreeRow
       {...props}
       loading={loadingPath === props.node.id}
+      diffStat={props.node.data.kind === "file" ? formatDiffStat(gitStatsByPath.get(props.node.id)) : ""}
       onOpenDirectory={loadDirectory}
       onOpenFile={openFileFromTree}
       onContextMenu={handleTreeContextMenu}
     />
-  ), [handleTreeContextMenu, loadDirectory, loadingPath, openFileFromTree]);
+  ), [gitStatsByPath, handleTreeContextMenu, loadDirectory, loadingPath, openFileFromTree]);
 
   const splitSize = splitSizes[layout];
   const splitBounds = getSplitBounds(layout);
@@ -630,16 +882,167 @@ function WorkspaceExplorerContent({
   const activePreview = activePreviewPath ? previews[activePreviewPath] : undefined;
 
   const currentRoot = roots?.find((entry) => entry.id === selectedRootId) ?? roots?.[0];
+  const currentRootName = currentRoot?.path
+    ? pathBasename(currentRoot.path) || currentRoot.id
+    : workspaceRoot
+      ? pathBasename(workspaceRoot)
+      : undefined;
+
+  const normalizedFilter = treeFilter.trim().toLowerCase();
+  const filteredFiles = useMemo(() => {
+    if (!normalizedFilter) return [];
+    return flattenLoadedFiles(nodes).filter((node) => (
+      node.name.toLowerCase().includes(normalizedFilter)
+      || node.relativePath.toLowerCase().includes(normalizedFilter)
+    ));
+  }, [nodes, normalizedFilter]);
+
+  const changedFilesList = useMemo(() => {
+    const stats = gitFileStats ?? [];
+    if (!normalizedFilter) return stats;
+    return stats.filter((item) => item.path.toLowerCase().includes(normalizedFilter));
+  }, [gitFileStats, normalizedFilter]);
+
+  const openFileMenuItems = useMemo(() => {
+    if (!activePreviewPath) return [];
+    return [
+      ...(actions?.openExternal
+        ? [{
+            key: "external",
+            label: "系统应用打开",
+            icon: <ExternalLinkIcon />,
+            onClick: () => { void actions.openExternal?.(activePreviewPath); },
+          }]
+        : []),
+      ...(actions?.showInFinder
+        ? [{
+            key: "finder",
+            label: revealFileLabel,
+            icon: <FinderIcon />,
+            onClick: () => { void actions.showInFinder?.(activePreviewPath); },
+          }]
+        : []),
+      {
+        key: "copy-relative",
+        label: "复制相对路径",
+        icon: <CopyIcon />,
+        onClick: () => handleCopyRelativePath(activePreviewPath),
+      },
+    ];
+  }, [actions, activePreviewPath, handleCopyRelativePath]);
+
+  const isSideDrawer = externalTabs && layout === "side";
 
   return (
     <section
       ref={explorerRef}
-      className={`workspace-explorer workspace-explorer--${layout}`}
+      className={[
+        "workspace-explorer",
+        `workspace-explorer--${layout}`,
+        externalTabs ? "workspace-explorer--unified" : "",
+        isSideDrawer ? "workspace-explorer--drawer" : "",
+        externalTabs && !treeOpen ? "workspace-explorer--tree-collapsed" : "",
+      ].filter(Boolean).join(" ")}
       style={explorerStyle}
       aria-label="Workspace 文件浏览器"
     >
-      <aside className="workspace-tree-pane" aria-label="文件树">
-        {roots && roots.length > 1 && (
+      {externalTabs && (
+        <div className="workspace-file-subbar">
+          <button
+            type="button"
+            className="workspace-file-crumb"
+            disabled={!activePreviewPath}
+            title={activePreviewPath ? `点击复制相对路径：${activePreviewPath}` : undefined}
+            onClick={() => { if (activePreviewPath) handleCopyRelativePath(activePreviewPath); }}
+          >
+            {activePreviewPath ? (
+              <>
+                {roots && roots.length > 1 && currentRootName && (
+                  <>
+                    <span className="workspace-file-crumb__root">{currentRootName}</span>
+                    <span className="workspace-file-crumb__sep" aria-hidden="true">/</span>
+                  </>
+                )}
+                {activePreviewPath.split("/").map((segment, index, all) => (
+                  <span key={`${index}:${segment}`} className="workspace-file-crumb__segment">
+                    {index > 0 && <span className="workspace-file-crumb__sep" aria-hidden="true">/</span>}
+                    <span className={index === all.length - 1 ? "workspace-file-crumb__leaf" : undefined}>
+                      {segment}
+                    </span>
+                  </span>
+                ))}
+                {copiedPathNotice && <span className="workspace-file-crumb__copied">已复制</span>}
+              </>
+            ) : (
+              <span className="workspace-file-crumb__empty">未选择文件</span>
+            )}
+          </button>
+
+          <div className="workspace-file-actions">
+            {activePreviewPath && activeFileDiffStat && readFileDiff && (
+              <button
+                type="button"
+                className={`workspace-subbar-btn${showDiff ? " workspace-subbar-btn--active" : ""}`}
+                aria-pressed={showDiff}
+                disabled={loadingDiffPath === activePreviewPath}
+                onClick={handleToggleDiff}
+              >
+                <DiffBoxIcon />
+                <span>{showDiff ? "隐藏更改" : "显示更改"}</span>
+              </button>
+            )}
+
+            {activePreviewPath && openFileMenuItems.length > 0 && (
+              <DropdownMenu
+                className="workspace-subbar-open-dropdown"
+                label="打开文件"
+                trigger={(
+                  <span className="workspace-subbar-btn">
+                    <ExternalLinkIcon />
+                    <span>打开</span>
+                    <ChevronDownIcon className="workspace-subbar-btn__chev" />
+                  </span>
+                )}
+                items={openFileMenuItems}
+              />
+            )}
+
+            <button
+              type="button"
+              className={`workspace-subbar-btn workspace-subbar-btn--icon${treeOpen ? " workspace-subbar-btn--active" : ""}`}
+              aria-label={treeOpen ? "隐藏文件列表" : "打开文件列表"}
+              aria-pressed={treeOpen}
+              title={treeOpen ? "隐藏文件列表" : "打开文件列表"}
+              onClick={() => setTreeOpen((open) => !open)}
+            >
+              <WorkspaceFolderIcon />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isSideDrawer && (
+        <div
+          className="workspace-tree-backdrop"
+          aria-hidden="true"
+          onClick={() => setTreeOpen(false)}
+        />
+      )}
+
+      <aside
+        className="workspace-tree-pane"
+        aria-label="文件树"
+        hidden={!isSideDrawer && externalTabs && !treeOpen}
+        aria-hidden={isSideDrawer && !treeOpen ? true : undefined}
+        inert={isSideDrawer && !treeOpen}
+        onKeyDown={(event) => {
+          if (isSideDrawer && treeOpen && event.key === "Escape") {
+            event.stopPropagation();
+            setTreeOpen(false);
+          }
+        }}
+      >
+        {roots && roots.length > 1 ? (
           <div className="workspace-tree-root-header">
             <label
               className="workspace-tree-root-control"
@@ -670,22 +1073,71 @@ function WorkspaceExplorerContent({
                 })}
               </Select>
               <span className="workspace-tree-root-chevron" aria-hidden="true">
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
+                <ChevronDownIcon />
               </span>
             </label>
           </div>
+        ) : externalTabs && currentRootName ? (
+          <div className="workspace-tree-single-root" title={currentRoot?.path ?? workspaceRoot}>
+            <span className="workspace-tree-single-root__icon" aria-hidden="true">
+              <WorkspaceFolderIcon />
+            </span>
+            <span className="workspace-tree-single-root__name">{currentRootName}</span>
+          </div>
+        ) : null}
+
+        {externalTabs && (
+          <div className="workspace-tree-controls">
+            <div className="workspace-tree-filter-row">
+              <input
+                type="search"
+                className="workspace-tree-filter-input"
+                aria-label="筛选文件"
+                placeholder="筛选文件…"
+                value={treeFilter}
+                onChange={(event) => setTreeFilter(event.target.value)}
+              />
+              <button
+                type="button"
+                className="workspace-tree-refresh-btn"
+                aria-label="刷新文件列表"
+                title="刷新文件列表"
+                onClick={() => {
+                  setTreeFilter("");
+                  loadDirectory(".", true);
+                }}
+              >
+                <RefreshIcon />
+              </button>
+            </div>
+            {gitFileStats !== undefined && (
+              <div className="eidos-segmented eidos-segmented--xs eidos-segmented--fill" role="tablist" aria-label="文件列表范围">
+                <button
+                  type="button"
+                  className="eidos-segmented__tab"
+                  role="tab"
+                  aria-selected={treeScope === "all"}
+                  onClick={() => setTreeScope("all")}
+                >
+                  全部文件
+                </button>
+                <button
+                  type="button"
+                  className="eidos-segmented__tab"
+                  role="tab"
+                  aria-selected={treeScope === "changed"}
+                  onClick={() => setTreeScope("changed")}
+                >
+                  <span>已更改</span>
+                  {gitFileStats.length > 0 && (
+                    <span className="eidos-tab-count">{gitFileStats.length}</span>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
         )}
+
         {error && (
           <ToastContainer
             toasts={[{
@@ -698,7 +1150,56 @@ function WorkspaceExplorerContent({
           />
         )}
         {rootTruncated && <p className="workspace-tree-note">目录内容已截断</p>}
-        {loadingRoot ? (
+        {externalTabs && treeScope === "changed" ? (
+          <div className="workspace-tree-flat-list" role="list" aria-label="已更改文件">
+            {changedFilesList.length === 0 ? (
+              <p className="workspace-empty-state">当前没有已更改的文件</p>
+            ) : (
+              changedFilesList.map((stat) => {
+                const name = pathBasename(stat.path);
+                const selected = activePreviewPath === stat.path;
+                const badge = formatDiffStat(stat);
+                return (
+                  <button
+                    key={stat.path}
+                    type="button"
+                    className={`workspace-tree-flat-item${selected ? " is-selected" : ""}`}
+                    title={stat.path}
+                    onClick={() => openFileFromTree(stat.path)}
+                  >
+                    <WorkspaceFileIcon name={name} size={15} className="file-icon-svg" />
+                    <span className="workspace-tree-name">{name}</span>
+                    {badge && <span className="workspace-tree-diff-stat">{badge}</span>}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        ) : externalTabs && normalizedFilter ? (
+          <div className="workspace-tree-flat-list" role="list" aria-label="筛选结果">
+            {filteredFiles.length === 0 ? (
+              <p className="workspace-empty-state">没有匹配的文件</p>
+            ) : (
+              filteredFiles.map((node) => {
+                const selected = activePreviewPath === node.relativePath;
+                const badge = formatDiffStat(gitStatsByPath.get(node.relativePath));
+                return (
+                  <button
+                    key={node.relativePath}
+                    type="button"
+                    className={`workspace-tree-flat-item${selected ? " is-selected" : ""}`}
+                    title={node.relativePath}
+                    onClick={() => openFileFromTree(node.relativePath)}
+                  >
+                    <WorkspaceFileIcon name={node.name} size={15} className="file-icon-svg" />
+                    <span className="workspace-tree-name">{node.name}</span>
+                    {badge && <span className="workspace-tree-diff-stat">{badge}</span>}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        ) : loadingRoot ? (
           <p className="workspace-empty-state" role="status">正在读取…</p>
         ) : nodes.length === 0 ? (
           <p className="workspace-empty-state">Workspace 中没有可显示的文件</p>
@@ -728,23 +1229,25 @@ function WorkspaceExplorerContent({
           </div>
         )}
       </aside>
-      <div
-        className={`workspace-explorer__splitter workspace-explorer__splitter--${layout}`}
-        role="separator"
-        aria-label="调整文件树大小"
-        aria-orientation={layout === "side" ? "horizontal" : "vertical"}
-        aria-valuemin={splitBounds.min}
-        aria-valuemax={splitBounds.max}
-        aria-valuenow={splitSize ?? getSplitSize(layout)}
-        tabIndex={0}
-        onPointerDown={handleSplitterPointerDown}
-        onPointerMove={handleSplitterPointerMove}
-        onPointerUp={finishSplitterResize}
-        onPointerCancel={finishSplitterResize}
-        onKeyDown={handleSplitterKeyDown}
-      />
+      {(!externalTabs || (treeOpen && layout === "expanded")) && (
+        <div
+          className={`workspace-explorer__splitter workspace-explorer__splitter--${layout}`}
+          role="separator"
+          aria-label="调整文件树大小"
+          aria-orientation={layout === "side" ? "horizontal" : "vertical"}
+          aria-valuemin={splitBounds.min}
+          aria-valuemax={splitBounds.max}
+          aria-valuenow={splitSize ?? getSplitSize(layout)}
+          tabIndex={0}
+          onPointerDown={handleSplitterPointerDown}
+          onPointerMove={handleSplitterPointerMove}
+          onPointerUp={finishSplitterResize}
+          onPointerCancel={finishSplitterResize}
+          onKeyDown={handleSplitterKeyDown}
+        />
+      )}
       <div className="workspace-preview-pane" aria-live="polite">
-        {openPreviewPaths.length > 0 && (
+        {!externalTabs && openPreviewPaths.length > 0 && (
           <div className="workspace-preview-bar">
             <div className="workspace-preview-tabs" role="tablist" aria-label="打开的文件">
               {openPreviewPaths.map((path) => {
@@ -784,7 +1287,7 @@ function WorkspaceExplorerContent({
                       aria-label={`关闭 ${fileName}`}
                       onClick={() => closePreview(path)}
                     >
-                      ×
+                      <CloseIcon />
                     </button>
                   </div>
                 );
@@ -795,8 +1298,13 @@ function WorkspaceExplorerContent({
         {previewLoadingPath !== undefined && previewLoadingPath === activePreviewPath && !activePreview ? (
           <p className="workspace-preview-placeholder" role="status">正在读取文件…</p>
         ) : activePreview ? (
-          <WorkspacePreview key={`${executionKey}:${activePreview.path}:${activePreview.version ?? ""}`} preview={activePreview}
-            navigation={previewNavigation?.path === activePreview.path ? previewNavigation : undefined} />
+          <WorkspacePreview
+            key={`${executionKey}:${activePreview.path}:${activePreview.version ?? ""}`}
+            preview={activePreview}
+            navigation={previewNavigation?.path === activePreview.path ? previewNavigation : undefined}
+            inlineDiff={showDiff ? activeUnifiedDiff : undefined}
+            loadingDiff={showDiff && loadingDiffPath === activePreview.path}
+          />
         ) : (
           <div className="workspace-preview-placeholder">{activePreviewPath ? "文件预览不可用" : "选择文件以查看预览"}</div>
         )}
@@ -906,11 +1414,13 @@ function WorkspaceTreeRow({
   style,
   dragHandle,
   loading,
+  diffStat,
   onOpenDirectory,
   onOpenFile,
   onContextMenu,
 }: NodeRendererProps<WorkspaceTreeNode> & {
   loading: boolean;
+  diffStat?: string;
   onOpenDirectory(path: string): void;
   onOpenFile(path: string): void;
   onContextMenu?(entry: WorkspaceDirectoryEntry, event: React.MouseEvent<HTMLDivElement>): void;
@@ -965,6 +1475,7 @@ function WorkspaceTreeRow({
         )}
       </span>
       <span className="workspace-tree-name">{node.data.name}</span>
+      {diffStat && <span className="workspace-tree-diff-stat">{diffStat}</span>}
       {loading && <span className="workspace-tree-loading" aria-label="正在读取">…</span>}
       {inputContext && (
         <Tooltip content="添加到当前输入">
@@ -1074,7 +1585,17 @@ function selectPreviewPosition(container: HTMLElement, position: WorkspaceFilePo
   requestAnimationFrame(resetLayoutScroll);
 }
 
-function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePreview; navigation?: WorkspaceFileOpenRequest | undefined }) {
+function WorkspacePreview({
+  preview,
+  navigation,
+  inlineDiff,
+  loadingDiff = false,
+}: {
+  preview: WorkspaceFilePreview;
+  navigation?: WorkspaceFileOpenRequest | undefined;
+  inlineDiff?: string | undefined;
+  loadingDiff?: boolean | undefined;
+}) {
   const actions = useArtifacts();
   const { url, error } = usePreviewUrl(["image", "pdf", "html"].includes(preview.kind) ? preview.path : undefined, preview.version);
   const [loadError, setLoadError] = useState("");
@@ -1098,6 +1619,7 @@ function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePrevi
   }, [findRequested, preview.path, preview.version, preview.truncated, actions?.sessionId]);
   const visiblePreview = findPreview ?? preview;
   const codeReady = useCallback(() => setCodeRevision((value) => value + 1), []);
+  const showInlineDiff = inlineDiff !== undefined && ["text", "code", "markdown", "html"].includes(preview.kind);
   useEffect(() => {
     setNavigationNotice(undefined);
     const line = navigation?.line;
@@ -1114,8 +1636,9 @@ function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePrevi
   }, [navigation, preview.content, preview.kind, preview.truncated, codeRevision]);
   return (
     <article className="workspace-preview" ref={previewRef} tabIndex={-1} onPointerDown={(event) => { if (!(event.target as Element).closest("button,input,select,textarea,a")) event.currentTarget.focus({ preventScroll: true }); }}>
-      {["text", "code", "markdown", "html"].includes(preview.kind) && <FileFind key={preview.path} root={previewRef} revision={`${preview.version}:${codeRevision}:${findPreview?.content?.length ?? 0}`} truncated={visiblePreview.truncated} onOpen={requestFileFind} notice={findNotice} />}
+      {["text", "code", "markdown", "html"].includes(preview.kind) && <FileFind key={preview.path} root={previewRef} revision={`${preview.version}:${codeRevision}:${findPreview?.content?.length ?? 0}:${showInlineDiff ? "diff" : "raw"}`} truncated={visiblePreview.truncated} onOpen={requestFileFind} notice={findNotice} />}
       {visiblePreview.truncated && <p className="workspace-preview-notice">预览已截断</p>}
+      {loadingDiff && <p className="workspace-preview-notice" role="status">正在加载更改…</p>}
       {navigationNotice && <p className="workspace-preview-notice" role="status">{navigationNotice}</p>}
       {(error || loadError) && <p role="alert">{error || loadError}</p>}
       {preview.kind === "html" && (
@@ -1155,6 +1678,8 @@ function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePrevi
           <strong>{preview.reason === "binary" ? "二进制文件无法预览" : "此文件类型暂不支持预览"}</strong>
           <span>请在外部编辑器中打开该文件。</span>
         </div>
+      ) : showInlineDiff ? (
+        <InlineDiffText code={visiblePreview.content ?? ""} unifiedDiff={inlineDiff} />
       ) : preview.kind === "markdown" ? (
         <div className="workspace-markdown-preview">
           <MarkdownContent content={visiblePreview.content ?? ""} documentPath={preview.path} />
@@ -1172,6 +1697,25 @@ function WorkspacePreview({ preview, navigation }: { preview: WorkspaceFilePrevi
   );
 }
 
+function InlineDiffText({ code, unifiedDiff }: { code: string; unifiedDiff: string }) {
+  const rows = useMemo(() => buildInlineDiffRows(code, unifiedDiff), [code, unifiedDiff]);
+  return (
+    <pre className="workspace-text-preview workspace-text-preview--numbered workspace-text-preview--diff">
+      {rows.map((row, index) => (
+        <span
+          className={`preview-line${row.kind === "add" ? " preview-line--add" : row.kind === "del" ? " preview-line--del" : ""}`}
+          data-source-line={row.kind !== "del" ? row.lineNumber : undefined}
+          key={index}
+        >
+          <span className="preview-line-number" aria-hidden="true">{row.lineNumber ?? ""}</span>
+          <span className="preview-line-sign" aria-hidden="true">{row.sign}</span>
+          <span className="preview-line-code">{row.text}</span>
+        </span>
+      ))}
+    </pre>
+  );
+}
+
 function NumberedText({ code }: { code: string }) {
   const lines = useMemo(() => {
     const parts = code.split("\n");
@@ -1183,6 +1727,7 @@ function NumberedText({ code }: { code: string }) {
       {lines.map((line, index) => (
         <span className="preview-line" data-source-line={index + 1} key={index}>
           <span className="preview-line-number" aria-hidden="true">{index + 1}</span>
+          <span className="preview-line-sign" aria-hidden="true" />
           <span className="preview-line-code">{line}</span>
         </span>
       ))}

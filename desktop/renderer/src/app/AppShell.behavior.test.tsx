@@ -563,57 +563,62 @@ describe("AppShell conversation fork targets", () => {
   });
 });
 
-function expectOneFilesPanel() {
+function expectUnifiedFilesPanel() {
   const tools = screen.getByRole("tablist", { name: "工作区窗口" });
-  expect(within(tools).getAllByRole("tab", { name: "文件" })).toHaveLength(1);
+  expect(screen.queryByRole("tablist", { name: "打开的文件" })).not.toBeInTheDocument();
   expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
-  return screen.getByRole("tablist", { name: "打开的文件" });
+  return tools;
 }
 
 describe("AppShell workspace file links", () => {
-  it("opens successive Session links as file tabs in one Files panel", async () => {
+  it("opens successive Session links as top-level file tabs sharing one Files panel", async () => {
     renderShell();
     fireEvent.click(screen.getByRole("link", { name: "第一个文件" }));
     await screen.findByText("one.txt first line");
     fireEvent.click(screen.getByRole("link", { name: "第二个文件" }));
     await screen.findByText("two.txt first line");
 
-    const files = expectOneFilesPanel();
-    expect(within(files).getAllByRole("tab")).toHaveLength(2);
-    expect(within(files).getByRole("tab", { name: "two.txt" })).toHaveAttribute("aria-selected", "true");
-    fireEvent.click(within(files).getByRole("tab", { name: "one.txt" }));
+    const tabs = expectUnifiedFilesPanel();
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(2);
+    expect(within(tabs).getByRole("tab", { name: "two.txt" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(within(tabs).getByRole("tab", { name: "one.txt" }));
     await screen.findByText("one.txt first line");
     fireEvent.click(screen.getByRole("link", { name: "再次定位" }));
     await waitFor(() => expect(window.getSelection()?.toString()).toBe("one.txt second line"));
-    expect(within(expectOneFilesPanel()).getAllByRole("tab")).toHaveLength(2);
+    expect(within(expectUnifiedFilesPanel()).getAllByRole("tab")).toHaveLength(2);
     expect(window.eidosRuntime.readWorkspaceFilePreview).toHaveBeenCalledTimes(2);
   });
 
-  it("reuses a Files panel opened from the tool menu and reopens it after closing", async () => {
+  it("replaces placeholder Files tab with opened file and reopens after closing", async () => {
     renderShell();
     fireEvent.click(screen.getByRole("button", { name: "打开工作区工具" }));
     fireEvent.click(screen.getByRole("button", { name: "文件", exact: true }));
     fireEvent.click(screen.getByRole("link", { name: "第一个文件" }));
     await screen.findByText("one.txt first line");
-    expectOneFilesPanel();
+    const tabs = expectUnifiedFilesPanel();
+    expect(within(tabs).queryByRole("tab", { name: "文件" })).not.toBeInTheDocument();
+    expect(within(tabs).getByRole("tab", { name: "one.txt" })).toHaveAttribute("aria-selected", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "关闭文件", exact: true }));
+    fireEvent.click(screen.getByRole("button", { name: "关闭one.txt", exact: true }));
     fireEvent.click(screen.getByRole("link", { name: "第二个文件" }));
     await screen.findByText("two.txt first line");
-    expect(within(expectOneFilesPanel()).getAllByRole("tab")).toHaveLength(1);
+    expect(within(expectUnifiedFilesPanel()).getAllByRole("tab")).toHaveLength(1);
+    expect(within(expectUnifiedFilesPanel()).getByRole("tab", { name: "two.txt" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("deduplicates Files openings queued before the next render", async () => {
+  it("keeps one mounted Files panel when multiple file links are queued before the next render", async () => {
     renderShell();
     act(() => {
       fireEvent.click(screen.getByRole("link", { name: "第一个文件" }));
       fireEvent.click(screen.getByRole("link", { name: "第二个文件" }));
     });
     await screen.findByText("two.txt first line");
-    expect(within(expectOneFilesPanel()).getAllByRole("tab")).toHaveLength(1);
+    const tabs = expectUnifiedFilesPanel();
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(2);
+    expect(within(tabs).getByRole("tab", { name: "two.txt" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("keeps separate Browser tabs while file links reuse Files", async () => {
+  it("keeps separate Browser tabs alongside top-level file tabs", async () => {
     renderShell();
     fireEvent.click(screen.getByRole("link", { name: "第一个网页" }));
     fireEvent.click(screen.getByRole("link", { name: "第二个网页" }));
@@ -622,8 +627,9 @@ describe("AppShell workspace file links", () => {
     fireEvent.click(screen.getByRole("link", { name: "第二个文件" }));
     await screen.findByText("two.txt first line");
     const tools = screen.getByRole("tablist", { name: "工作区窗口" });
-    expect(within(tools).getAllByRole("tab")).toHaveLength(3);
-    expect(within(tools).getAllByRole("tab", { name: "文件" })).toHaveLength(1);
+    expect(within(tools).getAllByRole("tab")).toHaveLength(4);
+    expect(within(tools).getByRole("tab", { name: "one.txt" })).toBeInTheDocument();
+    expect(within(tools).getByRole("tab", { name: "two.txt" })).toHaveAttribute("aria-selected", "true");
     expect(within(tools).getByRole("tab", { name: "新标签页", exact: true })).toBeInTheDocument();
     expect(within(tools).getByRole("tab", { name: "新标签页 2" })).toBeInTheDocument();
   });

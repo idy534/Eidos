@@ -428,3 +428,36 @@ export function UndoIcon(props: IconProps) {
     </svg>
   );
 }
+
+/**
+ * Diff box (+/-) icon shared with EnvironmentPopover and WorkspaceExplorer
+ */
+export function DiffBoxIcon(props: IconProps) {
+  return (
+    <svg {...defaultIconProps} strokeWidth={1.35} {...props}>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="2.2" />
+      <path d="M8 5.25v3.5M6.25 7h3.5M6.25 10.75h3.5" />
+    </svg>
+  );
+}
+
+/**
+ * Circular refresh icon shared with GitChangesPanel and WorkspaceExplorer
+ */
+export function RefreshIcon(props: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="menu-item-icon-svg"
+      {...props}
+    >
+      <path d="M16.5 8a6.5 6.5 0 0 0-11.1-2L4 7.5M3.5 4.5v3h3M3.5 12a6.5 6.5 0 0 0 11.1 2L16 12.5M16.5 15.5v-3h-3" />
+    </svg>
+  );
+}

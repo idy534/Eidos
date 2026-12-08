@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { DropdownMenu, ContextMenu } from "./DropdownMenu.js";
-import { CloseIcon, CloseOthersIcon } from "./MenuIcons.js";
-import { WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
+import { ChevronRightIcon, CloseIcon, CloseOthersIcon, QuoteChatIcon } from "./MenuIcons.js";
+import { WorkspaceFileIcon, WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
+import { pathBasename } from "../platform.js";
 
 export type WorkspaceToolKind = "text-review" | "plan" | "agent" | "tasks" | "team" | "review" | "terminal" | "files" | "browser";
 
@@ -10,6 +11,9 @@ export interface WorkspaceTab {
   kind: WorkspaceToolKind;
   title?: string | undefined;
   loading?: boolean | undefined;
+  filePath?: string | undefined;
+  rootId?: string | undefined;
+  modified?: boolean | undefined;
 }
 
 interface WorkspaceDockProps {
@@ -18,6 +22,7 @@ interface WorkspaceDockProps {
   availableTools: WorkspaceToolKind[];
   expanded: boolean;
   openTabs: WorkspaceTab[];
+  sessionTitle?: string | undefined;
   onAddTool: (tool: WorkspaceToolKind) => void;
   onCloseTab: (tabId: string) => void;
   onSelectTab: (tabId: string) => void;
@@ -118,7 +123,9 @@ function ToolIcon({ tool }: { tool: WorkspaceToolKind }) {
 }
 
 function tabLabel(tab: WorkspaceTab): string {
-  return tab.title || TOOL_LABELS[tab.kind];
+  if (tab.title) return tab.title;
+  if (tab.filePath) return pathBasename(tab.filePath);
+  return TOOL_LABELS[tab.kind];
 }
 
 export function WorkspaceDockToggle({
@@ -151,6 +158,7 @@ export function WorkspaceDock({
   availableTools,
   expanded,
   openTabs,
+  sessionTitle,
   onAddTool,
   onCloseTab,
   onSelectTab,
@@ -168,6 +176,12 @@ export function WorkspaceDock({
     tool === "terminal" || tool === "browser" || !openTabs.some((tab) => tab.kind === tool)
   ));
 
+  const activeTab = openTabs.find((tab) => tab.id === activeTabId);
+  const filesTabs = openTabs.filter((tab) => tab.kind === "files");
+  const nonFilesTabs = openTabs.filter((tab) => tab.kind !== "files");
+  const activeFilesTab = activeTab?.kind === "files" ? activeTab : filesTabs[0];
+  const displaySessionTitle = sessionTitle?.trim() || "对话";
+
   return (
     <aside
       id="workspace-dock"
@@ -175,74 +189,121 @@ export function WorkspaceDock({
       aria-label="工作区工具"
     >
       <header className="workspace-dock__header">
-        <div className="workspace-dock__tabs" role="tablist" aria-label="工作区窗口">
-          {openTabs.map((tab) => (
-            <div className="workspace-dock__tab" key={tab.id}>
-              <button
-                id={`workspace-tool-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-controls={`workspace-tool-panel-${tab.id}`}
-                aria-selected={activeTabId === tab.id}
-                onClick={() => onSelectTab(tab.id)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setTabContextMenu({
-                    tab,
-                    x: event.clientX,
-                    y: event.clientY,
-                    element: event.currentTarget,
-                  });
-                }}
-              >
-                <span className="workspace-dock__tool-icon">
-                  {tab.loading ? (
-                    <span className="workspace-dock__tab-spinner" aria-hidden="true">
-                      <svg className="browser-navigation__spinner-icon" viewBox="0 0 16 16">
-                        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="2" fill="none" strokeDasharray="26" strokeDashoffset="8" strokeLinecap="round" />
-                      </svg>
-                    </span>
-                  ) : (
-                    <ToolIcon tool={tab.kind} />
-                  )}
-                </span>
-                <span>{tabLabel(tab)}</span>
-              </button>
-              <button
-                className="workspace-dock__tab-close"
-                type="button"
-                aria-label={`关闭${tabLabel(tab)}`}
-                onClick={() => onCloseTab(tab.id)}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
+        {expanded && sessionTitle !== undefined && (
+          <>
+            <button
+              type="button"
+              className="workspace-dock__session-back"
+              title={`返回对话：${displaySessionTitle}`}
+              onClick={onToggleExpanded}
+            >
+              <QuoteChatIcon className="workspace-dock__session-back-icon" />
+              <span className="workspace-dock__session-back-title">{displaySessionTitle}</span>
+            </button>
+            <span className="workspace-dock__session-chevron" aria-hidden="true">
+              <ChevronRightIcon />
+            </span>
+          </>
+        )}
 
-        <DropdownMenu
-          className="workspace-dock__add"
-          menuClassName="workspace-dock__add-menu"
-          trigger={(
-            <>
-              <span aria-hidden="true">
-                <svg viewBox="0 0 20 20" aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M10 4.5v11M4.5 10h11" />
-                </svg>
-              </span>
-              <span className="sr-only">添加窗口</span>
-            </>
-          )}
-          label="添加窗口"
-          items={addableTools.length > 0
-            ? addableTools.map((tool) => ({
-                key: tool,
-                label: TOOL_LABELS[tool],
-                icon: <ToolIcon tool={tool} />,
-                onClick: () => onAddTool(tool),
-              }))
-            : [{ key: "none", label: "全部窗口已打开", disabled: true, onClick: () => undefined }]}
-        />
+        <div className="workspace-dock__tabs-group">
+          <div className="workspace-dock__tabs" role="tablist" aria-label="工作区窗口">
+            {openTabs.map((tab, index) => {
+              const previous = index > 0 ? openTabs[index - 1] : undefined;
+              const showSeparator = previous !== undefined
+                && ((previous.kind === "files") !== (tab.kind === "files"));
+              const label = tabLabel(tab);
+              const isSelected = activeTabId === tab.id;
+              return (
+                <div className="workspace-dock__tab-entry" key={tab.id}>
+                  {showSeparator && <span className="workspace-dock__tab-sep" aria-hidden="true" />}
+                  <div
+                    className="workspace-dock__tab"
+                    title={tab.filePath ?? label}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const tabButton = event.currentTarget.querySelector<HTMLElement>('[role="tab"]') ?? event.currentTarget;
+                      setTabContextMenu({
+                        tab,
+                        x: event.clientX,
+                        y: event.clientY,
+                        element: tabButton,
+                      });
+                    }}
+                  >
+                    <button
+                      id={`workspace-tool-tab-${tab.id}`}
+                      type="button"
+                      role="tab"
+                      aria-controls={
+                        tab.kind === "files"
+                          ? "workspace-tool-panel-files"
+                          : `workspace-tool-panel-${tab.id}`
+                      }
+                      aria-selected={isSelected}
+                      onClick={() => onSelectTab(tab.id)}
+                    >
+                      <span className="workspace-dock__tool-icon">
+                        {tab.loading ? (
+                          <span className="workspace-dock__tab-spinner" aria-hidden="true">
+                            <svg className="browser-navigation__spinner-icon" viewBox="0 0 16 16">
+                              <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="2" fill="none" strokeDasharray="26" strokeDashoffset="8" strokeLinecap="round" />
+                            </svg>
+                          </span>
+                        ) : tab.filePath ? (
+                          <WorkspaceFileIcon
+                            name={pathBasename(tab.filePath)}
+                            size={15}
+                            className="workspace-dock__file-icon file-icon-svg"
+                          />
+                        ) : (
+                          <ToolIcon tool={tab.kind} />
+                        )}
+                      </span>
+                      <span className="workspace-dock__tab-label">{label}</span>
+                      {tab.modified && (
+                        <span className="workspace-dock__tab-dot" aria-hidden="true" title="有未提交更改" />
+                      )}
+                    </button>
+                    <button
+                      className="workspace-dock__tab-close"
+                      type="button"
+                      aria-label={`关闭${label}`}
+                      onClick={() => onCloseTab(tab.id)}
+                    >
+                      <CloseIcon />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <DropdownMenu
+            className="workspace-dock__add"
+            menuClassName="workspace-dock__add-menu"
+            trigger={(
+              <>
+                <span aria-hidden="true">
+                  <svg viewBox="0 0 20 20" aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 4.5v11M4.5 10h11" />
+                  </svg>
+                </span>
+                <span className="sr-only">添加窗口</span>
+              </>
+            )}
+            label="添加窗口"
+            items={addableTools.length > 0
+              ? addableTools.map((tool) => ({
+                  key: tool,
+                  label: TOOL_LABELS[tool],
+                  icon: <ToolIcon tool={tool} />,
+                  onClick: () => onAddTool(tool),
+                }))
+              : [{ key: "none", label: "全部窗口已打开", disabled: true, onClick: () => undefined }]}
+          />
+        </div>
 
         <div className="workspace-dock__actions">
           <button
@@ -263,7 +324,18 @@ export function WorkspaceDock({
       </header>
 
       <div className="workspace-dock__body">
-        {openTabs.map((tab) => (
+        {activeFilesTab && (
+          <section
+            id="workspace-tool-panel-files"
+            key="files-workspace-panel"
+            role="tabpanel"
+            aria-labelledby={`workspace-tool-tab-${activeFilesTab.id}`}
+            hidden={activeTab?.kind !== "files"}
+          >
+            {renderTab(activeFilesTab)}
+          </section>
+        )}
+        {nonFilesTabs.map((tab) => (
           <section
             id={`workspace-tool-panel-${tab.id}`}
             key={tab.id}

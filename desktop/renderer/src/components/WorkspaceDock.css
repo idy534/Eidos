@@ -712,12 +712,13 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 
 .workspace-dock__header {
   position: relative;
+  z-index: 15;
   flex: none;
   height: 2.75rem;
   min-height: 2.75rem;
   gap: 0.4rem;
   padding: 0.25rem 0.65rem;
-  border-bottom: 0;
+  border-bottom: 1px solid var(--line);
   background: rgb(var(--dock-bg-rgb) / 0.90);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
@@ -731,6 +732,11 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .workspace-dock__header [role="button"],
 .workspace-dock__header .dropdown-trigger,
 .workspace-dock__header .dropdown-menu,
+.workspace-dock__header .dropdown-wrapper,
+.workspace-dock__header .workspace-dock__tab,
+.workspace-dock__header .workspace-dock__tabs,
+.workspace-dock__header .workspace-dock__add,
+.workspace-dock__header .workspace-dock__actions,
 .workspace-dock__header .icon-button {
   -webkit-app-region: no-drag !important;
 }
@@ -747,75 +753,214 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   pointer-events: none;
 }
 
+.workspace-dock__session-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  max-width: 11.5rem;
+  min-width: 0;
+  flex: 0 1 auto;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.workspace-dock__session-back:hover:not(:disabled) {
+  background: var(--tab-chrome-hover-bg);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.workspace-dock__session-back-icon {
+  width: 0.9rem;
+  height: 0.9rem;
+  flex: none;
+}
+
+.workspace-dock__session-back-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.workspace-dock__session-chevron {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--text-tertiary);
+  opacity: 0.65;
+}
+
+.workspace-dock__session-chevron svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.workspace-dock__tabs-group {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
 .workspace-dock__tabs {
   min-width: 0;
-  flex: 1 1 auto;
-  gap: 0.3rem;
+  flex: 0 1 auto;
+  gap: 0.2rem;
   overflow-x: auto;
   scrollbar-width: none;
 }
 
 .workspace-dock__tabs::-webkit-scrollbar { display: none; }
 
-.workspace-dock__tab {
+.workspace-dock__tab-entry {
+  display: inline-flex;
+  align-items: center;
   flex: none;
-  border-radius: var(--radius);
+}
+
+.workspace-dock__tab-sep {
+  width: 1px;
+  height: 0.875rem;
+  margin: 0 0.25rem;
+  background: var(--line);
+  flex: none;
+}
+
+.workspace-dock__tab {
+  position: relative;
+  flex: none;
+  height: 1.875rem;
+  border: 0.5px solid transparent;
+  border-radius: var(--radius-md);
   color: var(--muted);
+  background: transparent;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.workspace-dock__tab:hover:not(:has([aria-selected="true"])) {
+  color: var(--text);
+  background: var(--tab-chrome-hover-bg);
 }
 
 .workspace-dock__tab:has([aria-selected="true"]) {
   color: var(--text);
-  background: var(--surface-selected);
+  background: var(--tab-chrome-active-bg);
+  border-color: var(--tab-chrome-active-border);
+  box-shadow: var(--tab-chrome-active-shadow);
 }
 
 .workspace-dock__tab > [role="tab"] {
   display: flex;
   min-width: 0;
-  min-height: 2rem;
-  height: 2rem;
+  min-height: 1.75rem;
+  height: 100%;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   border: 0;
-  padding: 0.2rem 0.15rem 0.2rem 0.65rem;
+  padding: 0 0.25rem 0 0.55rem;
   color: inherit;
   background: transparent;
   box-shadow: none;
-  font-size: var(--font-size-sidebar);
-  font-weight: 550;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-.workspace-dock__tab > [role="tab"] > span:last-child {
-  max-width: 10rem;
+.workspace-dock__tab > [role="tab"]:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.workspace-dock__tab:has([aria-selected="true"]) > [role="tab"] {
+  font-weight: 580;
+}
+
+.workspace-dock__tab-label {
+  max-width: 10.5rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.workspace-dock__tab-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
 .workspace-dock__tool-icon {
   display: grid;
   place-items: center;
+  flex: none;
 }
 
 .workspace-dock__tool-icon svg {
-  width: 1rem;
-  height: 1rem;
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.workspace-dock__tool-icon .workspace-dock__file-icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  stroke: none !important;
 }
 
 .workspace-dock__tab-close {
   display: grid;
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-right: 0.25rem;
   place-items: center;
   border: 0;
-  border-radius: 50%;
+  border-radius: 5px;
   padding: 0;
-  color: inherit;
+  color: var(--text-tertiary);
   background: transparent;
   box-shadow: none;
-  font-size: 0.9rem;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 100ms ease, background-color 100ms ease, color 100ms ease;
 }
 
-.workspace-dock__tab-close:hover { background: rgb(var(--ink-rgb) / 0.06); }
+.workspace-dock__tab:has([aria-selected="true"]) .workspace-dock__tab-close,
+.workspace-dock__tab:hover .workspace-dock__tab-close,
+.workspace-dock__tab:focus-within .workspace-dock__tab-close {
+  opacity: 1;
+}
+
+.workspace-dock__tab-close svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
+  stroke-width: 1.65;
+}
+
+.workspace-dock__tab-close:hover:not(:disabled) {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.workspace-dock__add {
+  flex: none;
+}
 
 .workspace-dock__add .dropdown-trigger,
 .workspace-dock__actions .icon-button {
@@ -1128,6 +1273,9 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   display: flex;
   transform: translateX(-100%);
   pointer-events: none;
+}
+.workspace-body .workspace-main-column--hidden .workspace-header {
+  -webkit-app-region: no-drag !important;
 }
 .workspace-drawer {
   flex: 0 0 auto;

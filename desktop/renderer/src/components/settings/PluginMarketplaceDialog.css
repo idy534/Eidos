@@ -79,32 +79,41 @@
 .plugin-marketplace-tabs {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 4px;
 }
 
 .plugin-marketplace-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  min-height: 26px;
   border: 1px solid transparent;
   background: transparent;
-  border-radius: var(--radius-pill, 9999px);
-  padding: 0.3rem 0.75rem;
-  font-size: 0.8125rem;
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
+  line-height: 1;
   color: var(--muted);
+  box-shadow: none;
   cursor: pointer;
-  transition: all 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.plugin-marketplace-tab:hover {
+.plugin-marketplace-tab:hover:not(.is-active) {
   color: var(--text);
-  background: var(--surface-hover);
+  background: var(--tab-chrome-hover-bg);
+  box-shadow: none;
 }
 
-.plugin-marketplace-tab.is-active {
-  color: var(--text);
-  background: var(--surface-raised);
-  border-color: var(--line);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  font-weight: 600;
+.plugin-marketplace-tab.is-active,
+.plugin-marketplace-tab.is-active:hover {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: var(--tab-filter-active-border);
+  box-shadow: none;
+  font-weight: 580;
 }
 
 .plugin-marketplace-search input {

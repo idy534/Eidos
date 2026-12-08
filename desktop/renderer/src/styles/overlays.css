@@ -13,6 +13,7 @@
     var(--shadow-menu);
   animation: apple-popover-in 140ms var(--apple-spring);
   user-select: none;
+  -webkit-app-region: no-drag !important;
 }
 .session-menu-popover,
 .task-context-menu {
@@ -22,7 +23,7 @@
   flex-direction: column;
   transform-origin: top right;
 }
-.task-context-menu { position: fixed; transform-origin: top left; }
+.task-context-menu { position: fixed; z-index: 9999; transform-origin: top left; }
 .session-menu-popover button,
 .task-context-menu button,
 .dropdown-menu button {
@@ -44,6 +45,7 @@
   line-height: 1.2;
   white-space: nowrap;
   cursor: default;
+  -webkit-app-region: no-drag !important;
   transition: background-color 80ms ease, color 80ms ease;
 }
 .session-menu-popover button:hover:not(:disabled),

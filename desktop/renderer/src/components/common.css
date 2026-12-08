@@ -1163,3 +1163,267 @@
 .field-error__text {
   flex: 1 1 auto;
 }
+
+/* --------------------------------------------------------------------------
+   17. Unified Global Tab Primitives (.eidos-segmented / .eidos-filter-tabs)
+   Shared across WorkspaceExplorer, GitReview, TextReview, MarkdownEditor,
+   AgentEditor, InputPicker, TeamPanel, McpSettings, RemoteConnectionSettings,
+   AgentPanel, BackgroundTasks, PluginMarketplaceDialog.
+   -------------------------------------------------------------------------- */
+
+.eidos-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--tab-seg-track);
+  border: 1px solid var(--tab-seg-border);
+  border-radius: var(--radius-md);
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.eidos-segmented--xs {
+  height: 26px;
+  border-radius: 7px;
+}
+
+.eidos-segmented--sm {
+  height: 28px;
+  border-radius: var(--radius-md);
+}
+
+.eidos-segmented--md {
+  height: 32px;
+  border-radius: 9px;
+}
+
+.eidos-segmented--fill {
+  display: flex;
+  width: 100%;
+}
+
+.eidos-segmented--fill .eidos-segmented__tab {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.eidos-segmented__tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease,
+    transform 80ms ease;
+}
+
+.eidos-segmented--xs .eidos-segmented__tab {
+  border-radius: 5px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.eidos-segmented--md .eidos-segmented__tab {
+  border-radius: 7px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.eidos-segmented__tab:hover:not(:disabled):not([aria-selected="true"]):not([aria-pressed="true"]):not(.is-active) {
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+}
+
+.eidos-segmented__tab:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.eidos-segmented__tab[aria-selected="true"],
+.eidos-segmented__tab[aria-selected="true"]:hover:not(:disabled),
+.eidos-segmented__tab[aria-selected="true"]:active:not(:disabled),
+.eidos-segmented__tab[aria-pressed="true"],
+.eidos-segmented__tab[aria-pressed="true"]:hover:not(:disabled),
+.eidos-segmented__tab[aria-pressed="true"]:active:not(:disabled),
+.eidos-segmented__tab.is-active,
+.eidos-segmented__tab.is-active:hover:not(:disabled) {
+  background: var(--tab-seg-active-bg);
+  color: var(--text);
+  box-shadow: var(--tab-seg-active-shadow);
+  font-weight: 580;
+}
+
+.eidos-segmented__tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.eidos-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4.5px;
+  border-radius: var(--radius-pill);
+  background: rgb(var(--ink-rgb) / 0.06);
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+[aria-selected="true"] > .eidos-tab-count,
+.is-active > .eidos-tab-count {
+  background: rgb(var(--ink-rgb) / 0.08);
+  color: var(--text-secondary);
+}
+
+.eidos-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.eidos-filter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    transform 80ms ease;
+}
+
+.eidos-filter-tab:hover:not(:disabled):not([aria-selected="true"]):not(.is-active) {
+  background: var(--tab-chrome-hover-bg);
+  color: var(--text);
+  box-shadow: none;
+}
+
+.eidos-filter-tab:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.eidos-filter-tab[aria-selected="true"],
+.eidos-filter-tab[aria-selected="true"]:hover:not(:disabled),
+.eidos-filter-tab.is-active,
+.eidos-filter-tab.is-active:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: var(--tab-filter-active-border);
+  font-weight: 580;
+  box-shadow: none;
+}
+
+.eidos-filter-tab[aria-selected="true"] > .eidos-tab-count,
+.eidos-filter-tab.is-active > .eidos-tab-count {
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--accent-text);
+}
+
+.eidos-filter-tab--warning[aria-selected="true"],
+.eidos-filter-tab--warning[aria-selected="true"]:hover:not(:disabled),
+.eidos-filter-tab--warning.is-active,
+.eidos-filter-tab--warning.is-active:hover:not(:disabled) {
+  background: var(--status-warning-bg);
+  color: var(--status-warning);
+  border-color: color-mix(in srgb, var(--status-warning) 26%, transparent);
+}
+
+.eidos-filter-tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.eidos-underline-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.eidos-underline-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.eidos-underline-tab:hover:not(:disabled) {
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+}
+
+.eidos-underline-tab[aria-selected="true"],
+.eidos-underline-tab.is-active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.eidos-underline-tab[aria-selected="true"]::after,
+.eidos-underline-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eidos-segmented__tab,
+  .eidos-filter-tab,
+  .eidos-underline-tab {
+    transition: none;
+  }
+}
