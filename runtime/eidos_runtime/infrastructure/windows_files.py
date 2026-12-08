@@ -19,6 +19,7 @@ from typing import TypeVar
 
 _kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 _security = ctypes.WinDLL("advapi32", use_last_error=True)
+_ntdll = ctypes.WinDLL("ntdll")
 
 
 def _api(library: ctypes.WinDLL, name: str, result: object, *arguments: object):
@@ -60,6 +61,11 @@ _set_file_info = _api(
     _kernel, "SetFileInformationByHandle", wintypes.BOOL, _HANDLE, wintypes.INT, _PTR, _DWORD,
 )
 _move = _api(_kernel, "MoveFileExW", wintypes.BOOL, wintypes.LPCWSTR, wintypes.LPCWSTR, _DWORD)
+_open_relative_file = _api(
+    _ntdll, "NtOpenFile", ctypes.c_long, ctypes.POINTER(_HANDLE), _DWORD, _PTR, _PTR,
+    _DWORD, _DWORD,
+)
+_status_to_error = _api(_ntdll, "RtlNtStatusToDosError", _DWORD, ctypes.c_long)
 
 _INVALID_HANDLE = ctypes.c_void_p(-1).value
 _READ_ATTRIBUTES = 0x80
@@ -69,6 +75,10 @@ _DELETE = 0x10000
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
 _SHARE_READ_WRITE = 0x3
+_SHARE_DELETE = 0x4
+_OBJ_CASE_INSENSITIVE = 0x40
+_OBJ_DONT_REPARSE = 0x1000
+_FILE_OPEN_REPARSE_POINT = 0x00200000
 _FILE_DIRECTORY = 0x10
 _FILE_REPARSE = 0x400
 _OPEN_EXISTING = 3
@@ -100,6 +110,22 @@ class _RenameInfo(ctypes.Structure):
     _fields_ = [
         ("replace", _DWORD), ("root", _HANDLE), ("length", _DWORD), ("name", wintypes.WCHAR * 1),
     ]
+
+
+class _UnicodeString(ctypes.Structure):
+    _fields_ = [("length", wintypes.USHORT), ("maximum_length", wintypes.USHORT), ("buffer", _PTR)]
+
+
+class _ObjectAttributes(ctypes.Structure):
+    _fields_ = [
+        ("length", _DWORD), ("root_directory", _HANDLE),
+        ("object_name", ctypes.POINTER(_UnicodeString)), ("attributes", _DWORD),
+        ("security_descriptor", _PTR), ("security_quality_of_service", _PTR),
+    ]
+
+
+class _IoStatusBlock(ctypes.Structure):
+    _fields_ = [("status_or_pointer", _PTR), ("information", ctypes.c_size_t)]
 
 
 _get_file_info = _api(
@@ -198,6 +224,29 @@ def _open_handle(
     except BaseException:
         _close(handle)
         raise
+
+
+def _open_stat_child(parent: int, name: str, *, directory: bool) -> int:
+    encoded = name.encode("utf-16-le", errors="surrogatepass")
+    if len(encoded) > 0xFFFC:
+        raise PermissionError("Windows file name is too long")
+    buffer = ctypes.create_string_buffer(encoded + b"\0\0")
+    relative = _UnicodeString(len(encoded), len(encoded) + 2, ctypes.addressof(buffer))
+    attributes = _ObjectAttributes(
+        ctypes.sizeof(_ObjectAttributes), parent, ctypes.pointer(relative),
+        _OBJ_CASE_INSENSITIVE | _OBJ_DONT_REPARSE,
+    )
+    handle = _HANDLE()
+    status = _open_relative_file(
+        ctypes.byref(handle),
+        _LIST_DIRECTORY | _READ_ATTRIBUTES if directory else _READ_ATTRIBUTES,
+        ctypes.byref(attributes), ctypes.byref(_IoStatusBlock()),
+        _SHARE_READ_WRITE if directory else _SHARE_READ_WRITE | _SHARE_DELETE,
+        _FILE_OPEN_REPARSE_POINT,
+    )
+    if status < 0:
+        raise _error(_status_to_error(status))
+    return handle.value
 
 
 def _active_pinned_directories() -> list[tuple[Path, int]]:
@@ -422,6 +471,91 @@ def _as_fd(handle: int, flags: int) -> int:
 def lstat_at(path: Path | str, descriptor: int) -> os.stat_result:
     with _pinned_parent(path, descriptor) as target:
         return target.lstat()
+
+
+class DirectoryStatWalker:
+    """Stat sorted names relative to cached NTFS directory handles."""
+
+    def __init__(self, root_fd: int) -> None:
+        self._root_fd = root_fd
+        self._root_path: Path | None = None
+        self._root_descriptor: int | None = None
+        self._parts: list[str] = []
+        self._handles: list[int] = []
+        self._rejected_dirs: set[tuple[str, ...]] = set()
+
+    def __enter__(self) -> DirectoryStatWalker:
+        descriptor = os.dup(self._root_fd)
+        try:
+            root = _path_for_handle(msvcrt.get_osfhandle(descriptor))
+            with _pinned_directory(root):
+                _require_named_directory(root, descriptor)
+        except BaseException:
+            os.close(descriptor)
+            raise
+        self._root_descriptor = descriptor
+        self._root_path = root
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        while self._handles:
+            _close(self._handles.pop())
+        self._parts.clear()
+        self._rejected_dirs.clear()
+        if self._root_descriptor is not None:
+            os.close(self._root_descriptor)
+            self._root_descriptor = None
+        self._root_path = None
+
+    def lstat(self, parts: tuple[str, ...]) -> os.stat_result:
+        if self._root_path is None or self._root_descriptor is None:
+            raise OSError("directory stat walker is not open")
+        if not parts or any(part in {"", ".", ".."} or not valid_name(part) for part in parts):
+            raise OSError("invalid Windows relative path")
+        parent_parts = parts[:-1]
+        if self._rejected_dirs:
+            for depth in range(1, len(parent_parts) + 1):
+                if parent_parts[:depth] in self._rejected_dirs:
+                    raise PermissionError("Windows directory is outside the local file scope")
+        common = 0
+        while (
+            common < len(self._parts)
+            and common < len(parent_parts)
+            and self._parts[common] == parent_parts[common]
+        ):
+            common += 1
+        while len(self._parts) > common:
+            self._parts.pop()
+            _close(self._handles.pop())
+        current = self._root_path.joinpath(*self._parts)
+        parent = self._handles[-1] if self._handles else msvcrt.get_osfhandle(self._root_descriptor)
+        # Handle-relative opens avoid resolving the cached ancestors by name.
+        # The directory handles can share writes and still prevent replacement.
+        for index, part in enumerate(parent_parts[common:], start=common + 1):
+            current = current / part
+            try:
+                handle = _open_stat_child(parent, part, directory=True)
+                try:
+                    _require_kind(handle, directory=True)
+                    if _path_for_handle(handle) != current:
+                        raise PermissionError("Windows file name does not match its canonical path")
+                except BaseException:
+                    _close(handle)
+                    raise
+            except OSError:
+                self._rejected_dirs.add(parent_parts[:index])
+                raise
+            self._parts.append(part)
+            self._handles.append(handle)
+            parent = handle
+        descriptor = _as_fd(_open_stat_child(parent, parts[-1], directory=False), os.O_RDONLY)
+        try:
+            return os.fstat(descriptor)
+        finally:
+            os.close(descriptor)
 
 
 def mkdir_at(path: str, descriptor: int, mode: int) -> None:

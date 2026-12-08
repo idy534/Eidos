@@ -256,3 +256,61 @@ def scan_directory(descriptor: int) -> Iterator[Iterator[os.DirEntry]]:
     else:
         with os.scandir(descriptor) as entries:
             yield entries
+
+
+class _PosixDirectoryStatWalker:
+    """Stat sorted relative file paths under an open directory fd reusing parent fds."""
+
+    def __init__(self, root_fd: int) -> None:
+        self._root_fd = root_fd
+        self._parts: list[str] = []
+        self._fds: list[int] = []
+        self._rejected_dirs: set[tuple[str, ...]] = set()
+
+    def __enter__(self) -> _PosixDirectoryStatWalker:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        while self._fds:
+            os.close(self._fds.pop())
+        self._parts.clear()
+        self._rejected_dirs.clear()
+
+    def lstat(self, parts: tuple[str, ...]) -> os.stat_result:
+        if not parts or any(part in {"", ".", ".."} for part in parts):
+            raise OSError("invalid relative path")
+        parent_parts = parts[:-1]
+        if self._rejected_dirs:
+            for depth in range(1, len(parent_parts) + 1):
+                if parent_parts[:depth] in self._rejected_dirs:
+                    raise OSError("directory unavailable")
+        common = 0
+        while (
+            common < len(self._parts)
+            and common < len(parent_parts)
+            and self._parts[common] == parent_parts[common]
+        ):
+            common += 1
+        while len(self._parts) > common:
+            self._parts.pop()
+            os.close(self._fds.pop())
+        parent_fd = self._fds[-1] if self._fds else self._root_fd
+        for index, part in enumerate(parent_parts[common:], start=common + 1):
+            try:
+                descriptor = open_directory(part, dir_fd=parent_fd)
+            except OSError:
+                self._rejected_dirs.add(parent_parts[:index])
+                raise
+            self._parts.append(part)
+            self._fds.append(descriptor)
+            parent_fd = descriptor
+        return lstat_at(parts[-1], parent_fd)
+
+
+def directory_stat_walker(root_fd: int):
+    if WINDOWS:
+        return windows_files.DirectoryStatWalker(root_fd)
+    return _PosixDirectoryStatWalker(root_fd)

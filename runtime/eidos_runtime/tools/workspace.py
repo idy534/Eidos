@@ -93,7 +93,7 @@ MAX_FILE_BYTES = 256 * 1024
 MAX_READ_FILE_BYTES = MAX_EDIT_FILE_BYTES
 MAX_FILE_CHANGE_BYTES = MAX_EDIT_FILE_BYTES
 MAX_DIFF_BYTES = MAX_PATCH_WORKING_BYTES
-TOOL_DEADLINE_SECONDS = 5.0
+TOOL_DEADLINE_SECONDS = 15.0
 SEARCH_LIFETIME_SECONDS = 600.0
 MAX_ACTIVE_SEARCHES = 4
 MAX_RETAINED_SEARCHES = 16
@@ -234,7 +234,7 @@ if local_files.WINDOWS:
 
 
 _BUILTIN_CONTRACTS = (
-    ("list_files", "List regular files when the task requires locating a path. Use a known path directly with read_file. The scope is the workspace or an active Skill directory.", "none", False, 5, "parallel", ListFilesInput, ListFilesResultData, "list_files"),
+    ("list_files", "List regular files when the task requires locating a path. Use a known path directly with read_file. The scope is the workspace or an active Skill directory.", "none", False, 15, "parallel", ListFilesInput, ListFilesResultData, "list_files"),
     ("read_file", "Read a UTF-8 text file when its content is needed. Call this directly for a known path. The file must be in the current permitted scope, including active Skill roots. For truncated results, continue with read_file_range. Read relevant current content before preparing changes.", "none", False, 5, "parallel", ReadFileInput, ReadFileResultData, "read_file"),
     ("read_file_range", "Read an inclusive line range from a UTF-8 text file. Use this for known relevant lines or to continue a truncated read_file result.", "none", False, 5, "parallel", ReadFileRangeInput, ReadFileRangeResultData, "read_file_range"),
     ("search_text", "Find relevant text across workspace or active Skill files. Use includeGlobs for filename filters. Read a known required file directly instead of searching for it again. Continue an ongoing search with search_text_wait using its returned session identifier.", "none", False, 35, "parallel", SearchTextInput, SearchTextResultData, "search_text"),
@@ -1427,27 +1427,47 @@ class ToolExecutor:
             )
             reader._verify_root()
             entries: set[str] = set()
-            for relative in discovered:
-                _check_budget(cancel, deadline)
-                try:
-                    metadata = _stat_relative_path(reader.root_fd, relative)
-                except OSError:
-                    continue
-                if local_files.is_link(metadata) or not stat.S_ISREG(metadata.st_mode):
-                    continue
-                parts = Path(relative).parts
-                relative_depth = len(parts) - base_depth
-                if relative_depth < 1 or scope.is_ignored(relative, is_directory=False):
-                    continue
-                for depth in range(1, min(relative_depth - 1, max_depth) + 1):
-                    directory = "/".join(parts[: base_depth + depth])
-                    if not scope.is_ignored(directory, is_directory=True):
-                        entries.add(directory + "/")
-                if relative_depth <= max_depth:
-                    entries.add(relative)
-                if len(entries) >= max_entries:
-                    truncated = True
-                    break
+            ignored_directories: dict[str, bool] = {}
+
+            def directory_is_ignored(directory: str) -> bool:
+                cached = ignored_directories.get(directory)
+                if cached is None:
+                    cached = scope.is_ignored(directory, is_directory=True)
+                    ignored_directories[directory] = cached
+                return cached
+
+            with local_files.directory_stat_walker(reader.root_fd) as stat_walker:
+                for relative in discovered:
+                    _check_budget(cancel, deadline)
+                    parts = Path(relative).parts
+                    if not parts or any(part in {"", ".", ".."} for part in parts):
+                        continue
+                    relative_depth = len(parts) - base_depth
+                    if relative_depth < 1 or scope.is_ignored(relative, is_directory=False):
+                        continue
+                    directories = [
+                        directory + "/"
+                        for depth in range(1, min(relative_depth - 1, max_depth) + 1)
+                        if not directory_is_ignored(
+                            directory := "/".join(parts[: base_depth + depth])
+                        )
+                    ]
+                    if relative_depth > max_depth and all(
+                        directory in entries for directory in directories
+                    ):
+                        continue
+                    try:
+                        metadata = stat_walker.lstat(parts)
+                    except OSError:
+                        continue
+                    if local_files.is_link(metadata) or not stat.S_ISREG(metadata.st_mode):
+                        continue
+                    entries.update(directories)
+                    if relative_depth <= max_depth:
+                        entries.add(relative)
+                    if len(entries) >= max_entries:
+                        truncated = True
+                        break
             paths = sorted(entries, key=os.fsencode)[:max_entries]
             return _success(
                 "list_files",
@@ -2026,25 +2046,6 @@ def _read_regular_file(
     ) or len(content) != before.st_size:
         raise WorkspacePathError("workspace_changed")
     return content, after
-
-
-def _stat_relative_path(root_fd: int, relative: str) -> os.stat_result:
-    parts = Path(relative).parts
-    if not parts or any(part in {"", ".", ".."} for part in parts):
-        raise OSError("invalid relative path")
-    opened: list[int] = []
-    parent_fd = root_fd
-    try:
-        for part in parts[:-1]:
-            descriptor = local_files.open_directory(part, dir_fd=parent_fd)
-            opened.append(descriptor)
-            parent_fd = descriptor
-        descriptor = local_files.open_file(parts[-1], dir_fd=parent_fd)
-        opened.append(descriptor)
-        return os.fstat(descriptor)
-    finally:
-        for descriptor in reversed(opened):
-            os.close(descriptor)
 
 
 def resolve_read_path(

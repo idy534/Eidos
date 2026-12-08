@@ -4,6 +4,7 @@ from eidos_runtime.infrastructure import host_processes, local_files
 
 import base64
 import binascii
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 import hashlib
 import json
@@ -17,7 +18,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Protocol
+from typing import Iterator, Protocol
 
 from eidos_runtime.workspace.discovery_policy import (
     HARD_DISCOVERY_DIRECTORIES,
@@ -202,27 +203,25 @@ class RipgrepFileEnumerator:
             return (), False
         binary = self._resolver.resolve()
         allow_metadata = is_readable_metadata_path(path)
-        ignore_files = self.ignore_files(
-            workspace_path, deadline=deadline, cancel=cancel
-        )
+        needs_fallback = _needs_scope_fallback(workspace_path)
         argv = _build_discovery_argv(
             binary,
             workspace_path,
-            ignore_files,
+            disable_vcs_ignore=needs_fallback,
             path=path,
             allow_metadata=allow_metadata,
         )
-        try:
-            process = host_processes.start(
-                argv,
-                cwd=workspace_path,
-                env=_ripgrep_environment(),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-        except OSError:
-            raise SearchDriverError("search_backend_unavailable") from None
+        with _ripgrep_process(argv, workspace_path) as process:
+            return self._collect_paths(process, deadline, max_entries, cancel, allow_metadata)
+
+    @staticmethod
+    def _collect_paths(
+        process: subprocess.Popen[bytes],
+        deadline: float,
+        max_entries: int,
+        cancel: threading.Event,
+        allow_metadata: bool,
+    ) -> tuple[tuple[str, ...], bool]:
         selector = host_processes.pipe_selector()
         assert process.stdout is not None and process.stderr is not None
         selector.register(process.stdout, selectors.EVENT_READ, "stdout")
@@ -297,73 +296,6 @@ class RipgrepFileEnumerator:
             raise
         finally:
             selector.close()
-            if process.poll() is None:
-                _terminate_and_reap(process)
-            process.stdout.close()
-            process.stderr.close()
-            host_processes.close_job(process)
-
-    def ignore_files(
-        self,
-        workspace_path: Path,
-        *,
-        deadline: float,
-        cancel: threading.Event,
-    ) -> tuple[Path, ...]:
-        """Find nested VCS ignore files using ripgrep itself."""
-        binary = self._resolver.resolve()
-        argv = [
-            str(binary), "--files", "--null", "--hidden", "--no-follow",
-            "--no-config", "--no-ignore", "--sort", "path",
-            "--glob", "**/.gitignore", "--", ".",
-        ]
-        try:
-            process = host_processes.start(
-                argv,
-                cwd=workspace_path,
-                env=_ripgrep_environment(),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-        except OSError:
-            raise SearchDriverError("search_backend_unavailable") from None
-        assert process.stdout is not None and process.stderr is not None
-        ignore_deadline = min(deadline, time.monotonic() + 0.1)
-        try:
-            while True:
-                if cancel.is_set():
-                    raise SearchDriverError("search_backend_canceled")
-                if time.monotonic() >= ignore_deadline:
-                    _terminate_and_reap(process)
-                    return _ignore_files(workspace_path)
-                try:
-                    output, error = process.communicate(timeout=_PROCESS_POLL_SECONDS)
-                except subprocess.TimeoutExpired:
-                    continue
-                if len(output) > MAX_RG_STDOUT_BYTES or len(error) > MAX_RG_STDERR_BYTES:
-                    raise SearchDriverError("search_backend_protocol_error")
-                if process.returncode not in {0, 1}:
-                    raise SearchDriverError("search_backend_failed")
-                paths = tuple(
-                    _relative_rg_path(path)
-                    for path in output.decode("utf-8", errors="strict").split("\0")
-                    if path and is_discovery_path_allowed(_relative_rg_path(path))
-                )
-                return _ignore_files(workspace_path) + tuple(
-                    workspace_path / path for path in paths
-                )
-        except UnicodeDecodeError:
-            raise SearchDriverError("search_backend_protocol_error") from None
-        except SearchDriverError:
-            _terminate_and_reap(process)
-            raise
-        finally:
-            if process.poll() is None:
-                _terminate_and_reap(process)
-            process.stdout.close()
-            process.stderr.close()
-            host_processes.close_job(process)
 
 
 class RipgrepSearchDriver:
@@ -377,11 +309,7 @@ class RipgrepSearchDriver:
     ) -> WorkspaceSearchResult:
         binary = self._resolver.resolve()
         allow_metadata = is_readable_metadata_path(request.path)
-        ignore_files = RipgrepFileEnumerator(self._resolver).ignore_files(
-            request.workspace_path,
-            deadline=request.deadline,
-            cancel=cancel,
-        )
+        needs_fallback = _needs_scope_fallback(request.workspace_path)
         argv = _build_argv(
             binary,
             workspace_path=request.workspace_path,
@@ -389,20 +317,19 @@ class RipgrepSearchDriver:
             path=request.path,
             regex=request.regex,
             include_globs=request.include_globs,
-            ignore_files=ignore_files,
+            disable_vcs_ignore=needs_fallback,
             allow_metadata=allow_metadata,
         )
-        try:
-            process = host_processes.start(
-                argv,
-                cwd=request.workspace_path,
-                env=_ripgrep_environment(),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-            )
-        except OSError:
-            raise SearchDriverError("search_backend_unavailable") from None
+        with _ripgrep_process(argv, request.workspace_path) as process:
+            return self._collect_matches(process, request, cancel, allow_metadata)
+
+    @staticmethod
+    def _collect_matches(
+        process: subprocess.Popen[bytes],
+        request: WorkspaceSearchRequest,
+        cancel: threading.Event,
+        allow_metadata: bool,
+    ) -> WorkspaceSearchResult:
         parser = _RipgrepEventParser(request, allow_metadata=allow_metadata)
         selector = host_processes.pipe_selector()
         assert process.stdout is not None and process.stderr is not None
@@ -479,11 +406,6 @@ class RipgrepSearchDriver:
             raise
         finally:
             selector.close()
-            if process.poll() is None:
-                _terminate_and_reap(process)
-            process.stdout.close()
-            process.stderr.close()
-            host_processes.close_job(process)
 
 
 class _RipgrepEventParser:
@@ -613,6 +535,29 @@ def _ripgrep_environment() -> dict[str, str]:
     return environment
 
 
+@contextmanager
+def _ripgrep_process(
+    argv: list[str], workspace_path: Path,
+) -> Iterator[subprocess.Popen[bytes]]:
+    with ExitStack() as stack:
+        try:
+            process = host_processes.start(
+                argv, cwd=workspace_path, env=_ripgrep_environment(),
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            )
+        except OSError:
+            raise SearchDriverError("search_backend_unavailable") from None
+        assert process.stdout is not None and process.stderr is not None
+        stack.callback(host_processes.close_job, process)
+        stack.callback(process.stderr.close)
+        stack.callback(process.stdout.close)
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                _terminate_and_reap(process)
+
+
 def _artifact_key() -> str:
     if local_files.WINDOWS and platform.machine().lower() in {"amd64", "x86_64"}:
         return "win32-x64"
@@ -658,13 +603,17 @@ def _build_argv(
     path: str = ".",
     regex: bool = False,
     include_globs: tuple[str, ...] = (),
-    ignore_files: tuple[Path, ...] | None = None,
     disable_vcs_ignore: bool | None = None,
     allow_metadata: bool = False,
 ) -> list[str]:
     _validate_search_path(path)
     for glob in include_globs:
         _validate_include_glob(glob)
+    fallback = (
+        disable_vcs_ignore
+        if disable_vcs_ignore is not None
+        else _needs_scope_fallback(workspace_path)
+    )
     argv = [
         str(binary),
         "--json",
@@ -676,10 +625,7 @@ def _build_argv(
         "256K",
         "--encoding",
         "utf-8",
-        *_discovery_options(
-            disable_vcs_ignore if disable_vcs_ignore is not None
-            else _needs_scope_fallback(workspace_path)
-        ),
+        *_discovery_options(fallback),
         "--sort",
         "path",
     ]
@@ -688,13 +634,7 @@ def _build_argv(
     for glob in include_globs:
         argv.extend(("--glob", glob))
     argv.extend(_hard_discovery_globs(allow_metadata=allow_metadata))
-    effective_ignore_files = ignore_files or _ignore_files(workspace_path)
-    if _needs_scope_fallback(workspace_path):
-        effective_ignore_files = tuple(
-            path for path in effective_ignore_files if path.name == ".eidosignore"
-        )
-    for ignore_file in effective_ignore_files:
-        argv.extend(("--ignore-file", str(ignore_file)))
+    argv.extend(_ignore_arguments(workspace_path, fallback))
     argv.extend(("--", query, path))
     return argv
 
@@ -702,29 +642,34 @@ def _build_argv(
 def _build_discovery_argv(
     binary: Path,
     workspace_path: Path,
-    ignore_files: tuple[Path, ...] | None = None,
+    *,
     disable_vcs_ignore: bool | None = None,
     path: str = ".",
     allow_metadata: bool = False,
 ) -> list[str]:
+    fallback = (
+        disable_vcs_ignore
+        if disable_vcs_ignore is not None
+        else _needs_scope_fallback(workspace_path)
+    )
     argv = [
         str(binary), "--files", "--null",
-        *_discovery_options(
-            disable_vcs_ignore if disable_vcs_ignore is not None
-            else _needs_scope_fallback(workspace_path)
-        ),
+        *_discovery_options(fallback),
         "--sort", "path",
     ]
     argv.extend(_hard_discovery_globs(allow_metadata=allow_metadata))
-    effective_ignore_files = ignore_files or _ignore_files(workspace_path)
-    if _needs_scope_fallback(workspace_path):
+    argv.extend(_ignore_arguments(workspace_path, fallback))
+    argv.extend(("--", path))
+    return argv
+
+
+def _ignore_arguments(workspace_path: Path, disable_vcs_ignore: bool) -> list[str]:
+    effective_ignore_files = _ignore_files(workspace_path)
+    if disable_vcs_ignore:
         effective_ignore_files = tuple(
             path for path in effective_ignore_files if path.name == ".eidosignore"
         )
-    for ignore_file in effective_ignore_files:
-        argv.extend(("--ignore-file", str(ignore_file)))
-    argv.extend(("--", path))
-    return argv
+    return [arg for ignore_file in effective_ignore_files for arg in ("--ignore-file", str(ignore_file))]
 
 
 def _discovery_options(disable_vcs_ignore: bool = False) -> tuple[str, ...]:
@@ -738,6 +683,8 @@ def _discovery_options(disable_vcs_ignore: bool = False) -> tuple[str, ...]:
     ]
     if disable_vcs_ignore:
         options.append("--no-ignore-vcs")
+    else:
+        options.append("--no-require-git")
     return tuple(options)
 
 
