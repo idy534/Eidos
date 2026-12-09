@@ -3424,6 +3424,7 @@ function approvalRequestFrom(
       toolName: params.toolName as string,
       hosts: [...(params.hosts as string[])],
       target: params.target as string,
+      grantScope: taskGrantScope,
     };
   }
   if (

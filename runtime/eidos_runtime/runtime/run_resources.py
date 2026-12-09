@@ -55,6 +55,7 @@ from eidos_runtime.tools.read_session import read_session_entry
 from eidos_runtime.tools.search_history import search_history_entry
 from eidos_runtime.tools.declare_outputs import declare_outputs_entry
 from eidos_runtime.tools.todos import todo_entry, todo_tool_enabled
+from eidos_runtime.tools.web_fetch import web_fetch_entry
 from eidos_runtime.tools.runtime_workspace import ToolExecutor
 from eidos_runtime.tools.view_image import ViewImageRootAuthority, view_image_entry
 
@@ -386,6 +387,7 @@ class RunResources:
                 *goal_tools,
                 *team_tools,
                 *search_tools,
+                *((web_fetch_entry(),) if self.async_kernel is not None else ()),
                 *remote_tools,
                 *self.tool_executor.registry.entries,
                 read_tool_output_entry(self.store, self.run_id, self.shell_process_manager),

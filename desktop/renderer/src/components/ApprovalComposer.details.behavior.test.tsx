@@ -102,6 +102,19 @@ describe("Approval decision details", () => {
     expect(screen.getByText("当前任务内写入这些文件不再询问")).toBeVisible();
   });
 
+  it("says whether a web page approval covers later reads of the same host", () => {
+    const network: ApprovalRequest = {
+      id: "n", sessionId: "s", runId: "r", itemId: "i", toolCallId: "t", kind: "network_access",
+      summary: "读取此公开网页。", toolName: "web_fetch", hosts: ["example.com"],
+      target: "https://example.com/article", grantScope: "run",
+    };
+    const { rerender } = show(network);
+    expect(screen.getByText("当前任务内读取此主机的网页不再询问")).toBeVisible();
+    expect(screen.queryByText("仅本次网络操作")).toBeNull();
+    rerender(<ApprovalComposer run={run} onApprove={vi.fn()} onReject={vi.fn()} approval={{ ...network, grantScope: undefined }} />);
+    expect(screen.getByText("仅本次网络操作")).toBeVisible();
+  });
+
   it("distinguishes run grants and keeps explicit network restrictions", () => {
     show({ ...command, kind: "permission_request", grantScope: "run",
       permissions: { network: { enabled: false }, fileSystem: [{ path: "/output", access: "write", recursive: true }] },

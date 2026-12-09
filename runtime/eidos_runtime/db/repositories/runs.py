@@ -737,6 +737,23 @@ class RunRepository(Repository):
             ).fetchone()
         return row is not None
 
+    def run_network_host_granted(self, run_id: str, tool_name: str, host: str) -> bool:
+        """Whether the user approved this tool's network reads of exactly this host for the active Run."""
+        with self.lock:
+            row = self._connection().execute(
+                """SELECT 1 FROM approvals a JOIN runs r ON r.id = a.run_id
+                   WHERE a.run_id = ? AND a.status = 'approved'
+                     AND r.status IN ('queued', 'running', 'waiting_approval', 'waiting_input', 'waiting_agents', 'finalizing')
+                     AND json_extract(a.request_json, '$.kind') = 'network_access'
+                     AND json_extract(a.request_json, '$.grantScope') = 'run'
+                     AND json_extract(a.request_json, '$.toolName') = ?
+                     AND json_array_length(a.request_json, '$.hosts') = 1
+                     AND json_extract(a.request_json, '$.hosts[0]') = ?
+                     AND json_extract(a.request_json, '$.requiresHumanConfirmation') IS NOT 1
+                   LIMIT 1""", (run_id, tool_name, host),
+            ).fetchone()
+        return row is not None
+
     def record_sensitive_tool_input(self, run_id: str) -> int:
         with self.lock, self._connection() as connection:
             connection.execute(

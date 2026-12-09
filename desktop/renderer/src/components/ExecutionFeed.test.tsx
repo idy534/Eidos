@@ -2456,6 +2456,54 @@ test("summarizes a tool group by action with a failure count", () => {
   assert.equal(summary.failed, 1);
 });
 
+test("counts web_fetch calls as web pages in a tool group", () => {
+  const summary = summarizeToolGroup([
+    groupToolItem("a", 1, "web_search", { query: "eidos" }),
+    groupToolItem("b", 2, "web_fetch", { url: "https://example.com/a" }),
+    groupToolItem("c", 3, "web_fetch", { url: "https://example.org/b" }),
+  ]);
+  assert.deepEqual(summary.parts.map((part) => part.text), ["搜索 1 次", "读取 2 个网页"]);
+});
+
+test("labels web_fetch with the host while running and the page title when done", () => {
+  const fetchCall = (id: string, status: "running" | "completed", resultJson?: string) => item({
+    id,
+    ordinal: id === "fetch-running" ? 1 : 2,
+    kind: "tool_call",
+    status: status === "running" ? "in_progress" : "completed",
+    toolCall: {
+      id: `tc-${id}`,
+      itemId: id,
+      modelStepIndex: 1,
+      batchOrder: id === "fetch-running" ? 0 : 1,
+      providerCallId: `p-${id}`,
+      toolName: "web_fetch",
+      status,
+      startedAt: 1000,
+      ...(status === "completed" ? { completedAt: 1500 } : {}),
+      argumentsJson: JSON.stringify({ url: "https://docs.example.com/guide?x=1" }),
+      ...(resultJson ? { resultJson } : {}),
+    },
+  });
+  const html = renderToStaticMarkup(
+    <ExecutionFeed
+      items={[
+        fetchCall("fetch-running", "running"),
+        fetchCall("fetch-done", "completed", JSON.stringify({
+          outcome: "success",
+          code: "ok",
+          data: { url: "https://docs.example.com/guide?x=1", statusCode: 200, contentType: "text/html", title: "Install guide", text: "Body", textTruncated: false },
+        })),
+      ]}
+      runs={[{ ...run, status: "running" }]}
+      approvals={[]}
+    />,
+  );
+  assert.match(html, /正在读取 docs\.example\.com/);
+  assert.match(html, /已读取 Install guide/);
+  assert.doesNotMatch(html, />web_fetch</);
+});
+
 test("splits two or more adjacent view_image calls into their own image group", () => {
   const entries = [
     groupToolItem("a", 1, "read_file", { path: "a.ts" }),

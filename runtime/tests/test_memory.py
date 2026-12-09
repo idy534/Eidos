@@ -730,6 +730,7 @@ def test_external_tool_results_are_recorded_as_external_sources(store, tmp_path)
         (
             ("read_file", {"kind": "builtin"}),
             ("web_search", {"kind": "builtin"}),
+            ("web_fetch", {"kind": "builtin"}),
             ("browser_snapshot", {"kind": "mcp"}),
         ),
         start=1,
@@ -756,6 +757,7 @@ def test_external_tool_results_are_recorded_as_external_sources(store, tmp_path)
     assert classes == {
         items["read_file"]: "observed_verified",
         items["web_search"]: "observed_external",
+        items["web_fetch"]: "observed_external",
         items["browser_snapshot"]: "observed_external",
     }
     read = service.read(MemoryReadRequest(session_id=session["id"], path=note().path))

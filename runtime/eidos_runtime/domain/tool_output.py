@@ -8,5 +8,6 @@ RECOVERABLE_RESULT_TOOLS = frozenset(
         "search_text",
         "search_text_wait",
         "run_shell",
+        "web_fetch",
     }
 )

@@ -2033,7 +2033,7 @@ test("projects Approval requests strictly, strips unknown fields, and respects m
       "sys.stdin.readline()",
       "send({'jsonrpc':'2.0','id':'server-ext-1','method':'item/requestApproval','params':{'id':'forged-id','sessionId':'s1','runId':'r1','itemId':'i3','toolCallId':'tc3','summary':'ext summary','kind':'external_tool','toolName':'my_tool','arguments':{'foo':'bar'},'provenance':{'kind':'mcp','sourceId':'srv1','sourceVersion':'1.0','contentHash':'h1','extraProvField':'secret'},'permissionProfile':'connector','timeoutSeconds':60,'envNames':['PATH'],'grantScope':'run','internalDiagnostics':{'stack':'path'}}})",
       "sys.stdin.readline()",
-      "send({'jsonrpc':'2.0','id':'server-net-1','method':'item/requestApproval','params':{'id':'forged-id','sessionId':'s1','runId':'r1','itemId':'i4','toolCallId':'tc4','summary':'net summary','kind':'network_access','toolName':'fetch','hosts':['api.example.com'],'target':'https://api.example.com','secretHeader':'Bearer ...'}})",
+      "send({'jsonrpc':'2.0','id':'server-net-1','method':'item/requestApproval','params':{'id':'forged-id','sessionId':'s1','runId':'r1','itemId':'i4','toolCallId':'tc4','summary':'net summary','kind':'network_access','toolName':'fetch','hosts':['api.example.com'],'target':'https://api.example.com','grantScope':'run','secretHeader':'Bearer ...'}})",
       "sys.stdin.readline()",
       "send({'jsonrpc':'2.0','id':'server-permission-1','method':'item/requestApproval','params':{'sessionId':'s1','runId':'r1','itemId':'i5','toolCallId':'tc5','summary':'permissions','kind':'permission_request','grantScope':'run','permissions':{'network':{'enabled':True,'secret':'omit'},'fileSystem':[]},'command':'npm install','completedResult':{'secret':'omit'}}})",
       "sys.stdin.readline()",
@@ -2126,9 +2126,10 @@ test("projects Approval requests strictly, strips unknown fields, and respects m
     assert.equal(req4.id, "server-net-1");
     assert.equal(req4.kind, "network_access");
     assert.deepEqual(req4.hosts, ["api.example.com"]);
+    assert.equal(req4.grantScope, "run");
     assert.equal(req4.secretHeader, undefined);
     assert.deepEqual(Object.keys(req4).sort(), [
-      "hosts", "id", "itemId", "kind", "reviewFallback", "runId", "sessionId", "summary", "target", "toolCallId", "toolName",
+      "grantScope", "hosts", "id", "itemId", "kind", "reviewFallback", "runId", "sessionId", "summary", "target", "toolCallId", "toolName",
       "requiresHumanConfirmation", "riskWarning",
     ].sort());
 
