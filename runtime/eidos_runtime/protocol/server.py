@@ -1672,6 +1672,7 @@ class RuntimeServer:
                     api_key=request.api_key,
                     custom=request.custom,
                     qoder=request.qoder,
+                    persist=request.persist,
                 ),
             ),
             (
@@ -3179,6 +3180,26 @@ def _model_from_environment() -> ModelClient | None:
             }),)),
             *(ModelResponse(text="团队测试已完成。") for _ in range(12)),
         ])
+    if fixture == "cli-long-shell":
+        # Record the shell's pid, then block, so a test can cancel mid-command.
+        return ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall("fake-cli-long-shell", "run_shell", {
+                "command": "echo $$ > cli-shell.pid; exec sleep 60", "yieldTimeMs": 120000,
+            }),)),
+            ModelResponse(text="长命令已结束。"),
+        ])
+    if fixture == "cli-input":
+        return ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall("fake-cli-input", "request_user_input", {"questions": [{
+                "id": "scope", "question": "改动范围？", "type": "single_select",
+                "options": [{"id": "small", "label": "只改一处"}, {"id": "wide", "label": "全部替换"}],
+                "recommendedOptionId": "small",
+            }]}),)),
+            ModelResponse(text="已按回答继续。"),
+        ])
+    if fixture == "cli-chat":
+        # A multi-turn conversation: every Run answers with the next scripted line.
+        return ScriptedModel([ModelResponse(text=f"第 {turn} 轮回答。\n\n- 要点 {turn}") for turn in range(1, 41)])
     if fixture == "write":
         return ScriptedModel(
             [

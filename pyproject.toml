@@ -42,6 +42,8 @@ dependencies = [
     "wecom-aibot-python-sdk==1.0.2",
     "websockets==15.0.1",
     "authlib==1.9.1",
+    "prompt-toolkit>=3.0,<4",
+    "rich>=15,<16",
 ]
 
 [dependency-groups]
@@ -91,7 +93,7 @@ select = ["E4", "E7", "E9", "F"]
 "runtime/eidos_runtime/protocol/server.py" = ["F401"]
 
 [tool.deptry]
-known_first_party = ["eidos_runtime", "github_utils"]
+known_first_party = ["eidos_runtime", "eidos_cli", "github_utils"]
 # Skill scripts run in the separately locked document environment, not in
 # the Runtime control process. Bundled document smoke validates their imports.
 extend_exclude = [".*resources/skills/.*", ".*resources/runtime-dependencies/qoder/.*"]

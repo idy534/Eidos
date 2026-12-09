@@ -38,7 +38,7 @@ class AgentCatalog:
         self.models = models or ModelConfigStore(data_directory)
         if models is None:
             # Database initialization already established this private directory.
-            self.models.path = data_directory / "models.json"
+            self.models.bind(data_directory)
 
     def resolve_model(
         self, definition: AgentDefinition, parent: ModelProfileSnapshot

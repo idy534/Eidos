@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Development launcher for the Eidos CLI: runs eidos_cli from this checkout
+# with the repository's locked virtual environment.
+set -euo pipefail
+source_path="${BASH_SOURCE[0]}"
+while [ -L "$source_path" ]; do
+  link="$(readlink "$source_path")"
+  case "$link" in
+    /*) source_path="$link" ;;
+    *) source_path="$(cd "$(dirname "$source_path")" && pwd)/$link" ;;
+  esac
+done
+repo_root="$(cd "$(dirname "$source_path")/.." && pwd)"
+python="${EIDOS_PYTHON:-$repo_root/.venv/bin/python}"
+if [ ! -x "$python" ]; then
+  echo "eidos: $python 不存在，先在仓库根目录运行 uv sync --locked" >&2
+  exit 7
+fi
+export PYTHONPATH="$repo_root/runtime${PYTHONPATH:+:$PYTHONPATH}"
+exec "$python" -m eidos_cli "$@"

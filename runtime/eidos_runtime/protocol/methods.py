@@ -593,6 +593,8 @@ class ModelCreateRequestDto(MethodRequestDto):
     api_key: StrictStr = Field(default="", alias="apiKey", max_length=512, repr=False)
     custom: CustomModelSettings | None = None
     qoder: QoderModelSettings | None = None
+    # False keeps the configuration and its key in Runtime memory only (CLI).
+    persist: bool = True
 
 
 class ModelUpdateRequestDto(MethodRequestDto):

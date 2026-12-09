@@ -14,6 +14,7 @@
 ## 外部 Harness
 
 - [外部 Harness 接入调研与设计](external-harness-research-and-design.md)：介绍 Codex、Claude Code 和 ACP 系厂商 CLI 的程序化接口与 T3Code 等参照，并给出 Eidos 的推荐方案（委派子 Agent、会话引擎、通用 ACP 引擎）、与核心语义的边界和 L0–L4 分级。Eidos 自身的 CLI 模式后置，作为 E1–E3。当前为设计方案。
+- [Eidos CLI：exec 与交互式终端](eidos-cli-design.md)：`eidos exec`（C1）与交互式终端（C2）的状态模型、只读 profile、内存模型、公开事件、退出码、信号与测试；C1、C2 已实现。
 
 ## 记忆
 
