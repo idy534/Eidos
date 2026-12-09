@@ -17,6 +17,7 @@ _DISPLAY_ARGUMENT_FIELDS = {
     "write_stdin": ("chars",),
     "search_text": ("query",),
     "web_search": ("query",),
+    "web_fetch": ("url",),
 }
 
 

@@ -54,7 +54,8 @@ class FileWriteApprovalTests(unittest.TestCase):
             store=SimpleNamespace(
                 run_permission_grants=Mock(return_value=None),
                 reconciliation_file_paths=Mock(return_value=frozenset()),
-                read_run=Mock(return_value={"approvalMode": "manual"}),
+                # Like the store, a manual Run snapshot omits the default approvalMode.
+                read_run=Mock(return_value={"id": "run", "status": "running"}),
             ),
             execute_side_effect=Mock(), execute_workspace_side_effect=Mock(),
         )

@@ -172,7 +172,7 @@ if (runtimeClientText) {
       external_tool: ["id", "sessionId", "runId", "itemId", "toolCallId", "kind", "summary", "reviewFallback", "requiresHumanConfirmation", "riskWarning", "toolName", "arguments", "provenance", "permissionProfile", "timeoutSeconds", "envNames", "grantScope"],
       browser_access: ["id", "sessionId", "runId", "itemId", "toolCallId", "kind", "summary", "reviewFallback", "requiresHumanConfirmation", "riskWarning", "toolName", "arguments", "grantScope", "profile", "access", "provenance", "permissionProfile", "timeoutSeconds"],
       permission_request: ["id", "sessionId", "runId", "itemId", "toolCallId", "kind", "summary", "reviewFallback", "requiresHumanConfirmation", "riskWarning", "grantScope", "permissions", "reason", "command", "cwd"],
-      network_access: ["id", "sessionId", "runId", "itemId", "toolCallId", "kind", "summary", "reviewFallback", "requiresHumanConfirmation", "riskWarning", "toolName", "hosts", "target"],
+      network_access: ["id", "sessionId", "runId", "itemId", "toolCallId", "kind", "summary", "reviewFallback", "requiresHumanConfirmation", "riskWarning", "toolName", "hosts", "target", "grantScope"],
       command_execution: [
         "id", "sessionId", "runId", "itemId", "toolCallId", "kind", "summary", "reviewFallback", "requiresHumanConfirmation", "riskWarning",
         "command", "cwd", "networkEnabled", "timeoutSeconds", "executionMode", "displayIntent", "remoteTarget",

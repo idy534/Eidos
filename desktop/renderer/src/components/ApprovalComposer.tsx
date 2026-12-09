@@ -348,7 +348,7 @@ function ApprovalContent({ approval }: { approval: ApprovalRequest }) {
     <DetailRow label="目标">{approval.target}</DetailRow>
     <DetailRow label="允许访问的主机">{approval.hosts.join("、")}</DetailRow>
     <DetailRow label="工具">{approval.toolName}</DetailRow>
-    <DetailRow label="批准范围">仅本次网络操作</DetailRow>
+    <DetailRow label="批准范围">{approval.grantScope === "run" ? "当前任务内读取此主机的网页不再询问" : "仅本次网络操作"}</DetailRow>
   </dl>;
 
   return <>

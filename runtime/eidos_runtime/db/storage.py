@@ -1334,6 +1334,9 @@ class SessionStore:
     def run_tool_granted(self, run_id: str, tool_name: str, content_hash: str) -> bool:
         return self._repository(self._runs).run_tool_granted(run_id, tool_name, content_hash)
 
+    def run_network_host_granted(self, run_id: str, tool_name: str, host: str) -> bool:
+        return self._repository(self._runs).run_network_host_granted(run_id, tool_name, host)
+
     def record_sensitive_tool_input(self, run_id: str) -> int:
         return self._repository(self._runs).record_sensitive_tool_input(run_id)
 

@@ -682,6 +682,8 @@ export interface NetworkApprovalRequest extends ApprovalRequestBase {
   toolName: string;
   hosts: string[];
   target: string;
+  /** "run": later reads of these hosts by this tool in this task are not asked again. */
+  grantScope?: "run" | undefined;
 }
 
 export interface PermissionApprovalRequest extends ApprovalRequestBase {

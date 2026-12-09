@@ -940,20 +940,21 @@ export function groupProcessEntries(entries: readonly ProcessEntry[]): ProcessNo
   return nodes;
 }
 
-type ToolGroupKind = "read" | "image" | "search" | "edit" | "shell" | "team" | "other";
+type ToolGroupKind = "read" | "image" | "search" | "web" | "edit" | "shell" | "team" | "other";
 
 function toolGroupKind(toolName: string): ToolGroupKind {
   if (toolName === "run_shell") return "shell";
   if (["read_file", "read_file_range"].includes(toolName)) return "read";
   if (toolName === "view_image") return "image";
   if (["search_text", "search_text_wait", "search_history", "tool_search", "web_search"].includes(toolName)) return "search";
+  if (toolName === "web_fetch") return "web";
   if (["write_file", "apply_patch", "delete_file"].includes(toolName)) return "edit";
   if (isTeamTool(toolName)) return "team";
   return "other";
 }
 
 export function summarizeToolGroup(items: readonly Item[]): { parts: Array<{ kind: ToolGroupKind; text: string }>; failed: number } {
-  const counts: Record<ToolGroupKind, number> = { read: 0, image: 0, search: 0, edit: 0, shell: 0, team: 0, other: 0 };
+  const counts: Record<ToolGroupKind, number> = { read: 0, image: 0, search: 0, web: 0, edit: 0, shell: 0, team: 0, other: 0 };
   const editedPaths = new Set<string>();
   let editsWithoutPath = 0;
   let failed = 0;
@@ -974,6 +975,7 @@ export function summarizeToolGroup(items: readonly Item[]): { parts: Array<{ kin
   if (counts.read) parts.push({ kind: "read", text: `读取 ${counts.read} 个文件` });
   if (counts.image) parts.push({ kind: "image", text: `查看 ${counts.image} 张图像` });
   if (counts.search) parts.push({ kind: "search", text: `搜索 ${counts.search} 次` });
+  if (counts.web) parts.push({ kind: "web", text: `读取 ${counts.web} 个网页` });
   if (counts.edit) parts.push({ kind: "edit", text: `编辑 ${counts.edit} 个文件` });
   if (counts.shell) parts.push({ kind: "shell", text: `运行 ${counts.shell} 条命令` });
   if (counts.team) parts.push({ kind: "team", text: `团队协作 ${counts.team} 次` });
@@ -4395,6 +4397,10 @@ const BROWSER_ACTIONS: Record<string, string> = {
   browser_close: "关闭页面", browser_file_upload: "上传文件",
 };
 
+function urlHost(value: string): string {
+  try { return new URL(value).host; } catch { return ""; }
+}
+
 function browserToolName(name: string): string | undefined {
   const match = /^mcp__browser__(browser_\w+)$/.exec(name);
   return match && BROWSER_ACTIONS[match[1]!] ? match[1] : undefined;
@@ -4483,6 +4489,8 @@ function toolSummary(
   const editFileName = editRawPath ? pathBasename(editRawPath) : "";
   const query = stringField(args, "query") || stringField(args, "pattern") || stringField(data, "query");
   const running = status === "in_progress";
+  const webHost = toolCall.toolName === "web_fetch" ? urlHost(stringField(args, "url")) : "";
+  const webTitle = toolCall.toolName === "web_fetch" ? stringField(data, "title").trim() : "";
   const subagentInfo = isSubagentTool(toolCall.toolName)
     ? extractSubagentInfo(toolCall, agents)
     : undefined;
@@ -4532,6 +4540,7 @@ function toolSummary(
     automation: "定时任务",
     update_goal: goalBaseLabel,
     web_search: query ? `搜索 ${query}` : "网页搜索",
+    web_fetch: webHost ? `读取网页 ${webHost}` : "读取网页",
     tool_search: query ? `搜索工具 [${query}]` : "搜索工具",
     search_text_wait: waitQuery ? `搜索 ${waitQuery}` : "等待搜索结果",
     request_permissions: permissionName ? `申请权限 ${permissionName}` : "申请权限",
@@ -4557,7 +4566,7 @@ function toolSummary(
     ? baseLabels[toolCall.toolName]
     : isSkillRead
     ? baseLabels[toolCall.toolName]
-    : ["web_search", "tool_search", "search_text_wait", "request_permissions", "search_history", "list_files", "read_file_range", "update_goal"].includes(toolCall.toolName)
+    : ["web_search", "web_fetch", "tool_search", "search_text_wait", "request_permissions", "search_history", "list_files", "read_file_range", "update_goal"].includes(toolCall.toolName)
     ? baseLabels[toolCall.toolName]
     : (path || query || baseLabels[toolCall.toolName] || toolCall.toolName);
   if (isReconciliationGate(result)) {
@@ -4585,6 +4594,7 @@ function toolSummary(
       : `已获取搜索结果${searchCounts}`,
     update_goal: running ? "正在更新目标状态" : goalDoneLabel,
     web_search: running ? `正在搜索 ${query || "网页"}` : `已搜索 ${query || "网页"}`,
+    web_fetch: running ? `正在读取 ${webHost || "网页"}` : `已读取 ${webTitle || webHost || "网页"}`,
     tool_search: running
       ? (query ? `正在搜索工具 [${query}]` : "正在搜索工具")
       : (query ? `已搜索工具 [${query}]` : "已搜索工具"),
@@ -4774,7 +4784,7 @@ function toolIcon(name: string, argumentsJson?: string, resultJson?: string): Re
     return <SubagentToolIcon />;
   }
   if (name.startsWith("skill_")) return <SkillIcon />;
-  if (browserToolName(name)) return <GlobeIcon />;
+  if (name === "web_fetch" || browserToolName(name)) return <GlobeIcon />;
   if (name.startsWith("mcp") || name.includes("__")) return <McpIcon />;
   return <DefaultToolIcon />;
 }

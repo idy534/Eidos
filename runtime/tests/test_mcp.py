@@ -458,7 +458,13 @@ class McpManagerTests(unittest.TestCase):
         self.assertEqual(self.store.read_run(run["id"])["status"], "succeeded")
         results = self.store.connection.execute("SELECT provider_call_id,result_json FROM tool_calls ORDER BY creation_seq").fetchall()
         self.assertEqual([(row[0], json.loads(row[1])["code"]) for row in results], [("first", "ok"), ("second", "ok")])
-        self.assertEqual(len(approvals), 2)
+        # A manual approval of a non-destructive tool covers its later calls in the Run.
+        self.assertEqual(len(approvals), 1)
+        self.assertEqual(approvals[0]["grantScope"], "run")
+        intents = [json.loads(row[0]) for row in self.store.connection.execute(
+            "SELECT preconditions_json FROM durable_intents WHERE run_id=? ORDER BY rowid", (run["id"],),
+        )]
+        self.assertEqual([intent.get("authorization") for intent in intents], [None, "run_tool_grant"])
 
     def test_disabled_mcp_tool_is_not_misreported_as_needing_activation(self) -> None:
         self.plugins.set_mcp_enabled("demo", "fixture", False)
