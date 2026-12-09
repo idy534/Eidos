@@ -2630,6 +2630,66 @@ describe("Targeted tool feed improvements", () => {
     expect(screen.getByText(/更多条目已截断/)).toBeInTheDocument();
   });
 
+  it("previews at most 5 list_files entries and toggles expand all when there are more", async () => {
+    const onOpenFile = vi.fn();
+    const paths = [
+      "src/",
+      "src/a.ts",
+      "src/b.ts",
+      "src/c.ts",
+      "src/d.ts",
+      "src/e.ts",
+      "src/f.ts",
+    ];
+    const item: Item = {
+      id: "list-preview-limit",
+      sessionId: baseRun.sessionId,
+      runId: baseRun.id,
+      ordinal: 1,
+      kind: "tool_call",
+      status: "completed",
+      createdAt: 1000,
+      toolCall: {
+        id: "tc-list-preview-limit",
+        itemId: "list-preview-limit",
+        modelStepIndex: 1,
+        batchOrder: 0,
+        providerCallId: "p-list-preview-limit",
+        toolName: "list_files",
+        status: "completed",
+        startedAt: 1000,
+        completedAt: 1100,
+        argumentsJson: JSON.stringify({ path: "." }),
+        resultJson: JSON.stringify({
+          outcome: "success",
+          code: "ok",
+          summary: "Listed files",
+          data: { paths, truncated: false },
+        }),
+      },
+    };
+
+    const { container } = render(
+      <ArtifactProvider value={{ sessionId: baseRun.sessionId, executionRoot: "/workspace", openFile: onOpenFile, openBrowser: vi.fn() }}>
+        <ExecutionFeed items={[item]} runs={[completedRun]} approvals={[]} onOpenFile={onOpenFile} />
+      </ArtifactProvider>,
+    );
+
+    await expandDetails(container, "details.process-group");
+    await expandDetails(container, "details.tool-item");
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getByText("src/d.ts")).toBeInTheDocument();
+    expect(screen.queryByText("src/e.ts")).toBeNull();
+
+    const expandButton = screen.getByRole("button", { name: "展开全部（共 7 项）" });
+    fireEvent.click(expandButton);
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    expect(screen.getByText("src/f.ts")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "收起" })).toBeInTheDocument();
+  });
+
   it("renders search_text and search_text_wait with search icon, Chinese summary, and clickable line matches", async () => {
     const onOpenFile = vi.fn();
     const searchItem: Item = {

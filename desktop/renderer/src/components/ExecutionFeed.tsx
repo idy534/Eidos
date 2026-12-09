@@ -2954,7 +2954,7 @@ function ToolSearchResultsViewer({
   );
 }
 
-const LIST_FILES_PREVIEW_LIMIT = 50;
+const LIST_FILES_PREVIEW_LIMIT = 5;
 const SEARCH_TEXT_PREVIEW_LIMIT = 30;
 const SEARCH_TEXT_HITS_PER_FILE = 5;
 
