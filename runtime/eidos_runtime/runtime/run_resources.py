@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 from eidos_runtime.runtime.shell_process_manager import ShellProcessManager
 from eidos_runtime.tools.registry import ToolRegistry, ToolRegistryEntry
 from eidos_runtime.tools.search import deferred_tool_names, tool_search_entry
+from eidos_runtime.domain.tool_allowlist import allowed_tool_patterns, tool_allowed
 from eidos_runtime.tools.request_permissions import request_permissions_entry
 from eidos_runtime.tools.memory import memory_entries
 from eidos_runtime.tools.planning import planning_entries
@@ -432,6 +433,14 @@ class RunResources:
                 if entry.spec.name not in {"request_permissions", "request_user_input", "write_plan"}
                 and (entry.provenance.source_id != "eidos.collaboration" or entry.spec.name == "send_message")
             ))
+        allowed = allowed_tool_patterns(self.extension_snapshot)
+        if allowed is not None:
+            # The model sees only the tools this Run was admitted with; anything else
+            # is an unknown tool to the dispatcher.
+            base = ToolRegistry(
+                tuple(entry for entry in base.entries if tool_allowed(entry.spec.name, allowed)),
+                quarantined=base.quarantined,
+            )
         deferred = deferred_tool_names(base.entries, always_listed=_is_bundled_browser_tool)
         if deferred:
             # Past the activation budget, connected tools are found through tool_search

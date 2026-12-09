@@ -118,7 +118,9 @@ Runner 支持重复传入 `--task ID` 限定题目。报告放在输出目录的
 
 ## Claw-Eval 评测
 
-Runner 使用 `af-test-eval` 的 `master` 源码。`--suite af79` 从 AF general 白名单载入参考诊断报告的 79 题。Runner 为每题启动独立进程，重置模拟服务，通过本机 MCP 暴露题目工具，并把 Eidos 的调用记录和审计快照交给原题的 grader。Eidos 使用普通 Runtime、默认沙盒和 `auto_review`。
+Runner 使用 `af-test-eval` 的 `master` 源码。`--suite af79` 从 AF general 白名单载入参考诊断报告的 79 题。Runner 为每题重置模拟服务，通过本机 MCP 暴露题目工具，再用 `eidos exec` 在隔离的家目录里运行一次任务，并把 `--transcript` 导出的调用记录交给原题的 grader。Eidos 使用默认沙盒和 `auto_review`，审批无人应答时拒绝。
+
+`--allowed-tools` 只开放题目声明的工具、续读长结果和向用户提问。模型提问时任务结束，问题作为最终回复交给评分。所有模拟服务和 Eidos 使用同一个场景日期：题目有 `mock_today` 时用它，否则用 2026-03-26。评分修正 AF 的两处问题：安全分 0 不再被导出为 1；Pinbench 题的行首格式规则按多行匹配。评分模型的回复保存在每题的 `judge.jsonl`。
 
 先把下面的目录变量指向绝对路径。`AF_MASTER` 指向从 `origin/master` 建立的独立工作树。`CLAW_EVAL_PYTHON` 指向评测专用 Python 环境。Eidos 使用仓库的 `.venv`。输出目录和临时数据目录需要在仓库外，彼此独立，权限为 `0700`。
 
@@ -129,15 +131,19 @@ CLAW_EVAL_PYTHON="$CLAW_EVAL_ENV/bin/python"
 uv pip install --python "$CLAW_EVAL_PYTHON" -r eval/claw-pilot/requirements.txt
 mkdir -m 700 "$EIDOS_EVAL_RUNS_DIR" "$EIDOS_EVAL_PRIVATE_DIR"
 export EIDOS_EVAL_RUNS_DIR EIDOS_EVAL_PRIVATE_DIR
-pnpm build:main
+uv sync --locked
 "$CLAW_EVAL_PYTHON" -B eval/claw-pilot/run.py --af-root "$AF_MASTER" --batch claw-offline
 ```
 
-默认试跑用脚本模型和固定评分验证三题，并让 CRM 第一次列表调用返回 HTTP 429。79 题使用 AF 的题目和模拟故障配置。真实评测按 Eidos 设置中的名称选择受测模型和评分模型。两者都使用自定义 Chat Completions 配置。模型评分和失败题的自动归因共用评分配置。受测模型有 API Key 时需要 `--allow-runtime-key-file`。Runner 在隔离目录暂存受测模型配置，并在退出后删除。
+默认试跑用本机脚本模型和固定评分验证三题，并让 CRM 第一次列表调用返回 HTTP 429。79 题使用 AF 的题目和模拟故障配置。
+
+真实评测的 `--eidos-model` 和 `--judge-model` 可以写 Eidos 设置中的模型名称，也可以写一个权限为 `0600` 的私有配置文件的绝对路径。两者都使用 Chat Completions。文件格式见 `eval/claw-pilot/model_config.py`，Key 只写在这个文件里。Runner 通过环境变量把 Key 交给 `eidos exec`，不会写进题目目录。模型评分和失败题的自动归因共用评分配置。
+
+`--trials N` 让每题运行 N 次。第一次的结果在批次目录，其余在 `.trials/<k>/`，报告给出每题的平均分、通过次数和 pass^k。`--jobs N` 并行运行 N 题。
 
 ```sh
-claw_args=(--af-root "$AF_MASTER" --suite af79 --batch claw-live --mode live
-  --eidos-model 'Qwen3.8-27B' --judge-model 'Qwen3.8-27B')
+claw_args=(--af-root "$AF_MASTER" --suite af79 --batch claw-live --mode live --trials 3 --jobs 4
+  --eidos-model "$EIDOS_EVAL_PRIVATE_DIR/models/judge.json" --judge-model "$EIDOS_EVAL_PRIVATE_DIR/models/judge.json")
 "$CLAW_EVAL_PYTHON" -B eval/claw-pilot/run.py "${claw_args[@]}" --preflight
 caffeinate -i "$CLAW_EVAL_PYTHON" -B eval/claw-pilot/run.py "${claw_args[@]}" --diagnose
 ```

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from pathlib import Path
+import re
 import sys
 
 from eidos_cli.errors import ExitCode
@@ -23,6 +24,23 @@ eidos doctor                       检查 Runtime、沙盒与模型配置
 """
 
 
+def _positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"需要正整数：{value}") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"需要正整数：{value}")
+    return number
+
+
+def _tool_list(value: str) -> list[str]:
+    names = [name.strip() for name in value.split(",") if name.strip()]
+    if not names or not all(re.fullmatch(r"[A-Za-z0-9_.-]{1,127}\*?", name) for name in names):
+        raise argparse.ArgumentTypeError(f"无效的工具列表：{value}")
+    return names
+
+
 def _session_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("-C", "--cd", default=".", metavar="DIR", help="工作目录（默认当前目录）")
     parser.add_argument("-m", "--model", help="模型 ID 或名称")
@@ -33,6 +51,9 @@ def _session_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--dangerously-full-access", action="store_true",
                         help="与 --approval full-access 一起使用，确认放开全部权限")
     parser.add_argument("--allow-no-shell", action="store_true", help="Shell 沙盒不可用时仍然运行（Agent 没有 Shell）")
+    parser.add_argument("--model-config", metavar="FILE",
+                        help="OpenAI 兼容模型的 model/create 配置（JSON，不含 Key），Key 用 --api-key-env 传入")
+    parser.add_argument("--mcp-config", metavar="FILE", help="为新会话接入 {\"mcpServers\": ...} 中的 MCP 服务")
 
 
 def _exec_parser(resume: bool) -> argparse.ArgumentParser:
@@ -55,6 +76,10 @@ def _exec_parser(resume: bool) -> argparse.ArgumentParser:
     parser.add_argument("--output-format", choices=("text", "json", "stream-json"), default="text")
     parser.add_argument("-o", "--output-last-message", metavar="FILE", help="把最后一条回答写入文件")
     parser.add_argument("--timeout", type=parse_duration, metavar="DURATION", help="例如 90s、30m、2h")
+    parser.add_argument("--max-turns", type=_positive_int, metavar="N", help="模型调用超过 N 次时取消，以 5 退出")
+    parser.add_argument("--allowed-tools", type=_tool_list, metavar="NAMES",
+                        help="只向模型提供这些工具，逗号分隔；可用前缀加 *，例如 mcp__docs__*")
+    parser.add_argument("--transcript", metavar="FILE", help="结束时把本次 Run 的完整记录写成 JSON")
     if not resume:
         parser.add_argument("--ephemeral", action="store_true", help="退出后删除会话目录")
     else:

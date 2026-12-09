@@ -3188,6 +3188,15 @@ def _model_from_environment() -> ModelClient | None:
             }),)),
             ModelResponse(text="长命令已结束。"),
         ])
+    if fixture == "cli-turns":
+        # The second model call blocks in a command, so --max-turns 1 cancels it mid-Run.
+        return ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall("fake-cli-turns-read", "read_file", {"path": "README.md"}),)),
+            ModelResponse(tool_calls=(ModelToolCall("fake-cli-turns-shell", "run_shell", {
+                "command": "exec sleep 60", "yieldTimeMs": 120000,
+            }),)),
+            ModelResponse(text="第三次模型调用。"),
+        ])
     if fixture == "cli-input":
         return ScriptedModel([
             ModelResponse(tool_calls=(ModelToolCall("fake-cli-input", "request_user_input", {"questions": [{

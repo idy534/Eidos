@@ -401,6 +401,11 @@ class RunApplication:
             extension_snapshot = dict(extension_snapshot or {})
             extension_snapshot["hooks"] = [*extension_snapshot.get("hooks", []),
                 *(binding.to_wire_dict() for binding in configured_hooks)]
+        if request.allowed_tools is not None:
+            from eidos_runtime.db.repositories.runs import EMPTY_EXTENSION_SNAPSHOT
+            from eidos_runtime.domain.tool_allowlist import ALLOWED_TOOLS_KEY
+            extension_snapshot = {**(extension_snapshot or EMPTY_EXTENSION_SNAPSHOT),
+                                  ALLOWED_TOOLS_KEY: list(request.allowed_tools)}
         operation_request: dict[str, object] = {
             **({"regenerateSourceRunId": regenerate_source_run_id} if regenerate_source_run_id is not None else {}),
             "sessionId": request.session_id,

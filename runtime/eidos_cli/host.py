@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+import json
 import os
 from pathlib import Path
 import queue
@@ -38,6 +39,9 @@ from eidos_cli.rpc import (
 )
 
 
+MCP_PLUGIN_NAME = "eidos-cli-mcp"
+MCP_CONNECT_SECONDS = 15.0
+_SERVER_ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 TERMINAL_RUN_STATUSES = frozenset({"succeeded", "failed", "stopped", "canceled", "interrupted"})
 APPROVAL_MODES = {"manual": "manual", "auto-review": "auto_review", "full-access": "full_access"}
 FULL_ACCESS_CONFIRMATION = "full-access-v1"
@@ -92,6 +96,9 @@ class HostOptions:
     ephemeral: bool = False
     resume: str | None = None          # a session key or prefix
     resume_last: bool = False
+    model_config: Path | None = None   # a model/create body for an OpenAI-compatible endpoint
+    mcp_config: Path | None = None     # {"mcpServers": {...}} connected for this session
+    allowed_tools: tuple[str, ...] | None = None
 
 
 @dataclass
@@ -146,11 +153,15 @@ class SessionHost:
                 "Eidos 不会在沙盒外运行命令；如需在没有 Shell 的情况下继续，加 --allow-no-shell。",
                 ExitCode.UNAVAILABLE,
             )
+        if self.resumed and self.options.mcp_config is not None:
+            raise CliError("恢复的会话沿用创建时的 MCP 配置，不能再加 --mcp-config。", ExitCode.USAGE)
         if self.resumed:
             self.session_id = self._existing_session(meta)
         else:
             self.session_id = self._create_session()
         self.model_id = self._resolve_model(meta)
+        if self.options.mcp_config is not None:
+            self._connect_mcp(self.options.mcp_config)
         directory.write_meta({
             "workspace": str(self.workspace), "sessionId": self.session_id, "model": self.model_id,
             **({} if self.resumed else {"createdAt": int(time.time() * 1000)}),
@@ -222,6 +233,10 @@ class SessionHost:
     def _resolve_model(self, meta: Mapping[str, object]) -> str:
         wanted = self.options.model or self.environment.get("EIDOS_MODEL") or None
         key_variable = self.options.api_key_env or ("EIDOS_API_KEY" if self.environment.get("EIDOS_API_KEY") else None)
+        if self.options.model_config is not None:
+            if self.options.model:
+                raise CliError("-m 与 --model-config 只能选一个。", ExitCode.USAGE)
+            return self._register_model_config(self.options.model_config, key_variable)
         if wanted is None and self.resumed and isinstance(meta.get("model"), str):
             wanted = str(meta["model"])
         if key_variable:
@@ -267,6 +282,54 @@ class SessionHost:
             ExitCode.USAGE,
         )
 
+    def _register_model_config(self, path: Path, key_variable: str | None) -> str:
+        """Register a model/create body (an OpenAI-compatible endpoint) in Runtime memory only."""
+        try:
+            spec = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise CliError(f"无法读取模型配置 {path}：{error}", ExitCode.USAGE) from error
+        if (not isinstance(spec, dict) or not isinstance(spec.get("provider"), str)
+                or not isinstance(spec.get("modelId"), str) or "apiKey" in spec or "persist" in spec):
+            raise CliError("模型配置需要 provider 与 modelId；Key 用 --api-key-env 传入，不写在文件里。", ExitCode.USAGE)
+        key = ""
+        if key_variable:
+            key = self.environment.get(key_variable, "").strip()
+            if not key:
+                raise CliError(f"环境变量 {key_variable} 为空。", ExitCode.USAGE)
+        created = self.request("model/create", {**spec, "apiKey": key, "persist": False})
+        return str(created["id"])
+
+    def _connect_mcp(self, path: Path) -> None:
+        """Import ``{"mcpServers": ...}`` as a session plugin and connect every server."""
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise CliError(f"无法读取 MCP 配置 {path}：{error}", ExitCode.USAGE) from error
+        servers = config.get("mcpServers") if isinstance(config, dict) else None
+        if not isinstance(servers, dict) or not servers or not all(
+            isinstance(name, str) and _SERVER_ID.fullmatch(name) for name in servers
+        ):
+            raise CliError("MCP 配置需要 mcpServers，服务名只能用小写字母、数字、- 和 _。", ExitCode.USAGE)
+        assert self.directory is not None
+        plugin = self.directory.root / "mcp-plugin"
+        plugin.mkdir(mode=0o700, exist_ok=True)
+        (plugin / "plugin.json").write_text(json.dumps({"name": MCP_PLUGIN_NAME, "version": "1.0.0"}), encoding="utf-8")
+        (plugin / "mcp.json").write_text(json.dumps({"mcpServers": servers}, ensure_ascii=False), encoding="utf-8")
+        imported = self.request("plugin/import", {"sourcePath": str(plugin), "operationId": str(uuid.uuid4())})
+        plugin_id = str(imported["id"])
+        self.request("plugin/setEnabled", {"pluginId": plugin_id, "enabled": True, "operationId": str(uuid.uuid4())})
+        for server_id in servers:
+            state = self.request("mcp/connection", {
+                "pluginId": plugin_id, "serverId": server_id, "action": "connect", "operationId": str(uuid.uuid4()),
+            })
+            deadline = time.monotonic() + MCP_CONNECT_SECONDS
+            while state.get("status") == "connecting" and time.monotonic() < deadline:
+                time.sleep(0.2)
+                state = self.request("mcp/connection", {"pluginId": plugin_id, "serverId": server_id})
+            if state.get("status") != "connected":
+                detail = state.get("errorCode") or state.get("status")
+                raise CliError(f"MCP 服务 {server_id} 连接失败：{detail}", ExitCode.UNAVAILABLE)
+
     # ----- protocol -----
 
     def request(self, method: str, params: Mapping[str, object], *, timeout: float = 60.0) -> dict[str, object]:
@@ -290,6 +353,8 @@ class SessionHost:
             params["reasoningSelection"] = self.reasoning
         if self.approval_mode == "full_access":
             params["fullAccessConfirmation"] = FULL_ACCESS_CONFIRMATION
+        if self.options.allowed_tools:
+            params["allowedTools"] = list(self.options.allowed_tools)
         run = self.request("run/start", params)
         state = self._track(run)
         self.active_run_id = state.id
@@ -304,6 +369,7 @@ class SessionHost:
             "sessionId": self.session_id, "userInput": text, "modelId": self.model_id,
             "operationId": str(uuid.uuid4()), "approvalMode": self.approval_mode, "workMode": "execute",
             **({"fullAccessConfirmation": FULL_ACCESS_CONFIRMATION} if self.approval_mode == "full_access" else {}),
+            **({"allowedTools": list(self.options.allowed_tools)} if self.options.allowed_tools else {}),
         })
         state = self._track(queued)
         if target is None or state.id == target or state.status != "queued":
@@ -344,6 +410,53 @@ class SessionHost:
             return None
         snapshot = usage.get("contextUsage")
         return snapshot if isinstance(snapshot, dict) and snapshot else None
+
+    def export_run(self, run_id: str) -> dict[str, object]:
+        """Every item of one Run, oldest first, with full tool texts instead of hashes."""
+        items: dict[str, dict[str, object]] = {}
+        run: dict[str, object] | None = None
+        before: str | None = None
+        for _page in range(64):
+            params: dict[str, object] = {"sessionId": self.session_id, "itemLimit": 200}
+            if before:
+                params["beforeItemId"] = before
+            page = self.request("session/read", params)
+            for entry in page.get("runs", []) if isinstance(page.get("runs"), list) else []:
+                if isinstance(entry, dict) and entry.get("id") == run_id:
+                    run = run or entry
+            for item in page.get("items", []) if isinstance(page.get("items"), list) else []:
+                if isinstance(item, dict) and item.get("runId") == run_id:
+                    items[str(item["id"])] = item
+            previous = page.get("previousItemId")
+            if not isinstance(previous, str) or not previous:
+                break
+            before = previous
+        ordered = sorted(items.values(), key=lambda item: item.get("ordinal") if isinstance(item.get("ordinal"), int) else 0)
+        for item in ordered:
+            call = item.get("toolCall")
+            if not isinstance(call, dict):
+                continue
+            for field_name, hash_key, target in (("result", "resultHash", call), ("diff", "changeDiffHash", call),
+                                                 ("content", "contentHash", item)):
+                digest = (item if field_name == "content" else call).get(hash_key)
+                if isinstance(digest, str) and digest:
+                    text = self._read_tool_text(str(call["id"]), field_name, digest)
+                    target[{"result": "resultJson", "diff": "changeDiff", "content": "content"}[field_name]] = text
+        return {"sessionId": self.session_id, "runId": run_id, "run": run, "items": ordered}
+
+    def _read_tool_text(self, tool_call_id: str, field_name: str, digest: str) -> str:
+        parts: list[str] = []
+        offset = 0
+        for _page in range(256):
+            page = self.request("toolCall/readText", {
+                "sessionId": self.session_id, "toolCallId": tool_call_id, "field": field_name,
+                "sha256": digest, "offset": offset,
+            })
+            parts.append(str(page.get("content", "")))
+            offset = int(page.get("nextOffset", 0))
+            if offset >= int(page.get("totalCharacters", 0)):
+                break
+        return "".join(parts)
 
     def next_event(self, timeout: float | None = None) -> HostEvent | None:
         """The next event for this session, or None when ``timeout`` passes."""

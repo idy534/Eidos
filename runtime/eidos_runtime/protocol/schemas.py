@@ -172,6 +172,8 @@ class RunExtensionSnapshotDto(ClosedModel):
     extension_contract_version: Literal[1] = Field(alias="extensionContractVersion")
     plugins: list[RunPluginSnapshotDto]
     hooks: list["HookBinding"] = Field(default_factory=list, exclude=True)
+    # The caller chose these with run/start; the Run keeps them through recovery and children.
+    allowed_tools: list[StrictStr] | None = Field(default=None, exclude=True)
     skill_catalog_hash: StrictStr = Field(alias="skillCatalogHash")
     mcp_config_hash: StrictStr = Field(alias="mcpConfigHash")
     excluded_skill_ids: list[StrictStr] = Field(default_factory=list, alias="excludedSkillIds")

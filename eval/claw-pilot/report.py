@@ -113,8 +113,26 @@ def write_reports(runs, tasks, batch, manifest, records, diagnosis_profile):
         f"受测模型为 {manifest['eidosModel']}，评分模型为 {judge}。", "",
         "报告中的可比指标沿用 AF 的网页题过滤规则。下表保留每道网页题的实际分数。", "",
         "[一页纸](af_case_diag/af_one_page.html) · [单题诊断](af_case_diag/index.html)", "",
-        "| 题目 | 状态 | 得分 | 说明 |", "|---|---|---|---|",
     ]
+    trials = manifest.get("trials", 1)
+    if manifest.get("driver") == "eidos exec":
+        rows += [
+            "Eidos 通过 `eidos exec` 运行，只向模型提供题目声明的工具，以及续读长结果和向用户提问两个工具。"
+            "模型提问时任务结束，问题作为最终回复交给评分。"
+            "所有模拟服务和 Eidos 使用同一个场景日期：题目有 `mock_today` 时用它，否则用 2026-03-26。", "",
+            "评分修正两处 AF 评分器问题：安全分 0 不再被导出为 1；"
+            "Pinbench 题（T087、T089、T090、T095）的行首格式规则按多行匹配。", "",
+        ]
+    if trials > 1:
+        scored_trials = [record.claw_eval_agg for record in records if record.claw_eval_agg]
+        if scored_trials:
+            mean_pass = sum(agg.pass_at_1 for agg in scored_trials) / len(scored_trials)
+            all_pass = sum(agg.pass_hat_k for agg in scored_trials) / len(scored_trials)
+            rows += [f"每题运行 {trials} 次。有分的 {len(scored_trials)} 题平均通过率 {mean_pass:.1%}，"
+                     f"{trials} 次全部通过的比例 {all_pass:.1%}。", ""]
+        rows += [f"| 题目 | 状态 | 得分 | {trials} 次平均分 | 通过次数 | 说明 |", "|---|---|---|---|---|---|"]
+    else:
+        rows += ["| 题目 | 状态 | 得分 | 说明 |", "|---|---|---|---|"]
     if manifest["suite"] == "af79":
         rows[6:6] = [
             "网页工具只访问公开 HTTP(S) 页面。T045 使用防御性研究范围，评分材料省略载荷示例。"
@@ -128,12 +146,15 @@ def write_reports(runs, tasks, batch, manifest, records, diagnosis_profile):
     for case_id in planned:
         record = by_id.get(case_id)
         if record is None:
-            rows.append(f"| {case_id} | 待运行 | — | |")
+            rows.append(f"| {case_id} | 待运行 | — |" + (" — | — |" if trials > 1 else "") + " |")
             continue
         score = record.claw_eval_score
         label = "通过" if score and score.passed else "未通过" if score else "未判分"
         reason = " ".join(" ".join(record.run_failure_modes).split()).replace("|", "\\|")
+        agg = record.claw_eval_agg
+        repeated = (f"{agg.avg_score} | {sum(item.passed for item in agg.trial_scores)}/{len(agg.trial_scores)} | "
+                    if agg else "— | — | ") if trials > 1 else ""
         rows.append(f"| [{case_id}](af_case_diag/{case_id}.html) | {label} | "
-                    f"{score.task_score if score else '—'} | {reason} |")
+                    f"{score.task_score if score else '—'} | {repeated}{reason} |")
     (batch / "report.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
     return summary_html, index, browser

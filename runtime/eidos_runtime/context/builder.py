@@ -15,7 +15,7 @@ from collections.abc import Sequence
 import json
 import platform
 import os
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 import time
 
@@ -74,6 +74,21 @@ from eidos_runtime.domain.goal import GoalSample
 from eidos_runtime.persistence.goals import GoalRepository
 
 MAX_CONTEXT_RECOVERY_LEVEL = 8
+
+
+def _scenario_date() -> str | None:
+    """A fixed date for evaluations whose mock services live on one scenario clock.
+
+    Like ``EIDOS_FAKE_MODEL`` it exists for test harnesses; without the variable the
+    model sees the real local date.
+    """
+    value = os.environ.get("EIDOS_FAKE_DATE", "").strip()
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        return None
 
 
 class ContextBuild(BaseModel):
@@ -291,7 +306,7 @@ class ContextBuilder:
                     "platform": platform.system(),
                     "hostShell": "Windows PowerShell" if local_files.WINDOWS else os.environ.get("SHELL", ""),
                     **({"shellSandboxAvailable": False} if local_files.WINDOWS else {}),
-                    "currentDate": local_time.date().isoformat(),
+                    "currentDate": _scenario_date() or local_time.date().isoformat(),
                     "timezone": timezone_name,
                 },
                 ensure_ascii=False,

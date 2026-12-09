@@ -659,6 +659,8 @@ def run_interactive(arguments: argparse.Namespace, *, resume: bool) -> int:
         allow_no_shell=arguments.allow_no_shell,
         resume=getattr(arguments, "session", None) if resume else None,
         resume_last=resume and not getattr(arguments, "session", None),
+        model_config=Path(arguments.model_config).expanduser() if arguments.model_config else None,
+        mcp_config=Path(arguments.mcp_config).expanduser() if arguments.mcp_config else None,
     )
     host = SessionHost(options)
     sys.stderr.write("正在启动 Eidos Runtime…\n")
