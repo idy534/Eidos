@@ -160,7 +160,12 @@ class InputContextApplication:
                 source, label = 'clipboard:image', '粘贴的图片'
         elif kind == 'history':
             try:
-                title, text = self.repository.history_excerpt(source, request.item_ids)
+                if request.item_ids:
+                    title, text = self.repository.history_excerpt(source, request.item_ids)
+                else:
+                    # A whole Session is a pointer the model reads on demand.
+                    title, text = self.repository.history_pointer(source)
+                    status = 'location'
             except ValueError as error:
                 if str(error) == 'history_empty':
                     raise ApplicationError('INVALID_PARAMS', '该会话暂无可引用的对话内容。') from error

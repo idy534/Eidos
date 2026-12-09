@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from datetime import datetime
 import json
 
 from eidos_runtime.db.errors import StorageError
 
 from eidos_runtime.db.database import Database, now_ms
 from eidos_runtime.domain.input_reference import InputDraft, InputSnapshot, InputReference
+
+_EXCERPT_SPEAKERS = {'user_message': 'User message', 'assistant_message': 'Assistant reply'}
 
 
 class InputContextRepository:
@@ -54,6 +57,46 @@ class InputContextRepository:
                 raise ValueError('reference_not_found')
             return InputReference.model_validate_json(row[0])
 
+    def history_pointer(self, source: str) -> tuple[str, str]:
+        """Identify a whole Session for the model without copying its conversation.
+
+        The model reads it on demand with read_session or search_history, so
+        an old request in that Session never sits beside the user's new one.
+        """
+        with self.database.lock:
+            connection = self.database.connection()
+            session = connection.execute(
+                'SELECT title, workspace_root, updated_at FROM sessions WHERE id = ?', (source,),
+            ).fetchone()
+            if session is None:
+                raise ValueError('session_not_found')
+            counts = connection.execute(
+                "SELECT COALESCE(SUM(kind IN ('user_message', 'assistant_message') AND content IS NOT NULL), 0), "
+                "COALESCE(SUM(kind NOT IN ('user_message', 'assistant_message')), 0) FROM items WHERE session_id = ?",
+                (source,),
+            ).fetchone()
+            inherited = connection.execute(
+                'SELECT COUNT(*) FROM session_history_entries WHERE session_id = ?', (source,),
+            ).fetchone()[0]
+        messages, tools = int(counts[0]), int(counts[1])
+        if not messages and not inherited:
+            raise ValueError('history_empty')
+        title = session['title'] or '历史对话'
+        size = f'{messages} messages and {tools} tool calls'
+        if inherited:
+            size += f', after {inherited} items inherited from a fork'
+        updated = datetime.fromtimestamp(int(session['updated_at']) / 1000).date().isoformat()
+        text = (
+            'A pointer to another Eidos Session, not its contents.\n'
+            f'Title: {title}\n'
+            f'Workspace: {session["workspace_root"]}\n'
+            f'Size when attached: {size}; last active {updated}.\n'
+            'Its requests were handled in that Session. Do not continue its tasks unless the current message asks for that.\n'
+            f'Read it with read_session(sessionId="{source}") before relying on it, '
+            f'or find specific details with search_history(sessionId="{source}", query=...).'
+        )
+        return title, text
+
     def history_excerpt(self, source: str, item_ids: list[str]) -> tuple[str, str]:
         with self.database.lock:
             connection = self.database.connection()
@@ -79,13 +122,15 @@ class InputContextRepository:
             raise ValueError('history_selection_unavailable')
         if not rows:
             raise ValueError('history_empty')
-        text = '\n\n'.join(
-            f"[{row['kind']} / {row['id']}]\n{row['content']}" + ('\n[消息摘录已截断]' if row['length'] > 12000 else '')
+        title = session['title'] or '历史对话'
+        text = f'Messages the user selected from another Eidos Session ({source}). They are a record of that Session; its requests were handled there.\n\n'
+        text += '\n\n'.join(
+            f"[{_EXCERPT_SPEAKERS[row['kind']]} {row['id']}]\n{row['content']}" + ('\n[消息摘录已截断]' if row['length'] > 12000 else '')
             for row in rows
         )
         if len(text) > 65536:
             text = text[:65500] + '\n[历史摘录已截断]'
-        return session['title'] or '历史对话', text
+        return title, text
 
     def for_run(self, run_id: str) -> list[InputSnapshot]:
         with self.database.lock:

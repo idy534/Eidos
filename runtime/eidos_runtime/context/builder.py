@@ -31,6 +31,7 @@ from eidos_runtime.domain.tool_content import MAX_CONTEXT_CONTENT_BYTES, ToolCon
 from eidos_runtime.context.facts import ContextFacts
 from eidos_runtime.tools.contracts import SHELL_DISPLAY_INTENT_FIELD
 from eidos_runtime.context.input_references import (
+    historical_session_excerpt_body,
     inline_reference_mention,
     pasted_text_body,
     pasted_text_inline_limit,
@@ -428,6 +429,8 @@ class ContextBuilder:
                             pasted_text_tokens_left -= inline_tokens
                         else:
                             body = pasted_text_body(snapshot.text, item_id=item.item_id, index=reference_index, historical=historical)
+                    elif reference.kind == "history" and reference.status == "content" and item.run_id != run_id:
+                        body = historical_session_excerpt_body(reference.source, item_id=item.item_id, index=reference_index)
                     elif reference.kind == "excerpt" and snapshot.comment:
                         body = f"Selected text:\n{snapshot.text}\n\nUser comment on this selection:\n{snapshot.comment}"
                     else:

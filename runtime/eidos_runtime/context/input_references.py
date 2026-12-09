@@ -58,6 +58,19 @@ def pasted_text_inline_limit(context_window_tokens: int, max_output_tokens: int)
     return min(PASTED_TEXT_INLINE_MAX_TOKENS, usable // 4)
 
 
+def historical_session_excerpt_body(session_id: str, *, item_id: str, index: int) -> str:
+    """Stand-in for messages copied from another Session in an earlier turn.
+
+    They are not repeated: a past request beside the current one can be taken
+    as the task to resume.
+    """
+    return (
+        "Messages from another Eidos Session were attached in an earlier turn; they are not repeated here. "
+        f"Page the saved excerpt with read_tool_output(callId='{item_id}', stream='context', reference={index}), "
+        f"or read that Session with read_session(sessionId=\"{session_id}\")."
+    )
+
+
 def pasted_text_body(text: str, *, item_id: str, index: int, historical: bool) -> str:
     """Bounded stand-in for a pasted text that is not shown in full.
 

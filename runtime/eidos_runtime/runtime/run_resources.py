@@ -51,6 +51,7 @@ from eidos_runtime.persistence.collaboration import CollaborationRepository
 from eidos_runtime.tools.read_tool_output import read_tool_output_entry
 from eidos_runtime.persistence.remote_connections import RemoteConnectionRepository
 from eidos_runtime.tools.remote_shell import RemoteShellAdapter, remote_shell_entry
+from eidos_runtime.tools.read_session import read_session_entry
 from eidos_runtime.tools.search_history import search_history_entry
 from eidos_runtime.tools.declare_outputs import declare_outputs_entry
 from eidos_runtime.tools.todos import todo_entry, todo_tool_enabled
@@ -389,6 +390,9 @@ class RunResources:
                 *self.tool_executor.registry.entries,
                 read_tool_output_entry(self.store, self.run_id, self.shell_process_manager),
                 search_history_entry(self.store.database, self.run_id),
+                # Channel, child and team Runs never read another Session.
+                *((read_session_entry(self.store.database, self.run_id),)
+                  if not self.is_child and not team_member and channel_origin is None else ()),
                 declare_outputs_entry(self.tool_executor.workspace),
                 # Only a top-level execution Run watched in Desktop has a step list; channel
                 # senders never see the tray.

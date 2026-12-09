@@ -380,9 +380,10 @@ class ExecutionRepository(Repository):
         source_session_id: str | None = None,
         reference_index: int | None = None,
     ) -> ToolOutputPage:
-        """Page saved output. ``source_session_id`` reads a message of another
-        Session; the caller has already authorized it. ``reference_index``
-        selects a pasted text attached to a context user message."""
+        """Page saved output. ``source_session_id`` reads a message, or a saved
+        result or arguments, of another Session; the caller has already
+        authorized it. ``reference_index`` selects a pasted text attached to a
+        context user message."""
         if stream not in {"stdout", "stderr", "result", "context", "arguments"}:
             raise ToolOutputReadError("invalid_output_stream")
         if reference_index is not None and (stream != "context" or source_session_id is not None):
@@ -410,7 +411,7 @@ class ExecutionRepository(Repository):
             return _output_page(tool_call_id, stream, content, offset_bytes, max_bytes, from_end,
                 raw_truncated=output.raw_truncated, raw_omitted_bytes=output.raw_omitted_bytes,
                 output_complete=not output.raw_truncated)
-        if source_session_id is not None and stream != "context":
+        if source_session_id is not None and stream not in {"context", "result", "arguments"}:
             raise ToolOutputReadError("tool_output_not_available")
         if stream == "context":
             with self.lock:
@@ -446,7 +447,9 @@ class ExecutionRepository(Repository):
             return _output_page(tool_call_id, stream, content, offset_bytes, max_bytes, from_end,
                                 raw_truncated=None, raw_omitted_bytes=None, output_complete=True)
         if stream in {"result", "arguments"}:
-            content = self._historical_context_result(run_id, tool_call_id, item_id, arguments=stream == "arguments")
+            content = self._historical_context_result(
+                run_id, tool_call_id, item_id, arguments=stream == "arguments", session_id=source_session_id,
+            )
             return _output_page(tool_call_id, stream, content, offset_bytes, max_bytes, from_end,
                                 raw_truncated=None, raw_omitted_bytes=None, output_complete=True)
         with self.lock:
@@ -534,18 +537,24 @@ class ExecutionRepository(Repository):
         except ValueError:
             raise ToolOutputReadError("tool_output_not_available") from None
         # Other kinds keep their own projection rules (an agent definition
-        # body, for example, belongs only to the child Run).
-        if snapshot.reference.kind != "text":
+        # body, for example, belongs only to the child Run). Messages copied
+        # from another Session are paged after their own turn.
+        if snapshot.reference.kind not in {"text", "history"}:
             raise ToolOutputReadError("tool_output_not_available")
         return snapshot.text
 
-    def _historical_context_result(self, run_id: str, call_id: str, item_id: str | None, *, arguments: bool = False) -> str:
-        """The saved result, or with ``arguments`` the saved call arguments."""
+    def _historical_context_result(
+        self, run_id: str, call_id: str, item_id: str | None, *, arguments: bool = False, session_id: str | None = None,
+    ) -> str:
+        """The saved result, or with ``arguments`` the saved call arguments, in
+        the Run's Session or the given ``session_id``."""
         with self.lock:
             connection = self._connection()
             run = connection.execute("SELECT session_id FROM runs WHERE id=?", (run_id,)).fetchone()
             if run is None:
                 raise ToolOutputReadError("tool_output_not_available")
+            if session_id is not None:
+                run = {"session_id": session_id}
             rows = connection.execute("""
                 SELECT t.tool_name, COALESCE(t.result_json,t.model_result_json) AS result_json,
                        t.arguments_json

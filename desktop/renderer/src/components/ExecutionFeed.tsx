@@ -4547,6 +4547,7 @@ function toolSummary(
     memory_edit: args.action === "delete" ? "删除记忆" : "保存记忆",
     read_tool_output: "查看工具输出",
     search_history: query ? `搜索会话历史 "${query}"` : "搜索会话历史",
+    read_session: "读取引用的会话",
     list_files: listPathLabel ? `列出 ${listPathLabel}` : "列出文件",
     read_file_range: readTarget,
     skill_read: skillName ? `${skillName}技能 SKILL.md` : "技能 SKILL.md",
@@ -4595,6 +4596,7 @@ function toolSummary(
     search_history: running
       ? (query ? `正在搜索会话历史 "${query}"` : "正在搜索会话历史")
       : (query ? `已搜索会话历史 "${query}"` : "已搜索会话历史"),
+    read_session: running ? "正在读取引用的会话" : "已读取引用的会话",
     skill_read: running
       ? (skillName ? `正在读取${skillName}技能 SKILL.md` : "正在读取技能 SKILL.md")
       : (skillName ? `已读取${skillName}技能 SKILL.md` : "已读取技能 SKILL.md"),
@@ -4764,7 +4766,7 @@ function toolIcon(name: string, argumentsJson?: string, resultJson?: string): Re
   if (["read_file", "read_file_range"].includes(name)) return <FileReadIcon />;
   if (name === "view_image") return <ImageIcon />;
   if (isMemoryTool(name)) return <MemoryIcon />;
-  if (name === "search_history") return <ChatHistoryIcon />;
+  if (name === "search_history" || name === "read_session") return <ChatHistoryIcon />;
   if (["search_text", "search_text_wait", "tool_search"].includes(name)) return <SearchIcon />;
   if (["write_file", "apply_patch"].includes(name)) return <FileWriteIcon />;
   if (name === "delete_file") return <FileDeleteIcon />;

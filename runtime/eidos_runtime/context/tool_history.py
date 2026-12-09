@@ -25,7 +25,7 @@ BROWSER_PREVIEW_CHARS = 512
 MCP_TOOL_PREFIX = "mcp__"
 _CLEARABLE_RESULT_TOOLS = frozenset({
     *RECOVERABLE_RESULT_TOOLS, "write_stdin", "control_shell", "apply_patch",
-    "web_search", "read_tool_output", "search_history",
+    "web_search", "read_tool_output", "search_history", "read_session",
 })
 _KEPT_RESULT_TOOLS = frozenset({"skill_read", "skill_read_resource", "read_agent_message", "view_image"})
 # Write calls whose old arguments may leave the request once they succeeded.
