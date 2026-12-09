@@ -485,6 +485,7 @@
 .file-find-anchor {
   position: sticky;
   top: .5rem;
+  left: 0;
   height: 0;
   z-index: 45;
   pointer-events: none;

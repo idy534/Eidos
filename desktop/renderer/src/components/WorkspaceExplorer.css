@@ -610,6 +610,7 @@
 .workspace-preview-bar {
   position: sticky;
   top: 0;
+  left: 0;
   z-index: 3;
   display: flex;
   min-height: 2.5rem;
@@ -702,6 +703,7 @@
 .workspace-html-floating-anchor {
   position: sticky;
   top: 0.75rem;
+  left: 0;
   z-index: 4;
   display: flex;
   justify-content: flex-end;
@@ -797,16 +799,20 @@
 
 .workspace-preview-unavailable strong { color: var(--text); font-weight: 600; }
 
-.workspace-preview-notice { margin: 0; padding: 0.45rem 1rem; background: var(--status-warning-bg); color: var(--status-warning); font-size: var(--font-size-caption); }
+.workspace-preview-notice { position: sticky; left: 0; margin: 0; padding: 0.45rem 1rem; background: var(--status-warning-bg); color: var(--status-warning); font-size: var(--font-size-caption); }
 
 .workspace-markdown-preview { max-width: 54rem; padding: 1.5rem 2rem 4rem; }
 
+/* 横向滚动交给 .workspace-preview-pane：滚动条固定在窗格底部，而不是贴在文件内容末尾。
+   pre 随最长行撑宽（至少与窗格等宽，保证更改行的底色铺满）。 */
 .workspace-text-preview,
 .workspace-code-preview pre {
+  width: max-content;
+  min-width: 100%;
   min-height: 100%;
   margin: 0;
   padding: 1rem 1.25rem 4rem;
-  overflow: auto;
+  overflow: visible;
   background: var(--surface-raised) !important;
   color: var(--text);
   font-family: var(--font-code);

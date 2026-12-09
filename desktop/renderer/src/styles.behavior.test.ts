@@ -24,6 +24,14 @@ describe("renderer style ownership", () => {
   });
 });
 
+describe("workspace file preview scrolling", () => {
+  it("pins the horizontal scrollbar to the preview pane instead of the end of the file", () => {
+    expect(styles).toMatch(/\.workspace-preview-pane\s*\{[^}]*overflow:\s*auto;/s);
+    expect(styles).toMatch(/\.workspace-text-preview,\s*\.workspace-code-preview pre\s*\{[^}]*width:\s*max-content;[^}]*min-width:\s*100%;[^}]*overflow:\s*visible;/s);
+    expect(styles).toMatch(/\.workspace-preview-bar\s*\{[^}]*position:\s*sticky;[^}]*left:\s*0;/s);
+  });
+});
+
 describe("focus ring and dark theme", () => {
   it("provides a visible keyboard focus ring and dark theme tokens", () => {
     expect(styles).not.toMatch(/--focus-ring:\s*none;/);
