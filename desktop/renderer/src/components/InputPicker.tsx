@@ -575,7 +575,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                           setCategory("all");
                           onQuery("");
                           setHistory([
-                            { ...candidate, label: "引用最近 20 条消息" },
+                            { ...candidate, label: "引用整个会话" },
                             ...snapshot.items
                               .filter((item) => ["user_message", "assistant_message"].includes(item.kind) && item.content)
                               .map((item) => ({

@@ -10,6 +10,11 @@ The project scope searches the user and assistant messages of the project's
 other Sessions through the same index. It follows the memory reading mode of
 the current scope, and excludes child-agent and channel Sessions. Channel and
 child Runs cannot use it.
+
+A Session the user attached to a message of the current Session is readable
+like the current one, messages and tool calls, whatever its project or the
+memory reading mode: the user chose it explicitly. Channel and child Runs
+still cannot read it.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from __future__ import annotations
 from datetime import datetime
 import json
 import re
+import sqlite3
 from typing import Literal
 
 from eidos_runtime.db.database import Repository
@@ -31,7 +37,7 @@ TOOL_ARGUMENT_SCAN_CHARS = 16 * 1024
 SNIPPET_BEFORE_CHARS = 80
 SNIPPET_AFTER_CHARS = 220
 # Their results repeat other saved history and would answer every query twice.
-_REPEATING_TOOLS = ("search_history", "read_tool_output")
+_REPEATING_TOOLS = ("search_history", "read_tool_output", "read_session")
 _MESSAGE_KINDS = {"user_message": "user", "assistant_message": "assistant"}
 
 
@@ -54,23 +60,28 @@ class HistorySearchRepository(Repository):
         Raises HistoryScopeError when this Run may not look at other Sessions.
         """
         with self.database.transaction() as connection:
-            run = connection.execute("SELECT session_id FROM runs WHERE id=?", (run_id,)).fetchone()
-            if run is None:
-                raise ResourceNotFoundError("run not found")
-            session_id = str(run["session_id"])
-            if connection.execute(
-                "SELECT 1 FROM channel_run_origins WHERE run_id=? UNION ALL "
-                "SELECT 1 FROM sessions WHERE id=? AND internal_kind IS NOT NULL",
-                (run_id, session_id),
-            ).fetchone():
-                raise HistoryScopeError("history_scope_unavailable")
+            session_id = _reading_session(connection, run_id)
             scope = self.database.memory.repository.scopes(connection, session_id, "current")[0]
             if scope.mode == "off":
                 raise HistoryScopeError("history_scope_disabled")
             return session_id, scope.project_id
 
+    def assert_referenced(self, run_id: str, session_id: str) -> None:
+        """Allow reading a Session the user attached to this Session's messages."""
+        with self.lock:
+            connection = self._connection()
+            current = _reading_session(connection, run_id)
+            if session_id != current and not _referenced(connection, current, session_id):
+                raise HistoryScopeError("history_scope_unavailable")
+
     def assert_readable(self, run_id: str, session_id: str) -> None:
-        """Allow reading a message of another Session found by the project scope."""
+        """Allow reading a message of another Session found by the project scope,
+        or of a Session the user attached."""
+        try:
+            self.assert_referenced(run_id, session_id)
+            return
+        except HistoryScopeError:
+            pass
         current, project_id = self.project_scope(run_id)
         if session_id == current:
             return
@@ -89,17 +100,27 @@ class HistorySearchRepository(Repository):
         *,
         limit: int,
         scope: Literal["session", "project"] = "session",
+        session_id: str | None = None,
     ) -> HistorySearchResult:
+        """Search the current Session, the project, or with ``session_id`` a
+        Session the user attached."""
         folded = fold(query)
-        if not folded or limit < 1:
+        if not folded or limit < 1 or (session_id is not None and scope != "session"):
             raise ValueError("invalid history query")
         if scope == "project":
             return self._search_project(run_id, folded, query.lower(), limit=limit)
+        if session_id is not None:
+            self.assert_referenced(run_id, session_id)
         with self.lock:
             run = self._connection().execute("SELECT session_id FROM runs WHERE id=?", (run_id,)).fetchone()
-        if run is None:
-            raise ResourceNotFoundError("run not found")
-        session_id = str(run["session_id"])
+            if run is None:
+                raise ResourceNotFoundError("run not found")
+            other = session_id if session_id is not None and session_id != str(run["session_id"]) else None
+            if other is not None and self._connection().execute(
+                "SELECT 1 FROM sessions WHERE id=?", (other,)
+            ).fetchone() is None:
+                raise ResourceNotFoundError("session not found")
+        session_id = other or str(run["session_id"])
         indexing = SearchRepository(self.database).project_batch(session_id)
         candidate = "d.id IN(SELECT rowid FROM search_fts WHERE search_fts MATCH ?) AND " if len(folded) >= 3 else ""
         fts = ['"' + folded.replace('"', '""') + '"'] if len(folded) >= 3 else []
@@ -133,7 +154,7 @@ class HistorySearchRepository(Repository):
                 WHERE t.status IN ('completed', 'failed', 'canceled')
                   AND i.status IN ('completed', 'failed', 'canceled')
                   AND substr(t.tool_name, 1, 7) <> 'memory_'
-                  AND t.tool_name NOT IN (?, ?)
+                  AND t.tool_name NOT IN (?, ?, ?)
                   AND (instr(lower(substr(COALESCE(t.result_json, t.model_result_json, ''), 1, ?)), ?) > 0
                        OR instr(lower(substr(COALESCE(t.arguments_json, ''), 1, ?)), ?) > 0)
                 ORDER BY i.creation_seq DESC
@@ -154,12 +175,13 @@ class HistorySearchRepository(Repository):
                 continue
             found.append(((0 if row["source_kind"] == "item" else 1, -int(row["position"])), HistoryMatch(
                 item_id=row["item_id"], kind=_MESSAGE_KINDS[kind], snippet=_snippet(row["body"], lowered),
+                session_id=other,
             )))
         for row in tools:
             text = row["body"] if lowered in row["body"].lower() else row["arguments"]
             found.append(((0, -int(row["position"])), HistoryMatch(
                 item_id=row["item_id"], kind="tool", snippet=_snippet(text, lowered),
-                call_id=row["provider_call_id"], tool_name=row["tool_name"],
+                call_id=row["provider_call_id"], tool_name=row["tool_name"], session_id=other,
             )))
         found.sort(key=lambda value: value[0])
         more = len(messages) > limit or len(tools) > limit or len(found) > limit
@@ -206,6 +228,38 @@ class HistorySearchRepository(Repository):
                 date=datetime.fromtimestamp(int(row["stamp"]) / 1000).date().isoformat() if row["stamp"] else None,
             ))
         return HistorySearchResult(matches=tuple(matches), complete=not (len(rows) > limit or indexing))
+
+
+def _reading_session(connection: sqlite3.Connection, run_id: str) -> str:
+    """The Session of a Run that may read other Sessions.
+
+    Channel Runs and internal (child or team) Sessions never may.
+    """
+    run = connection.execute("SELECT session_id FROM runs WHERE id=?", (run_id,)).fetchone()
+    if run is None:
+        raise ResourceNotFoundError("run not found")
+    session_id = str(run["session_id"])
+    if connection.execute(
+        "SELECT 1 FROM channel_run_origins WHERE run_id=? UNION ALL "
+        "SELECT 1 FROM sessions WHERE id=? AND internal_kind IS NOT NULL",
+        (run_id, session_id),
+    ).fetchone():
+        raise HistoryScopeError("history_scope_unavailable")
+    return session_id
+
+
+def _referenced(connection: sqlite3.Connection, session_id: str, source: str) -> bool:
+    """Whether a user message of the Session, its own or inherited from a fork,
+    attached ``source``."""
+    return connection.execute(
+        "SELECT 1 FROM items i, json_each(i.input_references_json) r "
+        "WHERE i.session_id=:session AND i.kind='user_message' "
+        "AND json_extract(r.value, '$.kind')='history' AND json_extract(r.value, '$.source')=:source "
+        "UNION ALL SELECT 1 FROM session_history_resources h JOIN input_references r ON r.id=h.input_reference_id "
+        "WHERE h.session_id=:session AND json_extract(r.reference_json, '$.kind')='history' "
+        "AND json_extract(r.reference_json, '$.source')=:source LIMIT 1",
+        {"session": session_id, "source": source},
+    ).fetchone() is not None
 
 
 def _snippet(text: str, query: str) -> str:

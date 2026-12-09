@@ -886,6 +886,20 @@ class SessionHistoryRepository(Repository):
                         break
             return tuple(reversed(selected))
 
+    def run_records(self, session_id: str, run_ids: list[str]) -> tuple[HistoryRecord, ...]:
+        """Inherited records of the given Runs, in history order."""
+        if not run_ids:
+            return ()
+        with self.lock:
+            return tuple(
+                self._record(row)
+                for row in self._connection().execute(
+                    "SELECT * FROM session_history_entries WHERE session_id=? AND run_id IN ("
+                    + ",".join("?" for _ in run_ids) + ") ORDER BY sequence",
+                    (session_id, *run_ids),
+                )
+            )
+
     def verification_records(
         self, session_id: str, item_ids: set[str]
     ) -> tuple[HistoryRecord, ...]:
