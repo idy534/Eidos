@@ -238,10 +238,13 @@ def base_permission_profile_for_workspace(
     workspace_root: Path,
     data_directory: Path | None,
 ) -> BasePermissionProfile:
-    from eidos_runtime.resource_paths import managed_resource_directory
+    from eidos_runtime.resource_paths import managed_resource_directory, read_only_profile_directory
+    # A CLI session keeps its state apart from the profile it borrows; both stay
+    # private to the Agent (models.json, Desktop state and other CLI sessions).
+    profile = read_only_profile_directory(data_directory) if data_directory is not None else None
     base = BasePermissionProfile.for_workspace(
         workspace_root=workspace_root,
-        protected_paths=(data_directory,) if data_directory is not None else (),
+        protected_paths=tuple(path for path in (data_directory, profile) if path is not None),
         protected_write_paths=(
             Path(__file__).resolve().parents[1],
             Path(sys.prefix).resolve(),

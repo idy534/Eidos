@@ -18,6 +18,7 @@ from pydantic import Field, field_validator, model_validator
 
 from eidos_runtime.model.client import ModelProfileSnapshot
 from eidos_runtime.models import EidosFrozenStrictModel
+from eidos_runtime.resource_paths import read_only_profile_directory
 
 
 CONFIG_NAME = "models.json"
@@ -1035,6 +1036,10 @@ class ModelConfigError(RuntimeError):
     pass
 
 
+class ModelProfileReadOnlyError(ModelConfigError):
+    """The models come from another Runtime's profile and cannot be changed here."""
+
+
 class ModelReasoningSelectionError(ValueError):
     pass
 
@@ -1044,6 +1049,11 @@ class ModelConfigStore:
         self.data_directory = data_directory
         self._mutation_lock = threading.RLock()
         self.path: Path | None = None
+        # True when models come from a read-only profile (EIDOS_PROFILE_DIR).
+        self.read_only = False
+        # Configurations registered with persist=False. They live only in this
+        # process, so a key passed by the CLI never reaches models.json.
+        self._ephemeral: dict[str, ModelConfig] = {}
 
     def initialize(self) -> None:
         configured_directory = os.environ.get("EIDOS_DATA_DIR")
@@ -1054,11 +1064,25 @@ class ModelConfigStore:
             directory = Path.home() / ".eidos"
         directory = directory.resolve()
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        profile = read_only_profile_directory(directory)
+        if profile is not None:
+            self.read_only = True
+            self.path = profile / CONFIG_NAME
+            if self.path.exists():
+                self._validate_file(self.path)
+                self.list()
+            return
         self.path = directory / CONFIG_NAME
         if self.path.exists():
             self._validate_file(self.path)
             self._migrate_legacy_configs()
             self.list()
+
+    def bind(self, data_directory: Path) -> None:
+        """Point at the models of ``data_directory`` without creating or migrating files."""
+        profile = read_only_profile_directory(data_directory)
+        self.read_only = profile is not None
+        self.path = (profile or data_directory) / CONFIG_NAME
 
     def _migrate_legacy_configs(self) -> None:
         assert self.path is not None
@@ -1087,6 +1111,15 @@ class ModelConfigStore:
             self._write(migrated)
 
     def list(self) -> list[ModelConfig]:
+        persisted = self._persisted()
+        if not self._ephemeral:
+            return persisted
+        return [
+            *(value for value in persisted if value.id not in self._ephemeral),
+            *self._ephemeral.values(),
+        ]
+
+    def _persisted(self) -> list[ModelConfig]:
         path = self._path()
         if not path.exists():
             return []
@@ -1112,9 +1145,13 @@ class ModelConfigStore:
         custom: CustomModelSettings | None = None,
         qoder: QoderModelSettings | None = None,
         qoder_name: str | None = None,
+        persist: bool = True,
     ) -> ModelConfig:
+        if not persist:
+            return self._create_ephemeral(provider_id=provider_id, model_id=model_id, api_key=api_key, custom=custom)
         with self._mutation_lock:
-            values = self.list()
+            self._require_writable()
+            values = self._persisted()
             if provider_id == "qoder":
                 created = self._qoder_config(f"qoder-{uuid.uuid4()}", model_id, api_key, custom, qoder, qoder_name)
                 self._write([*values, created])
@@ -1151,7 +1188,8 @@ class ModelConfigStore:
         qoder_name: str | None = None,
     ) -> ModelConfig:
         with self._mutation_lock:
-            values = self.list()
+            self._require_writable()
+            values = self._persisted()
             existing_id = MODEL_CATALOG.canonical_id(existing_id)
             model_id = model_id if provider_id == "custom" else MODEL_CATALOG.canonical_id(model_id)
             index = next(
@@ -1197,7 +1235,8 @@ class ModelConfigStore:
 
     def delete(self, model_id: str) -> ModelConfig:
         with self._mutation_lock:
-            values = self.list()
+            self._require_writable()
+            values = self._persisted()
             model_id = MODEL_CATALOG.canonical_id(model_id)
             deleted = next((value for value in values if value.id == model_id), None)
             if deleted is None:
@@ -1207,8 +1246,10 @@ class ModelConfigStore:
 
     def refresh_qoder_names(self, names: Mapping[str, str]) -> None:
         """Persist catalog labels without changing model IDs or capabilities."""
+        if self.read_only:
+            return
         with self._mutation_lock:
-            values = self.list()
+            values = self._persisted()
             changed = False
             for index, config in enumerate(values):
                 if config.qoder is None:
@@ -1222,6 +1263,30 @@ class ModelConfigStore:
 
     def public_list(self) -> list[ModelPublicConfig]:
         return [public_model_config(value) for value in self.list()]
+
+    def _create_ephemeral(
+        self, *, provider_id: str, model_id: str, api_key: str, custom: CustomModelSettings | None,
+    ) -> ModelConfig:
+        if provider_id == "qoder":
+            raise ModelConfigError("Qoder 模型不能只保存在内存中。")
+        if provider_id == "custom":
+            if custom is None:
+                raise ModelConfigError("自定义模型配置必填。")
+            created = self._custom_config(f"custom-{uuid.uuid4()}", model_id, api_key, custom)
+        else:
+            if custom is not None:
+                raise ModelConfigError("内置提供商不能使用自定义连接配置。")
+            try:
+                created = MODEL_CATALOG.materialize(provider_id, MODEL_CATALOG.canonical_id(model_id), api_key)
+            except ValueError as error:
+                raise ModelConfigError("API key is invalid") from error
+        with self._mutation_lock:
+            self._ephemeral[created.id] = created
+        return created
+
+    def _require_writable(self) -> None:
+        if self.read_only:
+            raise ModelProfileReadOnlyError("model profile is read-only")
 
     @staticmethod
     def _qoder_config(config_id: str, model_id: str, api_key: str, custom: CustomModelSettings | None,
@@ -1249,6 +1314,7 @@ class ModelConfigStore:
             raise ModelConfigError("自定义模型配置无效。") from None
 
     def _write(self, values: list[ModelConfig]) -> None:
+        self._require_writable()
         path = self._path()
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=".models-",

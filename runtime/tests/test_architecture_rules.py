@@ -200,6 +200,36 @@ def test_no_framework_takes_over_the_runtime_core() -> None:
     )
 
 
+def test_cli_is_a_protocol_client() -> None:
+    """eidos_cli reaches the Runtime over stdio only; neither package imports the other."""
+    def absolute_imports(tree: ast.Module) -> list[tuple[int, str]]:
+        found = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                found.extend((node.lineno, alias.name) for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+                found.append((node.lineno, node.module))
+        return found
+
+    violations = []
+    for path in sorted((REPO / "runtime" / "eidos_cli").rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        violations.extend(
+            f"eidos_cli/{path.name}:{line}: {name}"
+            for line, name in absolute_imports(tree)
+            if name.split(".")[0] == "eidos_runtime"
+        )
+    for relative, tree in _sources().items():
+        violations.extend(
+            f"{relative}:{line}: {name}"
+            for line, name in absolute_imports(tree)
+            if name.split(".")[0] == "eidos_cli"
+        )
+    assert not violations, (
+        "The CLI is a JSON-RPC client of the Runtime, like Desktop. Speak the protocol "
+        "instead of importing across the boundary:\n" + "\n".join(violations)
+    )
+
 def test_python_dependencies_come_from_pyproject_and_uv_lock() -> None:
     stray = sorted(
         path.relative_to(REPO).as_posix()

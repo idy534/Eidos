@@ -14,6 +14,7 @@ from eidos_runtime.model.config import (
     ModelConfig,
     ModelConfigError,
     ModelConfigStore,
+    ModelProfileReadOnlyError,
     model_presets,
     public_model_config,
     normalize_model_base_url,
@@ -54,6 +55,7 @@ class ModelApplication:
         self, *, provider: str, model_id: str, api_key: str,
         custom: CustomModelSettings | None = None,
         qoder: QoderModelSettings | None = None,
+        persist: bool = True,
     ) -> dict[str, object]:
         return self._public(
             self._call(
@@ -64,6 +66,7 @@ class ModelApplication:
                     custom=custom,
                     qoder=qoder,
                     qoder_name=self._qoder_name(model_id) if provider == "qoder" else None,
+                    persist=persist,
                 )
             )
         )
@@ -104,6 +107,8 @@ class ModelApplication:
     def _call(operation: Callable[[], ModelConfig]) -> ModelConfig:
         try:
             return operation()
+        except ModelProfileReadOnlyError as error:
+            raise ApplicationError("PROFILE_READ_ONLY", str(error)) from error
         except ModelConfigError as error:
             if "not found" in str(error):
                 raise ApplicationError("RESOURCE_NOT_FOUND", str(error)) from error
