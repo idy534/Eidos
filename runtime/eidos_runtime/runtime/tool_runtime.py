@@ -503,7 +503,8 @@ class FileChangeToolHandler:
         task_grant = (
             external and permissions is not None and not executor.dangerous_write and not unsandboxed
             and all(Path(path).is_file() for path in executor._external_writers)
-            and self.dependencies.store.read_run(run_id).get("approvalMode") == "manual"
+            # Run snapshots omit approvalMode when it is the default manual mode.
+            and self.dependencies.store.read_run(run_id).get("approvalMode", "manual") == "manual"
         )
         if task_grant:
             request["grantScope"] = "run"
@@ -1806,7 +1807,8 @@ class ExternalToolHandler:
         tool_grant_scope = (
             browser is None and runtime.spec.approval_required
             and getattr(implementation, "destructive", True) is False
-            and self.dependencies.store.read_run(run_id).get("approvalMode") == "manual"
+            # Run snapshots omit approvalMode when it is the default manual mode.
+            and self.dependencies.store.read_run(run_id).get("approvalMode", "manual") == "manual"
         )
         content_hash = runtime.provenance.content_hash
         if tool_grant_scope and pending is None and self.dependencies.store.run_tool_granted(
