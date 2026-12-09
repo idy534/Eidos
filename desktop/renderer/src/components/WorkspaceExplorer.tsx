@@ -5,7 +5,7 @@ import { ArtifactProvider } from "./ArtifactContext.js";
 import { FileFind } from "./FileFind.js";
 import { useInputContext } from "./InputContext.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, UIEvent } from "react";
 import { Tree, type NodeRendererProps, type TreeApi } from "react-arborist";
 
 import type {
@@ -1246,7 +1246,7 @@ function WorkspaceExplorerContent({
           onKeyDown={handleSplitterKeyDown}
         />
       )}
-      <div className="workspace-preview-pane" aria-live="polite">
+      <div className="workspace-preview-pane" aria-live="polite" onScroll={markHorizontalScroll}>
         {!externalTabs && openPreviewPaths.length > 0 && (
           <div className="workspace-preview-bar">
             <div className="workspace-preview-tabs" role="tablist" aria-label="打开的文件">
@@ -1502,6 +1502,11 @@ function WorkspaceTreeRow({
 
 export { WorkspaceFileIcon } from "./WorkspaceFileIcon.js";
 
+/** 横向滚动后给窗格打标记，行号列据此显示右缘分隔；直接切 class，避免每次滚动都触发渲染 */
+function markHorizontalScroll(event: UIEvent<HTMLDivElement>): void {
+  event.currentTarget.classList.toggle("is-scrolled-x", event.currentTarget.scrollLeft > 0);
+}
+
 function selectPreviewPosition(container: HTMLElement, position: WorkspaceFilePosition, markdown: boolean): void {
   const line = position.line;
   if (line === undefined) return;
@@ -1638,8 +1643,12 @@ function WorkspacePreview({
     <article className="workspace-preview" ref={previewRef} tabIndex={-1} onPointerDown={(event) => { if (!(event.target as Element).closest("button,input,select,textarea,a")) event.currentTarget.focus({ preventScroll: true }); }}>
       {["text", "code", "markdown", "html"].includes(preview.kind) && <FileFind key={preview.path} root={previewRef} revision={`${preview.version}:${codeRevision}:${findPreview?.content?.length ?? 0}:${showInlineDiff ? "diff" : "raw"}`} truncated={visiblePreview.truncated} onOpen={requestFileFind} notice={findNotice} />}
       {visiblePreview.truncated && <p className="workspace-preview-notice">预览已截断</p>}
-      {loadingDiff && <p className="workspace-preview-notice" role="status">正在加载更改…</p>}
-      {navigationNotice && <p className="workspace-preview-notice" role="status">{navigationNotice}</p>}
+      {(loadingDiff || navigationNotice) && (
+        <div className="workspace-preview-toast-anchor">
+          {loadingDiff && <p className="workspace-preview-notice" role="status">正在加载更改…</p>}
+          {navigationNotice && <p className="workspace-preview-notice" role="status">{navigationNotice}</p>}
+        </div>
+      )}
       {(error || loadError) && <p role="alert">{error || loadError}</p>}
       {preview.kind === "html" && (
         <div className="workspace-html-floating-anchor">

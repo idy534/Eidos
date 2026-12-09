@@ -30,6 +30,18 @@ describe("workspace file preview scrolling", () => {
     expect(styles).toMatch(/\.workspace-text-preview,\s*\.workspace-code-preview pre\s*\{[^}]*width:\s*max-content;[^}]*min-width:\s*100%;[^}]*overflow:\s*visible;/s);
     expect(styles).toMatch(/\.workspace-preview-bar\s*\{[^}]*position:\s*sticky;[^}]*left:\s*0;/s);
   });
+
+  it("keeps line numbers pinned while scrolling sideways, with an opaque gutter that carries the row tint", () => {
+    expect(styles).toMatch(/\.workspace-code-preview \.line::before\s*\{[^}]*position:\s*sticky;[^}]*left:\s*0;[^}]*box-sizing:\s*border-box;[^}]*background:\s*var\(--preview-gutter-bg\);/s);
+    expect(styles).toMatch(/\.preview-line-number,\s*\.preview-line-sign\s*\{[^}]*position:\s*sticky;[^}]*background:\s*linear-gradient\(var\(--preview-row-tint\)/s);
+    // 行号列占用左内边距，钉住前后代码相对位置不变
+    expect(styles).toMatch(/\.workspace-text-preview,\s*\.workspace-code-preview pre\s*\{[^}]*padding:\s*1rem 1\.25rem 4rem 0;/s);
+  });
+
+  it("floats transient preview notices so loading changes never push the code down", () => {
+    expect(styles).toMatch(/\.workspace-preview-toast-anchor\s*\{[^}]*position:\s*sticky;[^}]*height:\s*0;/s);
+    expect(styles).toMatch(/\.workspace-preview-toast-anchor \.workspace-preview-notice\s*\{[^}]*position:\s*static;/s);
+  });
 });
 
 describe("focus ring and dark theme", () => {
@@ -403,7 +415,8 @@ describe("windows platform styles", () => {
     expect(styles).toContain("--tab-seg-active-bg:");
     expect(styles).toContain("--tab-tree-selected-bg:");
     expect(styles).toMatch(/\.workspace-preview-pane\s*\{[^}]*scrollbar-gutter:\s*stable;/s);
-    expect(styles).toMatch(/\.preview-line-sign\s*\{[^}]*width:\s*16px;/s);
+    // 符号槽固定 22px（6px 间距 + 16px 符号），与 Shiki 行号列右侧的 22px 一致
+    expect(styles).toMatch(/\.preview-line-sign\s*\{[^}]*width:\s*22px;[^}]*padding-left:\s*6px;/s);
     expect(styles).not.toMatch(/\.workspace-tree-row\.is-selected::before/);
     expect(dockStyles).not.toMatch(/\.workspace-dock__tab:has\(\[aria-selected="true"\]\)::after/);
     expect(styles).toMatch(/\.session-menu-popover,\s*\.task-context-menu,\s*\.dropdown-menu\s*\{[^}]*-webkit-app-region:\s*no-drag !important;/s);

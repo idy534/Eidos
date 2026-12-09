@@ -801,17 +801,40 @@
 
 .workspace-preview-notice { position: sticky; left: 0; margin: 0; padding: 0.45rem 1rem; background: var(--status-warning-bg); color: var(--status-warning); font-size: var(--font-size-caption); }
 
+/* 瞬时提示（加载更改、跳转失败）悬浮在预览上方，不进入文档流，出现/消失不推动代码 */
+.workspace-preview-toast-anchor {
+  position: sticky;
+  top: 0.75rem;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.workspace-preview-toast-anchor .workspace-preview-notice {
+  position: static;
+  border-radius: var(--radius-pill);
+  padding: 0.3rem 0.75rem;
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
 .workspace-markdown-preview { max-width: 54rem; padding: 1.5rem 2rem 4rem; }
 
 /* 横向滚动交给 .workspace-preview-pane：滚动条固定在窗格底部，而不是贴在文件内容末尾。
    pre 随最长行撑宽（至少与窗格等宽，保证更改行的底色铺满）。 */
 .workspace-text-preview,
 .workspace-code-preview pre {
+  --preview-gutter-bg: var(--surface-raised);
   width: max-content;
   min-width: 100%;
   min-height: 100%;
   margin: 0;
-  padding: 1rem 1.25rem 4rem;
+  padding: 1rem 1.25rem 4rem 0;
   overflow: visible;
   background: var(--surface-raised) !important;
   color: var(--text);
@@ -832,54 +855,79 @@
   counter-increment: workspace-preview-line;
 }
 
+/* 行号列横向滚动时钉在窗格左侧：自带不透明背景盖住滚过的代码；
+   左内边距并入行号列，钉住前后代码与行号的相对位置不变 */
 .workspace-code-preview .line::before {
   content: counter(workspace-preview-line);
+  position: sticky;
+  left: 0;
+  z-index: 1;
   display: inline-block;
-  width: 4ch;
-  margin-right: 22px;
+  box-sizing: border-box; /* 全局 * 选择器不含伪元素 */
+  width: calc(1.25rem + 4ch + 22px);
+  padding: 0 22px 0 1.25rem;
   text-align: right;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   user-select: none;
+  background: var(--preview-gutter-bg);
+}
+
+/* 已横向滚动时，行号列右缘显示分隔与淡阴影，提示代码正从它下面滑过 */
+.workspace-preview-pane.is-scrolled-x .workspace-code-preview .line::before,
+.workspace-preview-pane.is-scrolled-x .preview-line-sign {
+  box-shadow: 1px 0 0 var(--line), 8px 0 10px -8px rgb(var(--ink-rgb) / 0.22);
 }
 
 /* 纯文本与内联更改预览：固定 16px 符号槽确保切换显示/隐藏更改时代码正文零偏移 */
 
 .preview-line {
+  --preview-row-tint: transparent;
   display: flex;
-  border-radius: 3px;
-  padding: 0 6px;
-  margin: 0 -6px;
+  padding-right: 6px;
+  margin-right: -6px;
 }
 
 .preview-line--add {
-  background: rgba(46, 98, 76, 0.085);
+  --preview-row-tint: rgba(46, 98, 76, 0.085);
+  background: var(--preview-row-tint);
 }
 
 .preview-line--del {
-  background: rgba(158, 53, 43, 0.08);
-  opacity: 0.88;
+  --preview-row-tint: rgba(158, 53, 43, 0.08);
+  background: var(--preview-row-tint);
+}
+
+/* 行号 + 符号槽是 sticky 的：先垫不透明底，再叠整行底色，钉住后色块仍连成一条 */
+.preview-line-number,
+.preview-line-sign {
+  position: sticky;
+  z-index: 1;
+  flex: none;
+  user-select: none;
+  background: linear-gradient(var(--preview-row-tint), var(--preview-row-tint)), var(--preview-gutter-bg);
 }
 
 .preview-line-number {
-  display: inline-block;
-  width: 4ch;
-  margin-right: 6px;
-  flex: none;
+  left: 0;
+  width: calc(1.25rem + 4ch);
+  padding-left: 1.25rem;
   text-align: right;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  user-select: none;
 }
 
 .preview-line-sign {
-  display: inline-block;
-  width: 16px;
-  flex: none;
+  left: calc(1.25rem + 4ch);
+  width: 22px;
+  padding-left: 6px;
   text-align: center;
   font-weight: 600;
-  user-select: none;
   color: var(--muted);
+}
+
+.preview-line--del .preview-line-code {
+  opacity: 0.88;
 }
 
 .preview-line--add .preview-line-sign {
