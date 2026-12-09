@@ -11,6 +11,10 @@
 - [Agent Team 调研与设计](agent-team-research-and-design.md)：业界团队模式调研、与现有子 Agent 的差距、Session 级团队协作层方案与分期；P0 至 P2 已实施，P3 常驻团队仍在路线图中。
 - [Agent Team P0 与 P1 详细设计](agent-team-p0-p1-design.md)：子 Agent Worktree、交付与整合、Team MVP 的数据模型、看板与私聊、唤醒调度、工具、协议、界面与验收；已实施，实施差异见第 8、9 节。
 
+## 外部 Harness
+
+- [外部 Harness 接入调研与设计](external-harness-research-and-design.md)：介绍 Codex、Claude Code 和 ACP 系厂商 CLI 的程序化接口与 T3Code 等参照，并给出 Eidos 的推荐方案（委派子 Agent、会话引擎、通用 ACP 引擎）、与核心语义的边界和 L0–L4 分级。Eidos 自身的 CLI 模式后置，作为 E1–E3。当前为设计方案。
+
 ## 记忆
 
 - [记忆系统优化详细设计](memory-optimization-design.md)：索引容量、同项目会话检索、整理与遗忘、局部写入、规则文件预算、来源分类与评测；当前为设计方案。
