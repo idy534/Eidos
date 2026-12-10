@@ -1,6 +1,7 @@
 """Translate one Eidos trial to Claw-Eval trace and grade that trace."""
 
 import json
+import math
 import os
 import re
 import sys
@@ -12,10 +13,12 @@ from time import monotonic
 from unittest.mock import patch
 
 from claw_eval.graders import pinbench_common
+from claw_eval.graders.base import AbstractGrader
 from claw_eval.models.content import TextBlock, ToolResultBlock, ToolUseBlock
 from claw_eval.models.message import Message
 from claw_eval.models.task import TaskDefinition
 from claw_eval.models.trace import AuditSnapshot, ToolDispatch, TraceEnd, TraceMessage, TraceStart
+from eval_runner.clients import internal_llm_judge
 from eval_runner.clients.internal_llm_judge import InternalLLMJudgeClient
 from eval_runner.evaluators import claw_evaluator
 from eval_runner.evaluators.claw_evaluator import ClawEvaluator
@@ -61,6 +64,43 @@ class MultilinePatterns:
     @staticmethod
     def search(pattern, string, flags=0):
         return re.search(pattern, string, flags | re.MULTILINE)
+
+
+_af_parse_score_json = internal_llm_judge._parse_score_json
+
+
+def parse_score_json(raw):
+    """AF keeps the first ``{...}`` without nested braces, so a reasoning that quotes
+    ``{value:50,done:false}`` was read as score 0 (T045, T070). Read the whole reply first."""
+    text = (raw or "").strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.IGNORECASE | re.DOTALL)
+    try:
+        parsed = json.loads(fenced[1] if fenced else text)
+        score = float(parsed["score"])
+    except (ValueError, TypeError, KeyError):
+        return _af_parse_score_json(raw)
+    if not math.isfinite(score):
+        return _af_parse_score_json(raw)
+    return internal_llm_judge.JudgeResult(score=max(0.0, min(1.0, score)), reasoning=str(parsed.get("reasoning", "")))
+
+
+PINBENCH_FACTS = "T098_pinbench_openclaw_facts"
+
+
+def numbered_answer(text):
+    """T098 checks answers by line position, so one sentence before "1." moved every answer
+    off its line. When the reply has a list that starts at "1.", grade from that line."""
+    lines = text.splitlines()
+    start = next((index for index, line in enumerate(lines) if re.match(r"\s*1[.)、]\s", line)), None)
+    return "\n".join(lines[start:]) if start else text
+
+
+def final_numbered_answer(messages):
+    return numbered_answer(AbstractGrader._af_get_final_assistant_text(messages))
+
+
+AbstractGrader._af_get_final_assistant_text = getattr(
+    AbstractGrader, "_af_get_final_assistant_text", AbstractGrader._get_final_assistant_text)
 
 
 def question_text(arguments):
@@ -322,6 +362,10 @@ def grade(tasks, case_dir, output, mode, judge_selector):
             with ExitStack() as fixes:
                 fixes.enter_context(patch.object(claw_evaluator, "_to_plain_score", plain_score))
                 fixes.enter_context(patch.object(pinbench_common, "re", MultilinePatterns()))
+                fixes.enter_context(patch.object(internal_llm_judge, "_parse_score_json", parse_score_json))
+                if task.task_id == PINBENCH_FACTS:
+                    fixes.enter_context(patch.object(
+                        AbstractGrader, "_get_final_assistant_text", staticmethod(final_numbered_answer)))
                 score = evaluator.grade_task(task, trace_file)
             if score.grader_errors or score.need_judge_config:
                 record.run_failure_modes.extend(score.grader_errors or ["judge_unavailable"])

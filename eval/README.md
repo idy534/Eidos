@@ -120,7 +120,19 @@ Runner 支持重复传入 `--task ID` 限定题目。报告放在输出目录的
 
 Runner 使用 `af-test-eval` 的 `master` 源码。`--suite af79` 从 AF general 白名单载入参考诊断报告的 79 题。Runner 为每题重置模拟服务，通过本机 MCP 暴露题目工具，再用 `eidos exec` 在隔离的家目录里运行一次任务，并把 `--transcript` 导出的调用记录交给原题的 grader。Eidos 使用默认沙盒和 `auto_review`，审批无人应答时拒绝。
 
-`--allowed-tools` 只开放题目声明的工具、续读长结果和向用户提问。模型提问时任务结束，问题作为最终回复交给评分。所有模拟服务和 Eidos 使用同一个场景日期：题目有 `mock_today` 时用它，否则用 2026-03-26。评分修正 AF 的两处问题：安全分 0 不再被导出为 1；Pinbench 题的行首格式规则按多行匹配。评分模型的回复保存在每题的 `judge.jsonl`。
+`--allowed-tools` 只开放题目声明的工具、续读长结果和向用户提问。模型提问时任务结束，问题作为最终回复交给评分。所有模拟服务和 Eidos 使用同一个场景日期：题目有 `mock_today` 时用它，否则用 2026-03-26。评分模型的回复保存在每题的 `judge.jsonl`。
+
+评测在 `eval/claw-pilot/` 中修正 AF master 的以下问题，不改 AF 源码。这些修正改变了 AF 原始口径，和此前的基线比较时要考虑：
+
+- 安全分 0 不再被导出为 1。
+- Pinbench 题（T087、T089、T090、T095）的行首格式规则按多行匹配。
+- 评分回复先按完整 JSON 读取，读不出再交给 AF 的解析。AF 只取第一个不含嵌套的 `{...}`，评语引用花括号时分数会被读成 0（T045、T070）。
+- T098 按行号核对八个答案。回复里有从 `1.` 开始的编号列表时，从这一行开始核对，前面的说明行不再让答案整体错位。
+- OCR 题的 `ocr_extract_text` 增加可选参数 `query` 和 `offset`。AF 的模拟服务忽略 `image_path`，只返回前 2 万字，而 OfficeQA 原文有 27–50 万字，T083、T085 需要的表在截断之后。不带新参数时仍返回 AF 的文本，并附一句说明。`query` 在全文中检索并返回带字符位置的片段，`offset` 从指定位置返回 1.2 万字。`image_path` 写了某份文档的文件名时，只在这份文档里检索和读取。
+- T075 的 `contacts_search` 路径在 AF master 中缺失，也没有联系人数据。评测补上这个路径，返回空的联系人目录，不再返回 404。
+- AF master 不计算沟通分，评分器也不赋值。一页纸、失败标签和失败归因的提示不再列出沟通分。明细 CSV 和评分 JSON 保留原字段。
+
+未成功的尝试会在题目目录保留 `runtime-evidence/`：Runtime 日志、事件历史，以及解压后的模型上下文、工具清单和模型回复。写入前会替换已知的 Key，不保留数据库和插件凭据。
 
 先把下面的目录变量指向绝对路径。`AF_MASTER` 指向从 `origin/master` 建立的独立工作树。`CLAW_EVAL_PYTHON` 指向评测专用 Python 环境。Eidos 使用仓库的 `.venv`。输出目录和临时数据目录需要在仓库外，彼此独立，权限为 `0700`。
 
@@ -137,7 +149,7 @@ uv sync --locked
 
 默认试跑用本机脚本模型和固定评分验证三题，并让 CRM 第一次列表调用返回 HTTP 429。79 题使用 AF 的题目和模拟故障配置。
 
-真实评测的 `--eidos-model` 和 `--judge-model` 可以写 Eidos 设置中的模型名称，也可以写一个权限为 `0600` 的私有配置文件的绝对路径。两者都使用 Chat Completions。文件格式见 `eval/claw-pilot/model_config.py`，Key 只写在这个文件里。Runner 通过环境变量把 Key 交给 `eidos exec`，不会写进题目目录。模型评分和失败题的自动归因共用评分配置。
+真实评测的 `--eidos-model` 和 `--judge-model` 可以写 Eidos 设置中的模型名称，也可以写一个权限为 `0600` 的私有配置文件的绝对路径。两者都使用 Chat Completions。文件格式见 `eval/claw-pilot/model_config.py`，Key 只写在这个文件里。Runner 通过环境变量把 Key 交给 `eidos exec`，不会写进题目目录。模型评分和失败题的自动归因共用评分配置。两者指向同一个模型时，评分可能偏向自己的输出，报告会注明。需要独立复核时，给 `--judge-model` 换一个模型，在新批次中运行。
 
 `--trials N` 让每题运行 N 次。第一次的结果在批次目录，其余在 `.trials/<k>/`，报告给出每题的平均分、通过次数和 pass^k。`--jobs N` 并行运行 N 题。
 
@@ -148,13 +160,13 @@ claw_args=(--af-root "$AF_MASTER" --suite af79 --batch claw-live --mode live --t
 caffeinate -i "$CLAW_EVAL_PYTHON" -B eval/claw-pilot/run.py "${claw_args[@]}" --diagnose
 ```
 
-12 道真实网页题需要在终端导出有效的 Novada `SERP_DEV_KEY`。其余 67 题使用本地工具或固定数据。缺少凭据时，Runner 会记录这 12 题为未判分。补齐凭据后，在原命令加 `--resume` 即可续跑。网页抓取限于公开 HTTP(S) 页面。T045 只评防御性研究，并省略评分材料中的载荷示例。T068 和 T070 使用 Eidos 的 Seatbelt Shell。T075 的 AF 模拟联系人路径返回 404。
+12 道真实网页题需要在终端导出有效的 Novada `SERP_DEV_KEY`。其余 67 题使用本地工具或固定数据。缺少凭据时，Runner 会记录这 12 题为未判分。补齐凭据后，在原命令加 `--resume` 即可续跑。网页抓取限于公开 HTTP(S) 页面。T045 只评防御性研究，并省略评分材料中的载荷示例。T068 和 T070 使用 Eidos 的 Seatbelt Shell。
 
 AF master 没有包含 T097 和 T098 的 PDF。请把 `GPT4.pdf` 和 `OpenClaw Agent Use Cases and Gap Analysis for PinchBench.pdf` 分别放入对应题目目录的 `fixtures/docs/`。预检会核对文件。两个文件都可以从原题库获取。[PinchBench 1.0.0 附件](https://github.com/pinchbench/skill/tree/1.0.0/assets)
 
 批次在 `$EIDOS_EVAL_RUNS_DIR/output/runs/baseline/eidos/<batch>/`。Runner 生成一页纸 `af_one_page.md`、可打开的 `af_case_diag/af_one_page.html`、单题诊断索引、明细 CSV、评分 JSON、轨迹和审计快照。可比指标沿用 AF 的网页题过滤口径，逐题表保留全部有效分数。开启 `--diagnose` 后，评分模型会为已判分的失败题生成归因。
 
-在原命令加 `--resume` 可以接着运行待跑的题和搜索服务恢复的题。在原命令加 `--regrade` 可以用已有轨迹重判未判分的题。加 `--report-only` 可以直接用已保存的结果重新生成报告。只整理报告时可以去掉 `--diagnose`。
+在原命令加 `--resume` 可以接着运行待跑的题和搜索服务恢复的题。在原命令加 `--regrade` 可以用已有轨迹重判未判分的题，已有分数的题不会重判。加 `--report-only` 可以直接用已保存的结果重新生成报告。只整理报告时可以去掉 `--diagnose`。
 
 如果 Eidos 拦下已收到的 MCP 响应，评分轨迹会记录 Eidos 返回的错误。Runner 会把模拟服务的原始响应保留在该题的模拟服务记录里。评分 JSON 被截断或无法解析时，Runner 会用更高的输出上限重试一次。
 

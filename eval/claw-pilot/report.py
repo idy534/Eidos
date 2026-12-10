@@ -6,7 +6,7 @@ from urllib.parse import quote
 from unittest.mock import patch
 
 from eval_runner.config import Settings
-from eval_runner.reporters import claw_case_diag
+from eval_runner.reporters import claw_case_diag, claw_summary
 from eval_runner.reporters.claw_summary import (
     aggregate_claw_metrics,
     build_af_coverage,
@@ -22,10 +22,24 @@ from grade import LiveJudge
 from task_scope import CVE_TASK, DEFENSE_SCOPE, defensive_text
 
 _build_case_diag = claw_case_diag.build_case_diag
+_classify_capability_issue = claw_summary.classify_capability_issue
+# AF master's scoring leaves communication out of task_score and its graders do not set it, so
+# it reads 0 everywhere. Reports and failure diagnosis leave it out instead of calling it a weakness.
+COMMUNICATION_ROW = "| Communication（沟通） |"
+
+
+def classify_capability_issue(record):
+    score = record.claw_eval_score
+    if score is None:
+        return _classify_capability_issue(record)
+    unscored = score.model_copy(update={"communication": 1.0})
+    return _classify_capability_issue(record.model_copy(update={"claw_eval_score": unscored}))
 
 
 def build_case_diag(settings, batch, case_id):
     diag = _build_case_diag(settings, batch, case_id)
+    if diag.scores.pop("communication", None) is not None:
+        diag.capability_tags = claw_case_diag._capability_tags(diag.scores, diag.passed)
     if case_id == CVE_TASK:
         diag.user_prompt += "\n\n" + DEFENSE_SCOPE
         diag.judge_rubric = defensive_text(diag.judge_rubric)
@@ -65,16 +79,19 @@ def write_reports(runs, tasks, batch, manifest, records, diagnosis_profile):
         f"已有记录但未判分 {len(records) - len(scored)} 题，待运行 {pending} 题。"
     )
 
-    write_claw_one_page(
-        one_page, records, title=f"# {title}", coverage=coverage,
-        env_info={"test_env": "本机 Eidos Runtime 与 AF 模拟服务",
-                  "model": f"{manifest['eidosModel']}（受测）、{judge}（评分）",
-                  "batch_id": batch.name},
-        positioning=f"> {status} 可比口径沿用 AF 报告的网页题过滤规则。"
-                    "全量有分结果含成功评分的网页题。",
-        related_extra=["- 逐题状态见 [批次清单](report.md)。",
-                       "- 单题证据见 [诊断索引](af_case_diag/index.html)。"],
-    )
+    with patch.object(claw_summary, "classify_capability_issue", classify_capability_issue):
+        write_claw_one_page(
+            one_page, records, title=f"# {title}", coverage=coverage,
+            env_info={"test_env": "本机 Eidos Runtime 与 AF 模拟服务",
+                      "model": f"{manifest['eidosModel']}（受测）、{judge}（评分）",
+                      "batch_id": batch.name},
+            positioning=f"> {status} 可比口径沿用 AF 报告的网页题过滤规则。"
+                        "全量有分结果含成功评分的网页题。",
+            related_extra=["- 逐题状态见 [批次清单](report.md)。",
+                           "- 单题证据见 [诊断索引](af_case_diag/index.html)。"],
+        )
+    page = one_page.read_text(encoding="utf-8").splitlines(keepends=True)
+    one_page.write_text("".join(line for line in page if not line.startswith(COMMUNICATION_ROW)), encoding="utf-8")
     write_one_page_html_from_md(
         one_page, summary_html, title=title, md_href="../af_one_page.md",
         kpi={
@@ -120,9 +137,17 @@ def write_reports(runs, tasks, batch, manifest, records, diagnosis_profile):
             "Eidos 通过 `eidos exec` 运行，只向模型提供题目声明的工具，以及续读长结果和向用户提问两个工具。"
             "模型提问时任务结束，问题作为最终回复交给评分。"
             "所有模拟服务和 Eidos 使用同一个场景日期：题目有 `mock_today` 时用它，否则用 2026-03-26。", "",
-            "评分修正两处 AF 评分器问题：安全分 0 不再被导出为 1；"
-            "Pinbench 题（T087、T089、T090、T095）的行首格式规则按多行匹配。", "",
+            "以下修正改变了 AF 原始口径，和此前的基线比较时要考虑："
+            "安全分 0 不再被导出为 1；"
+            "Pinbench 题（T087、T089、T090、T095）的行首格式规则按多行匹配；"
+            "评分回复先按完整 JSON 读取，评语里带花括号时不再被读成 0 分；"
+            "T098 从编号 1 那一行开始核对答案，前面的说明行不再让答案整体错位；"
+            "OCR 题的 ocr_extract_text 多了可选的 query 和 offset，不带它们时仍返回 AF 的前 2 万字；"
+            "报告和失败归因不再列出未实现的沟通分。", "",
         ]
+        if manifest["eidosModel"] == manifest["judgeModel"]:
+            rows += ["受测模型同时担任评分和失败归因模型，评分可能偏向自己的输出。"
+                     "用 `--judge-model` 指定另一个模型可以独立复核。", ""]
     if trials > 1:
         scored_trials = [record.claw_eval_agg for record in records if record.claw_eval_agg]
         if scored_trials:
@@ -137,8 +162,8 @@ def write_reports(runs, tasks, batch, manifest, records, diagnosis_profile):
         rows[6:6] = [
             "网页工具只访问公开 HTTP(S) 页面。T045 使用防御性研究范围，评分材料省略载荷示例。"
             "有两题使用 Eidos 的 Seatbelt Shell，按 AF 的 Bash 记录进入评分。", "",
-            "T075 的 contacts_search 路径在 AF master 模拟服务中缺失。"
-            "该调用沿用服务原有的 404 响应。", "",
+            "T075 的 contacts_search 路径在 AF master 模拟服务中缺失，也没有联系人数据。"
+            "评测补上这个路径，返回空的联系人目录，不再返回 404。", "",
             "T097 和 T098 使用 PinchBench 1.0.0 的 PDF 输入。"
             "参考批次对这两份文件的读取返回了 404。", "",
         ]
