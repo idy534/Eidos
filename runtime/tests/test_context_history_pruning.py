@@ -624,12 +624,9 @@ def test_result_pages_reopen_and_keep_utf8_offsets(history_store):
     page = entry.adapter.execute(request, threading.Event())
     assert page["data"]["content"] == "甲"
     assert page["data"]["nextOffset"] == start + 3
-    assert (
-        entry.adapter.execute({**request, "offsetBytes": start + 1}, threading.Event())[
-            "code"
-        ]
-        == "invalid_output_offset"
-    )
+    inside = entry.adapter.execute({**request, "offsetBytes": start + 1}, threading.Event())
+    assert inside["data"]["content"] == "甲"
+    assert inside["data"]["startByte"] == start
     restarted.close()
 
 
