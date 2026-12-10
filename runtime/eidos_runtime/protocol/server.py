@@ -3188,6 +3188,15 @@ def _model_from_environment() -> ModelClient | None:
             }),)),
             ModelResponse(text="长命令已结束。"),
         ])
+    if fixture == "cli-turns":
+        # The second model call blocks in a command, so --max-turns 1 cancels it mid-Run.
+        return ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall("fake-cli-turns-read", "read_file", {"path": "README.md"}),)),
+            ModelResponse(tool_calls=(ModelToolCall("fake-cli-turns-shell", "run_shell", {
+                "command": "exec sleep 60", "yieldTimeMs": 120000,
+            }),)),
+            ModelResponse(text="第三次模型调用。"),
+        ])
     if fixture == "cli-input":
         return ScriptedModel([
             ModelResponse(tool_calls=(ModelToolCall("fake-cli-input", "request_user_input", {"questions": [{
@@ -3195,6 +3204,19 @@ def _model_from_environment() -> ModelClient | None:
                 "options": [{"id": "small", "label": "只改一处"}, {"id": "wide", "label": "全部替换"}],
                 "recommendedOptionId": "small",
             }]}),)),
+            ModelResponse(text="已按回答继续。"),
+        ])
+    if fixture == "cli-input-batch":
+        # A later call in the same step keeps the Run running while the question waits.
+        return ScriptedModel([
+            ModelResponse(tool_calls=(
+                ModelToolCall("fake-cli-input-batch", "request_user_input", {"questions": [{
+                    "id": "scope", "question": "改动范围？", "type": "single_select",
+                    "options": [{"id": "small", "label": "只改一处"}, {"id": "wide", "label": "全部替换"}],
+                    "recommendedOptionId": "small",
+                }]}),
+                ModelToolCall("fake-cli-input-batch-read", "read_file", {"path": "README.md"}),
+            )),
             ModelResponse(text="已按回答继续。"),
         ])
     if fixture == "cli-chat":

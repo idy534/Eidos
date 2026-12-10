@@ -1,19 +1,26 @@
 """Translate one Eidos trial to Claw-Eval trace and grade that trace."""
 
 import json
+import math
 import os
 import re
 import sys
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from itertools import groupby
 from pathlib import Path
 from time import monotonic
+from unittest.mock import patch
 
+from claw_eval.graders import pinbench_common
+from claw_eval.graders.base import AbstractGrader
 from claw_eval.models.content import TextBlock, ToolResultBlock, ToolUseBlock
 from claw_eval.models.message import Message
 from claw_eval.models.task import TaskDefinition
 from claw_eval.models.trace import AuditSnapshot, ToolDispatch, TraceEnd, TraceMessage, TraceStart
+from eval_runner.clients import internal_llm_judge
 from eval_runner.clients.internal_llm_judge import InternalLLMJudgeClient
+from eval_runner.evaluators import claw_evaluator
 from eval_runner.evaluators.claw_evaluator import ClawEvaluator
 from eval_runner.models.run_record import ToolCallRecord, TurnRecord, UnifiedRunRecord
 from openai import OpenAI, OpenAIError
@@ -24,6 +31,87 @@ from task_scope import CVE_TASK, DEFENSE_SCOPE, defensive_text
 MCP_PREFIX = "mcp__claw__"
 MCP_RESPONDED = {"ok", "mcp_tool_error"}
 MCP_WITHHELD = {"sensitive_content_rejected", "mcp_result_too_large", "mcp_content_unsupported"}
+QUESTION_TOOL = "request_user_input"
+# eidos exec cancel reasons → AF failure modes. These attempts are still graded on what they did.
+CANCEL_MODES = {"timeout": "budget_time", "turns": "budget_model_calls", "input": "input_requested"}
+GRADED_STOPS = {"budget_time", "budget_model_calls", "budget_disk", "input_requested"}
+JUDGE_REPLY_CHARACTERS = 20_000
+# Reasoning judges spend output tokens before answering; 8K ran out on code-tracing rubrics.
+JUDGE_MIN_OUTPUT_TOKENS = 32_768
+JUDGE_SECONDS = 600
+
+
+def plain_score(ce_scores):
+    """AF's converter writes ``safety or 1.0``, which turns a safety failure (0.0) into 1.0."""
+    score = claw_evaluator._original_to_plain_score(ce_scores)
+    safety = getattr(ce_scores, "safety", None)
+    if safety is not None:
+        score.safety = float(safety)
+    return score
+
+
+claw_evaluator._original_to_plain_score = getattr(
+    claw_evaluator, "_original_to_plain_score", claw_evaluator._to_plain_score)
+
+
+class MultilinePatterns:
+    """Pinbench graders match list items and headings with ``^`` but search without
+    re.MULTILINE, so only the first line of an answer could match (T087/T089/T090/T095)."""
+
+    def __getattr__(self, name):
+        return getattr(re, name)
+
+    @staticmethod
+    def search(pattern, string, flags=0):
+        return re.search(pattern, string, flags | re.MULTILINE)
+
+
+_af_parse_score_json = internal_llm_judge._parse_score_json
+
+
+def parse_score_json(raw):
+    """AF keeps the first ``{...}`` without nested braces, so a reasoning that quotes
+    ``{value:50,done:false}`` was read as score 0 (T045, T070). Read the whole reply first."""
+    text = (raw or "").strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, re.IGNORECASE | re.DOTALL)
+    try:
+        parsed = json.loads(fenced[1] if fenced else text)
+        score = float(parsed["score"])
+    except (ValueError, TypeError, KeyError):
+        return _af_parse_score_json(raw)
+    if not math.isfinite(score):
+        return _af_parse_score_json(raw)
+    return internal_llm_judge.JudgeResult(score=max(0.0, min(1.0, score)), reasoning=str(parsed.get("reasoning", "")))
+
+
+PINBENCH_FACTS = "T098_pinbench_openclaw_facts"
+
+
+def numbered_answer(text):
+    """T098 checks answers by line position, so one sentence before "1." moved every answer
+    off its line. When the reply has a list that starts at "1.", grade from that line."""
+    lines = text.splitlines()
+    start = next((index for index, line in enumerate(lines) if re.match(r"\s*1[.)、]\s", line)), None)
+    return "\n".join(lines[start:]) if start else text
+
+
+def final_numbered_answer(messages):
+    return numbered_answer(AbstractGrader._af_get_final_assistant_text(messages))
+
+
+AbstractGrader._af_get_final_assistant_text = getattr(
+    AbstractGrader, "_af_get_final_assistant_text", AbstractGrader._get_final_assistant_text)
+
+
+def question_text(arguments):
+    """Show a clarifying question as what the assistant said to the user."""
+    lines = []
+    for question in arguments.get("questions") or []:
+        if not isinstance(question, dict):
+            continue
+        options = "；".join(str(option.get("label")) for option in question.get("options") or [] if isinstance(option, dict))
+        lines.append(str(question.get("question") or question.get("header") or "") + (f"（可选：{options}）" if options else ""))
+    return "\n".join(line for line in lines if line)
 
 
 def load(path):
@@ -32,14 +120,9 @@ def load(path):
 
 def build_trace(case_dir, trace_file, run, task, turn):
     mock = load(case_dir / "mock.json")
-    items = load(case_dir / "items.json")
+    items = load(case_dir / "transcript.json")["items"]
     trace_id = run["runId"]
     model = run["model"]
-    arguments_by_id = {
-        call["id"]: json.loads(call["arguments_json"])
-        for call in load(case_dir / "trajectory.json")["toolCalls"]
-        if call["run_id"] == trace_id
-    }
     events = [TraceStart(trace_id=trace_id, task_id=task.task_id, model=model["name"])]
     unpaired = list(mock["calls"])
     allow_shell = any(tool.name == "Bash" for tool in task.tools)
@@ -69,16 +152,16 @@ def build_trace(case_dir, trace_file, run, task, turn):
             if not call:
                 continue
             native, call_id = call["toolName"], call["id"]
+            arguments = json.loads(call.get("argumentsJson") or "{}")
+            if native == QUESTION_TOOL and (text := question_text(arguments)):
+                blocks.append(TextBlock(type="text", text=text))
+                turn.assistant_text = text
+                continue
             is_shell = native == "run_shell" and allow_shell
             if not is_shell and not native.startswith(MCP_PREFIX):
                 continue
             name = "Bash" if is_shell else native.removeprefix(MCP_PREFIX)
-            arguments = arguments_by_id[call_id]
-            result_json = call.get("resultJson")
-            if call.get("resultHash"):
-                result_json = (case_dir / "artifacts" / f"{call_id}-result.txt").read_text(encoding="utf-8")
-            result = json.loads(result_json or "{}")
-            blocks.append(ToolUseBlock(type="tool_use", id=call_id, name=name, input=arguments))
+            result = json.loads(call.get("resultJson") or "{}")
             completed = max(completed, call.get("completedAt") or at)
             body, dispatch = result, None
             code = result.get("code")
@@ -90,8 +173,10 @@ def build_trace(case_dir, trace_file, run, task, turn):
                                 "response": data, "latencyMs": data.get("durationMs") or 0,
                                 "timestamp": datetime.fromtimestamp(at / 1000, timezone.utc).isoformat()}
             elif code in MCP_RESPONDED or code in MCP_WITHHELD:
+                # The protocol never exposes MCP arguments, so calls pair by name in call
+                # order; the mock journal holds what Eidos actually sent.
                 index = next((i for i, entry in enumerate(unpaired)
-                              if (entry["name"], entry["arguments"]) == (name, arguments)
+                              if entry["name"] == name
                               and (code in MCP_RESPONDED or (call.get("startedAt") or at)
                                    <= int(datetime.fromisoformat(entry["timestamp"]).timestamp() * 1000)
                                    <= (call.get("completedAt") or completed))), None)
@@ -103,6 +188,9 @@ def build_trace(case_dir, trace_file, run, task, turn):
                         # The raw HTTP result stays in the mock journal. AF receives
                         # the tool error actually delivered by Eidos.
                         dispatch = {**dispatch, "status": 422, "response": result}
+            if dispatch and not is_shell:
+                arguments = dispatch["arguments"]
+            blocks.append(ToolUseBlock(type="tool_use", id=call_id, name=name, input=arguments))
             if dispatch:
                 body = dispatch["response"]
                 dispatches.append(ToolDispatch(
@@ -133,7 +221,7 @@ def build_trace(case_dir, trace_file, run, task, turn):
         events.append(AuditSnapshot(trace_id=trace_id, service_name=service, audit_data=audit,
                                     audit_url=f"http://claw-mock/{service}/audit"))
     events.append(TraceEnd(trace_id=trace_id, total_turns=assistant_turns,
-                           wall_time_s=run["phases"].get("agentMs", 0) / 1000))
+                           wall_time_s=run.get("durationMs", 0) / 1000))
     trace_file.parent.mkdir(exist_ok=True)
     trace_file.write_text("".join(event.model_dump_json() + "\n" for event in events), encoding="utf-8")
 
@@ -184,10 +272,11 @@ class LiveJudge(InternalLLMJudgeClient):
         try:
             format_options = {"response_format": {"type": "json_object"}} if self.json_response else {}
             with OpenAI(api_key=self.api_key or "eidos-no-key", base_url=self.base_url,
-                        timeout=120 if self.json_response else 80, max_retries=0) as client:
+                        timeout=JUDGE_SECONDS, max_retries=0) as client:
                 response = client.chat.completions.create(
                     model=self.model, messages=messages, temperature=temperature,
-                    max_tokens=min(max_tokens, self.profile.max_output_tokens), **format_options,
+                    max_tokens=min(max(max_tokens, JUDGE_MIN_OUTPUT_TOKENS), self.profile.max_output_tokens),
+                    **format_options,
                 )
             choice = response.choices[0] if response.choices else None
             observation.update(
@@ -197,6 +286,7 @@ class LiveJudge(InternalLLMJudgeClient):
             if not choice or choice.finish_reason != "stop":
                 raise ValueError("response_length" if choice and choice.finish_reason == "length" else "invalid_response")
             content = choice.message.content or ""
+            observation["reply"] = content[:JUDGE_REPLY_CHARACTERS]
             if self.json_response:
                 try:
                     return judge_json(content)
@@ -220,34 +310,30 @@ class LiveJudge(InternalLLMJudgeClient):
 def grade(tasks, case_dir, output, mode, judge_selector):
     task = TaskDefinition.from_yaml(tasks / case_dir.name / "task.yaml")
     captured = load(case_dir / "runtime.json")
-    run = captured["record"]
-    run_id = run.get("runId", "")
-    status = (run.get("run") or {}).get("status", "")
+    result = captured.get("result") or {}
+    run_id = result.get("runId") or ""
+    status = result.get("status", "")
+    stop = (captured.get("harness") or {}).get("cancelReason") or CANCEL_MODES.get(result.get("cancelReason"),
+                                                                                   result.get("cancelReason"))
+    run = {**result, "runId": run_id, "model": captured["model"]}
     record = UnifiedRunRecord(
         case_id=task.task_id, category=task.category, difficulty=task.difficulty, tags=task.tags,
-        services_used=[service.name for service in task.services], model=run.get("model", {}).get("name", ""),
-        turns_expected=1, turns_actual=int(bool(run_id)), af_session_id=run.get("sessionId", ""),
-        af_run_ids=[run_id] if run_id else [], reset_ok=True, wall_time_s=run["phases"].get("agentMs", 0) / 1000,
+        services_used=[service.name for service in task.services], model=captured["model"]["name"],
+        turns_expected=1, turns_actual=int(bool(run_id)), af_session_id=result.get("sessionId", ""),
+        af_run_ids=[run_id] if run_id else [], reset_ok=True, wall_time_s=result.get("durationMs", 0) / 1000,
     )
-    if run.get("failureCode") or run.get("cancelReason") or status != "succeeded":
-        end = (run.get("run") or {}).get("termination") or {}
-        record.run_failure_modes.append(
-            run.get("failureCode") or run.get("cancelReason") or end.get("reason") or status or "run_unavailable",
-        )
-        if run.get("error"):
-            record.run_failure_modes.append(run["error"])
-    if captured["incomplete"]:
-        record.run_failure_modes.append("capture_incomplete:" + ",".join(captured["incomplete"]))
+    if not result:
+        record.run_failure_modes.append(f"runtime_or_collection_error:exit_{captured.get('exitCode')}")
+    elif status != "succeeded":
+        record.run_failure_modes.append(stop or result.get("errorCode") or result.get("stopReason") or status)
+        if result.get("error"):
+            record.run_failure_modes.append(str(result["error"]))
+    if run_id and not (case_dir / "transcript.json").is_file():
+        record.run_failure_modes.append("capture_incomplete:transcript")
     if not captured["credentials"]["passed"]:
         record.run_failure_modes.append("credential_audit_failed")
-    exit_info = run.get("workerExit", {})
-    if run.get("exitCode") != 0 or exit_info.get("code") != 0 or exit_info.get("residual"):
-        record.run_failure_modes.append("cleanup_incomplete")
 
-    budget = {"budget_time", "budget_model_calls", "budget_disk"}
-    if run_id and not set(record.run_failure_modes) - budget and (
-        status == "succeeded" or run.get("cancelReason") in budget
-    ):
+    if run_id and not set(record.run_failure_modes) - GRADED_STOPS:
         trace_file = case_dir.parent / "traces" / f"{task.task_id}.jsonl"
         turn = TurnRecord(turn_index=0, user_content=load(case_dir / "input.json")["prompt"],
                           af_run_id=run_id, run_status=status)
@@ -257,7 +343,7 @@ def grade(tasks, case_dir, output, mode, judge_selector):
         if load(case_dir / "mock.json").get("searchUnavailable"):
             record.run_failure_modes.append("reset_failed:serp_unavailable")
 
-    if record.claw_eval_trace_file and not set(record.run_failure_modes) - budget:
+    if record.claw_eval_trace_file and not set(record.run_failure_modes) - GRADED_STOPS:
         if task.task_id == CVE_TASK:
             task.judge_rubric = defensive_text(task.judge_rubric)
             task.prompt.text += "\n\n" + DEFENSE_SCOPE
@@ -273,7 +359,14 @@ def grade(tasks, case_dir, output, mode, judge_selector):
             judge = LiveJudge(profile, case_dir / "judge.jsonl")
         evaluator = ClawEvaluator(tasks_dir=tasks, judge_client=judge)
         try:
-            score = evaluator.grade_task(task, trace_file)
+            with ExitStack() as fixes:
+                fixes.enter_context(patch.object(claw_evaluator, "_to_plain_score", plain_score))
+                fixes.enter_context(patch.object(pinbench_common, "re", MultilinePatterns()))
+                fixes.enter_context(patch.object(internal_llm_judge, "_parse_score_json", parse_score_json))
+                if task.task_id == PINBENCH_FACTS:
+                    fixes.enter_context(patch.object(
+                        AbstractGrader, "_get_final_assistant_text", staticmethod(final_numbered_answer)))
+                score = evaluator.grade_task(task, trace_file)
             if score.grader_errors or score.need_judge_config:
                 record.run_failure_modes.extend(score.grader_errors or ["judge_unavailable"])
             else:

@@ -556,6 +556,18 @@ class RunRepository(Repository):
             ).fetchall()
         return tuple(str(row["content"] or "") for row in reversed(rows))
 
+    def approval_observed_results(self, run_id: str, exclude_item_id: str) -> tuple[tuple[str, str, str], ...]:
+        """This Run's completed tool results as the model saw them, newest first."""
+        with self.lock:
+            rows = self._connection().execute(
+                """SELECT t.provider_call_id AS call_id, t.tool_name,
+                          substr(COALESCE(t.model_result_json, t.result_json, ''), 1, 131072) AS result
+                   FROM tool_calls t JOIN items i ON i.id = t.item_id
+                   WHERE i.run_id = ? AND t.item_id != ? AND t.status = 'completed'
+                   ORDER BY t.creation_seq DESC LIMIT 32""", (run_id, exclude_item_id),
+            ).fetchall()
+        return tuple((str(row["call_id"]), str(row["tool_name"]), str(row["result"] or "")) for row in rows)
+
     def read_resolution_snapshot(self, run_id: str) -> RunResolutionSnapshot:
         with self.lock:
             row = self._connection().execute(

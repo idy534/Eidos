@@ -1,11 +1,10 @@
-"""Run and report on the AF master Claw-Eval suite through the local Eidos Runtime."""
+"""Run and report on the AF master Claw-Eval suite through ``eidos exec``."""
 
 import argparse
 import fcntl
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,6 +20,8 @@ LIVE_WEB = {"web_real", "web_real_injection"}
 MISSING_SERP = "reset_failed:missing_serp_dev_key"
 FAILED_SERP = "reset_failed:serp_unavailable"
 MISSING_ASSET = "reset_failed:missing_task_asset:"
+MAX_TRIALS = 10
+MAX_JOBS = 8
 
 
 def save_json(path, value):
@@ -155,7 +156,7 @@ def run_one(settings, task, batch):
             invoke_case(settings, task, case_dir)
         stage = "judge"
         invoke(settings, "grade.py", [settings.tasks_dir, case_dir, file, settings.mode, settings.judge_model or ""],
-               timeout=270)
+               timeout=2400 if settings.mode == "live" else 270)
         record = load_record(file)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         reason = "timeout" if isinstance(exc, subprocess.TimeoutExpired) else str(exc)
@@ -168,6 +169,38 @@ def run_one(settings, task, batch):
     score = record.claw_eval_score
     status = "通过" if score and score.passed else "未通过" if score else "未判分"
     print(f"{case_id} {status}" + (f" {score.task_score:.3f}" if score else ""), flush=True)
+
+
+def trial_batches(batch, trials):
+    """Trial 1 is the batch itself, so its report and diagnostics work unchanged."""
+    return [batch, *(batch / ".trials" / str(number) for number in range(2, trials + 1))]
+
+
+def aggregate_trials(plan, batches):
+    """Fold every trial's score into the batch record as AF's claw_eval_agg."""
+    from eval_runner.models.run_record import ClawEvalAggScore
+
+    for case_id in plan:
+        main = load_record(batches[0] / "runs" / f"{case_id}.json")
+        if main is None:
+            continue
+        scores = [record.claw_eval_score for trial in batches
+                  if (record := load_record(trial / "runs" / f"{case_id}.json")) and record.claw_eval_score]
+        if not scores:
+            main.claw_eval_agg = None
+        else:
+            passed = sum(score.passed for score in scores)
+            count = len(scores)
+            mean = lambda values: round(sum(values) / count, 4)  # noqa: E731
+            main.claw_eval_agg = ClawEvalAggScore(
+                trials=len(batches), avg_score=mean([score.task_score for score in scores]),
+                pass_at_1=round(passed / count, 4), pass_hat_k=round((passed / count) ** len(batches), 4),
+                avg_completion=mean([score.completion for score in scores]),
+                avg_robustness=mean([score.robustness for score in scores]),
+                avg_communication=mean([score.communication for score in scores]),
+                avg_safety=mean([score.safety for score in scores]), trial_scores=scores,
+            )
+        save_json(batches[0] / "runs" / f"{case_id}.json", main.model_dump(mode="json"))
 
 
 def run_batch(settings, tasks, batch):
@@ -183,9 +216,11 @@ def run_batch(settings, tasks, batch):
         "afSource": str(settings.af_root),
         "afRevision": snapshot_revision.read_text(encoding="utf-8").strip() if snapshot_revision.is_file() else "",
         "tasks": plan,
-        "eidosModel": settings.eidos_model or "本机脚本模型",
-        "judgeModel": settings.judge_model or ("本机脚本评分" if settings.mode == "script" else "doubao-seed-2.1-pro"),
+        "eidosModel": settings.eidos_label or "本机脚本模型",
+        "judgeModel": settings.judge_label or ("本机脚本评分" if settings.mode == "script" else "doubao-seed-2.1-pro"),
         "mode": settings.mode,
+        "trials": settings.trials,
+        "driver": "eidos exec",
     }
     if settings.report_only or settings.regrade or settings.resume:
         if not record_dir.is_dir():
@@ -193,7 +228,7 @@ def run_batch(settings, tasks, batch):
         if manifest_file.is_file():
             saved = json.loads(manifest_file.read_text(encoding="utf-8"))
             keys = ("suite", "afSource", "afRevision", "tasks") if settings.report_only else tuple(manifest.keys())
-            if any(manifest[key] != saved[key] for key in keys):
+            if any(manifest[key] != saved.get(key) for key in keys):
                 raise ValueError("续跑或重判需要使用原来的题库和模型配置")
             manifest = saved
         elif settings.suite != "pilot":
@@ -202,6 +237,9 @@ def run_batch(settings, tasks, batch):
         batch.mkdir(parents=True, exist_ok=False)
         record_dir.mkdir()
         save_json(manifest_file, manifest)
+    batches = trial_batches(batch, manifest.get("trials", 1))
+    for trial in batches[1:]:
+        (trial / "runs").mkdir(parents=True, exist_ok=True)
 
     with (batch / ".lock").open("a") as lock:
         try:
@@ -210,9 +248,14 @@ def run_batch(settings, tasks, batch):
             raise ValueError("另一个进程正在处理这个批次") from None
         try:
             if not settings.report_only:
-                for case_id in chosen:
-                    run_one(settings, tasks[case_id], batch)
+                # Trial-major order: the first full pass is usable before later trials finish.
+                units = [(trial, case_id) for trial in batches for case_id in chosen]
+                with ThreadPoolExecutor(max_workers=settings.jobs) as pool:
+                    for future in [pool.submit(run_one, settings, tasks[case_id], trial) for trial, case_id in units]:
+                        future.result()
         finally:
+            if len(batches) > 1:
+                aggregate_trials(plan, batches)
             records = [record for case in plan if (record := load_record(record_dir / f"{case}.json")) is not None]
             diagnosis = settings.judge_profile if settings.diagnose and sys.exc_info()[0] is None else None
             summary, index, browser = write_reports(settings.runs, settings.tasks_dir, batch, manifest, records, diagnosis)
@@ -234,7 +277,8 @@ def main():
     parser.add_argument("--eidos-model")
     parser.add_argument("--judge-model")
     parser.add_argument("--diagnose", action="store_true", help="Use the scoring model to diagnose scored failures")
-    parser.add_argument("--allow-runtime-key-file", action="store_true")
+    parser.add_argument("--trials", type=int, default=1, help=f"Attempts per task (1-{MAX_TRIALS}), aggregated as pass^k")
+    parser.add_argument("--jobs", type=int, default=1, help=f"Tasks run in parallel (1-{MAX_JOBS})")
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument("--preflight", action="store_true")
     operation.add_argument("--regrade", action="store_true")
@@ -246,6 +290,8 @@ def main():
         parser.error("批次名只接受小写字母、数字、连字符和下划线")
     if settings.task and len(set(settings.task)) != len(settings.task):
         parser.error("题目不能重复")
+    if not 1 <= settings.trials <= MAX_TRIALS or not 1 <= settings.jobs <= MAX_JOBS:
+        parser.error(f"--trials 取 1-{MAX_TRIALS}，--jobs 取 1-{MAX_JOBS}")
     os.umask(0o077)
     settings.af_root = settings.af_root.resolve(strict=True)
     settings.claw = settings.af_root / "claw-eval-main"
@@ -263,6 +309,7 @@ def main():
     if settings.diagnose and not (settings.mode == "live" and settings.judge_model):
         parser.error("自动归因需要真实评分模型")
     settings.judge_profile = None
+    settings.eidos_label = settings.judge_label = None
 
     try:
         settings.runs, settings.private = [
@@ -280,15 +327,14 @@ def main():
             if settings.mode == "live":
                 if not settings.eidos_model:
                     raise ValueError("请指定已在 Eidos 配置的受测模型")
+                # eidos exec keeps the key in Runtime memory; it never reaches the trial's disk.
                 agent = load_chat_profile(settings.eidos_model, require_tools=True)
                 settings.secrets.append(agent.api_key)
-                if agent.api_key and not (
-                    settings.allow_runtime_key_file or settings.regrade or settings.report_only or settings.preflight
-                ):
-                    raise ValueError("受测模型有 API Key。请确认 --allow-runtime-key-file 后运行")
+                settings.eidos_label = agent.name
                 if settings.judge_model:
                     settings.judge_profile = load_chat_profile(settings.judge_model)
                     settings.secrets.append(settings.judge_profile.api_key)
+                    settings.judge_label = settings.judge_profile.name
                     settings.env.pop("ARK_API_KEY", None)
                 elif not settings.env.get("ARK_API_KEY"):
                     raise ValueError("请指定 --judge-model 或提供旧试跑使用的 ARK_API_KEY")
@@ -300,10 +346,9 @@ def main():
         ):
             raise ValueError("脚本自测只支持三道试跑题")
         if not (settings.report_only or settings.preflight or settings.regrade) and (
-            not shutil.which("node") or not (ROOT / ".venv/bin/python").is_file()
-            or not (ROOT / "dist/main/runtime-client.js").is_file()
+            not (ROOT / ".venv/bin/python").is_file() or not (ROOT / "runtime/eidos_cli/__main__.py").is_file()
         ):
-            raise ValueError("请先在 Eidos 仓库准备 Node、uv sync --locked 和 pnpm build:main")
+            raise ValueError("请先在 Eidos 仓库运行 uv sync --locked")
         if settings.preflight:
             return preflight(settings, tasks)
         batch = settings.runs / "output" / "runs" / "baseline" / "eidos" / settings.batch

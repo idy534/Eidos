@@ -36,6 +36,20 @@ class PlanResultData(StrictToolModel):
     title: str | None = None
 
 
+# A skip is not an answer: the model is told how to go on instead of reading consent into it.
+SKIPPED_INPUT_SUMMARY = (
+    "The user skipped the question without answering. Continue with the most reasonable assumption and "
+    "name it in your final answer. If continuing could take an action the user did not authorize or that "
+    "cannot be undone, stop and explain what you need instead."
+)
+
+
+def input_result(tool_name: str, response: UserInputResponse) -> dict[str, object]:
+    summary = SKIPPED_INPUT_SUMMARY if response.status == 'skipped' else 'The user responded.'
+    return tool_result(tool_name, 'success', 'user_input_received', summary,
+                       {'response': response.to_wire_dict()}, data_model=InputResultData)
+
+
 class PlanningAdapter:
     def execute(self, arguments: dict[str, object], cancel: threading.Event) -> dict[str, object]:
         raise RuntimeError('planning tools require the Run runtime')
@@ -51,8 +65,7 @@ class PlanningToolRuntime(AdapterToolRuntime):
         if call.name == 'request_user_input':
             saved = repository.for_item(str(item['id']))
             if saved is not None and saved.response is not None:
-                return HandlerOutcome(tool_result(call.name, 'success', 'user_input_received',
-                    'The user responded.', {'response': saved.response.to_wire_dict()}, data_model=InputResultData), 'completed', 'completed')
+                return HandlerOutcome(input_result(call.name, saved.response), 'completed', 'completed')
             if saved is None:
                 keep_worker = context.inline_control_wait or bool(
                     context.shell_process_manager and context.shell_process_manager.has_running()
@@ -70,8 +83,7 @@ class PlanningToolRuntime(AdapterToolRuntime):
                             raise RuntimeCancelled
                         saved = repository.for_item(str(item['id']))
                         if saved is not None and saved.response is not None:
-                            return HandlerOutcome(tool_result(call.name, 'success', 'user_input_received',
-                                'The user responded.', {'response': saved.response.to_wire_dict()}, data_model=InputResultData), 'completed', 'completed')
+                            return HandlerOutcome(input_result(call.name, saved.response), 'completed', 'completed')
                         cancel.wait(0.05)
                 finally:
                     if callable(resume_deadline):

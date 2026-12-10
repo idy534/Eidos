@@ -26,6 +26,7 @@ from eidos_runtime.model.prompts import (
     SKILLS_INSTRUCTIONS,
     SYSTEM_SAFETY_INSTRUCTIONS,
     TODO_POLICY_INSTRUCTIONS,
+    UNATTENDED_INSTRUCTIONS,
     InstructionLayer,
     ResolvedInstructions,
 )
@@ -174,6 +175,7 @@ class InstructionResolver:
         goal_mode: bool = False,
         team_guidance: str | None = None,
         todo_tool: bool = False,
+        unattended: bool = False,
     ) -> ResolvedInstructions:
         layers: list[InstructionLayer] = [
             InstructionLayer.create(
@@ -262,6 +264,11 @@ class InstructionResolver:
             layers.append(InstructionLayer.create(
                 id="work-mode", authority=RUNTIME_AUTHORITY, role="developer", source="eidos:execute",
                 content=EXECUTION_MODE_INSTRUCTIONS,
+            ))
+        if unattended:
+            layers.append(InstructionLayer.create(
+                id="unattended", authority=RUNTIME_AUTHORITY, role="developer", source="eidos:unattended",
+                content=UNATTENDED_INSTRUCTIONS,
             ))
         if agent_role is not None:
             layers.append(InstructionLayer.create(

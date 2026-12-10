@@ -199,6 +199,8 @@ class ExecController:
         timeout: float | None = None,
         work_mode: str = "execute",
         output_file: Path | None = None,
+        max_turns: int | None = None,
+        transcript_file: Path | None = None,
     ) -> None:
         self.host = host
         self.emitter = emitter
@@ -207,6 +209,9 @@ class ExecController:
         self.timeout = timeout
         self.work_mode = work_mode
         self.output_file = output_file
+        self.max_turns = max_turns
+        self.transcript_file = transcript_file
+        self.pending_question = ""
         self.cancel_reason: str | None = None
         self.signals: list[int] = []
         self.denied_approvals = 0
@@ -345,6 +350,13 @@ class ExecController:
                 self._emit({"type": "item.completed", "item": project_item(item)})
         elif event.method == "approval/resolved" or event.method == "approval/canceled":
             pass
+        elif event.method in {"run/started", "run/updated"} and self.max_turns is not None:
+            run = params.get("run")
+            steps = run.get("modelStepCount") if isinstance(run, dict) else None
+            if (isinstance(steps, int) and steps > self.max_turns and self._run is not None
+                    and run.get("id") == self._run.id and self.cancel_reason is None):
+                self.emitter.note(f"eidos exec：模型调用超过 --max-turns（{self.max_turns}），正在取消。")
+                self._request_cancel("turns")
         elif event.method == "run/completed" and self._run is not None:
             run = params.get("run")
             if isinstance(run, dict) and run.get("id") == self._run.id:
@@ -376,9 +388,13 @@ class ExecController:
         questions = project_questions(request)
         self._emit({"type": "input.requested", "requestId": request_id, "questions": questions})
         if self.on_input == "fail":
+            lines = []
             for question in questions:
                 options = "、".join(str(option.get("label")) for option in question.get("options", []))  # type: ignore[union-attr]
-                self.emitter.note(f"需要回答：{question.get('question')}" + (f"（{options}）" if options else ""))
+                lines.append(f"{question.get('question')}" + (f"（{options}）" if options else ""))
+                self.emitter.note(f"需要回答：{lines[-1]}")
+            # The question is what the Run delivered: it becomes the last message.
+            self.pending_question = "\n".join(lines)
             self._request_cancel("input")
             return
         try:
@@ -399,6 +415,7 @@ class ExecController:
         reason_codes = {
             "sigint": ExitCode.SIGINT, "sigterm": ExitCode.SIGTERM, "approval": ExitCode.APPROVAL_BLOCKED,
             "input": ExitCode.INPUT_REQUIRED, "timeout": ExitCode.LIMIT_REACHED, "pipe": ExitCode.FAILED,
+            "turns": ExitCode.LIMIT_REACHED,
         }
         if self.cancel_reason in reason_codes and (state is None or state.status != "succeeded"):
             return reason_codes[self.cancel_reason]
@@ -418,6 +435,8 @@ class ExecController:
         usage = None
         if state is not None and not self.forced and not self.runtime_died:
             usage = self.host.context_usage(state.id)
+            if self.transcript_file is not None:
+                self._write_transcript(state.id)
         code = self._exit_code(state)
         graceful = self.host.close(force=self.forced or self.runtime_died)
         run = state.run if state is not None else {}
@@ -432,7 +451,7 @@ class ExecController:
             "sessionKey": self._session_key(),
             "sessionId": self.host.session_id,
             "runId": state.id if state else None,
-            "finalMessage": state.final_message if state else "",
+            "finalMessage": (self.pending_question or state.final_message) if state else "",
             "changedFiles": list(state.changed_files) if state else [],
             "deniedApprovals": self.denied_approvals,
             "uncertainEffects": uncertain,
@@ -456,6 +475,16 @@ class ExecController:
         except OutputClosed:
             pass
         return int(code)
+
+
+    def _write_transcript(self, run_id: str) -> None:
+        try:
+            exported = self.host.export_run(run_id)
+            temporary = self.transcript_file.with_name(self.transcript_file.name + ".tmp")
+            temporary.write_text(json.dumps({"schema": SCHEMA, **exported}, ensure_ascii=False), encoding="utf-8")
+            temporary.replace(self.transcript_file)
+        except (CliError, OSError) as error:
+            self.emitter.note(f"eidos exec：无法导出 transcript：{error}")
 
 
 def install_signal_handlers(handler: Callable[[int, object], None]) -> Callable[[], None]:
@@ -499,6 +528,10 @@ def run_exec(arguments: argparse.Namespace, *, resume: bool = False) -> int:
         ephemeral=arguments.ephemeral and not resume,
         resume=getattr(arguments, "session", None) if resume else None,
         resume_last=bool(getattr(arguments, "last", False)) if resume else False,
+        model_config=Path(arguments.model_config).expanduser() if arguments.model_config else None,
+        mcp_config=Path(arguments.mcp_config).expanduser() if arguments.mcp_config else None,
+        allowed_tools=tuple(arguments.allowed_tools) if arguments.allowed_tools else None,
+        unattended=True,
     )
     emitter = make_emitter(arguments.output_format, sys.stdout, sys.stderr)
     controller = ExecController(
@@ -509,6 +542,8 @@ def run_exec(arguments: argparse.Namespace, *, resume: bool = False) -> int:
         timeout=arguments.timeout,
         work_mode="plan" if arguments.plan else "execute",
         output_file=Path(arguments.output_last_message).expanduser() if arguments.output_last_message else None,
+        max_turns=arguments.max_turns,
+        transcript_file=Path(arguments.transcript).expanduser() if arguments.transcript else None,
     )
     restore = install_signal_handlers(controller.on_signal)
     try:

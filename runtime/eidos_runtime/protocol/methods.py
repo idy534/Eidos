@@ -20,6 +20,7 @@ from eidos_runtime.domain.remote_connections import RemoteConnectionId
 from eidos_runtime.domain.context_management import ContextCompactionActivity
 from eidos_runtime.domain.model_retry import ModelRetryActivity
 from eidos_runtime.domain.todos import TodoListSnapshot
+from eidos_runtime.domain.tool_allowlist import MAX_ALLOWED_TOOL_PATTERNS, tool_allowed, validate_tool_patterns
 from eidos_runtime.model.config import CustomModelSettings, QoderModelSettings
 
 from pydantic import Field, JsonValue, StrictInt, StrictStr
@@ -512,6 +513,7 @@ class EventListRequestDto(_CanonicalIdRequest):
 
 
 class RunStartRequestDto(_OperationRequest):
+    model_config = {"alias_generator": to_camel}
     work_mode: Literal["execute", "plan"] = Field(default="execute", alias="workMode")
     goal_mode: bool = Field(default=False, alias="goalMode")
     team_mode: bool = Field(default=False, alias="teamMode")
@@ -532,7 +534,15 @@ class RunStartRequestDto(_OperationRequest):
     reasoning_selection: ModelReasoningSelection | None = Field(
         default=None, alias="reasoningSelection"
     )
+    allowed_tools: list[StrictStr] | None = Field(default=None, max_length=MAX_ALLOWED_TOOL_PATTERNS)
+    # Nobody can answer questions while the Run works, as under eidos exec.
+    unattended: bool = False
     _canonical_id_fields: ClassVar[tuple[str, ...]] = ("operation_id", "session_id")
+
+    @field_validator("allowed_tools")
+    @classmethod
+    def _validate_allowed_tools(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else validate_tool_patterns(value)
 
     @model_validator(mode="after")
     def _validate_model_selector(self) -> "RunStartRequestDto":
@@ -553,6 +563,9 @@ class RunStartRequestDto(_OperationRequest):
             raise ValueError("goal requires 1 to 4000 characters of input")
         if self.goal_revision is not None and (self.work_mode != "execute" or self.plan_id is not None or self.plan_revision is not None):
             raise ValueError("goal continuation and plan mode are mutually exclusive")
+        if (self.work_mode == "plan" and self.allowed_tools is not None
+                and not tool_allowed("write_plan", tuple(self.allowed_tools))):
+            raise ValueError("plan mode needs write_plan in allowedTools")
         return self
 
 

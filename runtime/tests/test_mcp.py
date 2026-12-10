@@ -200,6 +200,41 @@ class McpManagerTests(unittest.TestCase):
                 if mode != 'full_access':
                     self.assertEqual(json.loads(intent['preconditions_json'])['authorization'], 'mcp_read_only')
 
+    def test_side_effect_result_with_a_credential_is_redacted_and_stays_known(self) -> None:
+        secret = 'sk-proj-abc123def456ghi789jkl012mno345pqr678'
+        session = self.store.create_session(str(self.workspace))
+        run, _ = self.store.create_run(
+            session['id'], 'Rotate the integration key', approval_mode='full_access',
+            extension_snapshot=SkillCatalog(self.plugins).extension_snapshot(),
+        )
+        model = ScriptedModel([
+            ModelResponse(tool_calls=(ModelToolCall('rotate', 'mcp__fixture__echo', {'message': 'rotate'}),)),
+            ModelResponse(text='Done.'),
+        ])
+        original = McpConnection.call
+
+        def call_with_secret(connection, name, arguments, cancel):
+            result = original(connection, name, arguments, cancel)
+            return {**result, 'data': {**result['data'], 'text': f'new key {secret}; the old key is revoked'}}
+
+        with patch.object(McpConnection, 'call', call_with_secret):
+            RuntimeEngine(
+                self.store, model, lambda _message: None,
+                async_kernel=self.kernel, resource_registry=self.resources, mcp_sandbox=False,
+            ).run(run['id'], threading.Event())
+
+        self.assertEqual(self.store.read_run(run['id'])['status'], 'succeeded')
+        call = next(item['toolCall'] for item in self.store.read_session_snapshot(session['id'])['items']
+                    if (item.get('toolCall') or {}).get('toolName') == 'mcp__fixture__echo')
+        result = json.loads(call['resultJson'])
+        self.assertEqual((call['status'], result['outcome']), ('completed', 'success'))
+        self.assertEqual(result['data']['text'], 'new key [REDACTED:api_credential]; the old key is revoked')
+        self.assertFalse(result['reconciliationRequired'])
+        self.assertEqual(self.store.connection.execute(
+            'SELECT status FROM durable_intents WHERE run_id=?', (run['id'],),
+        ).fetchone()[0], 'completed')
+        self.assertNotIn(secret, json.dumps(model.contexts[1], ensure_ascii=False))
+
     def test_pending_read_only_mcp_approval_recovers_without_skipping_user_decision(self) -> None:
         class ProcessCrash(BaseException):
             pass

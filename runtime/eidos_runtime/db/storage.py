@@ -638,6 +638,9 @@ class SessionStore:
     def approval_user_evidence(self, run_id: str) -> tuple[str, ...]:
         return self._repository(self._runs).approval_user_evidence(run_id)
 
+    def approval_observed_results(self, run_id: str, exclude_item_id: str) -> tuple[tuple[str, str, str], ...]:
+        return self._repository(self._runs).approval_observed_results(run_id, exclude_item_id)
+
     def read_model_profile(self, run_id: str) -> ModelProfileSnapshot:
         return self._repository(self._runs).read_model_profile(run_id)
 

@@ -1334,6 +1334,26 @@ export const sessionForkSchema = {
           "title": "Hooks",
           "type": "array"
         },
+        "allowedTools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowedtools"
+        },
+        "unattended": {
+          "default": false,
+          "title": "Unattended",
+          "type": "boolean"
+        },
         "skillCatalogHash": {
           "title": "Skillcataloghash",
           "type": "string"

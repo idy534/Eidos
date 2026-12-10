@@ -43,6 +43,7 @@ if TYPE_CHECKING:
 from eidos_runtime.runtime.shell_process_manager import ShellProcessManager
 from eidos_runtime.tools.registry import ToolRegistry, ToolRegistryEntry
 from eidos_runtime.tools.search import deferred_tool_names, tool_search_entry
+from eidos_runtime.domain.tool_allowlist import allowed_tool_patterns, tool_allowed
 from eidos_runtime.tools.request_permissions import request_permissions_entry
 from eidos_runtime.tools.memory import memory_entries
 from eidos_runtime.tools.planning import planning_entries
@@ -223,11 +224,14 @@ class RunResources:
                 events=self.events,
             )
             self._set_registry()
-            project_catalog = self.skills.render_project_catalog(self.skill_catalog_snapshot)
-            self.retained_context = (
-                self.skills.render_catalog(self.skill_catalog_snapshot),
-                *((project_catalog,) if project_catalog is not None else ()),
-            )
+            # A Run whose allowlist withholds skill_read cannot load a Skill, so it is
+            # not told which Skills exist.
+            if self.registry is not None and "skill_read" in self.registry.names:
+                project_catalog = self.skills.render_project_catalog(self.skill_catalog_snapshot)
+                self.retained_context = (
+                    self.skills.render_catalog(self.skill_catalog_snapshot),
+                    *((project_catalog,) if project_catalog is not None else ()),
+                )
             self._select_skills(self.user_input, turn_id=self.run_id)
             self._refresh_skill_dependency_diagnostics()
             self._set_registry()
@@ -432,6 +436,14 @@ class RunResources:
                 if entry.spec.name not in {"request_permissions", "request_user_input", "write_plan"}
                 and (entry.provenance.source_id != "eidos.collaboration" or entry.spec.name == "send_message")
             ))
+        allowed = allowed_tool_patterns(self.extension_snapshot)
+        if allowed is not None:
+            # The model sees only the tools this Run was admitted with; anything else
+            # is an unknown tool to the dispatcher.
+            base = ToolRegistry(
+                tuple(entry for entry in base.entries if tool_allowed(entry.spec.name, allowed)),
+                quarantined=base.quarantined,
+            )
         deferred = deferred_tool_names(base.entries, always_listed=_is_bundled_browser_tool)
         if deferred:
             # Past the activation budget, connected tools are found through tool_search
