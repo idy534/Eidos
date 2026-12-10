@@ -13,20 +13,20 @@
   --annot-fill-hover: rgb(var(--accent-rgb) / 0.24);
   --annot-recall-fill: rgb(var(--accent-rgb) / 0.18);
   --annot-underline: rgb(var(--accent-rgb) / 0.42);
-  --annot-badge-bg: var(--accent, #2e624c);
-  --annot-badge-hover: var(--action-primary-hover, #274e3c);
+  --annot-badge-bg: var(--accent);
+  --annot-badge-hover: var(--action-primary-hover);
   --annot-badge-ring: var(--surface, #f8f9fb);
   --annot-blend: multiply;
   --annot-popover-glass: rgba(255, 255, 255, 0.92);
 }
 
 :root[data-theme="dark"] {
-  --annot-fill: rgba(61, 139, 107, 0.26);
-  --annot-fill-hover: rgba(61, 139, 107, 0.4);
-  --annot-recall-fill: rgba(61, 139, 107, 0.32);
-  --annot-underline: rgba(142, 216, 183, 0.5);
-  --annot-badge-bg: var(--accent, #3d8b6b);
-  --annot-badge-hover: #499e7b;
+  --annot-fill: rgb(var(--accent-rgb) / 0.26);
+  --annot-fill-hover: rgb(var(--accent-rgb) / 0.4);
+  --annot-recall-fill: rgb(var(--accent-rgb) / 0.32);
+  --annot-underline: rgb(var(--accent-rgb) / 0.55);
+  --annot-badge-bg: var(--accent);
+  --annot-badge-hover: var(--action-primary-hover);
   --annot-badge-ring: var(--surface, #141619);
   --annot-blend: normal;
   --annot-popover-glass: rgba(28, 31, 36, 0.94);
@@ -34,12 +34,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --annot-fill: rgba(61, 139, 107, 0.26);
-    --annot-fill-hover: rgba(61, 139, 107, 0.4);
-    --annot-recall-fill: rgba(61, 139, 107, 0.32);
-    --annot-underline: rgba(142, 216, 183, 0.5);
-    --annot-badge-bg: var(--accent, #3d8b6b);
-    --annot-badge-hover: #499e7b;
+    --annot-fill: rgb(var(--accent-rgb) / 0.26);
+    --annot-fill-hover: rgb(var(--accent-rgb) / 0.4);
+    --annot-recall-fill: rgb(var(--accent-rgb) / 0.32);
+    --annot-underline: rgb(var(--accent-rgb) / 0.55);
+    --annot-badge-bg: var(--accent);
+    --annot-badge-hover: var(--action-primary-hover);
     --annot-badge-ring: var(--surface, #141619);
     --annot-blend: normal;
     --annot-popover-glass: rgba(28, 31, 36, 0.94);
@@ -125,7 +125,6 @@
 
 .annot-bubble-badge:active {
   background: var(--annot-badge-hover);
-  transform: scale(0.95);
 }
 
 /* Shared soft sage-green number badge */
@@ -412,7 +411,6 @@
 
 .selection-trigger-pill__btn:active:not(:disabled) {
   background: var(--surface-selected);
-  transform: scale(0.97);
 }
 
 /* Fig 1: Pill Comment Popover (No voice icon, Eidos CheckmarkIcon confirm) */
@@ -508,11 +506,6 @@
   border-color: var(--action-primary-hover, var(--accent));
   color: var(--text-on-accent, #ffffff);
 }
-
-.comment-pill-popover__confirm:active:not(:disabled) {
-  transform: scale(0.93);
-}
-
 /* Fig 2: Quote Inspector & Inline Editor Popover */
 .quote-inspector-popover {
   width: min(420px, calc(100vw - 24px));
@@ -597,7 +590,6 @@
 
 .quote-inspector__icon-btn:active:not(:disabled) {
   background: var(--surface-selected);
-  transform: scale(0.94);
 }
 
 .quote-inspector__icon-btn--danger:hover:not(:disabled) {

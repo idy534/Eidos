@@ -263,11 +263,6 @@
   color: var(--text);
   box-shadow: none;
 }
-
-.workspace-subbar-btn:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
 .workspace-subbar-btn--icon {
   width: 1.75rem;
   padding: 0;
@@ -889,7 +884,7 @@
 }
 
 .preview-line--add {
-  --preview-row-tint: rgba(46, 98, 76, 0.085);
+  --preview-row-tint: rgb(var(--accent-rgb) / 0.085);
   background: var(--preview-row-tint);
 }
 

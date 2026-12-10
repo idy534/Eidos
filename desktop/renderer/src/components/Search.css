@@ -202,7 +202,6 @@
 
 .chat-search-input .chat-search-close-btn:active {
   background: rgb(var(--ink-rgb) / 0.12);
-  transform: scale(0.95);
 }
 
 /* Search Results Area */

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type {
@@ -159,6 +159,9 @@ export function GitWorkflowControls({
   const [moreOpen, setMoreOpen] = useState(false);
   const operationIdsRef = useRef(new Map<string, string>());
   const dialogRef = useRef<HTMLDivElement>(null);
+  // The dialog grows from the button that opened it; without one it stays centered.
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right: number }>();
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const handledOpenRequestRef = useRef<number | undefined>(undefined);
   const isBusy = busy !== undefined;
@@ -192,6 +195,24 @@ export function GitWorkflowControls({
   }, [openRequest]);
 
   useDialogFocusLifecycle({ open: workflowOpen, initialFocusRef: messageRef });
+
+  useLayoutEffect(() => {
+    if (!workflowOpen || !anchorRef.current?.isConnected) {
+      setAnchor(undefined);
+      return;
+    }
+    const place = () => {
+      const rect = anchorRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0) {
+        setAnchor(undefined);
+        return;
+      }
+      setAnchor({ top: Math.round(rect.bottom + 8), right: Math.max(8, Math.round(window.innerWidth - rect.right)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [workflowOpen]);
 
   useEffect(() => {
     if (!workflowOpen) return;
@@ -459,12 +480,13 @@ export function GitWorkflowControls({
 
   const dialogNode = workflowOpen && (
     <div
-      className="modal-backdrop git-workflow-modal-backdrop"
+      className={`modal-backdrop git-workflow-modal-backdrop${anchor ? " git-workflow-modal-backdrop--anchored" : ""}`}
       onClick={!isBusy ? closeWorkflow : undefined}
     >
       <div
         ref={dialogRef}
-        className="modal-dialog git-workflow-dialog"
+        className={`modal-dialog git-workflow-dialog${anchor ? " git-workflow-dialog--anchored" : ""}`}
+        style={anchor ? { top: anchor.top, right: anchor.right, maxHeight: `calc(100vh - ${anchor.top + 12}px)` } : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="git-workflow-dialog-title"
@@ -693,6 +715,7 @@ export function GitWorkflowControls({
       <div className="git-workflow-controls git-workflow-controls--compact" aria-label="Git workflow">
         <div className="git-workflow-pill-group" aria-label="提交推送与分支管理">
           <button
+            ref={anchorRef}
             type="button"
             className={`git-workflow-pill-action${expanded ? " git-workflow-pill-action--expanded" : ""}`}
             aria-label="提交或推送"
@@ -779,6 +802,7 @@ export function GitWorkflowControls({
       )}
 
       <button
+        ref={anchorRef}
         type="button"
         className="git-workflow-trigger"
         aria-haspopup="dialog"

@@ -343,6 +343,26 @@ describe("GitWorkflowControls", () => {
     expect(await screen.findByRole("dialog", { name: "提交和推送" })).toBeInTheDocument();
   });
 
+  it("grows the dialog from its button as an undimmed popover", async () => {
+    renderControls({ compact: true, expanded: true });
+    const trigger = screen.getByRole("button", { name: "提交或推送" });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
+      { top: 40, bottom: 68, left: 600, right: 700, width: 100, height: 28, x: 600, y: 40, toJSON: () => ({}) } as DOMRect,
+    );
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(dialog).toHaveClass("git-workflow-dialog--anchored");
+    expect(dialog.style.top).toBe("76px");
+    expect(dialog.style.right).toBe(`${window.innerWidth - 700}px`);
+    expect(dialog.closest(".modal-backdrop")).toHaveClass("git-workflow-modal-backdrop--anchored");
+  });
+
+  it("keeps the dialog centered when opened without a visible button", async () => {
+    renderControls({ openRequest: 1, dialogOnly: true });
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(dialog).not.toHaveClass("git-workflow-dialog--anchored");
+  });
+
   it("portals the dialog to document body so dock stacking contexts cannot clip it", async () => {
     const { result } = renderControls({ openRequest: 1 });
 

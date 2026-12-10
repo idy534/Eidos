@@ -276,11 +276,6 @@
 .memory-file:hover:not(:disabled) {
   background: var(--surface-hover);
 }
-
-.memory-file:active:not(:disabled) {
-  transform: scale(0.985);
-}
-
 .memory-file:disabled {
   cursor: default;
   opacity: 0.6;

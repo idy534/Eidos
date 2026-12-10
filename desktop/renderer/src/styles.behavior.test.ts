@@ -72,14 +72,15 @@ describe("interactive color tokens", () => {
   it("maintains high contrast and dark hover background on unified primary and danger buttons", () => {
     // Action variants retain their contrast throughout pointer interaction.
     expect(styles).not.toMatch(/\.btn--primary:hover[^{]*\{[^}]*background:\s*var\(--primary-action-bg-hover\);/s);
-    expect(styles).toMatch(/--action-primary-hover:\s*#274e3c;/);
-    expect(styles).toMatch(/--action-primary-active:\s*#1e3d2f;/);
+    // Hover and press darken whichever accent the user picked.
+    expect(styles).toMatch(/--action-primary-hover:\s*color-mix\(in srgb, var\(--accent\) 88%, #000\);/);
+    expect(styles).toMatch(/--action-primary-active:\s*color-mix\(in srgb, var\(--accent\) 78%, #000\);/);
     expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-primary-hover\);/s);
     expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-primary-active\);/s);
 
     // Danger button must keep pure white text on hover and active so labels like "遗忘" remain crisp and visible
-    expect(styles).toMatch(/--action-danger-hover:\s*#7a3028;/);
-    expect(styles).toMatch(/--action-danger-active:\s*#65251e;/);
+    expect(styles).toMatch(/--action-danger-hover:\s*#cf1226;/);
+    expect(styles).toMatch(/--action-danger-active:\s*#b30f21;/);
     expect(styles).toMatch(/\.btn--danger:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-danger-hover\);/s);
     expect(styles).toMatch(/\.btn--danger:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-danger-active\);/s);
   });
@@ -391,7 +392,9 @@ describe("windows platform styles", () => {
     expect(controlsStyles).not.toContain(':root[data-platform="windows"]');
     expect(styles).not.toMatch(/(?:^|[\s>+~])select(?=\s|,|\{|::|:|\[)[^{};]*\{[^}]*appearance:\s*none;/);
     expect(styles).not.toMatch(/\.(?:shell-environment-select|chat-search-scope)[^{};]*\{[^}]*appearance:\s*none;/);
-    expect(overlaysStyles).toMatch(/^\s*select::picker\(select\)\s*\{[^}]*border-radius:\s*var\(--radius-menu\);[^}]*background:\s*rgb\(var\(--paper-rgb\)\s*\/\s*0\.75\);[^}]*backdrop-filter:\s*blur\(28px\)\s*saturate\(190%\);[^}]*box-shadow:\s*var\(--shadow-menu\);/ms);
+    // The picker is the same thick glass as every other menu.
+    expect(overlaysStyles).toMatch(/^\s*select::picker\(select\)\s*\{[^}]*border-radius:\s*var\(--radius-menu\);[^}]*background:\s*var\(--glass-bg-thick\);[^}]*backdrop-filter:\s*var\(--glass-filter\);[^}]*box-shadow:\s*inset 0 0\.5px 0 var\(--glass-highlight\), var\(--glass-shadow\);/ms);
+    expect(overlaysStyles).toMatch(/\.dropdown-menu\s*\{[^}]*background:\s*var\(--glass-bg-thick\);[^}]*backdrop-filter:\s*var\(--glass-filter\);/s);
     expect(overlaysStyles).toMatch(/:root\[data-platform="windows"\] select::picker\(select\)\s*\{[^}]*background:\s*rgb\(var\(--paper-rgb\)\s*\/\s*0\.94\);[^}]*backdrop-filter:\s*blur\(24px\)\s*saturate\(180%\);/s);
     expect(overlaysStyles).toMatch(/^\s*select option::checkmark\s*\{[^}]*background-color:\s*var\(--accent\);/m);
     expect(styles).toMatch(/\.composer-context-mode select,\s*\.composer-context-branch select\s*\{[^}]*width:\s*auto;/s);
@@ -424,5 +427,30 @@ describe("windows platform styles", () => {
     expect(styles).toMatch(/\.workspace-explorer--side\.workspace-explorer--unified\.workspace-explorer--tree-collapsed \.workspace-tree-pane\s*\{[^}]*transform:\s*translateX\(100%\);/s);
     expect(styles).toMatch(/\.workspace-file-crumb\s*\{[^}]*justify-content:\s*flex-start;/s);
     expect(styles).toMatch(/\.workspace-tree-flat-item\s*\{[^}]*justify-content:\s*flex-start;/s);
+  });
+});
+
+describe("Liquid Glass materials", () => {
+  it("offers the five accent colours and keeps blue as the attribute-free default", () => {
+    for (const accent of ["purple", "pink", "orange", "green"]) {
+      expect(styles).toMatch(new RegExp(`:root\\[data-accent="${accent}"\\]\\s*\\{[^}]*--accent-light:[^}]*--accent-dark:`, "s"));
+    }
+    expect(styles).not.toContain('[data-accent="blue"]');
+    expect(styles).toMatch(/--accent-light:\s*#0088ff;/);
+    expect(styles).toMatch(/--accent:\s*var\(--accent-light\);/);
+  });
+
+  it("turns every glass surface solid for 降低透明度 and the system setting", () => {
+    expect(styles).toMatch(/:root\[data-glass="reduced"\]\s*\{[^}]*--glass-filter:\s*none;[^}]*--glass-bg:\s*var\(--surface-raised\);[^}]*--glass-bg-thick:\s*var\(--surface-raised\);/s);
+    expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\)\s*\{[^@]*--glass-filter:\s*none;/s);
+    expect(styles).toMatch(/\.composer\s*\{[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*var\(--glass-filter\);/s);
+  });
+
+  it("never shrinks a control while it is pressed", () => {
+    const pressedRules = Array.from(styles.matchAll(/([^{}]*:active[^{}]*)\{([^{}]*)\}/g));
+    const shrinking = pressedRules
+      .filter(([, , body]) => Array.from((body ?? "").matchAll(/scale\(\s*([0-9.]+)/g)).some((match) => Number(match[1]) < 1))
+      .map(([, selector]) => selector?.trim());
+    expect(shrinking).toEqual([]);
   });
 });

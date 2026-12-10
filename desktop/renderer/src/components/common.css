@@ -7,9 +7,9 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   1. Toggle Switch (Unified Compact Eidos Green Theme)
+   1. Toggle Switch (Unified Compact Theme)
    Used by: components/Toggle.tsx, SkillSettings, AgentSettings, SettingsPage, etc.
-   Dimensions: 32x18px track, 14px thumb, Eidos green on-state (#2e624c)
+   Dimensions: 32x18px track, 14px thumb, accent on-state
    -------------------------------------------------------------------------- */
 
 .toggle-switch {
@@ -475,8 +475,8 @@
    -------------------------------------------------------------------------- */
 
 .setting-row {
-  padding: 0.9rem 1.25rem;
-  border-bottom: 1px solid var(--surface-muted);
+  padding: 0.75rem 1.1rem;
+  border-bottom: 1px solid rgb(var(--ink-rgb) / 0.06);
   transition: background-color 120ms ease;
 }
 
@@ -661,7 +661,6 @@
 
 .code-copy-btn:active {
   background: var(--surface-muted);
-  transform: scale(0.94);
   box-shadow: none !important;
 }
 
@@ -680,32 +679,30 @@
    Used by: components/SettingSection.tsx (and settings/panels)
    -------------------------------------------------------------------------- */
 
+/* Grouped list, as in System Settings: the title sits above one rounded card of rows. */
 .setting-section {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--apple-shadow-sm);
-  overflow: hidden;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .setting-section-header {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.1rem 1.25rem 0.9rem;
-  border-bottom: 1px solid var(--surface-muted);
-  background: rgb(var(--surface-rgb) / 0.5);
+  padding: 0 0.25rem 0.55rem;
 }
 
 .setting-section-title-group h2 {
-  margin: 0 0 0.2rem;
-  font-size: 0.95rem;
-  font-weight: 650;
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
   color: var(--text);
 }
 
 .setting-section-desc {
+  margin-top: 0.2rem;
   color: var(--muted);
   font-size: 0.8rem;
   line-height: 1.45;
@@ -714,6 +711,10 @@
 .setting-section-content {
   display: flex;
   flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 0.5px rgb(var(--ink-rgb) / 0.1), 0 1px 2px rgb(0 0 0 / 0.04);
+  overflow: hidden;
 }
 
 /* --------------------------------------------------------------------------
@@ -1252,11 +1253,6 @@
   background: transparent;
   box-shadow: none;
 }
-
-.eidos-segmented__tab:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
 .eidos-segmented__tab[aria-selected="true"],
 .eidos-segmented__tab[aria-selected="true"]:hover:not(:disabled),
 .eidos-segmented__tab[aria-selected="true"]:active:not(:disabled),
@@ -1335,11 +1331,6 @@
   color: var(--text);
   box-shadow: none;
 }
-
-.eidos-filter-tab:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
 .eidos-filter-tab[aria-selected="true"],
 .eidos-filter-tab[aria-selected="true"]:hover:not(:disabled),
 .eidos-filter-tab.is-active,

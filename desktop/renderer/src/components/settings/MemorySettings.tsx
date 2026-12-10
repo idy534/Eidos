@@ -3,6 +3,7 @@ import type { MemoryScope } from "../../../../shared/memory.generated.js";
 import { Button } from "../Button.js";
 import { SearchInput } from "../SearchInput.js";
 import { Select } from "../Select.js";
+import { SegmentedControl } from "../SegmentedControl.js";
 import { ToastContainer, type ToastItem } from "../ToastContainer.js";
 import { MemoryNoteEditor } from "./MemoryNoteEditor.js";
 import {
@@ -179,36 +180,29 @@ function MemorySettingsContent({
           </label>
 
           {projectId ? (
-            <label className="memory-control-group">
-              <span className="memory-control-label">范围</span>
-              <div className="memory-select-wrapper">
-                <Select aria-label="范围" value={scope} disabled={dirty || busy}
-                  onChange={(event) => location.selectScope(event.target.value as MemoryScopeChoice)}>
-                  <option value="current">所选项目</option>
-                  <option value="global">全局</option>
-                </Select>
-              </div>
-            </label>
+            <div className="memory-control-group">
+              <span className="memory-control-label" aria-hidden="true">范围</span>
+              <SegmentedControl<MemoryScopeChoice>
+                ariaLabel="范围"
+                value={scope}
+                disabled={dirty || busy}
+                options={[{ value: "current", label: "所选项目" }, { value: "global", label: "全局" }]}
+                onChange={(next) => location.selectScope(next)}
+              />
+            </div>
           ) : (
             <div className="memory-control-group"><span className="memory-control-label">范围</span><span>全局</span></div>
           )}
-          <label className="memory-control-group">
-            <span className="memory-control-label">模式</span>
-            <div className="memory-select-wrapper">
-              <Select
-                aria-label="模式"
-                value={currentMode}
-                disabled={!valid || !selected || busy || dirty}
-                onChange={(event) => void changeMode(event.target.value as MemoryMode)}
-              >
-                {Object.entries(modes).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </label>
+          <div className="memory-control-group">
+            <span className="memory-control-label" aria-hidden="true">模式</span>
+            <SegmentedControl<MemoryMode>
+              ariaLabel="模式"
+              value={currentMode}
+              disabled={!valid || !selected || busy || dirty}
+              options={(Object.entries(modes) as [MemoryMode, string][]).map(([value, label]) => ({ value, label }))}
+              onChange={(next) => void changeMode(next)}
+            />
+          </div>
 
 
           {onTidy && (

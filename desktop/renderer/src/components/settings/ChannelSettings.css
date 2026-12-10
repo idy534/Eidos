@@ -302,11 +302,6 @@
   border-color: rgb(var(--ink-rgb) / 0.15);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
 }
-
-.channel-topbar-refresh-btn:active:not(:disabled) {
-  transform: scale(0.96);
-}
-
 .channel-topbar-refresh-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;

@@ -50,8 +50,8 @@ describe("Personalization settings", () => {
     render(<PersonalizationSettings onShowToast={toast} />);
     expect(await screen.findByRole("heading", { name: "语言与表达" })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("回答语言"), "zh-CN");
-    await user.selectOptions(screen.getByLabelText("语气"), "direct");
-    await user.selectOptions(screen.getByLabelText("回答长度"), "concise");
+    await user.click(screen.getByRole("radio", { name: "直接" }));
+    await user.click(screen.getByRole("radio", { name: "简短" }));
     await user.selectOptions(screen.getByLabelText("输出格式偏好"), "conclusion_first");
     await user.type(screen.getByLabelText("称呼"), "小李");
     await user.type(screen.getByLabelText("角色"), "开发者");
@@ -304,13 +304,47 @@ describe("Personalization settings", () => {
     install();
     const user = userEvent.setup();
     render(<PersonalizationSettings />);
-    const themeSelect = await screen.findByLabelText("主题");
-    expect(themeSelect).toHaveValue("system");
-    await user.selectOptions(themeSelect, "dark");
+    const theme = await screen.findByRole("radiogroup", { name: "主题" });
+    expect(theme.querySelector("[aria-checked='true']")).toHaveTextContent("跟随系统");
+    await user.click(screen.getByRole("radio", { name: "深色" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem("eidos.themePreference")).toBe("dark");
-    await user.selectOptions(themeSelect, "system");
+    await user.click(screen.getByRole("radio", { name: "跟随系统" }));
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(window.localStorage.getItem("eidos.themePreference")).toBe("system");
+  });
+
+  it("offers segmented choices for short option lists and keeps pop-up menus for longer ones", async () => {
+    install();
+    render(<PersonalizationSettings />);
+    expect(await screen.findByRole("heading", { name: "语言与表达" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "语气" })).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup", { name: "回答长度" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "回答语言" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "输出格式偏好" })).toBeInTheDocument();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+    expect(headings[0]).toBe("外观");
+  });
+
+  it("applies and remembers the accent colour and glass effect without touching personalization storage", async () => {
+    const { save } = install();
+    const user = userEvent.setup();
+    render(<PersonalizationSettings />);
+    const accent = await screen.findByRole("radiogroup", { name: "强调色" });
+    expect(Array.from(accent.querySelectorAll("[role='radio']")).map((swatch) => swatch.getAttribute("aria-label"))).toEqual(["蓝色", "紫色", "粉色", "橙色", "绿色"]);
+    expect(screen.getByRole("radio", { name: "蓝色" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("radio", { name: "橙色" }));
+    expect(document.documentElement.dataset.accent).toBe("orange");
+    expect(window.localStorage.getItem("eidos.accentPreference")).toBe("orange");
+    await user.click(screen.getByRole("radio", { name: "蓝色" }));
+    expect(document.documentElement.dataset.accent).toBeUndefined();
+    expect(window.localStorage.getItem("eidos.accentPreference")).toBe("blue");
+
+    await user.click(screen.getByRole("radio", { name: "降低透明度" }));
+    expect(document.documentElement.dataset.glass).toBe("reduced");
+    expect(window.localStorage.getItem("eidos.glassPreference")).toBe("reduced");
+    await user.click(screen.getByRole("radio", { name: "标准" }));
+    expect(document.documentElement.dataset.glass).toBeUndefined();
+    expect(save).not.toHaveBeenCalled();
   });
 });

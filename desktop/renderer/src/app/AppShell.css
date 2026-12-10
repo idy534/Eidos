@@ -241,9 +241,6 @@
 .empty-hero:hover .empty-logo {
   transform: scale(1.04) translateY(-2px);
 }
-.empty-hero:active .empty-logo {
-  transform: scale(0.97);
-}
 .empty-state h2.welcome-greeting {
   margin: 0;
   color: var(--text);

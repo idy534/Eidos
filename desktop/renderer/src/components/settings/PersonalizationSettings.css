@@ -5,7 +5,7 @@
   min-width: 0;
 }
 
-.personalization-settings .setting-section {
+.personalization-fields .setting-section {
   margin-bottom: 1.5rem;
 }
 
@@ -87,4 +87,63 @@
   .personalization-settings select {
     width: 100%;
   }
+}
+
+/* 强调色: Apple system colours as round swatches; the chosen one carries a white dot, as in macOS. */
+.accent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.accent-swatch,
+.accent-swatch:hover:not(:disabled),
+.accent-swatch:active:not(:disabled) {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.14);
+  transition: filter 140ms ease;
+}
+
+.accent-swatch:hover:not(:disabled) { filter: brightness(1.08); }
+.accent-swatch:active:not(:disabled) { filter: brightness(0.94); }
+
+.accent-swatch[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 6.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.2);
+}
+
+.accent-swatch:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.accent-swatch--blue { --swatch: #0088ff; }
+.accent-swatch--purple { --swatch: #cb30e0; }
+.accent-swatch--pink { --swatch: #ff2d55; }
+.accent-swatch--orange { --swatch: #ff8d28; }
+.accent-swatch--green { --swatch: #34c759; }
+
+:root[data-theme="dark"] .accent-swatch--blue { --swatch: #0091ff; }
+:root[data-theme="dark"] .accent-swatch--purple { --swatch: #db34f2; }
+:root[data-theme="dark"] .accent-swatch--pink { --swatch: #ff375f; }
+:root[data-theme="dark"] .accent-swatch--orange { --swatch: #ff9230; }
+:root[data-theme="dark"] .accent-swatch--green { --swatch: #30d158; }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .accent-swatch--blue { --swatch: #0091ff; }
+  :root:not([data-theme="light"]) .accent-swatch--purple { --swatch: #db34f2; }
+  :root:not([data-theme="light"]) .accent-swatch--pink { --swatch: #ff375f; }
+  :root:not([data-theme="light"]) .accent-swatch--orange { --swatch: #ff9230; }
+  :root:not([data-theme="light"]) .accent-swatch--green { --swatch: #30d158; }
 }

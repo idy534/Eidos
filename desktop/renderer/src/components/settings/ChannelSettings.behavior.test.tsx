@@ -353,11 +353,11 @@ it("saves reasoning, switches provider logos and clears the old model reasoning"
   const trigger = screen.getByRole("button", { name: /DeepSeek.*思考强度/ });
   expect(trigger.querySelector("img")).toBeInTheDocument();
   fireEvent.click(trigger);
-  fireEvent.change(screen.getByRole("slider", { name: "DeepSeek 思考强度" }), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("radio", { name: "关闭思考" }));
   await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ config: expect.objectContaining({ reasoningSelection: "none" }) })));
-  fireEvent.click(screen.getByRole("button", { name: /切换模型/ }));
   fireEvent.click(screen.getByRole("radio", { name: "MiniMax，MiniMax" }));
-  expect(screen.getByRole("slider", { name: "MiniMax 思考强度" })).toHaveAttribute("aria-valuetext", "启用思考");
+  expect(screen.getByRole("radiogroup", { name: "MiniMax 思考强度" })).toBeInTheDocument();
+  expect(screen.getByRole("radio", { name: "启用思考" })).toHaveAttribute("aria-checked", "true");
   const nextTrigger = screen.getByRole("button", { name: /MiniMax，MiniMax.*思考强度/ });
   expect(nextTrigger.querySelector("img")?.getAttribute("src")).toBe(minimaxLogo);
   await waitFor(() => expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ config: expect.objectContaining({ modelId: "minimax", reasoningSelection: null }) })));

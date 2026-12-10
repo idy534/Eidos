@@ -163,11 +163,6 @@
   background: var(--surface-hover);
   border-color: rgb(var(--ink-rgb) / 0.12);
 }
-
-.automation-create-btn:active {
-  transform: scale(0.99);
-}
-
 .automation-create-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
