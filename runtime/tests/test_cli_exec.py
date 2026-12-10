@@ -179,6 +179,32 @@ def test_on_input_fail_stops_with_exit_4(cli: Cli) -> None:
     assert "改动范围" in result.stderr
 
 
+def test_question_before_another_call_is_skipped_and_the_step_continues(cli: Cli) -> None:
+    # read_file follows the question in the same step, so the Run stays running while it waits.
+    result = cli.run("exec", "-m", "deepseek-flash", "--output-format", "stream-json", "go",
+                     fixture="cli-input-batch", timeout=60)
+
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    kinds = [event["type"] for event in events]
+    assert result.returncode == 0, result.stderr
+    assert kinds.count("input.requested") == 1 and kinds.count("input.resolved") == 1
+    tools = [(event["item"]["tool"]["name"], event["item"]["status"]) for event in events
+             if event["type"] == "item.completed" and "tool" in event["item"]]
+    assert tools == [("request_user_input", "completed"), ("read_file", "completed")]
+
+
+def test_question_before_another_call_fails_with_exit_4(cli: Cli) -> None:
+    result = cli.run("exec", "-m", "deepseek-flash", "--on-input", "fail", "--output-format", "stream-json", "go",
+                     fixture="cli-input-batch", timeout=60)
+
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    assert result.returncode == 4, result.stderr
+    assert "改动范围" in events[-1]["finalMessage"]
+    # The canceled question stops the step: the call after it never runs.
+    assert not any(event["type"] == "item.completed" and event["item"].get("tool", {}).get("name") == "read_file"
+                   and event["item"]["status"] == "completed" for event in events)
+
+
 @pytest.mark.parametrize(("number", "code"), [(signal.SIGINT, 130), (signal.SIGTERM, 143)])
 def test_signal_cancels_the_run_and_its_shell(cli: Cli, number: int, code: int) -> None:
     process = cli.start("exec", "-m", "deepseek-flash", "--output-format", "json", "go", fixture="cli-long-shell")

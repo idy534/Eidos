@@ -77,3 +77,8 @@ __all__ = [
     "RunSnapshot",
     "RunStatus",
 ]
+
+
+# Stored in the Run's extension snapshot when run/start says nobody watches the Run
+# (eidos exec), so recovery keeps the guidance that questions go unanswered.
+UNATTENDED_KEY = "unattended"

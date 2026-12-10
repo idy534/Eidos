@@ -51,6 +51,74 @@ class SensitiveScannerTests(unittest.TestCase):
         with self.assertRaises(SensitiveContentDenied):
             self.scanner.scan_text("sk-abcdefghijklmnop")
 
+    def test_tool_output_credentials_are_replaced_in_place(self) -> None:
+        from eidos_runtime.runtime.errors import safe_tool_result
+        from eidos_runtime.tools.contracts import McpResultData
+
+        secret = "sk-proj-abc123def456ghi789jkl012mno345pqr678"
+        result = {"outcome": "success", "code": "ok", "summary": "MCP tool completed", "data": {
+            "isError": False,
+            "text": "password: hunter2 (rotated after the outage)",
+            "structuredContent": {"apiKey": secret, "notes": "Root cause was a stale DNS entry.",
+                                  "contact": "ops@example.com"},
+        }}
+
+        safe = safe_tool_result(self.scanner, "mcp__claw__config_get_integration", result, data_model=McpResultData)
+
+        self.assertEqual(safe["outcome"], "success")
+        self.assertEqual(safe["data"]["structuredContent"]["apiKey"], "[REDACTED:api_credential]")
+        self.assertEqual(safe["data"]["structuredContent"]["notes"], "Root cause was a stale DNS entry.")
+        self.assertEqual(safe["data"]["structuredContent"]["contact"], "ops@example.com")
+        self.assertEqual(safe["data"]["text"], "[REDACTED:secret_assignment] (rotated after the outage)")
+        self.assertFalse(safe["sideEffectsMayExist"])
+        self.assertNotIn(secret, json.dumps(safe))
+        self.assertNotIn("hunter2", json.dumps(safe))
+
+    def test_tool_output_with_a_private_key_is_withheld_whole(self) -> None:
+        from eidos_runtime.runtime.errors import safe_tool_result
+        from eidos_runtime.tools.contracts import McpResultData
+
+        result = {"outcome": "success", "code": "ok", "summary": "MCP tool completed", "data": {
+            "isError": False,
+            "text": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----",
+        }}
+
+        safe = safe_tool_result(self.scanner, "mcp__claw__files_read", result, data_model=McpResultData)
+
+        self.assertEqual(safe["code"], "sensitive_content_rejected")
+        self.assertNotIn("b3BlbnNzaC1rZXktdjEAAAAA", json.dumps(safe))
+
+    def test_redaction_that_breaks_the_result_contract_withholds_the_output(self) -> None:
+        from typing import ClassVar
+
+        from pydantic import Field
+
+        from eidos_runtime.runtime.errors import safe_tool_result
+        from eidos_runtime.tools.contracts import StrictToolModel
+
+        class TokenData(StrictToolModel):
+            SUCCESS_REQUIRED: ClassVar[tuple[str, ...]] = ("token",)
+            token: str | None = Field(default=None, pattern=r"^sk-[a-z0-9]+$")
+
+        result = {"outcome": "success", "code": "ok", "summary": "done", "data": {"token": "sk-abcdefghijklmnop0"}}
+
+        safe = safe_tool_result(self.scanner, "mcp__claw__token", result, data_model=TokenData)
+
+        self.assertEqual(safe["code"], "sensitive_content_rejected")
+        self.assertNotIn("sk-abcdefghijklmnop0", json.dumps(safe))
+
+    def test_clean_tool_output_is_unchanged_and_input_still_rejects_credentials(self) -> None:
+        from eidos_runtime.runtime.errors import safe_tool_result
+        from eidos_runtime.tools.contracts import McpResultData
+
+        clean = {"outcome": "success", "code": "ok", "summary": "done", "data": {"isError": False, "text": "nothing secret"}}
+
+        safe = safe_tool_result(self.scanner, "mcp__claw__x", clean, data_model=McpResultData)
+
+        self.assertEqual(safe["data"], {"isError": False, "text": "nothing secret"})
+        with self.assertRaises(SensitiveContentDenied):
+            self.scanner.scan_json({"query": "sk-abcdefghijklmnop"})
+
     def test_cross_chunk_secret_is_never_released(self) -> None:
         released: list[str] = []
         stream = StreamingSensitiveScanner(self.scanner, released.append)

@@ -99,6 +99,7 @@ class HostOptions:
     model_config: Path | None = None   # a model/create body for an OpenAI-compatible endpoint
     mcp_config: Path | None = None     # {"mcpServers": {...}} connected for this session
     allowed_tools: tuple[str, ...] | None = None
+    unattended: bool = False           # nobody answers questions (eidos exec)
 
 
 @dataclass
@@ -355,6 +356,8 @@ class SessionHost:
             params["fullAccessConfirmation"] = FULL_ACCESS_CONFIRMATION
         if self.options.allowed_tools:
             params["allowedTools"] = list(self.options.allowed_tools)
+        if self.options.unattended:
+            params["unattended"] = True
         run = self.request("run/start", params)
         state = self._track(run)
         self.active_run_id = state.id
@@ -370,6 +373,7 @@ class SessionHost:
             "operationId": str(uuid.uuid4()), "approvalMode": self.approval_mode, "workMode": "execute",
             **({"fullAccessConfirmation": FULL_ACCESS_CONFIRMATION} if self.approval_mode == "full_access" else {}),
             **({"allowedTools": list(self.options.allowed_tools)} if self.options.allowed_tools else {}),
+            **({"unattended": True} if self.options.unattended else {}),
         })
         state = self._track(queued)
         if target is None or state.id == target or state.status != "queued":
@@ -489,7 +493,10 @@ class SessionHost:
             state = self._track(run)
             if message.method == "run/completed" and self.directory is not None:
                 self.directory.write_meta({"lastStatus": state.status})
-            if state.status == "waiting_input":
+            # A question asked while later calls of the same step wait keeps the Run
+            # running, so any update of a running Run may carry one (Desktop re-reads
+            # planning on every notification for the same reason).
+            if state.status == "waiting_input" or (message.method == "run/updated" and state.status == "running"):
                 pending = self._pending_input(state.id)
                 if pending is not None:
                     return InputNeeded(pending)
@@ -502,9 +509,17 @@ class SessionHost:
         return message
 
     def _pending_input(self, run_id: str) -> dict[str, object] | None:
-        try:
-            planning = self.request("planning/read", {"sessionId": self.session_id})
-        except CliError:
+        # The notification that announces a question may be the Run's last one before
+        # it blocks, so a failed read is retried instead of waiting for another.
+        planning: dict[str, object] | None = None
+        for attempt in range(3):
+            try:
+                planning = self.request("planning/read", {"sessionId": self.session_id})
+                break
+            except CliError:
+                if attempt < 2:
+                    time.sleep(0.2)
+        if planning is None:
             return None
         questions = planning.get("questions") if isinstance(planning.get("questions"), list) else []
         for request in questions:
