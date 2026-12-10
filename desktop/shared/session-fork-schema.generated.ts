@@ -1349,6 +1349,11 @@ export const sessionForkSchema = {
           "default": null,
           "title": "Allowedtools"
         },
+        "unattended": {
+          "default": false,
+          "title": "Unattended",
+          "type": "boolean"
+        },
         "skillCatalogHash": {
           "title": "Skillcataloghash",
           "type": "string"

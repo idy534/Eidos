@@ -531,6 +531,7 @@ def run_exec(arguments: argparse.Namespace, *, resume: bool = False) -> int:
         model_config=Path(arguments.model_config).expanduser() if arguments.model_config else None,
         mcp_config=Path(arguments.mcp_config).expanduser() if arguments.mcp_config else None,
         allowed_tools=tuple(arguments.allowed_tools) if arguments.allowed_tools else None,
+        unattended=True,
     )
     emitter = make_emitter(arguments.output_format, sys.stdout, sys.stderr)
     controller = ExecController(

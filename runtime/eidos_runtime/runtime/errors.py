@@ -61,11 +61,17 @@ def safe_tool_result(
 ) -> dict[str, object]:
     if not scan_output:
         return canonical_tool_result(tool_name, result, data_model=data_model)
+    # A credential in a tool's output is replaced where it appears, so the rest of the
+    # output, and whether the call took effect, still reach the model.
     try:
-        scanned = scanner.scan_json(result, max_bytes=max(tool_result_limit(tool_name), len(json.dumps(result, ensure_ascii=False).encode("utf-8"))))
+        scanned = scanner.redact_json(result, max_bytes=max(tool_result_limit(tool_name), len(json.dumps(result, ensure_ascii=False).encode("utf-8"))))
     except SensitiveScanError:
         return tool_error(tool_name, "sensitive_content_rejected", "Tool output was withheld")
     assert isinstance(scanned, dict)
-    if scanned != result:
+    try:
+        return canonical_tool_result(tool_name, scanned, data_model=data_model)
+    except ValueError:
+        if scanned == result:
+            raise
+        # A replaced value no longer fits the tool's result contract.
         return tool_error(tool_name, "sensitive_content_rejected", "Tool output was withheld")
-    return canonical_tool_result(tool_name, scanned, data_model=data_model)

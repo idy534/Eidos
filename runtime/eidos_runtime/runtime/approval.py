@@ -13,7 +13,7 @@ from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.domain.approval_policy import ApprovalReview
 from eidos_runtime.domain.hooks import HookOutcome
 from eidos_runtime.model.client import ModelClient
-from eidos_runtime.runtime.approval_review import build_review_evidence, review_approval, review_feedback
+from eidos_runtime.runtime.approval_review import build_review_evidence, observed_facts, review_approval, review_feedback
 from eidos_runtime.protocol.schemas import ApprovalDecisionDto
 from eidos_runtime.protocol.tool_text import project_approval_diff
 from eidos_runtime.runtime.events import RuntimeEvents
@@ -232,7 +232,7 @@ class ApprovalCoordinator:
                         stage="preparing", step_index=1,
                         action_title=action_title, preview=preview,
                     )
-                    evidence = self._review_evidence(user_evidence, item, request, diff, base_sha256)
+                    evidence = self._review_evidence(run_id, user_evidence, item, request, diff, base_sha256)
                     triage = review_approval(
                         self.reviewer,
                         evidence,
@@ -288,7 +288,7 @@ class ApprovalCoordinator:
                             stage="preparing", step_index=1,
                             action_title=action_title, preview=preview,
                         )
-                        evidence = self._review_evidence(user_evidence, item, request, diff, base_sha256)
+                        evidence = self._review_evidence(run_id, user_evidence, item, request, diff, base_sha256)
                         self.last_review = review_approval(
                             self.reviewer,
                             evidence,
@@ -338,7 +338,8 @@ class ApprovalCoordinator:
             elif self.last_review is not None and self.last_review.source != "manual":
                 # Model and Hook decisions explain themselves. A human decision
                 # above keeps the user's own result and feedback.
-                feedback = review_feedback(self.last_review) if self.last_review.decision == "reject" else None
+                feedback = (review_feedback(self.last_review, str(tool_call.get("toolName") or "") or None)
+                            if self.last_review.decision == "reject" else None)
                 result = ApprovalResult(self.last_review.decision, feedback)
             elif not human_confirmation:
                 result = self.transport.request(
@@ -460,9 +461,8 @@ class ApprovalCoordinator:
         except Exception:
             logger.warning("Approval review progress notification was not published", exc_info=True)
 
-    @staticmethod
     def _review_evidence(
-        user_evidence: tuple[str, ...], item: dict[str, object], request: dict[str, object],
+        self, run_id: str, user_evidence: tuple[str, ...], item: dict[str, object], request: dict[str, object],
         diff: str, base_sha256: str | None,
     ) -> str:
         tool_call = item.get("toolCall", {})
@@ -471,6 +471,9 @@ class ApprovalCoordinator:
             user_messages=user_evidence, tool=tool_call.get("toolName"),
             arguments=tool_call.get("argumentsJson"), request=request,
             diff=diff, base_sha256=base_sha256,
+            observed=observed_facts(
+                tool_call.get("argumentsJson"), self.store.approval_observed_results(run_id, str(item["id"])),
+            ),
         )
 
     def invalidate_unstarted(

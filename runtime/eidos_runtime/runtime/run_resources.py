@@ -224,11 +224,14 @@ class RunResources:
                 events=self.events,
             )
             self._set_registry()
-            project_catalog = self.skills.render_project_catalog(self.skill_catalog_snapshot)
-            self.retained_context = (
-                self.skills.render_catalog(self.skill_catalog_snapshot),
-                *((project_catalog,) if project_catalog is not None else ()),
-            )
+            # A Run whose allowlist withholds skill_read cannot load a Skill, so it is
+            # not told which Skills exist.
+            if self.registry is not None and "skill_read" in self.registry.names:
+                project_catalog = self.skills.render_project_catalog(self.skill_catalog_snapshot)
+                self.retained_context = (
+                    self.skills.render_catalog(self.skill_catalog_snapshot),
+                    *((project_catalog,) if project_catalog is not None else ()),
+                )
             self._select_skills(self.user_input, turn_id=self.run_id)
             self._refresh_skill_dependency_diagnostics()
             self._set_registry()

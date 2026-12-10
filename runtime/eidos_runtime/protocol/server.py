@@ -3206,6 +3206,19 @@ def _model_from_environment() -> ModelClient | None:
             }]}),)),
             ModelResponse(text="已按回答继续。"),
         ])
+    if fixture == "cli-input-batch":
+        # A later call in the same step keeps the Run running while the question waits.
+        return ScriptedModel([
+            ModelResponse(tool_calls=(
+                ModelToolCall("fake-cli-input-batch", "request_user_input", {"questions": [{
+                    "id": "scope", "question": "改动范围？", "type": "single_select",
+                    "options": [{"id": "small", "label": "只改一处"}, {"id": "wide", "label": "全部替换"}],
+                    "recommendedOptionId": "small",
+                }]}),
+                ModelToolCall("fake-cli-input-batch-read", "read_file", {"path": "README.md"}),
+            )),
+            ModelResponse(text="已按回答继续。"),
+        ])
     if fixture == "cli-chat":
         # A multi-turn conversation: every Run answers with the next scripted line.
         return ScriptedModel([ModelResponse(text=f"第 {turn} 轮回答。\n\n- 要点 {turn}") for turn in range(1, 41)])

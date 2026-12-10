@@ -7,11 +7,14 @@ import threading
 import pytest
 from pydantic import ValidationError
 
+from eidos_runtime.application.agent_catalog import AgentCatalog
+from eidos_runtime.application.collaboration import CollaborationApplication
 from eidos_runtime.context import builder
-from eidos_runtime.db.repositories.runs import EMPTY_EXTENSION_SNAPSHOT
+from eidos_runtime.db.repositories.runs import EMPTY_EXTENSION_SNAPSHOT, RunRepository
 from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.domain.tool_allowlist import allowed_tool_patterns, tool_allowed, validate_tool_patterns
 from eidos_runtime.model.client import ModelResponse, ModelToolCall, ScriptedModel
+from eidos_runtime.model.config import ModelConfigStore
 from eidos_runtime.protocol.methods import RunStartRequestDto
 from eidos_runtime.runtime.engine import RuntimeEngine
 
@@ -77,6 +80,60 @@ def test_without_an_allowlist_every_tool_stays(session):
     assert {"read_file", "list_files", "run_shell"} <= offered
 
 
+def test_skills_are_not_advertised_without_skill_read(session):
+    store, session_id = session
+    model = ScriptedModel([ModelResponse(text="done")])
+
+    _run(store, session_id, model, ["read_file", "request_user_input"])
+
+    instructions = model.instructions_history[0]
+    assert "# Skills" not in instructions
+    assert "skill_read" not in instructions
+    assert "Available Skills" not in instructions
+
+
+def test_skills_stay_when_skill_read_is_allowed(session):
+    store, session_id = session
+    model = ScriptedModel([ModelResponse(text="done")])
+
+    _run(store, session_id, model, ["read_file", "skill_read"])
+
+    assert "Available Skills" in model.instructions_history[0]
+
+
+def test_without_an_allowlist_skills_stay(session):
+    store, session_id = session
+    model = ScriptedModel([ModelResponse(text="done")])
+
+    _run(store, session_id, model, None)
+
+    assert "Available Skills" in model.instructions_history[0]
+
+
+@pytest.mark.parametrize(("allowed", "advertised"), [(["read_file"], False), (["read_file", "spawn_agent"], True)])
+def test_agent_types_are_advertised_only_with_spawn_agent(session, allowed, advertised):
+    store, session_id = session
+    root = store.data_directory / "agents"
+    root.mkdir()
+    (root / "luna-work.toml").write_text(
+        'schema_version = 1\nname = "luna-work"\ndescription = "check"\nbase_role = "worker"\ninstructions = "x"\n',
+        encoding="utf-8",
+    )
+    models = ModelConfigStore(store.data_directory)
+    models.initialize()
+    snapshot = {**EMPTY_EXTENSION_SNAPSHOT, "allowedTools": allowed}
+    run, _item = RunRepository(store.database).create_run(
+        session_id, "delegate", extension_snapshot=snapshot,
+        agent_catalog=AgentCatalog(store.data_directory, models).scan()[0],
+    )
+    model = ScriptedModel([ModelResponse(text="done")])
+    app = CollaborationApplication(store, lambda: None, lambda _run: None, lambda: None)
+
+    RuntimeEngine(store, model, lambda _message: None, collaboration=app).run(run["id"], threading.Event())
+
+    assert ("# Subagents" in model.instructions_history[0]) is advertised
+
+
 def test_allowlist_is_kept_in_the_run_snapshot(session):
     store, session_id = session
     snapshot = {**EMPTY_EXTENSION_SNAPSHOT, "allowedTools": ["mcp__docs__*"]}
@@ -110,6 +167,15 @@ def test_run_start_validates_allowed_tools():
         "read_file"]
     with pytest.raises(ValidationError):
         RunStartRequestDto.model_validate({**base, "allowedTools": ["bad pattern"]})
+    assert RunStartRequestDto.model_validate(base).allowed_tools is None
+
+
+def test_plan_mode_needs_write_plan_in_the_allowlist():
+    base = {"sessionId": "8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60", "userInput": "hi", "modelId": "deepseek-flash",
+            "workMode": "plan"}
+    with pytest.raises(ValidationError, match="write_plan"):
+        RunStartRequestDto.model_validate({**base, "allowedTools": ["read_file"]})
+    assert RunStartRequestDto.model_validate({**base, "allowedTools": ["read_file", "write_plan"]}).work_mode == "plan"
     assert RunStartRequestDto.model_validate(base).allowed_tools is None
 
 

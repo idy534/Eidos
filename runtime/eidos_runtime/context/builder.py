@@ -5,6 +5,7 @@ from eidos_runtime.infrastructure import local_files
 
 from eidos_runtime.persistence.collaboration import CollaborationRepository
 from eidos_runtime.persistence.hooks import HookRepository
+from eidos_runtime.domain.run import UNATTENDED_KEY
 from eidos_runtime.persistence.agent_catalog import AgentSnapshotRepository
 
 from eidos_runtime.persistence.planning import PlanningRepository
@@ -157,6 +158,7 @@ class ContextBuilder:
                 user_retained_context.append(section)
         memory_access = self.store.database.memory.access(facts.session_id)
         tool_names = {tool.name for tool in tool_definitions}
+        unattended = self.store.read_run_extension_snapshot(run_id).get(UNATTENDED_KEY) is True
         todo_tool = TODO_TOOL_NAME in tool_names
         memory_tools = tuple(sorted(name for name in tool_names if name.startswith("memory_")))
         memory_advertised = bool(memory_tools) or (
@@ -170,7 +172,8 @@ class ContextBuilder:
         personalization_snapshot = resolution_snapshot.personalization
         personalization = personalization_snapshot.preferences if personalization_snapshot is not None else None
         agent_catalog: str | None = None
-        if not collaboration.child_for_run(run_id):
+        # Custom agent types are advertised only to a Run that can spawn them.
+        if "spawn_agent" in tool_names and not collaboration.child_for_run(run_id):
             definitions = AgentSnapshotRepository(self.store.database).read(run_id).definitions
             if definitions:
                 agent_catalog = json.dumps([dict(name=value.name, description=value.description, baseRole=value.base_role,
@@ -214,6 +217,7 @@ class ContextBuilder:
             personalization=personalization,
             goal_mode=goal_mode,
             todo_tool=todo_tool,
+            unattended=unattended,
         )
         source_ids = set(
             facts.compact_summary.source_item_ids if facts.compact_summary else ()
@@ -717,6 +721,7 @@ class ContextBuilder:
                     personalization=personalization,
                     goal_mode=goal_mode,
                     todo_tool=todo_tool,
+                    unattended=unattended,
                 )
             context.insert(0, MemoryContext.long_term_index(projection))
             budget = estimate_model_request_budget(

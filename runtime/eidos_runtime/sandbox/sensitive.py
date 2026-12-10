@@ -32,6 +32,11 @@ _PRESENTATION_BEARER_TOKEN = re.compile(
 _PRESENTATION_AWS_ACCESS_KEY_ID = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
 
 
+# The private_key pattern matches only a PEM header, not the key body after it, so
+# replacing the match would leave the key behind: such a value is withheld whole.
+WITHHELD_RULE_IDS = frozenset({"private_key"})
+
+
 class SensitiveScanError(RuntimeError):
     pass
 
@@ -105,6 +110,7 @@ class SensitiveScanner:
         *,
         max_bytes: int = MAX_SCAN_BYTES,
         reject_denied: bool = True,
+        always_reject: frozenset[str] = frozenset(),
     ) -> ScanResult:
         if not isinstance(value, str):
             raise SensitiveScanError("text is invalid")
@@ -121,7 +127,7 @@ class SensitiveScanner:
             if match is None:
                 continue
             if rule.action == "deny":
-                if reject_denied:
+                if reject_denied or rule.id in always_reject:
                     raise SensitiveContentDenied(rule.id)
                 safe = pattern.sub(f"[REDACTED:{rule.id}]", safe)
                 continue
@@ -148,16 +154,25 @@ class SensitiveScanner:
         return result.model_copy(update={"text": text})
 
     def scan_json(self, value: object, *, max_bytes: int = MAX_SCAN_BYTES) -> object:
+        return self._map_json(value, lambda text: self.scan_text(text, max_bytes=max_bytes).text)
+
+    def redact_json(self, value: object, *, max_bytes: int = MAX_SCAN_BYTES) -> object:
+        """Replace every match in place; only a rule in WITHHELD_RULE_IDS rejects the value."""
+        return self._map_json(value, lambda text: self.scan_text(
+            text, max_bytes=max_bytes, reject_denied=False, always_reject=WITHHELD_RULE_IDS,
+        ).text)
+
+    def _map_json(self, value: object, scan: Callable[[str], str]) -> object:
         if isinstance(value, str):
-            return self.scan_text(value, max_bytes=max_bytes).text
+            return scan(value)
         if value is None or isinstance(value, (bool, int, float)):
             return value
         if isinstance(value, list):
-            return [self.scan_json(item, max_bytes=max_bytes) for item in value]
+            return [self._map_json(item, scan) for item in value]
         if isinstance(value, tuple):
-            return tuple(self.scan_json(item, max_bytes=max_bytes) for item in value)
+            return tuple(self._map_json(item, scan) for item in value)
         if isinstance(value, dict) and all(isinstance(key, str) for key in value):
-            return {key: self.scan_json(item, max_bytes=max_bytes) for key, item in value.items()}
+            return {key: self._map_json(item, scan) for key, item in value.items()}
         raise SensitiveScanError("JSON value is invalid")
 
 
