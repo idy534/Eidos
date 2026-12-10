@@ -322,11 +322,14 @@ def _output_page(
         while start_byte < total_bytes and _is_utf8_continuation_byte(encoded[start_byte]):
             start_byte += 1
     else:
-        if offset_bytes > total_bytes or (
-            offset_bytes < total_bytes and _is_utf8_continuation_byte(encoded[offset_bytes])
-        ):
+        if offset_bytes > total_bytes:
             raise ToolOutputReadError("invalid_output_offset")
+        # A caller cannot see byte boundaries, so an offset inside a character
+        # starts the page at that character instead of failing. Moving back
+        # skips nothing; the page reports its actual startByte.
         start_byte = offset_bytes
+        while start_byte > 0 and start_byte < total_bytes and _is_utf8_continuation_byte(encoded[start_byte]):
+            start_byte -= 1
     end_byte = min(total_bytes, start_byte + max_bytes)
     while end_byte > start_byte and end_byte < total_bytes and _is_utf8_continuation_byte(encoded[end_byte]):
         end_byte -= 1

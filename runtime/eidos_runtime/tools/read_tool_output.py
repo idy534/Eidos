@@ -334,7 +334,7 @@ def _summary_for_code(code: str) -> str:
     if code == "ambiguous_tool_call":
         return "The tool callId is ambiguous; use the source itemId"
     if code == "invalid_output_offset":
-        return "The output offset is not at a UTF-8 character boundary"
+        return "The output offset is past the end of the output; use an offsetBytes up to totalBytes, or fromEnd=true"
     if code == "output_snapshot_changed":
         return "The live output snapshot changed. Restart at offsetBytes=0 or use fromEnd=true; pass the returned outputRevision when paging."
     if code == "tool_output_not_available":

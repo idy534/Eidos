@@ -212,7 +212,7 @@ class ReadToolOutputTests(unittest.TestCase):
         self.assertEqual(result["data"]["startByte"], 5)
         self.assertEqual(result["data"]["endByte"], len("a😀z".encode()))
 
-    def test_forward_offset_inside_utf8_character_is_rejected(self) -> None:
+    def test_forward_offset_inside_utf8_character_starts_at_that_character(self) -> None:
         self._shell_item("offset-call", stdout="abéz")
         entry = read_tool_output_entry(self.store, self.run["id"])
 
@@ -226,8 +226,53 @@ class ReadToolOutputTests(unittest.TestCase):
             threading.Event(),
         )
 
+        self.assertEqual(result["outcome"], "success")
+        self.assertEqual(result["data"]["content"], "éz")
+        self.assertEqual(result["data"]["startByte"], 2)
+        self.assertEqual(result["data"]["nextOffset"], 5)
+        self.assertTrue(result["data"]["hasMoreBefore"])
+        self.assertFalse(result["data"]["hasMoreAfter"])
+
+    def test_every_offset_inside_a_four_byte_character_reads_it_whole_and_advances(self) -> None:
+        self._shell_item("emoji-call", stdout="a😀z")
+        entry = read_tool_output_entry(self.store, self.run["id"])
+
+        for offset in (2, 3, 4):
+            with self.subTest(offset=offset):
+                result = entry.adapter.execute(
+                    {"callId": "emoji-call", "stream": "stdout", "offsetBytes": offset, "maxBytes": 4},
+                    threading.Event(),
+                )
+                self.assertEqual(result["outcome"], "success")
+                self.assertEqual(result["data"]["content"], "😀")
+                self.assertEqual(result["data"]["startByte"], 1)
+                self.assertEqual(result["data"]["nextOffset"], 5)
+                self.assertTrue(result["data"]["hasMoreAfter"])
+
+        rest = entry.adapter.execute(
+            {"callId": "emoji-call", "stream": "stdout", "offsetBytes": 5, "maxBytes": 4},
+            threading.Event(),
+        )
+        self.assertEqual(rest["data"]["content"], "z")
+        self.assertFalse(rest["data"]["hasMoreAfter"])
+
+    def test_forward_offset_past_the_end_is_rejected_with_its_reason(self) -> None:
+        self._shell_item("past-end-call", stdout="abéz")
+        entry = read_tool_output_entry(self.store, self.run["id"])
+
+        result = entry.adapter.execute(
+            {
+                "callId": "past-end-call",
+                "stream": "stdout",
+                "offsetBytes": 6,
+                "maxBytes": 4,
+            },
+            threading.Event(),
+        )
+
         self.assertEqual(result["outcome"], "error")
         self.assertEqual(result["code"], "invalid_output_offset")
+        self.assertIn("past the end", result["summary"])
 
     def test_missing_raw_metadata_stays_null(self) -> None:
         self._shell_item(
