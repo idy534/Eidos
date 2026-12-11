@@ -2,8 +2,14 @@ import { formatPlatformShortcut, revealFileLabel } from "../platform.js";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Project, Session, SessionGitStatus } from "../contracts.js";
-import type { ProjectSessionGroup, RuntimePresentation, TaskStatusTone } from "../session-state.js";
-import { groupSessionsByProject, projectSidebarGroups, sidebarTargetKey, taskStatusPresentation } from "../session-state.js";
+import type { ProjectSessionGroup, RuntimePresentation } from "../session-state.js";
+import {
+  groupSessionsByProject,
+  projectSidebarGroups,
+  sessionTooltipStatusPresentation,
+  sidebarTargetKey,
+  taskStatusPresentation,
+} from "../session-state.js";
 import type { SidebarTarget } from "../../../shared/sidebar.js";
 import { ContextMenu } from "./DropdownMenu.js";
 import { FinderIcon, EditIcon, TrashIcon, PinIcon, AutomationsIcon, CopyIcon } from "./MenuIcons.js";
@@ -24,6 +30,7 @@ import { PrimaryActionButton } from "./PrimaryActionButton.js";
 import {
   SidebarTooltip,
   buildProjectTooltipRoots,
+  type SessionTooltipGitLoadState,
   type SidebarTooltipState,
   type SidebarTooltipTarget,
 } from "./SidebarTooltip.js";
@@ -73,6 +80,7 @@ interface Props {
   /** Session ID currently being selected (shows local loading) */
   isSelectingSessionId?: string | undefined;
   gitStatusBySessionId?: ReadonlyMap<string, SessionGitStatus>;
+  onEnsureSessionGitStatus?: ((sessionId: string) => Promise<SessionGitStatus | undefined>) | undefined;
   onSearch?: (() => void) | undefined;
   onCreate: () => void;
   onCreateInProject: (workspaceRoot: string) => void;
@@ -114,7 +122,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   collapsed = false,
   sessions, projects: catalogProjects, selectedId, disabled, readCompletedSessions,
   pins = [], pinningDisabled = false, pendingPinTargets, onSetPinned,
-  runtimePresentation, isSelectingSessionId, gitStatusBySessionId = new Map(),
+  runtimePresentation, isSelectingSessionId, gitStatusBySessionId = new Map(), onEnsureSessionGitStatus,
   onCreate, onCreateInProject, onSelect, onRename, onDelete, onDeleteProject, onEditProject, onCreateInProjectById, onShowInFinder, onOpenSettings,
   canReferenceSession = false, onReferenceSession,
   navigationSlot, footerAccessory, onOpenAutomations, onOpenAutomation, onSearch,
@@ -137,6 +145,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   const prevSelectedIdRef = useRef<string | undefined>(selectedId);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | undefined>(undefined);
   const [activeTooltip, setActiveTooltip] = useState<SidebarTooltipState | null>(null);
+  const [hoverGitOutcome, setHoverGitOutcome] = useState<{ sessionId: string; status: "error" | "unavailable" } | null>(null);
   const enterTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollHideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -412,6 +421,88 @@ export const SessionSidebar = memo(function SessionSidebar({
     };
   }, []);
 
+  const resolvedTooltip = useMemo<SidebarTooltipState | null>(() => {
+    if (!activeTooltip) return null;
+    if (activeTooltip.kind !== "session") return activeTooltip;
+    const liveSession = sessions.find((item) => item.id === activeTooltip.session.id) ?? activeTooltip.session;
+    const liveStatus = sessionTooltipStatusPresentation(
+      liveSession.taskStatus,
+      readCompletedSessions.has(liveSession.id),
+      liveSession.activeRunStatus,
+    );
+    const liveProject = projects.find((project) => project.sessions.some((item) => item.id === liveSession.id));
+    const isProjectless = liveProject ? liveProject.projectless : (activeTooltip.projectless || liveSession.projectless === true);
+    const gitAvailable = isProjectless
+      ? false
+      : (liveProject?.gitAvailable ?? activeTooltip.gitAvailable ?? liveSession.project?.gitAvailable ?? liveSession.worktree !== undefined);
+    const liveGitStatus = gitStatusBySessionId.get(liveSession.id);
+    const canLoadGit = Boolean(
+      onEnsureSessionGitStatus
+      && !disabled
+      && gitAvailable
+      && !liveSession.remoteConnection
+      && !liveSession.id.startsWith("draft-")
+      && (!liveSession.worktree || liveSession.worktree.state === "active")
+      && !liveGitStatus,
+    );
+    const outcome = hoverGitOutcome?.sessionId === liveSession.id ? hoverGitOutcome.status : undefined;
+    const gitLoadState: SessionTooltipGitLoadState = canLoadGit
+      ? outcome === "error"
+        ? "error"
+        : outcome === "unavailable"
+          ? "idle"
+          : "loading"
+      : "idle";
+    return {
+      ...activeTooltip,
+      session: liveSession,
+      projectDisplayName: isProjectless ? undefined : (liveProject?.displayName ?? activeTooltip.projectDisplayName),
+      projectless: isProjectless,
+      gitAvailable,
+      gitStatus: liveGitStatus,
+      gitLoadState,
+      statusLabel: liveStatus.label,
+      statusTone: liveStatus.tone,
+      statusLive: liveStatus.live,
+    };
+  }, [
+    activeTooltip,
+    sessions,
+    readCompletedSessions,
+    projects,
+    gitStatusBySessionId,
+    onEnsureSessionGitStatus,
+    disabled,
+    hoverGitOutcome,
+  ]);
+
+  const activeSessionTooltipId = resolvedTooltip?.kind === "session" ? resolvedTooltip.session.id : undefined;
+  const shouldFetchTooltipGit = resolvedTooltip?.kind === "session" && resolvedTooltip.gitLoadState === "loading";
+
+  useEffect(() => {
+    setHoverGitOutcome(null);
+  }, [activeSessionTooltipId]);
+
+  useEffect(() => {
+    if (!shouldFetchTooltipGit || !activeSessionTooltipId || !onEnsureSessionGitStatus) return;
+    let cancelled = false;
+    void onEnsureSessionGitStatus(activeSessionTooltipId).then(
+      (status) => {
+        if (!cancelled && !status) {
+          setHoverGitOutcome({ sessionId: activeSessionTooltipId, status: "unavailable" });
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setHoverGitOutcome({ sessionId: activeSessionTooltipId, status: "error" });
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchTooltipGit, activeSessionTooltipId, onEnsureSessionGitStatus]);
+
   const renderSessionList = (project: ProjectSessionGroup, isExpanded: boolean, emptyLabel = "暂无会话") => (
     <ProjectSessionList
       project={project}
@@ -426,7 +517,7 @@ export const SessionSidebar = memo(function SessionSidebar({
         dismissTooltipImmediately();
         onSelect(session);
       }}
-      onHoverSession={(session, projectDisplayName, element, statusLabel, statusTone) => {
+      onHoverSession={(session, projectDisplayName, element) => {
         const isProjectless = project.projectless || session.projectless === true;
         handleTriggerEnter(
           {
@@ -434,8 +525,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             session,
             projectDisplayName: isProjectless ? undefined : projectDisplayName,
             projectless: isProjectless,
-            statusLabel,
-            statusTone,
+            gitAvailable: isProjectless ? false : project.gitAvailable,
           },
           element,
         );
@@ -858,9 +948,9 @@ export const SessionSidebar = memo(function SessionSidebar({
         />
       )}
       <SidebarTooltip
-        state={activeTooltip}
-        sourceSession={activeTooltip?.kind === "session"
-          ? sessions.find((session) => session.id === activeTooltip.session.forkedFrom?.sessionId)
+        state={resolvedTooltip}
+        sourceSession={resolvedTooltip?.kind === "session"
+          ? sessions.find((session) => session.id === resolvedTooltip.session.forkedFrom?.sessionId)
           : undefined}
         onOpenSourceSession={(source) => {
           if (disabled) return;
@@ -896,8 +986,6 @@ interface ProjectSessionListProps {
     session: Session,
     projectDisplayName: string,
     element: HTMLElement,
-    statusLabel?: string,
-    statusTone?: TaskStatusTone,
   ) => void;
   onLeaveSession?: () => void;
   onDismissTooltip?: () => void;
@@ -1034,8 +1122,6 @@ function ProjectSessionList({
                     session,
                     project.displayName,
                     event.currentTarget,
-                    status?.label,
-                    status?.tone,
                   );
                 }}
                 onMouseLeave={onLeaveSession}
@@ -1044,8 +1130,6 @@ function ProjectSessionList({
                     session,
                     project.displayName,
                     event.currentTarget,
-                    status?.label,
-                    status?.tone,
                   );
                 }}
                 onBlur={onLeaveSession}

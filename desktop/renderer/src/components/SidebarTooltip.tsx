@@ -1,18 +1,27 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import type { Project, Session } from "../contracts.js";
-import type { TaskStatusTone } from "../session-state.js";
+import type { Project, Session, SessionGitStatus } from "../contracts.js";
+import {
+  sessionTooltipStatusPresentation,
+  type SessionTooltipStatusTone,
+} from "../session-state.js";
 import { pathBasename } from "../platform.js";
 import { ChatHistoryIcon } from "./InputPicker.js";
+
+export type SessionTooltipGitLoadState = "idle" | "loading" | "error";
 
 export interface SessionTooltipData {
   kind: "session";
   session: Session;
   projectDisplayName?: string | undefined;
   projectless?: boolean | undefined;
+  gitAvailable?: boolean | undefined;
+  gitStatus?: SessionGitStatus | undefined;
+  gitLoadState?: SessionTooltipGitLoadState | undefined;
   statusLabel?: string | undefined;
-  statusTone?: TaskStatusTone | undefined;
+  statusTone?: SessionTooltipStatusTone | undefined;
+  statusLive?: boolean | undefined;
   rect: DOMRect;
 }
 
@@ -180,6 +189,183 @@ function BranchIconSvg() {
   );
 }
 
+function GitLoadingSpinnerSvg() {
+  return (
+    <svg
+      className="sidebar-hover-card__git-spinner"
+      viewBox="0 0 16 16"
+      width="11"
+      height="11"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.8" />
+      <path
+        d="M8 2.5C11.0376 2.5 13.5 4.96243 13.5 8"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function renderSessionGitSection(state: SessionTooltipData): ReactNode {
+  const { session, gitAvailable, gitStatus, gitLoadState } = state;
+  const worktree = session.worktree;
+  const hasGitContext = Boolean(gitAvailable || worktree || gitStatus);
+  if (!hasGitContext || session.remoteConnection) return null;
+
+  const isWorktree = Boolean(worktree || session.executionMode === "worktree" || gitStatus?.worktreeId);
+  const modeLabel = isWorktree ? "工作树" : "本地";
+  const worktreeUnavailable = Boolean(worktree && worktree.state !== "active");
+  const branchLabel = gitStatus
+    ? (gitStatus.branch ?? "Detached HEAD")
+    : worktree
+      ? (worktree.branch ?? "Detached HEAD")
+      : undefined;
+
+  if (worktreeUnavailable) {
+    const unavailableLabel = worktree?.state === "invalid" ? "工作树不可用" : "工作树已移除";
+    return (
+      <div className="sidebar-hover-card__git">
+        <div className="sidebar-hover-card__git-top">
+          <span className="sidebar-hover-card__git-branch-wrap" title={branchLabel ?? "Detached HEAD"}>
+            <BranchIconSvg />
+            <span className="sidebar-hover-card__git-branch-name">{branchLabel ?? "Detached HEAD"}</span>
+            <span className="sidebar-hover-card__git-mode sidebar-hover-card__git-mode--warn">{modeLabel}</span>
+          </span>
+          <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--conflict">
+            {unavailableLabel}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (gitStatus) {
+    const countItems: Array<{ key: string; className: string; text: string }> = [];
+    if (gitStatus.conflictCount > 0) {
+      countItems.push({ key: "conflict", className: "sidebar-hover-card__git-count--conflict", text: `冲突 ${gitStatus.conflictCount}` });
+    }
+    if (gitStatus.stagedCount > 0) {
+      countItems.push({ key: "staged", className: "sidebar-hover-card__git-count--staged", text: `暂存 ${gitStatus.stagedCount}` });
+    }
+    if (gitStatus.unstagedCount > 0) {
+      countItems.push({ key: "unstaged", className: "sidebar-hover-card__git-count--unstaged", text: `修改 ${gitStatus.unstagedCount}` });
+    }
+    if (gitStatus.untrackedCount > 0) {
+      countItems.push({ key: "untracked", className: "sidebar-hover-card__git-count--untracked", text: `未跟踪 ${gitStatus.untrackedCount}` });
+    }
+    const shortHead = gitStatus.head ? gitStatus.head.slice(0, 7) : undefined;
+    const hasDetailRow = countItems.length > 0 || Boolean(shortHead);
+
+    return (
+      <div className="sidebar-hover-card__git">
+        <div className="sidebar-hover-card__git-top">
+          <span className="sidebar-hover-card__git-branch-wrap" title={branchLabel}>
+            <BranchIconSvg />
+            <span className="sidebar-hover-card__git-branch-name">{branchLabel}</span>
+            <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
+          </span>
+          {gitStatus.conflictCount > 0 ? (
+            <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--conflict">存在冲突</span>
+          ) : gitStatus.dirty ? (
+            <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--dirty">
+              <span className="sidebar-hover-card__git-dirty-dot" aria-hidden="true" />
+              <span>未提交改动</span>
+            </span>
+          ) : (
+            <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--clean">工作区干净</span>
+          )}
+        </div>
+        {hasDetailRow && (
+          <div className="sidebar-hover-card__git-detail">
+            {countItems.length > 0 ? (
+              <span className="sidebar-hover-card__git-counts">
+                {countItems.map((item, index) => (
+                  <span key={item.key} className="sidebar-hover-card__git-count-item">
+                    {index > 0 && <span className="sidebar-hover-card__git-sep" aria-hidden="true">·</span>}
+                    <span className={item.className}>{item.text}</span>
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span className="sidebar-hover-card__git-commit-label">当前提交</span>
+            )}
+            {shortHead && <span className="sidebar-hover-card__git-sha">{shortHead}</span>}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (gitLoadState === "loading") {
+    return (
+      <div className="sidebar-hover-card__git" aria-busy="true">
+        <div className="sidebar-hover-card__git-top">
+          {branchLabel ? (
+            <span className="sidebar-hover-card__git-branch-wrap" title={branchLabel}>
+              <BranchIconSvg />
+              <span className="sidebar-hover-card__git-branch-name">{branchLabel}</span>
+              <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
+            </span>
+          ) : (
+            <span className="sidebar-hover-card__git-branch-wrap sidebar-hover-card__git-branch-wrap--muted">
+              <BranchIconSvg />
+              <span>Git 状态</span>
+              <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
+            </span>
+          )}
+          <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--loading" role="status">
+            <GitLoadingSpinnerSvg />
+            <span>读取中…</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (gitLoadState === "error") {
+    return (
+      <div className="sidebar-hover-card__git">
+        <div className="sidebar-hover-card__git-top">
+          {branchLabel ? (
+            <span className="sidebar-hover-card__git-branch-wrap" title={branchLabel}>
+              <BranchIconSvg />
+              <span className="sidebar-hover-card__git-branch-name">{branchLabel}</span>
+              <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
+            </span>
+          ) : (
+            <span className="sidebar-hover-card__git-branch-wrap sidebar-hover-card__git-branch-wrap--muted">
+              <BranchIconSvg />
+              <span>Git 状态</span>
+              <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
+            </span>
+          )}
+          <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--error">暂不可读取</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (branchLabel) {
+    return (
+      <div className="sidebar-hover-card__git">
+        <div className="sidebar-hover-card__git-top">
+          <span className="sidebar-hover-card__git-branch-wrap" title={branchLabel}>
+            <BranchIconSvg />
+            <span className="sidebar-hover-card__git-branch-name">{branchLabel}</span>
+            <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  return null;
+}
+
 export interface SidebarTooltipProps {
   state: SidebarTooltipState | null;
   sourceSession?: Session | undefined;
@@ -235,7 +421,15 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
 
     const arrowY = Math.max(14, Math.min(cardHeight - 14, triggerCenterY - top));
 
-    setCoords({ left, top, arrowY, placement });
+    setCoords((previous) => (
+      previous
+      && previous.left === left
+      && previous.top === top
+      && previous.arrowY === arrowY
+      && previous.placement === placement
+        ? previous
+        : { left, top, arrowY, placement }
+    ));
   }, [state]);
 
   if (typeof document === "undefined" || !state) {
@@ -384,6 +578,31 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
               </div>
             )}
 
+            {(() => {
+              const resolvedStatus = state.statusLabel
+                ? {
+                    label: state.statusLabel,
+                    tone: state.statusTone ?? "progress",
+                    live: state.statusLive ?? false,
+                  }
+                : sessionTooltipStatusPresentation(
+                    state.session.taskStatus,
+                    true,
+                    state.session.activeRunStatus,
+                  );
+              return (
+                <div className="sidebar-hover-card__row">
+                  <span className="sidebar-hover-card__label">任务状态</span>
+                  <span className={`sidebar-hover-card__status sidebar-hover-card__status--${resolvedStatus.tone}`}>
+                    <span
+                      className={`sidebar-hover-card__status-dot${resolvedStatus.live ? " sidebar-hover-card__status-dot--live" : ""}`}
+                    />
+                    <span>{resolvedStatus.label}</span>
+                  </span>
+                </div>
+              );
+            })()}
+
             <div className="sidebar-hover-card__row">
               <span className="sidebar-hover-card__label">最近会话</span>
               <div className="sidebar-hover-card__time-wrapper">
@@ -407,25 +626,7 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
               </div>
             </div>
 
-            {state.session.worktree?.branch && (
-              <div className="sidebar-hover-card__row">
-                <span className="sidebar-hover-card__label">关联分支</span>
-                <span className="sidebar-hover-card__branch-pill">
-                  <BranchIconSvg />
-                  <span>{state.session.worktree.branch}</span>
-                </span>
-              </div>
-            )}
-
-            {state.statusLabel && (
-              <div className="sidebar-hover-card__row">
-                <span className="sidebar-hover-card__label">任务状态</span>
-                <span className={`sidebar-hover-card__status sidebar-hover-card__status--${state.statusTone ?? "progress"}`}>
-                  <span className="sidebar-hover-card__status-dot" />
-                  <span>{state.statusLabel}</span>
-                </span>
-              </div>
-            )}
+            {renderSessionGitSection(state)}
           </div>
         </>
       )}

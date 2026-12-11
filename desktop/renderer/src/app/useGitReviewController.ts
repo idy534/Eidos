@@ -27,6 +27,7 @@ export interface GitReviewState {
 export interface GitReviewActions {
   selectScope(scope: GitDiffScope): void;
   refresh(): void;
+  ensureSessionStatus(sessionId: string): Promise<SessionGitStatus | undefined>;
   invalidateCachedStatuses(sessionIds: readonly string[]): void;
   handleNotification(notification: RuntimeNotification): void;
   clearError(): void;
@@ -72,10 +73,15 @@ export function useGitReviewController({
   const refreshEpochRef = useRef(0);
   const refreshRequestRef = useRef<GitRefreshRequest | undefined>(undefined);
   const refreshPromiseRef = useRef<Promise<void> | undefined>(undefined);
+  const statusBySessionIdRef = useRef<ReadonlyMap<string, SessionGitStatus>>(statusBySessionId);
+  const inFlightSessionStatusRef = useRef<Map<string, Promise<SessionGitStatus | undefined>>>(new Map());
+  const cacheVersionBySessionIdRef = useRef<Map<string, number>>(new Map());
+  const mountedRef = useRef(true);
 
   readyRef.current = ready;
   selectedSessionIdRef.current = session?.id;
   gitAvailableRef.current = session?.project?.gitAvailable === true;
+  statusBySessionIdRef.current = statusBySessionId;
 
   const loadStatus = useCallback((sessionId: string, generation: number): Promise<void> => {
     const request = statusRequestRef.current + 1;
@@ -227,7 +233,42 @@ export function useGitReviewController({
     }
   }, [loadSummary]);
 
+  const ensureSessionStatus = useCallback((sessionId: string): Promise<SessionGitStatus | undefined> => {
+    if (!readyRef.current || !sessionId || sessionId.startsWith("draft-")) {
+      return Promise.resolve(undefined);
+    }
+    const cached = statusBySessionIdRef.current.get(sessionId);
+    if (cached) return Promise.resolve(cached);
+    const inFlight = inFlightSessionStatusRef.current.get(sessionId);
+    if (inFlight) return inFlight;
+
+    const version = cacheVersionBySessionIdRef.current.get(sessionId) ?? 0;
+    const request = window.eidosRuntime.readSessionGitStatus(sessionId).then((nextStatus) => {
+      if (
+        !mountedRef.current
+        || !readyRef.current
+        || (cacheVersionBySessionIdRef.current.get(sessionId) ?? 0) !== version
+      ) return undefined;
+      setStatusBySessionId((previous) => {
+        const next = new Map(previous);
+        next.set(sessionId, nextStatus);
+        return next;
+      });
+      return nextStatus;
+    }).finally(() => {
+      if (inFlightSessionStatusRef.current.get(sessionId) === request) {
+        inFlightSessionStatusRef.current.delete(sessionId);
+      }
+    });
+    inFlightSessionStatusRef.current.set(sessionId, request);
+    return request;
+  }, []);
+
   const invalidateCachedStatuses = useCallback((sessionIds: readonly string[]) => {
+    for (const id of sessionIds) {
+      cacheVersionBySessionIdRef.current.set(id, (cacheVersionBySessionIdRef.current.get(id) ?? 0) + 1);
+      inFlightSessionStatusRef.current.delete(id);
+    }
     setStatusBySessionId((previous) => {
       if (!sessionIds.some((id) => previous.has(id))) return previous;
       const remaining = new Map(previous);
@@ -288,13 +329,24 @@ export function useGitReviewController({
     session?.worktree?.worktreeId,
   ]);
 
-  useEffect(() => () => {
-    generationRef.current += 1;
-    refreshRequestRef.current = undefined;
-    if (refreshTimerRef.current !== undefined) {
-      window.clearTimeout(refreshTimerRef.current);
-    }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      generationRef.current += 1;
+      refreshRequestRef.current = undefined;
+      inFlightSessionStatusRef.current.clear();
+      if (refreshTimerRef.current !== undefined) {
+        window.clearTimeout(refreshTimerRef.current);
+      }
+    };
   }, []);
+
+  useEffect(() => {
+    if (!ready) {
+      inFlightSessionStatusRef.current.clear();
+    }
+  }, [ready]);
 
   useEffect(() => {
     if (!ready || !session?.project?.gitAvailable) return;
@@ -314,6 +366,7 @@ export function useGitReviewController({
   }, {
     selectScope,
     refresh,
+    ensureSessionStatus,
     invalidateCachedStatuses,
     handleNotification,
     clearError: () => setError(undefined),

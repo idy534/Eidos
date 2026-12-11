@@ -8,6 +8,7 @@ import {
   applyQueuedRunChange,
   findActiveRun,
   groupSessionsByProject,
+  sessionTooltipStatusPresentation,
   SnapshotReadCoordinator,
   taskStatusFromRun,
   taskStatusPresentation,
@@ -634,6 +635,45 @@ test("waiting approval and input use a distinct waiting session status", () => {
 test("waiting child agents has a distinct non-spinning session status", () => {
   assert.deepEqual(taskStatusPresentation("in_progress", false, "waiting_agents"), {
     label: "等待子任务", tone: "progress", spinning: false,
+  });
+});
+
+test("sessionTooltipStatusPresentation always returns an explicit status for every session state", () => {
+  assert.deepEqual(sessionTooltipStatusPresentation("completed", false), {
+    label: "未读完成", tone: "success", live: false,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("completed", true), {
+    label: "已完成", tone: "success", live: false,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("in_progress", false, "queued"), {
+    label: "已排队", tone: "progress", live: true,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("in_progress", false, "running"), {
+    label: "进行中", tone: "progress", live: true,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("in_progress", false, "finalizing"), {
+    label: "正在收尾", tone: "progress", live: true,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("in_progress", false, "waiting_agents"), {
+    label: "等待子任务", tone: "progress", live: false,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("in_progress", false, "waiting_approval"), {
+    label: "等待批准", tone: "waiting", live: false,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("in_progress", false, "waiting_input"), {
+    label: "等待回答", tone: "waiting", live: false,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("in_progress"), {
+    label: "进行中", tone: "progress", live: true,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("failed"), {
+    label: "失败", tone: "error", live: false,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("canceled"), {
+    label: "已取消", tone: "neutral", live: false,
+  });
+  assert.deepEqual(sessionTooltipStatusPresentation("new"), {
+    label: "未开始", tone: "neutral", live: false,
   });
 });
 

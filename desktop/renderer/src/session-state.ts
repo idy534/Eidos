@@ -68,10 +68,18 @@ export function projectSidebarGroups(
 
 export type TaskStatusTone = "success" | "progress" | "waiting" | "error";
 
+export type SessionTooltipStatusTone = TaskStatusTone | "neutral";
+
 export interface TaskStatusPresentation {
   label: string;
   tone: TaskStatusTone;
   spinning: boolean;
+}
+
+export interface SessionTooltipStatusPresentation {
+  label: string;
+  tone: SessionTooltipStatusTone;
+  live: boolean;
 }
 
 export function taskStatusPresentation(
@@ -94,6 +102,33 @@ export function taskStatusPresentation(
     case "new":
     case "canceled":
       return undefined;
+  }
+}
+
+export function sessionTooltipStatusPresentation(
+  status: Session["taskStatus"],
+  completedRead = false,
+  activeRunStatus?: Session["activeRunStatus"],
+): SessionTooltipStatusPresentation {
+  if (activeRunStatus === "waiting_approval") return { label: "等待批准", tone: "waiting", live: false };
+  if (activeRunStatus === "waiting_input") return { label: "等待回答", tone: "waiting", live: false };
+  if (activeRunStatus === "waiting_agents") return { label: "等待子任务", tone: "progress", live: false };
+  if (activeRunStatus === "queued") return { label: "已排队", tone: "progress", live: true };
+  if (activeRunStatus === "finalizing") return { label: "正在收尾", tone: "progress", live: true };
+  if (activeRunStatus === "running") return { label: "进行中", tone: "progress", live: true };
+  switch (status) {
+    case "completed":
+      return completedRead
+        ? { label: "已完成", tone: "success", live: false }
+        : { label: "未读完成", tone: "success", live: false };
+    case "in_progress":
+      return { label: "进行中", tone: "progress", live: true };
+    case "failed":
+      return { label: "失败", tone: "error", live: false };
+    case "canceled":
+      return { label: "已取消", tone: "neutral", live: false };
+    case "new":
+      return { label: "未开始", tone: "neutral", live: false };
   }
 }
 
