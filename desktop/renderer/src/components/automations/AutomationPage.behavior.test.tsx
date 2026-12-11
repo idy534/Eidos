@@ -387,12 +387,12 @@ describe("local automation management", () => {
     }
   });
 
-  it("calls onClose on '返回 Eidos' button click and Escape key", async () => {
+  it("calls onClose on '返回' button click and Escape key", async () => {
     const onClose = vi.fn();
     render(<AutomationPage projects={[]} sessions={[session]} models={[model]} onClose={onClose} onOpenSession={vi.fn()} />);
     expect(await screen.findByRole("button", { name: /检查部署/ })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "返回 Eidos" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(window, { key: "Escape" });

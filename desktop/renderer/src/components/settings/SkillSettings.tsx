@@ -4,7 +4,9 @@ import { userFacingError } from "../../session-state.js";
 import type { SettingsPendingAction } from "./settings-types.js";
 import { EmptyState } from "../EmptyState.js";
 import { SearchInput } from "../SearchInput.js";
+import { SegmentedControl } from "../SegmentedControl.js";
 import { SkillDetailDialog, SkillIcon } from "./SkillDetailDialog.js";
+import { SkillsSettingsIcon } from "./SettingsIcons.js";
 import { Toggle } from "../Toggle.js";
 
 interface SkillSettingsProps {
@@ -72,38 +74,43 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
           <h1>技能</h1>
           <p className="settings-panel-subtitle">管理个人和系统技能。</p>
         </div>
-        <SearchInput
-          className="skill-search"
-          ariaLabel="搜索技能"
-          placeholder="搜索技能"
-          value={query}
-          onChange={setQuery}
-        />
-        <div className="skill-categories" role="group" aria-label="技能分类">
-          <button type="button" aria-pressed={category === "personal"} onClick={() => setCategory("personal")}>个人</button>
-          <button type="button" aria-pressed={category === "system"} onClick={() => setCategory("system")}>系统</button>
+        <div className="skill-toolbar">
+          <SegmentedControl
+            size="md"
+            ariaLabel="技能分类"
+            value={category}
+            options={CATEGORY_OPTIONS}
+            onChange={setCategory}
+          />
+          <SearchInput
+            className="skill-search"
+            ariaLabel="搜索技能"
+            placeholder="搜索技能"
+            value={query}
+            onChange={setQuery}
+          />
         </div>
-        <div className="skill-grid">
+        <div className="skill-list">
           {visible.map((skill) => {
             const itemBusy = isItemBusy(skill.qualifiedId);
             return (
               <div
                 key={skill.qualifiedId}
-                className={`skill-card${skill.enabled ? "" : " skill-card--disabled"}`}
+                className={`skill-row${skill.enabled ? "" : " skill-row--disabled"}`}
               >
                 <button
                   type="button"
-                  className="skill-card-main"
+                  className="skill-row-main"
                   aria-label={`${skill.name}，${skill.enabled ? "已启用" : "已禁用"}，查看详情`}
                   onClick={() => setSelectedId(skill.qualifiedId)}
                 >
                   <SkillIcon name={skill.name} icon={skill.icon} />
-                  <span className="skill-card-copy">
-                    <span className="skill-card-name">{skill.name}</span>
-                    <span className="skill-card-description">{skill.description || "未提供技能说明"}</span>
+                  <span className="skill-row-copy">
+                    <span className="skill-row-name">{skill.name}</span>
+                    <span className="skill-row-description">{skill.description || "未提供技能说明"}</span>
                   </span>
                 </button>
-                <div className="skill-card-action" onClick={(event) => event.stopPropagation()}>
+                <div className="skill-row-action">
                   <Toggle
                     checked={Boolean(skill.enabled)}
                     disabled={itemBusy || !storageReady}
@@ -114,13 +121,15 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
               </div>
             );
           })}
+          {visible.length === 0 && (
+            <EmptyState
+              className="skill-empty"
+              icon={<SkillsSettingsIcon />}
+              title={query.trim() ? "没有匹配的技能" : category === "system" ? "没有系统技能" : "还没有个人技能"}
+              description={query.trim() ? "请尝试其他名称或关键词。" : "安装后的技能会显示在这里。"}
+            />
+          )}
         </div>
-        {visible.length === 0 && (
-          <EmptyState
-            title={query.trim() ? "没有匹配的技能" : category === "system" ? "没有系统技能" : "还没有个人技能"}
-            description={query.trim() ? "请尝试其他名称或关键词。" : "安装后的技能会显示在这里。"}
-          />
-        )}
       </div>
       <SkillDetailDialog
         skill={selected}
@@ -133,3 +142,7 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
 }
 
 const EMPTY_PENDING_SKILL_IDS: ReadonlySet<string> = new Set();
+const CATEGORY_OPTIONS = [
+  { value: "personal", label: "个人" },
+  { value: "system", label: "系统" },
+] as const;

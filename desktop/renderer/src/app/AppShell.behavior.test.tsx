@@ -380,7 +380,7 @@ describe("SSH Session full access", () => {
     fireEvent.click(screen.getByRole("button", { name: "管理 SSH 连接" }));
     expect(screen.getByRole("tab", { name: "连接" })).toHaveAttribute("aria-selected", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "返回 Eidos" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
     fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
     expect(screen.getByRole("tab", { name: "模型" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "连接" })).toHaveAttribute("aria-selected", "false");

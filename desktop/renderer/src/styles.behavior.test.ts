@@ -343,6 +343,13 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/\.app-toast-close\s*\{[^}]*-webkit-app-region:\s*no-drag\s*!important;/s);
   });
 
+  it("positions toast notifications below the 2.75rem title bar and keeps success toast text on neutral foreground", () => {
+    expect(styles).toMatch(/\.app-toast-container\s*\{[^}]*top:\s*3\.5rem;/s);
+    expect(styles).toMatch(/\.app-toast\s*\{[^}]*color:\s*var\(--text\);/s);
+    expect(styles).not.toMatch(/\.app-toast--success\s*\{[^}]*color:\s*var\(--accent-text\)/s);
+    expect(styles).toMatch(/\.app-toast--success\s+\.app-toast-icon\s*\{[^}]*color:\s*var\(--status-success\);/s);
+  });
+
   it("isolates Mermaid nodes from markdown prose styles and preserves natural fixed dimensions", () => {
     expect(styles).toMatch(/\.mermaid-svg-wrapper foreignObject p,\s*\.mermaid-modal-svg-wrapper foreignObject p\s*\{[^}]*margin:\s*0\s*!important;[^}]*line-height:\s*1\.5\s*!important;/s);
     expect(styles).toMatch(/\.mermaid-svg-wrapper svg\s*\{[^}]*max-width:\s*none;/s);

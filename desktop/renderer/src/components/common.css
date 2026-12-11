@@ -1017,7 +1017,7 @@
 
 .app-toast-container {
   position: fixed;
-  top: 1.25rem;
+  top: 3.5rem;
   left: 50%;
   transform: translateX(-50%);
   z-index: 9000;
@@ -1124,11 +1124,10 @@
 .app-toast--success {
   border-color: color-mix(in srgb, var(--status-success) 32%, transparent);
   background: color-mix(in srgb, var(--status-success-bg) 92%, var(--surface-raised));
-  color: var(--accent-text);
 }
 
 .app-toast--success .app-toast-icon {
-  color: var(--accent-text);
+  color: var(--status-success);
 }
 
 .app-toast--info {

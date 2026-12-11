@@ -218,10 +218,9 @@ export function SettingsPage({
             className="settings-back-button"
             onClick={() => navigate("close")}
             disabled={activeCategory === "personalization" && personalizationBusy}
-            aria-label="返回 Eidos"
             icon={<svg viewBox="0 0 20 20"><path d="M12.5 5L7.5 10L12.5 15" /></svg>}
           >
-            返回 Eidos
+            返回
           </Button>
         </div>
         <div className="settings-sidebar-col">

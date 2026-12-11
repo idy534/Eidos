@@ -27,6 +27,10 @@ app.whenReady().then(async () => {
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     assert.equal(await script("document.querySelectorAll('.web-search-settings input[type=checkbox]:checked').length"), 0);
+    // With no default service every row starts collapsed; open them to reach the keys.
+    assert.equal(await script("document.querySelectorAll('.web-search-settings [aria-label$=\" API Key\"]').length"), 0);
+    await script("document.querySelectorAll('.web-search-settings .web-search-provider-toggle').forEach(button => button.click())");
+    await settle();
     assert.equal(await script("document.querySelector('[aria-label=\"LangSearch API Key\"]').value"), "fixture-langsearch-key");
     assert.equal(await script("document.querySelector('[aria-label=\"豆包搜索 API Key\"]').value"), "fixture-doubao-key");
     assert.equal(await script("document.body.textContent.includes('清除已保存的 Key')"), false);

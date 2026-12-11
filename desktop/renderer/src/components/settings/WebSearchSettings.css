@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WEB SEARCH SETTINGS - Clean & Modern Desktop Card Layout
+   WEB SEARCH SETTINGS - one grouped list of services, each row opens its key and links
    ========================================================================== */
 
 .web-search-settings {
@@ -71,341 +71,255 @@
   50% { opacity: 1; transform: scale(1.15); }
 }
 
-/* 表单与服务卡片列表 */
-.web-search-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+/* 服务列表：一张分组卡片，每个服务一行，点行展开 API 密钥、官方链接与其他设置。 */
+.web-search-provider {
+  min-width: 0;
 }
 
-.web-search-provider-list {
+/* Hairlines between services start at the name, past the icon. */
+.web-search-provider + .web-search-provider {
+  background-image: linear-gradient(var(--line), var(--line));
+  background-size: calc(100% - 58px) 0.5px;
+  background-position: 58px 0;
+  background-repeat: no-repeat;
+}
+
+.web-search-provider-row {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  border: 0;
-  margin: 0;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+}
+
+/* The row's content lets clicks through to the toggle laid over it; 默认 stays its own target. */
+.web-search-provider-row > :not(.web-search-provider-toggle, .web-search-default) {
+  pointer-events: none;
+}
+
+.web-search-provider-toggle {
+  position: absolute;
+  inset: 0;
   padding: 0;
-  min-width: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
 }
 
-/* 卡片容器 */
-.web-search-card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
-  overflow: hidden;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+.web-search-provider-toggle:hover:not(:disabled),
+.web-search-provider-toggle:active:not(:disabled) {
+  background: transparent;
 }
 
-.web-search-card:hover {
-  border-color: rgb(var(--ink-rgb) / 0.12);
-}
-
-.web-search-card--selected {
-  border-color: rgb(var(--accent-rgb) / 0.35);
-  box-shadow: 0 2px 8px rgb(var(--accent-rgb) / 0.07);
-}
-
-/* 卡片头部 */
-.web-search-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.9rem 1.15rem;
-  border-bottom: 1px solid var(--surface-muted);
-  background: rgb(var(--surface-rgb) / 0.5);
-}
-
-.web-search-provider-identity {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  min-width: 0;
+.web-search-provider-toggle:focus-visible {
+  outline-offset: -3px;
 }
 
 .web-search-provider-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   flex-shrink: 0;
-}
-
-.web-search-provider-icon--deepseek {
-  background: var(--status-info-bg);
-  color: var(--status-info);
-}
-
-.web-search-provider-icon--langsearch {
-  background: var(--status-success-bg);
-  color: var(--status-success);
-}
-
-.web-search-provider-icon--doubao {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
 }
 
 .web-search-provider-titles {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 2px;
   min-width: 0;
 }
 
 .web-search-provider-name-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .web-search-provider-name-row h2 {
   margin: 0;
-  font-size: 0.92rem;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
   font-family: var(--font-ui);
 }
 
 .web-search-provider-desc {
   margin: 0;
-  font-size: 0.77rem;
-  color: var(--muted);
-}
-
-/* 设为默认切换胶囊 */
-.web-search-card-actions {
-  flex-shrink: 0;
-}
-
-.web-search-default-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.7rem;
-  border-radius: 9999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  cursor: pointer;
-  user-select: none;
-  font-size: 0.78rem;
-  color: var(--muted);
-  transition: all 120ms ease;
-}
-
-.web-search-default-toggle:hover {
-  color: var(--text);
-  background: var(--surface-hover, rgb(var(--ink-rgb) / 0.02));
-  border-color: rgb(var(--ink-rgb) / 0.14);
-}
-
-.web-search-default-toggle input[type="checkbox"] {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
-.web-search-default-toggle--checked {
-  background: var(--accent-soft);
-  border-color: rgb(var(--accent-rgb) / 0.3);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.web-search-default-toggle--checked:hover {
-  background: var(--accent-soft);
-  border-color: rgb(var(--accent-rgb) / 0.4);
-}
-
-.web-search-toggle-label {
-  line-height: 1;
-}
-
-/* 卡片主体：API Key */
-.web-search-card-body {
-  padding: 0.9rem 1.15rem;
-}
-
-.web-search-key-control {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.web-search-key-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.web-search-key-label {
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--text-secondary);
 }
 
-.web-search-quick-links {
+.web-search-provider-chevron {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform 200ms var(--apple-spring), color 120ms ease;
+}
+
+.web-search-provider-row:has(.web-search-provider-toggle:hover) .web-search-provider-chevron {
+  color: var(--text);
+}
+
+.web-search-provider--open .web-search-provider-chevron {
+  transform: rotate(90deg);
+}
+
+/* 默认：one radio-style mark per row; clicking the chosen one again leaves no default. */
+.web-search-default {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 4px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: color 120ms ease;
+}
+
+.web-search-default:hover,
+.web-search-default:has(input:checked) {
+  color: var(--text);
+}
+
+.web-search-default input {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--text-tertiary);
+  cursor: pointer;
+  transition: box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.web-search-default input:checked {
+  background: var(--text-on-accent);
+  box-shadow: inset 0 0 0 4.5px var(--accent);
+}
+
+/* 展开后：API 密钥一行，官方链接与其他设置对齐输入框。 */
+.web-search-provider-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 16px 16px 58px;
+}
+
+.web-search-key-row {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 8px;
+}
+
+.web-search-key-label {
+  flex: 0 0 64px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.web-search-key-row input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  font-family: var(--font-code);
+  font-size: 12.5px;
+}
+
+.web-search-key-row input[type="password"] {
+  letter-spacing: 0.12em;
+}
+
+.web-search-eye-btn {
+  flex-shrink: 0;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.web-search-links {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-left: 72px;
 }
 
 .web-search-link-btn.btn--ghost {
-  height: auto;
+  height: 22px;
   min-height: 0;
-  padding: 0.15rem 0.4rem;
-  font-size: 0.75rem;
+  padding: 0;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--link-color);
-  font-weight: normal;
-  border-radius: var(--radius-sm);
   background: transparent;
   box-shadow: none;
 }
 
-.web-search-link-btn.btn--ghost:hover {
-  background: rgb(var(--ink-rgb) / 0.04);
-  text-decoration: underline;
+.web-search-link-btn.btn--ghost:hover:not(:disabled),
+.web-search-link-btn.btn--ghost:active:not(:disabled) {
   color: var(--link-hover);
-}
-
-.web-search-key-input-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.web-search-input-field {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  max-width: 440px;
-  min-width: 240px;
-  flex: 1 1 240px;
-}
-
-.web-search-clear-key-btn.btn--ghost {
-  color: var(--danger);
-}
-
-.web-search-clear-key-btn.btn--ghost:hover:not(:disabled) {
-  background: var(--danger-soft);
-}
-
-.web-search-input-field input {
-  width: 100%;
-  height: 33px;
-  padding: 0 34px 0 0.7rem;
-  font-size: 0.8rem;
-  font-family: var(--font-code);
-  color: var(--text);
-  box-sizing: border-box;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.web-search-eye-btn {
-  position: absolute;
-  right: 4px;
-  width: 25px;
-  height: 25px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: none;
   background: transparent;
-  color: var(--muted);
-  border-radius: 4px;
-  cursor: pointer;
-  transition: color 100ms ease, background-color 100ms ease;
 }
 
-.web-search-eye-btn:hover {
-  background: var(--surface-muted);
-  color: var(--text);
-}
-
-/* 参数折叠切换与展开面板 */
 .web-search-expand-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.55rem;
-  height: 33px;
-  box-sizing: border-box;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  font-size: 0.78rem;
-  color: var(--muted);
-  cursor: pointer;
-  transition: all 120ms ease;
-  white-space: nowrap;
-  flex-shrink: 0;
+  gap: 4px;
   margin-left: auto;
-  user-select: none;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
-.web-search-expand-btn:hover {
-  background: var(--surface-muted);
-  color: var(--text);
-}
-
-.web-search-expand-btn:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
-}
-
+.web-search-expand-btn:hover:not(:disabled),
+.web-search-expand-btn:active:not(:disabled),
 .web-search-expand-btn[aria-expanded="true"] {
   color: var(--text);
-  background: var(--surface-muted);
-}
-
-.web-search-expand-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-weight: 500;
+  background: transparent;
 }
 
 .web-search-chevron {
-  transition: transform 140ms ease;
-  color: var(--muted);
+  transition: transform 200ms var(--apple-spring);
 }
 
-.web-search-chevron--open {
+.web-search-expand-btn[aria-expanded="true"] .web-search-chevron {
   transform: rotate(180deg);
 }
 
-.web-search-expand-btn:hover .web-search-chevron,
-.web-search-expand-btn[aria-expanded="true"] .web-search-chevron {
-  color: var(--text);
-}
-
-.web-search-expand-summary {
-  font-size: 0.74rem;
-  color: var(--muted);
-  opacity: 0.85;
-}
-
 .web-search-expand-content {
-  padding: 0.9rem 1.15rem 1.15rem;
-  border-top: 1px solid var(--surface-muted);
-  background: var(--surface);
+  margin-top: 2px;
+  padding-top: 14px;
+  border-top: 0.5px solid var(--line);
 }
 
 /* 高级技术参数表单排版 */
@@ -574,14 +488,6 @@
   max-width: 500px;
 }
 
-/* 底部操作栏 */
-.web-search-form-footer {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding-top: 0.25rem;
-}
-
 /* 响应式适配 */
 @media (max-width: 640px) {
   .web-search-header {
@@ -591,22 +497,14 @@
   .web-search-refresh-btn {
     align-self: flex-start;
   }
-  .web-search-card-header {
-    flex-direction: column;
-    align-items: flex-start;
+  .web-search-provider-detail {
+    padding-left: 16px;
   }
-  .web-search-card-actions {
-    align-self: flex-start;
+  .web-search-links {
+    padding-left: 0;
   }
   .web-search-num-row {
     grid-template-columns: 1fr;
-  }
-  .web-search-input-field {
-    max-width: 100%;
-  }
-  .web-search-expand-btn {
-    margin-left: 0;
-    align-self: flex-start;
   }
   .web-search-wide input {
     max-width: 100%;
