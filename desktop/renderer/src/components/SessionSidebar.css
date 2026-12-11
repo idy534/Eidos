@@ -1139,7 +1139,12 @@
 
 .rename-form { display: flex; align-items: center; width: auto; gap: 0.4rem; margin: 0; padding: 0; }
 
-.rename-form input { min-width: 10rem; max-width: 20rem; padding: 0.3rem 0.55rem; font-size: var(--font-size-caption); border-radius: var(--radius-sm); }
+.rename-form input {
+  min-width: 10rem;
+  max-width: 20rem;
+  padding: 0.3rem 0.55rem;
+  font-size: var(--font-size-caption);
+}
 
 .rename-form button { flex: none; padding: 0.3rem 0.6rem; font-size: var(--font-size-caption); border-radius: var(--radius-sm); }
 

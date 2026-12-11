@@ -172,19 +172,10 @@
   width: 100%;
   min-width: 0;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
   color: var(--text);
-  border-radius: var(--radius-sm);
   font-size: 0.875rem;
   font-family: var(--font-code);
   transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.mcp-token-details input:focus {
-  border-color: var(--accent);
-  outline: none;
-  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .mcp-token-actions {

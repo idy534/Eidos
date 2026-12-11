@@ -443,20 +443,11 @@
   max-height: 88px;
   padding: 0;
   margin: 0;
-  border: 0;
-  border-radius: 0;
-  outline: none;
   resize: none;
-  background: transparent;
   color: var(--text);
   font-size: var(--font-size-body, 14px);
   line-height: 22px;
   overflow-y: auto;
-}
-
-.comment-pill-popover__input:focus {
-  border-color: transparent;
-  box-shadow: none;
 }
 
 .comment-pill-popover__input::placeholder {
@@ -667,19 +658,10 @@
   min-height: 64px;
   max-height: 140px;
   padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid var(--line);
-  background: var(--surface);
   color: var(--text);
   font-size: 13.5px;
   line-height: 20px;
-  outline: none;
   resize: vertical;
-}
-
-.quote-inspector__textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .quote-inspector__editor-actions {

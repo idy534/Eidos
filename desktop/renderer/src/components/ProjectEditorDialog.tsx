@@ -89,7 +89,7 @@ export function ProjectEditorDialog({ open, project, sourceFolder, busy = false,
         <button className="create-project-dialog-close" type="button" aria-label="关闭" disabled={disabled} onClick={onCancel}>×</button>
       </div>
       <div className="create-project-dialog-body">
-        <label className="create-project-name-field">
+        <label className="field-shell create-project-name-field">
           <span className="project-editor-folder-icon"><WorkspaceFolderIcon /></span>
           <span className="sr-only">项目名称（可选）</span>
           <input aria-label="项目名称（可选）" placeholder="项目名称（可选）" value={name} maxLength={120}

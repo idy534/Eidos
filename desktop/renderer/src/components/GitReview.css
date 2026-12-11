@@ -253,9 +253,6 @@
   min-height: 76px;
   max-height: 9.25rem;
   padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--field-fill);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 13px;
@@ -266,13 +263,6 @@
 
 .git-commit-textarea::placeholder {
   color: var(--text-tertiary);
-}
-
-.git-commit-textarea:focus {
-  outline: none;
-  background: var(--surface-raised);
-  border-color: transparent;
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
 }
 
 .git-local-branch-control select,
@@ -1708,19 +1698,11 @@
   width: 100%;
   min-height: 4rem;
   resize: vertical;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
   padding: 0.5rem 0.65rem;
   color: var(--text);
-  background: var(--surface);
   font-family: var(--font-ui);
   font-size: var(--font-size-sidebar);
   line-height: var(--line-height-body);
-}
-
-.review-comment-draft textarea:focus {
-  background: var(--surface-raised);
-  border-color: var(--accent);
 }
 
 .review-comment-draft > div {

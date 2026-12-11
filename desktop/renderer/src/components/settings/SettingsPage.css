@@ -134,7 +134,10 @@
   min-width: 0;
   height: 100%;
   overflow-y: auto;
-  padding: 2rem 1.75rem 2.5rem 0;
+  /* 4px of left room keeps a focused field's ring from being cut off at the scroller's edge; the
+     negative margin keeps the content where it was. */
+  margin-left: -4px;
+  padding: 2rem 1.75rem 2.5rem 4px;
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
   box-sizing: border-box;
@@ -376,45 +379,30 @@
   letter-spacing: -0.01em;
 }
 
-/* Unified input & custom select container styling */
-.model-dialog-fields input,
+/* Text inputs take the shared field (controls.css); the select control is a raised pop-up button. */
+.model-dialog-fields input {
+  height: 2.25rem;
+  font-size: 13.5px;
+  padding: 0 0.85rem;
+}
+
 .model-select-control {
   width: 100%;
   height: 2.25rem;
   box-sizing: border-box;
   border: 1px solid transparent;
   border-radius: 8px;
-  background-color: var(--field-fill);
   color: var(--text);
-  box-shadow: none;
-  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
-}
-
-.model-dialog-fields input {
-  font: inherit;
-  font-size: 13.5px;
-  padding: 0 0.85rem;
-}
-
-.model-dialog-fields input::placeholder {
-  color: var(--muted);
-  opacity: 0.65;
-}
-
-.model-select-control {
   background-color: var(--surface-raised);
   box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
+  transition: box-shadow 140ms ease;
 }
 
-.model-dialog-fields input:focus,
 .model-select-control:focus-within {
-  border-color: transparent;
   outline: none;
-  background-color: var(--surface-raised);
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--field-focus-ring);
 }
 
-.model-dialog-fields input:disabled,
 .model-select-control:has(select:disabled) {
   opacity: 0.6;
   cursor: not-allowed;
@@ -517,9 +505,6 @@
 .mcp-create-body select {
   padding: 0.45rem 0.65rem;
   font-size: var(--font-size-sidebar);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--field-fill);
   color: var(--text);
   box-sizing: border-box;
   transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
@@ -533,13 +518,6 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23707572' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
-}
-
-.mcp-create-body input:focus {
-  border-color: transparent;
-  outline: none;
-  background-color: var(--surface-raised);
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
 }
 
 .mcp-create-body select:focus { outline: none; }
@@ -855,6 +833,7 @@
   }
 
   .settings-content-col {
+    margin-left: 0;
     padding: 0.5rem 1rem 1.5rem;
   }
 

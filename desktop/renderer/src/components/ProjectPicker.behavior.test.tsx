@@ -144,9 +144,10 @@ describe("ProjectPicker", () => {
     );
   });
 
-  it("removes focus box and outline from the search input", () => {
-    expect(styles).toMatch(
-      /\.project-picker-search-row input:focus,\s*\.project-picker-search-row input:focus-visible\s*\{[^}]*outline:\s*0;[^}]*box-shadow:\s*none;/,
-    );
+  it("keeps the search input bare inside the picker header, with no field well or focus ring", () => {
+    render(<ProjectPicker open projects={projects} onSelect={vi.fn()} onCreate={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole("searchbox", { name: "搜索项目" })).toHaveClass("field-bare");
+    expect(styles).toMatch(/\.field-bare,\s*\.field-bare:focus\s*\{[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;[^}]*outline:\s*none;/);
+    expect(styles).not.toMatch(/\.project-picker-search-row input:focus/);
   });
 });

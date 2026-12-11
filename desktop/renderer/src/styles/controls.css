@@ -38,8 +38,7 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-input:focus-visible,
-textarea:focus-visible,
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):focus-visible,
 select:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 1px;
@@ -50,19 +49,70 @@ button:disabled { cursor: not-allowed; opacity: var(--control-disabled-opacity);
 /* Note: Reusable UI component styles (.btn, .primary-action-btn, .icon-button,
    .toggle-switch, .code-copy-btn, etc.) are centralized in components/common.css */
 
-/* Text fields are filled wells; a pop-up select is a raised button with a hairline edge. */
+/* Text fields follow the macOS field: a rounded well whose fill, size and shape stay the same in every
+   state. Keyboard focus only adds a 3px accent ring around it (the ring sits outside the field, so a
+   clipping parent must leave it room), and the caret takes the accent colour. Components set size and
+   padding only; the well, the ring and the states come from here. A field with icons or buttons inside
+   puts the well on a .field-shell wrapper; an input that is part of a larger surface (the composer, a
+   search palette's header) is .field-bare. A pop-up select is a raised button with a hairline edge. */
 input,
 textarea,
 select {
   width: 100%;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--field-radius);
   padding: 0.55rem 0.75rem;
   color: var(--text);
   background: var(--field-fill);
   font: inherit;
   box-sizing: border-box;
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  caret-color: var(--accent);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+textarea { border-radius: var(--field-radius-multiline); }
+
+input::placeholder,
+textarea::placeholder { color: var(--text-tertiary); opacity: 1; }
+
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])), textarea):focus,
+.field-shell:focus-within {
+  outline: none;
+  box-shadow: var(--field-focus-ring);
+}
+
+:is(input, textarea)[aria-invalid="true"],
+.field-shell:has([aria-invalid="true"]) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent);
+}
+
+:is(input, textarea)[aria-invalid="true"]:focus,
+.field-shell:has([aria-invalid="true"]):focus-within { box-shadow: var(--field-invalid-ring); }
+
+:is(input, textarea):disabled,
+.field-shell:has(:is(input, textarea):disabled) { cursor: not-allowed; opacity: var(--control-disabled-opacity); }
+
+.field-shell {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  border-radius: var(--field-radius);
+  background: var(--field-fill);
+  transition: box-shadow 140ms ease;
+}
+
+.field-shell :is(input, textarea),
+.field-shell :is(input, textarea):focus,
+.field-shell :is(input, textarea):disabled,
+.field-bare,
+.field-bare:focus {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  opacity: 1;
 }
 
 select {
@@ -77,22 +127,7 @@ select {
   padding-right: 2rem;
 }
 
-input:focus,
-textarea:focus {
-  outline: none;
-  border-color: transparent;
-  background-color: var(--surface-raised);
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
-}
-
 select:focus { outline: none; }
-
-input[type="search"]:focus,
-input[type="search"]:focus-visible {
-  outline: none;
-  box-shadow: none;
-  border-color: transparent;
-}
 
 @keyframes spin { to { transform: rotate(360deg); } }
 

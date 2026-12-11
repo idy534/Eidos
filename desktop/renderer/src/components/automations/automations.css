@@ -123,19 +123,8 @@
   font-family: var(--font-ui);
   font-size: 12.5px;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
   color: var(--text);
-  outline: none;
   box-sizing: border-box;
-}
-
-.automation-search-input:focus,
-.automation-search-input:focus-visible {
-  border-color: var(--line);
-  outline: none;
-  box-shadow: none;
 }
 
 .automation-create-btn {
@@ -619,9 +608,6 @@
   font-family: var(--font-ui);
   font-size: 13px;
   color: var(--text);
-  background: var(--field-fill);
-  border: 1px solid transparent;
-  border-radius: 8px;
   padding: 0.5rem 0.75rem;
   width: 100%;
   box-sizing: border-box;
@@ -644,15 +630,6 @@
 .automation-form select:disabled {
   background-color: var(--surface-muted);
   opacity: var(--control-disabled-opacity);
-}
-
-.automation-form input:focus,
-.automation-form select:focus,
-.automation-form textarea:focus {
-  outline: none;
-  border-color: transparent;
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
-  background-color: var(--surface-raised);
 }
 
 .automation-form textarea {

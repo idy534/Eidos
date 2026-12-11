@@ -50,7 +50,11 @@ describe("focus ring and dark theme", () => {
     expect(styles).toMatch(/--focus-ring:\s*2px\s+solid/);
     expect(styles).toContain(':root[data-theme="dark"]');
     expect(styles).toContain("@media (prefers-color-scheme: dark)");
-    expect(styles).toMatch(/input:focus-visible,\s*textarea:focus-visible,\s*select:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring\);/s);
+    expect(styles).toMatch(/\[type="file"\]\):focus-visible,\s*select:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring\);/s);
+    // Text fields draw their focus as one accent ring around the well, never a second outline.
+    expect(styles).toMatch(/--field-focus-ring:\s*0 0 0 3px rgb\(var\(--accent-rgb\) \/ 0\.35\);/);
+    expect(styles.match(/--field-focus-ring:\s*0 0 0 3px rgb\(var\(--accent-rgb\) \/ 0\.45\);/g)).toHaveLength(2);
+    expect(styles).not.toMatch(/^(input|textarea):focus-visible/m);
   });
 
   it("themes app headers, Shiki dual-theme blocks, and Windows dark sidebar", () => {
@@ -205,7 +209,8 @@ describe("interactive color tokens", () => {
 
   it("places the settings content scrollbar flush against the window edge", () => {
     expect(styles).toMatch(/\.settings-container\s*\{[^}]*padding:\s*0\s+0\s+0\s+1\.75rem;/s);
-    expect(styles).toMatch(/\.settings-content-col\s*\{[^}]*overflow-y:\s*auto;[^}]*padding:\s*2rem\s+1\.75rem\s+2\.5rem\s+0;/s);
+    // 4px of left room for a focused field's ring, given back by the negative margin.
+    expect(styles).toMatch(/\.settings-content-col\s*\{[^}]*overflow-y:\s*auto;[^}]*margin-left:\s*-4px;[^}]*padding:\s*2rem\s+1\.75rem\s+2\.5rem\s+4px;/s);
   });
 
   it("maintains typography consistency between session and workspace", () => {

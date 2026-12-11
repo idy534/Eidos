@@ -111,7 +111,7 @@
 .memory-select-wrapper select:focus-visible {
   outline: none;
   border-color: transparent;
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--field-focus-ring);
 }
 
 .memory-select-wrapper select:disabled {
@@ -596,7 +596,9 @@
   flex: 1 1 0;
   min-height: 0;
   height: 100%;
-  overflow: hidden;
+  /* Clip like hidden, but leave a focused field's ring 4px to paint. */
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
 
 .memory-form-item {
@@ -612,7 +614,8 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 4px;
 }
 
 .memory-form-label {
@@ -624,20 +627,11 @@
 .memory-note-form input {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
   color: var(--text);
   padding: 0.5rem 0.75rem;
   font-size: 0.825rem;
   font-family: inherit;
   transition: border-color 140ms ease, box-shadow 140ms ease;
-}
-
-.memory-note-form input:focus-visible {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .memory-dirty-indicator {

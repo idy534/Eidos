@@ -193,6 +193,52 @@ app.whenReady().then(async () => {
       [".composer", ["width", "margin", "borderRadius"]],
       [".composer textarea", ["height", "minHeight", "maxHeight", "fieldSizing", "fontSize", "lineHeight"]],
     ];
+    // Text fields: one well whose fill never changes, one shared focus ring, never clipped by a scroller.
+    await show("fields");
+    await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.trim() === '附带拒绝原因').click()");
+    await settle();
+    win.webContents.debugger.attach("1.3");
+    await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    const focusField = selector => evaluate(`(async () => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      if (!input) throw new Error('Missing field: ' + ${JSON.stringify(selector)});
+      const box = input.closest('.field-shell') ?? input;
+      const rest = getComputedStyle(box).backgroundColor;
+      input.focus();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const styles = getComputedStyle(box);
+      const ring = box.getBoundingClientRect();
+      let room = Infinity;
+      for (let parent = box.parentElement; parent; parent = parent.parentElement) {
+        const clip = getComputedStyle(parent);
+        if (clip.overflowX === 'visible' && clip.overflowY === 'visible') continue;
+        const margin = clip.overflowX === 'clip' && clip.overflowY === 'clip' ? parseFloat(clip.overflowClipMargin) || 0 : 0;
+        const edge = parent.getBoundingClientRect();
+        room = Math.min(room, ring.left - edge.left + margin, edge.right - ring.right + margin, ring.top - edge.top + margin, edge.bottom - ring.bottom + margin);
+      }
+      const result = { rest, focused: styles.backgroundColor, ring: styles.boxShadow, outline: getComputedStyle(input).outlineStyle, room, active: document.activeElement === input };
+      input.blur();
+      return result;
+    })()`);
+    const fieldSelectors = ["#field-input", "#field-textarea", ".clarification-textarea", ".approval-feedback-input", "#field-search"];
+    const fieldRing = (await focusField(fieldSelectors[0])).ring;
+    assert.match(fieldRing, /0px 0px 0px 3px$/, "Focused fields show the 3px accent ring");
+    for (const selector of fieldSelectors) {
+      const field = await focusField(selector);
+      assert.equal(field.active, true, `${selector} takes focus`);
+      assert.equal(field.focused, field.rest, `${selector} keeps its fill when focused`);
+      assert.equal(field.ring, fieldRing, `${selector} uses the shared focus ring`);
+      assert.equal(field.outline, "none", `${selector} draws no second outline`);
+      assert.ok(field.room >= 3, `${selector} leaves its focus ring unclipped (room ${field.room}px)`);
+    }
+    const invalid = await focusField("#field-invalid");
+    assert.notEqual(invalid.ring, fieldRing, "An invalid field shows the danger ring");
+    assert.match(invalid.ring, /0px 0px 0px 3px$/, "The danger ring has the same shape");
+    const bare = await focusField("#field-bare");
+    assert.equal(bare.ring, "none", "A bare input inside a larger surface draws no ring");
+    assert.equal(bare.focused, "rgba(0, 0, 0, 0)", "A bare input has no well");
+    win.webContents.debugger.detach();
+
     const baselineFile = process.env.EIDOS_STYLE_BASELINE_CSS;
     const compareBaseline = async (targets, current) => {
       if (!baselineFile) return;

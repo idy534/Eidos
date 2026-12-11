@@ -652,7 +652,7 @@ function ExcerptCommentPopover({
       <textarea
         ref={textareaRef}
         rows={1}
-        className="comment-pill-popover__input"
+        className="field-bare comment-pill-popover__input"
         placeholder="添加可选评论..."
         value={comment}
         disabled={saving}

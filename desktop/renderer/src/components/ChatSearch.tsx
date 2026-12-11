@@ -127,7 +127,7 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
   if (mode === "session") return <FindBar query={query} onQuery={changeQuery} onClose={onClose} onNext={next} onPrevious={back}
     status={error || (busy && !response ? "正在搜索…" : `${response?.items.length ? selected + 1 : 0}/${response?.items.length ?? 0}${response?.nextCursor || response?.indexing ? "+" : ""}`)} />;
   return <dialog ref={dialog} className="chat-search-dialog" aria-label="搜索所有会话" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === dialog.current) onClose(); }}>
-    <div className="chat-search-input"><SearchIcon /><input ref={input} value={draft} placeholder="搜索所有会话…" aria-label="搜索所有会话" maxLength={256}
+    <div className="chat-search-input"><SearchIcon /><input ref={input} className="field-bare" value={draft} placeholder="搜索所有会话…" aria-label="搜索所有会话" maxLength={256}
       onCompositionStart={() => { composing.current = true; }} onCompositionEnd={(event) => { composing.current = false; changeQuery(event.currentTarget.value); }}
       onChange={(event) => { if (composing.current) setDraft(event.target.value); else changeQuery(event.target.value); }}
       onKeyDown={(event) => {

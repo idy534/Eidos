@@ -1260,19 +1260,11 @@
   min-height: 48px;
   max-height: 120px;
   resize: none;
-  border: 0;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   padding: 10px 14px 4px;
-  background: transparent;
   color: var(--text);
   font-size: var(--font-size-sidebar);
   line-height: 1.5;
   box-sizing: border-box;
-}
-
-.team-post__capsule textarea:focus {
-  border-color: transparent;
-  outline: none;
 }
 
 .team-post__bar {
@@ -2050,7 +2042,6 @@
   min-height: 52px;
   height: 100%;
   padding: 5px 8px;
-  border-radius: var(--radius-sm);
   font-size: 11.5px;
   line-height: 1.45;
   resize: none;

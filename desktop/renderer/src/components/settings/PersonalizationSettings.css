@@ -69,7 +69,6 @@
 
 .personalization-settings .markdown-editor__textarea {
   min-height: 160px;
-  border-radius: var(--radius-md, 8px);
   padding: 0.75rem 0.95rem;
   font-family: inherit;
   font-size: var(--font-size-sm, 13px);

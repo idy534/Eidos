@@ -209,17 +209,19 @@
   max-height: 220px;
   resize: vertical;
   box-sizing: border-box;
-  border: 1px solid rgb(var(--ink-rgb) / 0.12);
-  border-radius: var(--radius);
-  background: rgb(var(--paper-rgb) / 0.72);
   color: inherit;
   font: inherit;
   line-height: 1.5;
   padding: 10px 12px;
-  outline: none;
 }
 
 .user-message-editor .composer-rich-editor {
+  /* Not a native field, so it takes the shared field look from the tokens. */
+  border: 1px solid transparent;
+  border-radius: var(--field-radius-multiline);
+  background: var(--field-fill);
+  caret-color: var(--accent);
+  transition: box-shadow 140ms ease;
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: break-word;
@@ -233,8 +235,8 @@
 
 .user-message-editor textarea:focus,
 .user-message-editor .composer-rich-editor:focus {
-  border-color: rgb(var(--ink-rgb) / 0.24);
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.04);
+  outline: none;
+  box-shadow: var(--field-focus-ring);
 }
 
 .user-message-editor-actions {

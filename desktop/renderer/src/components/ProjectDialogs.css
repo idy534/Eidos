@@ -45,27 +45,15 @@
   align-items: center;
   gap: 0.6rem;
   min-height: 2.75rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
   padding: 0 0.8rem;
-  background: var(--surface-raised);
   box-sizing: border-box;
   transition: border-color 140ms ease;
-}
-
-.create-project-name-field:focus-within {
-  border-color: var(--accent);
-  outline: none;
-  box-shadow: none;
 }
 
 .create-project-name-field input {
   width: 100%;
   min-width: 0;
-  border: 0;
-  outline: 0;
   color: var(--text);
-  background: transparent;
   font: inherit;
   font-size: 0.9rem;
 }
@@ -380,7 +368,7 @@
 .handoff-branch-select-wrap select:focus {
   outline: none;
   border-color: transparent;
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--field-focus-ring);
 }
 
 .handoff-select-chevron {

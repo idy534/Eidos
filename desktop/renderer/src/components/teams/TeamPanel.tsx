@@ -991,6 +991,7 @@ function TeamPostComposer({ team, actions, member }: { team: TeamView; actions: 
     <form className="team-post" onSubmit={(event) => { event.preventDefault(); void send(); }}>
       <div className="team-post__capsule">
         <textarea
+          className="field-bare"
           rows={2}
           value={text}
           disabled={closed}

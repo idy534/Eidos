@@ -337,7 +337,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
         </div>
       ) : searchExpanded ? (
         <div className="input-picker__header input-picker__header--search">
-          <div className="input-picker__search">
+          <div className="field-shell input-picker__search">
             <SearchIcon />
             <input
               ref={searchInputRef}

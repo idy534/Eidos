@@ -154,7 +154,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
           title="保留上限"
           disabled={limitLocked}
           action={(
-            <div className="worktree-stepper">
+            <div className="field-shell worktree-stepper">
               <button
                 type="button"
                 className="worktree-stepper-btn"

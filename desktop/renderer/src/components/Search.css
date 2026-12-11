@@ -111,12 +111,8 @@
   flex: 1;
   min-width: 0;
   height: 2rem;
-  border: 0;
-  background: transparent;
   padding: 0;
   margin: 0;
-  box-shadow: none;
-  outline: none;
   font-family: var(--font-ui);
   font-size: 14.5px;
   font-weight: 450;
@@ -505,18 +501,12 @@
   flex: 1;
   min-width: 0;
   padding: 0 .25rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
 }
 
 .find-bar-input input {
   flex: 1;
   min-width: 0;
   width: 0;
-  border: 0;
-  outline: none;
-  box-shadow: none;
-  background: transparent;
   padding: .35rem 0;
 }
 
@@ -601,9 +591,3 @@
   }
 }
 
-.find-bar-input:focus-within,
-.find-bar input:focus,
-.find-bar input:focus-visible {
-  outline: none;
-  box-shadow: none;
-}

@@ -127,6 +127,11 @@
   --control-disabled-opacity: 0.55;
   /* Keyboard focus ring */
   --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.5);
+  /* Text fields: one rounded well; focus adds only this ring around it, never a fill or size change. */
+  --field-radius: 8px;
+  --field-radius-multiline: 10px;
+  --field-focus-ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.35);
+  --field-invalid-ring: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent);
   --radius-xs: 4px;
   --radius-md: 8px;
   --radius-menu: 14px;
@@ -258,6 +263,7 @@
   --action-danger-hover: #cf4c4f;
   --action-danger-active: #b94346;
   --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.6);
+  --field-focus-ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.45);
   --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
   --shadow-popover: 0 0.7rem 2rem rgb(0 0 0 / 48%);
   --scrollbar-thumb: rgba(180, 186, 194, 0.28);
@@ -373,6 +379,7 @@
     --action-danger-hover: #cf4c4f;
     --action-danger-active: #b94346;
     --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.6);
+    --field-focus-ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.45);
     --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
     --shadow-popover: 0 0.7rem 2rem rgb(0 0 0 / 48%);
     --scrollbar-thumb: rgba(180, 186, 194, 0.28);

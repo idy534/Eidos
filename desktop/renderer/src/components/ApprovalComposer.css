@@ -403,9 +403,6 @@
   min-width: 0;
   height: 34px;
   padding: 0 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--surface-muted);
   color: var(--text);
   font: inherit;
   font-size: 12.5px;
@@ -414,12 +411,6 @@
 
 .approval-feedback-input::placeholder {
   color: var(--text-tertiary);
-}
-
-.approval-feedback-input:focus {
-  outline: none;
-  background: var(--surface-raised);
-  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
 }
 
 /* Actions Footer */

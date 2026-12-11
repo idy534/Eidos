@@ -444,9 +444,6 @@
   min-width: 0;
   height: 1.75rem;
   padding: 0 0.55rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: var(--font-size-caption);
@@ -455,11 +452,6 @@
 
 .workspace-tree-filter-input::placeholder {
   color: var(--text-tertiary);
-}
-
-.workspace-tree-filter-input:focus {
-  border-color: var(--tab-filter-active-border);
-  outline: none;
 }
 
 .workspace-tree-refresh-btn {
