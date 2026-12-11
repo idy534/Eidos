@@ -34,9 +34,9 @@
   justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  min-height: 28px;
+  min-height: 30px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 9px;
   padding: 4px 10px;
   color: var(--text);
   background: transparent;
@@ -186,11 +186,11 @@
   border: 0.5px solid var(--glass-edge);
   border-radius: 20px;
   background: var(--glass-bg-thick);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
   box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow), var(--apple-shadow-lg);
   animation: modal-scale-in 180ms var(--apple-spring);
   overflow: hidden;
+  position: relative;
+  isolation: isolate;
 }
 .modal-dialog--wide {
   width: min(100%, 36rem);
@@ -380,4 +380,17 @@ select option::checkmark {
 
 select option:checked::checkmark {
   opacity: 1;
+}
+
+/* The blur sits on a layer behind .modal-dialog rather than on it, so fixed-position
+   overlays opened inside (confirm dialogs) still cover the whole window. */
+.modal-dialog::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
 }

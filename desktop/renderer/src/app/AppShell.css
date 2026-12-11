@@ -132,12 +132,23 @@
   gap: 1.5rem;
   align-items: center;
   padding: 0.85rem 1.75rem;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid transparent;
   background: rgb(var(--surface-rgb) / 0.90);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   z-index: 5;
   -webkit-app-region: drag;
+}
+/* Scroll edge: content fades out under the bar instead of meeting a hard divider. */
+.workspace-header:not(.workspace-header--empty)::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 1.1rem;
+  background: linear-gradient(rgb(var(--surface-rgb) / 0.9), rgb(var(--surface-rgb) / 0));
+  pointer-events: none;
 }
 .workspace-header--empty {
   position: absolute;

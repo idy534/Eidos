@@ -7,13 +7,13 @@
   border-radius: 1.25rem;
   /* Takes the composer's place, so it shares the composer's glass. */
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
   box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   transition: border-color 150ms ease, box-shadow 150ms ease;
+  position: relative;
+  isolation: isolate;
 }
 
 .clarification-header {
@@ -638,4 +638,17 @@
   color: var(--status-danger);
   background: var(--status-danger-bg);
   border: 1px solid color-mix(in srgb, var(--status-danger) 30%, transparent);
+}
+
+/* The blur sits on a layer behind .clarification-composer rather than on it, so fixed-position
+   overlays opened inside (confirm dialogs) still cover the whole window. */
+.clarification-composer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
 }

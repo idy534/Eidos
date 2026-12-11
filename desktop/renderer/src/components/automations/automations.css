@@ -619,8 +619,8 @@
   font-family: var(--font-ui);
   font-size: 13px;
   color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--field-fill);
+  border: 1px solid transparent;
   border-radius: 8px;
   padding: 0.5rem 0.75rem;
   width: 100%;
@@ -638,7 +638,6 @@
 }
 
 .automation-form select:hover:not(:disabled) {
-  border-color: rgb(var(--ink-rgb) / 0.18);
   background-color: var(--surface-raised);
 }
 
@@ -651,8 +650,9 @@
 .automation-form select:focus,
 .automation-form textarea:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
+  border-color: transparent;
+  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
+  background-color: var(--surface-raised);
 }
 
 .automation-form textarea {
@@ -870,4 +870,10 @@
 :root[data-platform="windows"] .workbench.workbench--settings .automation-page-header,
 :root[data-platform="windows"] .workbench.workbench--automations .automation-page-header {
   padding-left: 1.5rem;
+}
+
+/* automation selects */
+.automation-form select {
+  background-color: var(--surface-raised);
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
 }

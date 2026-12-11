@@ -478,7 +478,7 @@
 .web-search-field-item select {
   height: 32px;
   padding: 0 2rem 0 0.65rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 0.8rem;
   font-family: inherit;
@@ -494,13 +494,12 @@
 }
 
 .web-search-field-item select:hover:not(:disabled) {
-  border-color: rgb(var(--ink-rgb) / 0.18);
 }
 
 .web-search-field-item select:focus {
-  border-color: var(--accent);
+  border-color: transparent;
   outline: none;
-  box-shadow: 0 0 0 2px var(--accent-glow);
+  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
 }
 
 .web-search-custom-date-container {

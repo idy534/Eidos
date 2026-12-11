@@ -78,12 +78,13 @@
 
 .git-local-branch-control select {
   min-width: 8rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   padding: 0.35rem 1.8rem 0.35rem 0.5rem;
   color: var(--text);
-  background: var(--surface);
+  background: var(--surface-raised);
   font: inherit;
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
 }
 
 .git-commit-form,
@@ -260,16 +261,17 @@
 .git-local-branch-control select,
 .git-advanced-controls select {
   min-width: 8rem;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   padding: 0 2rem 0 0.625rem;
   color: var(--text);
-  background-color: var(--surface);
+  background-color: var(--surface-raised);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23707572' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.65rem center;
   font-family: var(--font-ui);
   font-size: var(--font-size-sidebar);
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
 }
 
 .git-advanced-controls select {
@@ -280,19 +282,16 @@
 
 .git-local-branch-control select:hover:not(:disabled),
 .git-advanced-controls select:hover:not(:disabled) {
-  border-color: rgb(var(--ink-rgb) / 0.18);
   background-color: var(--surface-raised);
 }
 
 :root[data-theme="dark"] .git-local-branch-control select:hover:not(:disabled),
 :root[data-theme="dark"] .git-advanced-controls select:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.22);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .git-local-branch-control select:hover:not(:disabled),
   :root:not([data-theme="light"]) .git-advanced-controls select:hover:not(:disabled) {
-    border-color: rgba(255, 255, 255, 0.22);
   }
 }
 

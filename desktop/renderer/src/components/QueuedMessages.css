@@ -11,9 +11,9 @@
   border-radius: 1.25rem 1.25rem 0 0;
   /* A glass tray that the composer docks into. */
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
   box-shadow: inset 0 0.5px 0 var(--glass-highlight);
+  position: relative;
+  isolation: isolate;
 }
 
 .queued-message + .queued-message { border-top: 1px solid rgb(var(--ink-rgb) / 0.06); }
@@ -66,4 +66,17 @@
 }
 @media (max-width: 520px) {
   .queued-message-actions span { display: none; }
+}
+
+/* The blur sits on a layer behind .queued-messages rather than on it, so fixed-position
+   overlays opened inside (confirm dialogs) still cover the whole window. */
+.queued-messages::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
 }

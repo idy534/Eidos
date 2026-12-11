@@ -16,10 +16,9 @@
   border-radius: 1.25rem;
   /* The composer is the session's glass control surface. */
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-filter);
-  backdrop-filter: var(--glass-filter);
   box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow);
   transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  isolation: isolate;
 }
 
 .composer.composer--session-drop-ready {
@@ -214,6 +213,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
   padding: 0.25rem 0;
   color: var(--text);
   background: transparent;
+  box-shadow: none;
   font-size: 0.875rem;
   cursor: pointer;
   overflow: hidden;
@@ -312,7 +312,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
 
 .composer-options .composer-submit-btn { margin-left: 0.25rem; }
 
-.composer-meta select { max-width: 15rem; border: 1px solid var(--line); border-radius: 0.45rem; padding: 0.3rem 1.8rem 0.3rem 0.45rem; color: var(--text); background: var(--surface); font-size: var(--font-size-caption); cursor: pointer; }
+.composer-meta select { max-width: 15rem; border: 1px solid transparent; border-radius: 0.45rem; padding: 0.3rem 1.8rem 0.3rem 0.45rem; color: var(--text); background: var(--surface-raised); font-size: var(--font-size-caption); cursor: pointer; box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow); }
 .approval-mode-selector { position: relative; flex: none; color: var(--text); }
 .approval-mode-selector__trigger {
   display: inline-flex;
@@ -321,9 +321,9 @@ button.composer-context-project--empty:hover:not(:disabled) {
   align-items: center;
   gap: 0.35rem;
   border: 0;
-  border-radius: 0.55rem;
+  border-radius: 999px;
   padding: 0.3rem 0.55rem;
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   font-size: var(--font-size-caption);
   line-height: 1.4;
@@ -639,31 +639,31 @@ button.composer-context-project--empty:hover:not(:disabled) {
   align-items: center !important;
   justify-content: center !important;
   flex: none;
-  background: var(--primary-action-bg) !important;
-  color: var(--primary-action-icon) !important;
-  border: 1px solid var(--primary-action-border) !important;
-  box-shadow: var(--primary-action-shadow) !important;
-  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  background-color: var(--accent) !important;
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 60%) !important;
+  color: var(--text-on-accent) !important;
+  border: 1px solid transparent !important;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.3), 0 4px 12px -6px rgb(var(--accent-rgb) / 0.7) !important;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
 .composer-submit-btn:hover:not(:disabled):not(.composer-submit-btn--empty) {
-  background: var(--primary-action-bg-hover) !important;
-  border-color: var(--primary-action-border-hover) !important;
-  box-shadow: var(--primary-action-shadow-hover) !important;
-  color: var(--primary-action-text) !important;
+  background-color: var(--action-primary-hover) !important;
+  color: var(--text-on-accent) !important;
 }
 
 .composer-submit-btn:active:not(:disabled):not(.composer-submit-btn--empty) {
-  background: var(--primary-action-bg-active) !important;
+  background-color: var(--action-primary-active) !important;
 }
 
 .composer-submit-btn:disabled:not(.composer-cancel-btn),
 .composer-submit-btn--empty {
-  background: var(--primary-action-disabled-bg) !important;
-  color: var(--primary-action-disabled-text) !important;
-  border-color: rgb(var(--accent-rgb) / 0.08) !important;
+  background-color: var(--hover-fill) !important;
+  background-image: none !important;
+  color: var(--text-tertiary) !important;
+  border-color: transparent !important;
   box-shadow: none !important;
-  opacity: 0.75;
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -994,4 +994,47 @@ button.composer-context-project--empty:hover:not(:disabled) {
 
 @media (prefers-reduced-motion: reduce) {
   .approval-mode-selector__panel { animation: none; }
+}
+
+/* Composer chips light up on hover and darken while pressed, like the other quiet controls. */
+.model-selector__trigger:hover:not(:disabled),
+.approval-mode-selector__trigger:hover:not(:disabled),
+.model-selector__trigger[aria-expanded="true"],
+.approval-mode-selector__trigger[aria-expanded="true"] {
+  background: var(--hover-fill);
+}
+
+.model-selector__trigger:active:not(:disabled),
+.approval-mode-selector__trigger:active:not(:disabled) {
+  background: var(--press-fill);
+}
+
+/* Stop keeps the soft accent tint, so it reads differently from 发送. */
+.composer-submit-btn.composer-cancel-btn {
+  background-color: var(--primary-action-bg) !important;
+  background-image: none !important;
+  color: var(--primary-action-text) !important;
+  box-shadow: inset 0 1px 0 var(--tint-highlight), 0 0 0 0.5px rgb(var(--accent-rgb) / 0.25) !important;
+}
+
+.composer-submit-btn.composer-cancel-btn:hover:not(:disabled) {
+  background-color: var(--primary-action-bg-hover) !important;
+  color: var(--primary-action-text) !important;
+}
+
+.composer-submit-btn.composer-cancel-btn:active:not(:disabled) {
+  background-color: var(--primary-action-bg-active) !important;
+}
+
+/* The blur sits on a layer behind .composer rather than on it, so fixed-position
+   overlays opened inside (confirm dialogs) still cover the whole window. */
+.composer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
 }

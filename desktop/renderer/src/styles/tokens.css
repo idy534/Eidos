@@ -38,6 +38,12 @@
   --glass-ring: 0 0 0 0.5px var(--glass-edge), inset 0 0.5px 0 var(--glass-highlight);
   --hover-fill: rgb(var(--ink-rgb) / 0.045);
   --press-fill: rgb(var(--ink-rgb) / 0.08);
+  --control-edge: rgba(0, 0, 0, 0.1);
+  --control-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.07);
+  --field-fill: rgba(118, 118, 128, 0.08);
+  --nav-selected-bg: rgba(255, 255, 255, 0.9);
+  --nav-selected-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --tint-highlight: rgba(255, 255, 255, 0.45);
   --scroll-edge: linear-gradient(to bottom, rgb(var(--surface-rgb) / 0.92), rgb(var(--surface-rgb) / 0));
 
   /* High-end Crisp macOS Translucent & Neutral Palette */
@@ -54,8 +60,8 @@
   --accent: var(--accent-light);
   --accent-soft: rgb(var(--accent-rgb) / 0.12);
   --accent-glow: rgb(var(--accent-rgb) / 0.24);
-  --danger: #e9152d;
-  --danger-soft: rgba(255, 56, 60, 0.1);
+  --danger: #d13b3f;
+  --danger-soft: rgba(209, 59, 63, 0.1);
 
   /* Semantic Link & Inline Code Tokens */
   --link-color: #2b5da7;
@@ -64,8 +70,8 @@
 
   /* Primary Action Button Tokens */
   --primary-action-bg: var(--accent-soft);
-  --primary-action-bg-hover: rgb(var(--accent-rgb) / 0.18);
-  --primary-action-bg-active: rgb(var(--accent-rgb) / 0.24);
+  --primary-action-bg-hover: rgb(var(--accent-rgb) / 0.16);
+  --primary-action-bg-active: rgb(var(--accent-rgb) / 0.21);
 
   --primary-action-text: var(--accent-text);
   --primary-action-icon: var(--accent-text);
@@ -73,8 +79,8 @@
   --primary-action-border: rgb(var(--accent-rgb) / 0.16);
   --primary-action-border-hover: rgb(var(--accent-rgb) / 0.26);
 
-  --primary-action-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 2px 6px rgba(0, 0, 0, 0.04);
-  --primary-action-shadow-hover: 0 1px 3px rgba(0, 0, 0, 0.05), 0 3px 8px rgba(0, 0, 0, 0.06);
+  --primary-action-shadow: inset 0 1px 0 var(--tint-highlight), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --primary-action-shadow-hover: var(--primary-action-shadow);
 
   /* Radius System */
   --radius-sm: 6px;
@@ -93,8 +99,8 @@
   --status-success-bg: rgba(52, 199, 89, 0.13);
   --status-warning: #a16a00;
   --status-warning-bg: rgba(255, 204, 0, 0.17);
-  --status-danger: #e9152d;
-  --status-danger-bg: rgba(255, 56, 60, 0.1);
+  --status-danger: #d13b3f;
+  --status-danger-bg: rgba(209, 59, 63, 0.1);
   --status-neutral: #50555c;
   --status-neutral-bg: #f0f0f3;
   --status-info: #1e6ef4;
@@ -113,14 +119,14 @@
   --text-on-accent: #ffffff;
   --action-primary-hover: color-mix(in srgb, var(--accent) 88%, #000);
   --action-primary-active: color-mix(in srgb, var(--accent) 78%, #000);
-  --action-danger-hover: #cf1226;
-  --action-danger-active: #b30f21;
+  --action-danger-hover: #bd3437;
+  --action-danger-active: #a82e31;
   --control-disabled-opacity: 0.55;
   /* Keyboard focus ring */
   --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.5);
   --radius-xs: 4px;
   --radius-md: 8px;
-  --radius-menu: 12px;
+  --radius-menu: 14px;
   --radius-xl: 16px;
   --shadow-menu: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 28px -4px rgba(0, 0, 0, 0.16), 0 2px 6px -1px rgba(0, 0, 0, 0.08);
   --shadow-popover: 0 0.7rem 2rem rgb(25 30 26 / 16%);
@@ -142,12 +148,12 @@
   --todo-track: rgba(0, 0, 0, 0.09);
 
   /* Tooltip Tokens */
-  --tooltip-bg: rgba(26, 26, 28, 0.92);
-  --tooltip-text: #ffffff;
-  --tooltip-border: rgba(255, 255, 255, 0.12);
-  --tooltip-shadow: 0 4px 14px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
-  --tooltip-radius: 6px;
-  --tooltip-font-size: 11.5px;
+  --tooltip-bg: #ffffff;
+  --tooltip-text: #1d1d1f;
+  --tooltip-border: rgba(0, 0, 0, 0.08);
+  --tooltip-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --tooltip-radius: 7px;
+  --tooltip-font-size: 12px;
 
   /* Theme-aware channels for alpha tints, e.g. rgb(var(--ink-rgb) / 0.08).
      ink = foreground neutral, paper = raised surface, accent = the chosen accent. */
@@ -193,6 +199,12 @@
   --glass-bg-thick: rgba(36, 38, 44, 0.84);
   --glass-edge: rgba(255, 255, 255, 0.1);
   --glass-highlight: rgba(255, 255, 255, 0.12);
+  --control-edge: rgba(255, 255, 255, 0.1);
+  --control-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.3);
+  --field-fill: rgba(118, 118, 128, 0.18);
+  --nav-selected-bg: rgba(255, 255, 255, 0.12);
+  --nav-selected-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --tint-highlight: rgba(255, 255, 255, 0.06);
   --glass-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
   --surface: #141619;
   --surface-raised: #1c1f24;
@@ -206,8 +218,8 @@
   --accent: var(--accent-dark);
   --accent-soft: rgb(var(--accent-rgb) / 0.16);
   --accent-glow: rgb(var(--accent-rgb) / 0.32);
-  --danger: #ff4245;
-  --danger-soft: rgba(255, 66, 69, 0.16);
+  --danger: #e2575a;
+  --danger-soft: rgba(226, 87, 90, 0.16);
   --link-color: #7ab0ff;
   --link-hover: #a6cbff;
   --code-inline-bg: #262b33;
@@ -228,8 +240,8 @@
   --status-success-bg: rgba(48, 209, 88, 0.16);
   --status-warning: #fedf43;
   --status-warning-bg: rgba(255, 214, 0, 0.14);
-  --status-danger: #ff6165;
-  --status-danger-bg: rgba(255, 66, 69, 0.16);
+  --status-danger: #f27a7c;
+  --status-danger-bg: rgba(226, 87, 90, 0.16);
   --status-neutral: #aeb4bc;
   --status-neutral-bg: #252930;
   --status-info: #5cb8ff;
@@ -239,8 +251,8 @@
   --status-violet-border: rgba(219, 52, 242, 0.26);
   --action-primary-hover: color-mix(in srgb, var(--accent) 88%, #000);
   --action-primary-active: color-mix(in srgb, var(--accent) 78%, #000);
-  --action-danger-hover: #e63b3e;
-  --action-danger-active: #cc3437;
+  --action-danger-hover: #cf4c4f;
+  --action-danger-active: #b94346;
   --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.6);
   --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
   --shadow-popover: 0 0.7rem 2rem rgb(0 0 0 / 48%);
@@ -255,9 +267,9 @@
   --todo-active-arc: var(--accent-text);
   --todo-pending: rgba(154, 160, 166, 0.55);
   --todo-track: rgba(255, 255, 255, 0.14);
-  --tooltip-bg: rgba(18, 20, 23, 0.96);
-  --tooltip-text: #f3f4f6;
-  --tooltip-border: rgba(255, 255, 255, 0.16);
+  --tooltip-bg: #2a2d33;
+  --tooltip-text: #eceef1;
+  --tooltip-border: rgba(255, 255, 255, 0.1);
   --ink-rgb: 255 255 255;
   --paper-rgb: 28 31 36;
   --surface-rgb: 20 22 25;
@@ -301,6 +313,12 @@
     --glass-bg-thick: rgba(36, 38, 44, 0.84);
     --glass-edge: rgba(255, 255, 255, 0.1);
     --glass-highlight: rgba(255, 255, 255, 0.12);
+    --control-edge: rgba(255, 255, 255, 0.1);
+    --control-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.3);
+    --field-fill: rgba(118, 118, 128, 0.18);
+    --nav-selected-bg: rgba(255, 255, 255, 0.12);
+    --nav-selected-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    --tint-highlight: rgba(255, 255, 255, 0.06);
     --glass-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.6), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
     --surface: #141619;
     --surface-raised: #1c1f24;
@@ -314,8 +332,8 @@
     --accent: var(--accent-dark);
     --accent-soft: rgb(var(--accent-rgb) / 0.16);
     --accent-glow: rgb(var(--accent-rgb) / 0.32);
-    --danger: #ff4245;
-    --danger-soft: rgba(255, 66, 69, 0.16);
+    --danger: #e2575a;
+    --danger-soft: rgba(226, 87, 90, 0.16);
     --link-color: #7ab0ff;
     --link-hover: #a6cbff;
     --code-inline-bg: #262b33;
@@ -336,8 +354,8 @@
     --status-success-bg: rgba(48, 209, 88, 0.16);
     --status-warning: #fedf43;
     --status-warning-bg: rgba(255, 214, 0, 0.14);
-    --status-danger: #ff6165;
-    --status-danger-bg: rgba(255, 66, 69, 0.16);
+    --status-danger: #f27a7c;
+    --status-danger-bg: rgba(226, 87, 90, 0.16);
     --status-neutral: #aeb4bc;
     --status-neutral-bg: #252930;
     --status-info: #5cb8ff;
@@ -347,8 +365,8 @@
     --status-violet-border: rgba(219, 52, 242, 0.26);
     --action-primary-hover: color-mix(in srgb, var(--accent) 88%, #000);
     --action-primary-active: color-mix(in srgb, var(--accent) 78%, #000);
-    --action-danger-hover: #e63b3e;
-    --action-danger-active: #cc3437;
+    --action-danger-hover: #cf4c4f;
+    --action-danger-active: #b94346;
     --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.6);
     --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
     --shadow-popover: 0 0.7rem 2rem rgb(0 0 0 / 48%);
@@ -363,9 +381,9 @@
     --todo-active-arc: var(--accent-text);
     --todo-pending: rgba(154, 160, 166, 0.55);
     --todo-track: rgba(255, 255, 255, 0.14);
-    --tooltip-bg: rgba(18, 20, 23, 0.96);
-    --tooltip-text: #f3f4f6;
-    --tooltip-border: rgba(255, 255, 255, 0.16);
+    --tooltip-bg: #2a2d33;
+    --tooltip-text: #eceef1;
+    --tooltip-border: rgba(255, 255, 255, 0.1);
     --ink-rgb: 255 255 255;
     --paper-rgb: 28 31 36;
     --surface-rgb: 20 22 25;

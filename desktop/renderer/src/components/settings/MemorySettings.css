@@ -88,9 +88,9 @@
 }
 
 .memory-select-wrapper select {
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--surface-raised);
   color: var(--text);
   padding: 0.38rem 1.75rem 0.38rem 0.65rem;
   font-size: 0.835rem;
@@ -105,14 +105,13 @@
 }
 
 .memory-select-wrapper select:hover:not(:disabled) {
-  border-color: rgb(var(--ink-rgb) / 0.16);
   background-color: var(--surface-hover);
 }
 
 .memory-select-wrapper select:focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
+  border-color: transparent;
+  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3.5px rgb(var(--accent-rgb) / 0.22);
 }
 
 .memory-select-wrapper select:disabled {

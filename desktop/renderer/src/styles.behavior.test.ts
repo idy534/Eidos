@@ -75,14 +75,14 @@ describe("interactive color tokens", () => {
     // Hover and press darken whichever accent the user picked.
     expect(styles).toMatch(/--action-primary-hover:\s*color-mix\(in srgb, var\(--accent\) 88%, #000\);/);
     expect(styles).toMatch(/--action-primary-active:\s*color-mix\(in srgb, var\(--accent\) 78%, #000\);/);
-    expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-primary-hover\);/s);
-    expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-primary-active\);/s);
+    expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-primary-hover\);/s);
+    expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-primary-active\);/s);
 
     // Danger button must keep pure white text on hover and active so labels like "遗忘" remain crisp and visible
-    expect(styles).toMatch(/--action-danger-hover:\s*#cf1226;/);
-    expect(styles).toMatch(/--action-danger-active:\s*#b30f21;/);
-    expect(styles).toMatch(/\.btn--danger:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-danger-hover\);/s);
-    expect(styles).toMatch(/\.btn--danger:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-danger-active\);/s);
+    expect(styles).toMatch(/--action-danger-hover:\s*#bd3437;/);
+    expect(styles).toMatch(/--action-danger-active:\s*#a82e31;/);
+    expect(styles).toMatch(/\.btn--danger:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-danger-hover\);/s);
+    expect(styles).toMatch(/\.btn--danger:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-danger-active\);/s);
   });
 
   it("does not wash out the selected session item on hover and keeps it borderless matching hover surface", () => {
@@ -443,7 +443,22 @@ describe("Liquid Glass materials", () => {
   it("turns every glass surface solid for 降低透明度 and the system setting", () => {
     expect(styles).toMatch(/:root\[data-glass="reduced"\]\s*\{[^}]*--glass-filter:\s*none;[^}]*--glass-bg:\s*var\(--surface-raised\);[^}]*--glass-bg-thick:\s*var\(--surface-raised\);/s);
     expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\)\s*\{[^@]*--glass-filter:\s*none;/s);
-    expect(styles).toMatch(/\.composer\s*\{[^}]*background:\s*var\(--glass-bg\);[^}]*backdrop-filter:\s*var\(--glass-filter\);/s);
+    expect(styles).toMatch(/\.composer\s*\{[^}]*background:\s*var\(--glass-bg\);[^}]*isolation:\s*isolate;/s);
+    // The blur lives on a layer behind each container, so fixed overlays inside still cover the window.
+    for (const container of ["composer", "approval-composer", "clarification-composer", "queued-messages", "modal-dialog"]) {
+      expect(styles).toMatch(new RegExp(`\\.${container}::after\\s*\\{[^}]*z-index:\\s*-1;[^}]*backdrop-filter:\\s*var\\(--glass-filter\\);`, "s"));
+      expect(styles).not.toMatch(new RegExp(`\\.${container}\\s*\\{[^}]*backdrop-filter`, "s"));
+    }
+  });
+
+  it("keeps accent text on the new-session button while hovered and pressed", () => {
+    expect(styles).toMatch(/\.primary-action-btn:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--primary-action-text\);/s);
+    expect(styles).toMatch(/\.primary-action-btn:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--primary-action-text\);/s);
+  });
+
+  it("draws secondary and dialog cancel buttons as raised push buttons", () => {
+    expect(styles).toMatch(/\.btn--secondary\s*\{[^}]*background:\s*var\(--surface-raised\);[^}]*box-shadow:\s*0 0 0 0\.5px var\(--control-edge\), var\(--control-shadow\);/s);
+    expect(styles).toMatch(/\.modal-footer \.btn--ghost\s*\{[^}]*background:\s*var\(--surface-raised\);[^}]*box-shadow:\s*0 0 0 0\.5px var\(--control-edge\), var\(--control-shadow\);/s);
   });
 
   it("never shrinks a control while it is pressed", () => {

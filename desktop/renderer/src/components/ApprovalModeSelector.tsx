@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { RemoteConnectionTarget } from "../../../shared/remote-connections.js";
 import type { ApprovalMode } from "../contracts.js";
 import { currentOsUserLabel } from "../platform.js";
@@ -177,7 +178,8 @@ export function ApprovalModeSelector({
         </div>
       )}
 
-      <ConfirmDialog
+      {/* The composer is a glass layer; the confirm renders at the document level so it covers the whole window. */}
+      {createPortal(<ConfirmDialog
         open={showRiskDialog}
         title="开启完全访问？"
         description={
@@ -202,7 +204,7 @@ export function ApprovalModeSelector({
           setShowRiskDialog(false);
           triggerRef.current?.focus();
         }}
-      />
+      />, document.body)}
     </div>
   );
 }

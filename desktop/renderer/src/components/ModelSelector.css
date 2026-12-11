@@ -9,9 +9,9 @@
   align-items: center;
   gap: 0.35rem;
   border: 0;
-  border-radius: 0.55rem;
+  border-radius: 999px;
   padding: 0.3rem 0.55rem;
-  background: var(--surface);
+  background: transparent;
   color: var(--text);
   font-size: var(--font-size-caption);
   line-height: 1.4;
@@ -168,7 +168,7 @@
 
 .model-selector__model-choice.is-selected { background: var(--surface-selected); }
 
-.model-selector__trigger:hover:not(:disabled) { background: var(--surface-hover); box-shadow: none; }
+.model-selector__trigger:hover:not(:disabled) { background: var(--hover-fill); box-shadow: none; }
 .model-selector-field { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 0.4rem; }
 .model-selector-field > span,
 .model-selector-field > label { color: var(--text); font-size: var(--font-size-caption); }
