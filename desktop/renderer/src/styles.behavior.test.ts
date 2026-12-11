@@ -74,23 +74,42 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/button:hover:not\(:disabled\)\s*\{[^}]*background: var\(--surface-hover\);/);
   });
 
-  it("maintains high contrast and dark hover background on unified primary and danger buttons", () => {
+  it("keeps unified primary and danger buttons legible through pointer interaction", () => {
     // Action variants retain their contrast throughout pointer interaction.
     expect(styles).not.toMatch(/\.btn--primary:hover[^{]*\{[^}]*background:\s*var\(--primary-action-bg-hover\);/s);
-    // Hover and press darken whichever accent the user picked.
-    expect(styles).toMatch(/--action-primary-hover:\s*color-mix\(in srgb, var\(--accent\) 88%, #000\);/);
-    expect(styles).toMatch(/--action-primary-active:\s*color-mix\(in srgb, var\(--accent\) 78%, #000\);/);
+    // Hover lightens and press darkens whichever accent the user picked.
+    expect(styles).toMatch(/--action-primary-hover:\s*color-mix\(in srgb, var\(--accent\) 92%, #fff\);/);
+    expect(styles).toMatch(/--action-primary-active:\s*color-mix\(in srgb, var\(--accent\) 92%, #000\);/);
     // Text on an accent fill follows the accent, so a light accent such as lime gets dark text.
     expect(styles).toMatch(/\.btn--primary\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--accent\);/s);
     expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--action-primary-hover\);/s);
     expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--action-primary-active\);/s);
     expect(styles).toMatch(/\.composer-submit-btn\s*\{[^}]*background-color:\s*var\(--accent\) !important;[^}]*color:\s*var\(--accent-on\) !important;/s);
 
-    // Danger button must keep pure white text on hover and active so labels like "遗忘" remain crisp and visible
-    expect(styles).toMatch(/--action-danger-hover:\s*#bd3437;/);
-    expect(styles).toMatch(/--action-danger-active:\s*#a82e31;/);
-    expect(styles).toMatch(/\.btn--danger:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-danger-hover\);/s);
-    expect(styles).toMatch(/\.btn--danger:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-danger-active\);/s);
+    // Danger is a red tint with red text in every state, a step below the primary action.
+    expect(styles).toMatch(/--action-danger:\s*color-mix\(in srgb, var\(--danger\) 12%, transparent\);/);
+    expect(styles).toMatch(/--action-danger-text:\s*#b3262b;/);
+    expect(styles).toMatch(/\.btn--danger\s*\{[^}]*color:\s*var\(--action-danger-text\);[^}]*background-color:\s*var\(--action-danger\);/s);
+    expect(styles).toMatch(/\.btn--danger:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--action-danger-text\);[^}]*background-color:\s*var\(--action-danger-hover\);/s);
+    expect(styles).toMatch(/\.btn--danger:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--action-danger-text\);[^}]*background-color:\s*var\(--action-danger-active\);/s);
+  });
+
+  it("draws filled buttons flat, with no gradient, inner highlight or glow", () => {
+    for (const selector of ["btn--primary", "btn--secondary", "btn--danger", "composer-submit-btn", "primary-action-btn"]) {
+      const rules = Array.from(styles.matchAll(new RegExp(`\\.${selector}(?![\\w-])[^{}]*\\{([^}]*)\\}`, "g"))).map((match) => match[1] ?? "");
+      expect(rules.length).toBeGreaterThan(0);
+      for (const body of rules) {
+        expect(body).not.toMatch(/linear-gradient\(180deg, rgb\(255 255 255/);
+        expect(body).not.toMatch(/box-shadow:[^;]*inset/);
+        expect(body).not.toMatch(/box-shadow:[^;]*rgb\(var\(--accent-rgb\)/);
+      }
+    }
+    expect(styles).toMatch(/--primary-action-shadow:\s*none;/);
+  });
+
+  it("greys out a disabled filled button instead of fading its colour", () => {
+    expect(styles).toMatch(/\.btn--primary:disabled:not\(\.btn--loading\),[^{]*\.btn--danger:disabled:not\(\.btn--loading\),[^{]*\{[^}]*opacity:\s*1;[^}]*color:\s*var\(--text-tertiary\);[^}]*background:\s*var\(--control-fill-disabled\);/s);
+    expect(styles).toMatch(/\.btn--loading:disabled\s*\{[^}]*opacity:\s*1;/s);
   });
 
   it("does not wash out the selected session item on hover and keeps it borderless matching hover surface", () => {
@@ -518,9 +537,12 @@ describe("Liquid Glass materials", () => {
     expect(styles).toMatch(/\.primary-action-btn:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--primary-action-text\);/s);
   });
 
-  it("draws secondary and dialog cancel buttons as raised push buttons", () => {
-    expect(styles).toMatch(/\.btn--secondary\s*\{[^}]*background:\s*var\(--surface-raised\);[^}]*box-shadow:\s*0 0 0 0\.5px var\(--control-edge\), var\(--control-shadow\);/s);
-    expect(styles).toMatch(/\.modal-footer \.btn--ghost\s*\{[^}]*background:\s*var\(--surface-raised\);[^}]*box-shadow:\s*0 0 0 0\.5px var\(--control-edge\), var\(--control-shadow\);/s);
+  it("draws secondary and dialog cancel buttons as grey-filled push buttons", () => {
+    for (const selector of ["\\.btn--secondary", "\\.modal-footer \\.btn--ghost"]) {
+      expect(styles).toMatch(new RegExp(`${selector}\\s*\\{[^}]*background:\\s*var\\(--control-fill\\);`, "s"));
+      expect(styles).toMatch(new RegExp(`${selector}:hover:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--control-fill-hover\\);`, "s"));
+      expect(styles).toMatch(new RegExp(`${selector}:active:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--control-fill-press\\);`, "s"));
+    }
   });
 
   it("never shrinks a control while it is pressed", () => {

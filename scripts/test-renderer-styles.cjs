@@ -61,7 +61,8 @@ app.whenReady().then(async () => {
         if (pressed) win.webContents.sendInputEvent({ type: "mouseUp", button: "left", ...firstPoint });
         const secondPoint = await pointer(approvalSelector, pressed);
         assert.deepEqual(await read(approvalSelector, visual), first, "Approval hover/active must match Button");
-        assert.equal(first.color, "rgb(255, 255, 255)", "Action text must remain white");
+        assert.equal(first.color, initial.color, "Action text keeps its colour while hovered and pressed");
+        if (ordinary === "#primary") assert.equal(first.color, "rgb(255, 255, 255)", "Primary text must remain white");
         assert.notEqual(first.backgroundColor, initial.backgroundColor, "Actions must visibly respond to pointer interaction");
         if (pressed) win.webContents.sendInputEvent({ type: "mouseUp", button: "left", ...secondPoint });
       }

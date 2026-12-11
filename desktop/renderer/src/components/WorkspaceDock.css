@@ -1111,7 +1111,6 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   color: var(--text);
   background: var(--surface-raised);
   border-color: var(--primary-action-border-hover);
-  box-shadow: var(--primary-action-shadow-hover);
 }
 
 .workspace-dock__empty-option:active {
