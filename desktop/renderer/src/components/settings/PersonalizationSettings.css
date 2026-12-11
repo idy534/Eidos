@@ -10,7 +10,7 @@
 }
 
 .personalization-settings .setting-row {
-  padding: 0.55rem 1.25rem;
+  padding: 8px 16px;
 }
 
 .personalization-settings .setting-row-body {
@@ -24,13 +24,17 @@
   max-width: 100%;
   min-width: 0;
   font: inherit;
-  font-size: var(--font-size-sm);
-  padding: 0.42rem 0.75rem;
+  font-size: 13px;
+  padding: 0 10px;
 }
+
+.personalization-settings input:not([type="checkbox"]):not([type="radio"]) { height: 30px; }
 
 .personalization-settings select {
   min-width: 9rem;
-  padding-right: 2rem;
+  height: 26px;
+  padding: 0 2rem 0 11px;
+  font-size: 12.5px;
 }
 
 .personalization-settings select:hover:not(:disabled) {
@@ -38,7 +42,8 @@
 }
 
 .personalization-settings textarea {
-  padding: 0.5rem 0.75rem;
+  padding: 8px 10px;
+  line-height: 1.6;
   resize: vertical;
 }
 
@@ -58,7 +63,7 @@
 
 .personalization-settings .markdown-editor {
   min-width: 0;
-  padding: 0.75rem 1.25rem 1.25rem;
+  padding: 8px 16px 16px;
   gap: 0.45rem;
 }
 

@@ -880,7 +880,7 @@ function ProcessGroup({ run, retries = EMPTY_RETRIES, containsSearchTarget = fal
   }, [terminal]);
 
   return (
-    <details className="process-group" open={details.open} onToggle={details.onToggle}>
+    <details className="process-group" data-live={terminal ? undefined : ""} open={details.open} onToggle={details.onToggle}>
       <summary><ProcessLabel run={run} /><RetryBadge retries={retries} run={run} /></summary>
       {details.mounted && <div className="process-content">{children}</div>}
     </details>

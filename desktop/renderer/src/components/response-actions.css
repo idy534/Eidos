@@ -10,7 +10,7 @@
 .response-meta {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -29,18 +29,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 8px;
   padding: 0;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-tertiary);
   box-shadow: none;
   cursor: pointer;
   transition:
-    background-color 150ms var(--apple-spring),
-    color 150ms var(--apple-spring),
-    transform 150ms var(--apple-spring),
-    border-color 150ms var(--apple-spring);
+  background-color 150ms var(--apple-spring),
+  color 150ms var(--apple-spring);
 }
 
 .response-action-button svg {
@@ -53,14 +51,13 @@
 }
 
 .response-action-button:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--hover-fill);
   color: var(--text);
-  transform: scale(1.05);
   box-shadow: none;
 }
 
 .response-action-button:active:not(:disabled) {
-  background: var(--surface-selected);
+  background: var(--press-fill);
   box-shadow: none;
 }
 
@@ -78,7 +75,7 @@
 
 .response-action-button--active {
   color: var(--text);
-  background: var(--surface-selected);
+  background: var(--press-fill);
 }
 
 /* Semantic hover states for feedback buttons */
@@ -104,17 +101,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm, 6px);
+  border-radius: 8px;
   padding: 0;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-tertiary);
   box-shadow: none;
   cursor: pointer;
   transition:
-    background-color 150ms var(--apple-spring),
-    color 150ms var(--apple-spring),
-    transform 150ms var(--apple-spring);
+  background-color 150ms var(--apple-spring),
+  color 150ms var(--apple-spring);
 }
 
 .response-more-dropdown .dropdown-trigger svg {
@@ -126,14 +122,13 @@
 }
 
 .response-more-dropdown .dropdown-trigger:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--hover-fill);
   color: var(--text);
-  transform: scale(1.05);
   box-shadow: none;
 }
 
 .response-more-dropdown .dropdown-trigger:active:not(:disabled) {
-  background: var(--surface-selected);
+  background: var(--press-fill);
   box-shadow: none;
 }
 
@@ -143,7 +138,7 @@
 }
 
 .response-more-dropdown .dropdown-trigger[aria-expanded="true"] {
-  background: var(--surface-selected);
+  background: var(--press-fill);
   color: var(--text);
 }
 
@@ -173,11 +168,12 @@
 
 .response-model {
   max-width: 220px;
+  margin-left: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
-  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+  font-size: 12px;
 }
 
 .eidos-tooltip.response-model-tooltip {

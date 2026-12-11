@@ -99,10 +99,12 @@ export function DropdownMenu({
     let left = align === "right"
       ? triggerRect.right - menuRect.width
       : triggerRect.left;
+    let opensUp = false;
 
     // Collision check bottom edge
     if (top + menuRect.height > window.innerHeight - 8) {
       top = Math.max(8, triggerRect.top - menuRect.height - 4);
+      opensUp = true;
     }
     // Collision check right edge
     if (left + menuRect.width > window.innerWidth - 8) {
@@ -118,6 +120,8 @@ export function DropdownMenu({
       top: `${top}px`,
       left: `${left}px`,
       zIndex: 9999,
+      // The menu grows out of its trigger's corner.
+      transformOrigin: `${align === "right" ? "right" : "left"} ${opensUp ? "bottom" : "top"}`,
     });
   }, [align, open]);
 

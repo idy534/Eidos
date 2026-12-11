@@ -339,15 +339,15 @@ button.composer-context-project--empty:hover:not(:disabled) {
   z-index: 20;
   bottom: calc(100% + 0.5rem);
   box-sizing: border-box;
-  padding: 0.55rem 0.7rem 0.5rem;
+  padding: 5px;
   border: 0.5px solid var(--glass-edge);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--glass-bg-thick);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow), var(--apple-shadow-lg);
   transform-origin: bottom left;
-  animation: apple-popover-in 140ms var(--apple-spring);
+  animation: glass-grow-in 300ms var(--glass-spring) both;
 }
 .approval-mode-selector__choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .approval-mode-selector__choice:hover:not(.is-selected) { background: var(--hover-fill); }
@@ -700,30 +700,28 @@ button.composer-context-project--empty:hover:not(:disabled) {
 
 .approval-mode-selector__panel {
   left: 0;
-  width: min(20rem, calc(100vw - 2rem));
+  width: min(18.75rem, calc(100vw - 2rem));
 }
 
 .approval-mode-selector__header {
   display: flex;
   align-items: center;
-  margin-bottom: 0.25rem;
-  padding: 0.1rem 0.2rem 0.1rem;
+  margin: 0;
+  padding: 6px 10px 4px;
 }
 
 .approval-mode-selector__header h2 {
   margin: 0;
   color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
-  font-weight: 500;
+  font-size: 11.5px;
+  font-weight: 600;
   line-height: 1.3;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .approval-mode-selector__list {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 0;
   margin: 0;
   border: 0;
   padding: 0;
@@ -734,9 +732,9 @@ button.composer-context-project--empty:hover:not(:disabled) {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 0.5rem;
-  border-radius: 0.4rem;
-  padding: 0.4rem 0.5rem;
+  gap: 9px;
+  border-radius: 9px;
+  padding: 7px 10px;
   color: var(--text);
   cursor: pointer;
   transition: background 100ms ease;
@@ -754,7 +752,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
 .approval-mode-selector__choice-content {
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
+  gap: 1px;
   min-width: 0;
   flex: 1;
   text-align: left;
@@ -763,14 +761,14 @@ button.composer-context-project--empty:hover:not(:disabled) {
 .approval-mode-selector__choice-title {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 6px;
 }
 
 .approval-mode-selector__choice-name {
-  font-size: var(--font-size-caption);
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .approval-mode-selector__choice-name--danger {
@@ -778,13 +776,13 @@ button.composer-context-project--empty:hover:not(:disabled) {
 }
 
 .approval-mode-selector__choice-badge {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--accent);
   background: var(--accent-soft);
-  padding: 0.05rem 0.35rem;
-  border-radius: var(--radius-pill);
-  line-height: 1.2;
+  padding: 0 6px;
+  border-radius: 6px;
+  line-height: 1.5;
 }
 
 .approval-mode-selector__choice-badge--danger {
@@ -793,9 +791,9 @@ button.composer-context-project--empty:hover:not(:disabled) {
 }
 
 .approval-mode-selector__choice-desc {
-  font-size: var(--font-size-xs);
-  color: var(--text-tertiary);
-  line-height: 1.35;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
 }
 
 .approval-mode-selector__check {
@@ -803,7 +801,7 @@ button.composer-context-project--empty:hover:not(:disabled) {
   font-size: 15px;
   font-weight: 600;
   flex: none;
-  margin-top: 0.1rem;
+  margin-top: 2px;
 }
 
 .approval-mode-selector__trigger--danger {
@@ -1038,3 +1036,23 @@ button.composer-context-project--empty:hover:not(:disabled) {
   backdrop-filter: var(--glass-filter);
   pointer-events: none;
 }
+
+/* Grown from the composer chip: the panel's bottom-left corner holds the chip, exactly where the chip is. */
+.approval-mode-selector__panel--grown {
+  display: flex;
+  flex-direction: column;
+  bottom: -5.5px;
+  left: -5.5px;
+  border-radius: 18px;
+  animation: none;
+}
+.approval-mode-selector__echo {
+  align-self: flex-start;
+  flex: none;
+  box-sizing: border-box;
+  max-width: none;
+  margin-top: 6px;
+  background: var(--hover-fill);
+}
+.approval-mode-selector__echo svg { transform: rotate(180deg); }
+.approval-mode-selector__echo:hover { background: var(--press-fill); }

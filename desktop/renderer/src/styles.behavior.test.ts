@@ -126,18 +126,20 @@ describe("interactive color tokens", () => {
   });
 
   it("keeps a narrow dock beside the session and aligns its header controls", () => {
-    expect(dockStyles).toMatch(/\.workspace-body--with-dock\s*\{[^}]*--workspace-dock-width: 20rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-body--with-dock\s*\{[^}]*--workspace-dock-width: clamp\(20rem, 32vw, 28rem\);/s);
     expect(dockStyles).toMatch(/\.workspace-body--with-dock\s*\{[^}]*grid-template-columns: minmax\(16rem, 1fr\) 0\.5rem var\(--workspace-dock-width\);/s);
     expect(dockStyles).not.toMatch(/\.workspace-body--with-dock:not\(\.workspace-body--expanded\)\s*\.workspace-dock\s*\{[^}]*position: absolute;/s);
-    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger,\s*\.workspace-dock__actions \.icon-button\s*\{[^}]*width: 2\.25rem;[^}]*height: 2\.25rem;[^}]*min-height: 2\.25rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger,\s*\.workspace-dock__actions \.icon-button\s*\{[^}]*width: 34px;[^}]*height: 30px;[^}]*min-height: 30px;[^}]*border-radius: 15px;/s);
     expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger > span\[aria-hidden\]\s*\{[^}]*font-size: 1\.25rem;[^}]*line-height: 1;/s);
   });
 
   it("flows open dock controls in one fixed-size header group", () => {
-    expect(dockStyles).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0\.25rem 0\.65rem;/s);
-    expect(dockStyles).toMatch(/\.workspace-dock__actions\s*\{[^}]*flex: none;[^}]*gap: 0\.35rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0\.25rem 0\.5rem 0\.25rem 0\.65rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__actions\s*\{[^}]*flex: none;[^}]*gap: 2px;/s);
+    // The dock's own tools share one glass capsule.
+    expect(dockStyles).toMatch(/\.workspace-dock__actions::after\s*\{[^}]*z-index: -1;[^}]*backdrop-filter: var\(--glass-filter\);/s);
     expect(dockStyles).toMatch(/\.workspace-dock-toggle svg,\s*\.workspace-header-tools svg,\s*\.workspace-dock__actions svg,\s*\.workspace-dock__add svg\s*\{[^}]*width: 1\.25rem;[^}]*height: 1\.25rem;/s);
-    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger:hover,[^}]*\.workspace-dock__actions \.icon-button:hover\s*\{[^}]*background: var\(--surface-selected\);/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger:hover,[^}]*\.workspace-dock__actions \.icon-button:hover\s*\{[^}]*background: var\(--hover-fill\);/s);
     expect(dockStyles).toMatch(/\.workspace-body \.session-header,\s*\.workspace-dock__header\s*\{[^}]*height:\s*2\.75rem;[^}]*min-height:\s*2\.75rem;/s);
   });
 
@@ -149,11 +151,11 @@ describe("interactive color tokens", () => {
     expect(dockStyles).toMatch(/\.workspace-dock--expanded\s+\.workspace-dock__empty-list--single[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
   });
 
-  it("renders compact single-column and organic diff colors", () => {
+  it("renders compact single-column diffs in the prototype's red and green", () => {
     expect(styles).toMatch(/\.git-diff-unified:not\(\.git-diff-unified--dual\) col\.diff-gutter-col:nth-of-type\(2\)/);
-    expect(styles).toMatch(/--diff-code-insert-background-color:\s*rgba\(46,\s*98,\s*76,\s*0\.065\);/);
+    expect(styles).toMatch(/--diff-code-insert-background-color:\s*rgba\(36,\s*150,\s*86,\s*0\.1\);/);
     expect(styles).toMatch(/--diff-code-insert-text-color:\s*var\(--text\);/);
-    expect(styles).toMatch(/--diff-code-delete-background-color:\s*rgba\(158,\s*53,\s*43,\s*0\.06\);/);
+    expect(styles).toMatch(/--diff-code-delete-background-color:\s*rgba\(215,\s*58,\s*48,\s*0\.09\);/);
     expect(styles).toMatch(/--diff-code-delete-text-color:\s*var\(--text\);/);
   });
 
@@ -233,7 +235,7 @@ describe("interactive color tokens", () => {
   it("frames run_shell command input with a minimalist border while keeping output open and scrollbar flush", () => {
     expect(styles).toMatch(/\.markdown-body pre\s*\{[^}]*background:\s*var\(--surface-muted\);/s);
     expect(styles).toMatch(/\.shell-result\s*\{[^}]*background:\s*transparent;[^}]*border:\s*0;/s);
-    expect(styles).toMatch(/\.shell-command-zone\s*\{[^}]*padding:\s*0;[^}]*overflow:\s*hidden;[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--surface-muted\);/s);
+    expect(styles).toMatch(/\.shell-command-zone\s*\{[^}]*padding:\s*0;[^}]*overflow:\s*hidden;[^}]*border:\s*0\.5px solid var\(--line\);[^}]*border-radius:\s*12px;[^}]*background:\s*var\(--surface-muted\);/s);
     expect(styles).toMatch(/\.shell-command\s*\{[^}]*padding:\s*0\.5rem 2\.25rem 0\.5rem 0\.65rem;/s);
   });
 

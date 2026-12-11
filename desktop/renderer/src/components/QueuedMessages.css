@@ -2,32 +2,36 @@
   flex: none;
   width: min(calc(100% - 3.5rem), var(--session-content-width));
   max-height: min(16rem, 30vh);
-  margin: 0 auto -0.75rem;
-  padding: 0 0 0.75rem;
+  box-sizing: border-box;
+  margin: 0 auto 8px;
+  padding: 4px;
   list-style: none;
   overflow-y: auto;
-  border: 1px solid rgb(var(--ink-rgb) / 0.09);
-  border-bottom: 0;
-  border-radius: 1.25rem 1.25rem 0 0;
-  /* A glass tray that the composer docks into. */
+  border: 0.5px solid var(--glass-edge);
+  border-radius: 18px;
+  /* Its own glass card above the composer. */
   background: var(--glass-bg);
-  box-shadow: inset 0 0.5px 0 var(--glass-highlight);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow);
+  font-size: 13px;
   position: relative;
   isolation: isolate;
 }
 
-.queued-message + .queued-message { border-top: 1px solid rgb(var(--ink-rgb) / 0.06); }
-.queued-message-heading { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; padding: 0.625rem 0.875rem 0.25rem; color: var(--muted); font-size: var(--font-size-caption); }
-.queued-message-heading span:first-child { color: var(--text); font-weight: 500; }
+.queued-message { border-radius: 13px; transition: background-color 120ms ease; }
+.queued-message:hover { background: var(--hover-fill); }
+.queued-message-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 10px 4px; color: var(--text-tertiary); font-size: 12px; }
+.queued-message-heading span:first-child { color: var(--text-secondary); font-weight: 600; }
 .queued-messages:has(.queued-message-editor) { max-height: min(26rem, 45vh); }
-.queued-message-row { display: flex; align-items: center; gap: 0.625rem; min-height: 2.75rem; padding: 0.25rem 0.875rem; }
-.queued-message-row svg { width: 1rem; height: 1rem; flex: none; }
-.queued-message-position { display: flex; flex: none; color: var(--muted); }
+.queued-message-row { display: flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 4px 0 10px; }
+.queued-message-row svg { width: 14px; height: 14px; flex: none; }
+.queued-message-position { display: flex; flex: none; color: var(--text-tertiary); }
 .queued-message-preview {
   display: block;
   flex: 1;
   min-width: 0;
-  padding: 0.25rem 0;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -35,13 +39,14 @@
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: var(--font-size-body);
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
 }
-.queued-message-actions { display: flex; flex: none; gap: 0.375rem; }
-.queued-message-actions button { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.375rem; border: 0; background: transparent; color: var(--muted); font-size: var(--font-size-caption); white-space: nowrap; }
-.queued-message-actions button:hover:not(:disabled) { color: var(--text); background: var(--hover-fill); }
-.queued-message-editor { padding: 0 0.875rem 0.75rem 2.5rem; }
+.queued-message-preview:hover:not(:disabled) { background: transparent; color: var(--text); }
+.queued-message-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.queued-message-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 26px; height: 26px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; color: var(--text-tertiary); font-size: 12.5px; white-space: nowrap; }
+.queued-message-actions button:hover:not(:disabled) { color: var(--text); background: var(--press-fill); }
+.queued-message-editor { padding: 0 10px 10px 34px; }
 .queued-message-editor textarea {
   field-sizing: content;
   width: 100%;
@@ -57,7 +62,7 @@
   word-break: break-word;
 }
 .queued-message-editor-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.5rem; }
-.queued-message-more { padding: 0.5rem 0.875rem; }
+.queued-message-more { padding: 4px 10px 6px; }
 .queued-message-references { margin: 0.375rem 0 0; font-size: var(--font-size-caption); overflow-wrap: anywhere; }
 .queued-message-references { color: var(--muted); }
 

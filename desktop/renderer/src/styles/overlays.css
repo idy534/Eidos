@@ -13,7 +13,7 @@
   box-shadow:
     inset 0 0.5px 0 var(--glass-highlight),
     var(--glass-shadow);
-  animation: apple-popover-in 140ms var(--apple-spring);
+  animation: glass-grow-in 260ms var(--glass-spring) both;
   user-select: none;
   -webkit-app-region: no-drag !important;
 }
@@ -62,7 +62,7 @@
 .session-menu-popover button:active:not(:disabled),
 .task-context-menu button:active:not(:disabled),
 .dropdown-menu button:active:not(:disabled) {
-  background: rgb(var(--ink-rgb) / 0.09);
+  background: var(--press-fill);
 }
 .session-menu-popover .danger-action:hover:not(:disabled),
 .task-context-menu .danger-action:hover:not(:disabled),
@@ -88,7 +88,7 @@
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--text-secondary);
   transition: color 80ms ease;
 }
 .dropdown-menu-item__icon svg,
@@ -154,9 +154,18 @@
   animation: apple-popover-in 120ms var(--apple-spring);
 }
 .dropdown-menu-separator {
-  height: 1px;
-  margin: 3px 2px;
-  background: rgb(var(--ink-rgb) / 0.08);
+  height: 0.5px;
+  margin: 4px 10px;
+  background: var(--line);
+}
+@keyframes glass-grow-in {
+  from { opacity: 0; transform: scale(0.72); }
+  45% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .environment-popover__panel,
+  .git-workflow-dialog--anchored { animation: none !important; }
 }
 @keyframes apple-popover-in {
   from { opacity: 0; transform: scale(0.96) translateY(-2px); }

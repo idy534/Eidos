@@ -39,6 +39,9 @@ import { buildReviewFileMenuItems } from "./review-file-menu.js";
 import { Tooltip } from "./Tooltip.js";
 import { SegmentedControl } from "./SegmentedControl.js";
 
+/** Narrowest review panel whose toolbar fits the three scopes side by side with the counts and actions. */
+const SEGMENTED_SCOPE_MIN_WIDTH = 420;
+
 const REVIEW_SCOPE_OPTIONS = [
   { value: "uncommitted", label: "未提交" },
   { value: "lastRun", label: "最近一轮" },
@@ -267,6 +270,19 @@ function GitChangesContent(props: GitChangesPanelProps) {
   // - 最近一轮：最近一次 run 的 Item 补丁；
   // - 整个任务：本 session 全部 run 的 Item 补丁。
   const [reviewTab, setReviewTab] = useState<ReviewTab>("uncommitted");
+  // The scope reads as a segmented control whenever the panel has room for it (as in the full-width review);
+  // only a cramped dock folds it into a menu.
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [roomyToolbar, setRoomyToolbar] = useState(false);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || typeof ResizeObserver === "undefined") return;
+    const measure = () => setRoomyToolbar(panel.getBoundingClientRect().width >= SEGMENTED_SCOPE_MIN_WIDTH);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
   const [diffViewType, setDiffViewType] = useState<"unified" | "split">(() => {
     try {
       return localStorage.getItem("eidos.gitDiffViewType") === "split" ? "split" : "unified";
@@ -763,7 +779,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
   ];
 
   return (
-    <section className={`git-changes-panel${expanded ? " git-changes-panel--expanded" : ""}`} aria-label="Git Changes">
+    <section ref={panelRef} className={`git-changes-panel${expanded ? " git-changes-panel--expanded" : ""}`} aria-label="Git Changes">
       <header className="git-changes-toolbar" aria-label="审查工具栏">
         <div className="git-changes-toolbar-left">
           {hasMultipleRepositories && (
@@ -781,8 +797,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
               items={repoMenuItems}
             />
           )}
-          {expanded ? (
-            // The full-width review shows every scope at once; the narrow dock keeps the menu.
+          {expanded || roomyToolbar ? (
             <SegmentedControl
               ariaLabel="Diff 范围"
               size="xs"

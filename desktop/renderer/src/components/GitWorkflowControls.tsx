@@ -508,6 +508,12 @@ export function GitWorkflowControls({
             </button>
           </div>
           <div className="git-workflow-branch-row">
+            <svg className="git-workflow-branch-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="4.5" cy="3.5" r="1.5" />
+              <circle cx="4.5" cy="12.5" r="1.5" />
+              <circle cx="11.5" cy="6" r="1.5" />
+              <path d="M4.5 5v6M11.5 7.5c0 2-2 2.5-7 2.5" />
+            </svg>
             <span className="git-workflow-branch-name">{status.branch ?? "分离头指针"}</span>
             {effectiveDiffStats && (effectiveDiffStats.additions > 0 || effectiveDiffStats.deletions > 0) && (
               <span className="git-review-stats git-workflow-diff-stats" aria-label="变更行数">
@@ -584,6 +590,9 @@ export function GitWorkflowControls({
                 onClick={() => setMoreOpen((open) => !open)}
               >
                 更多
+                <svg className="git-workflow-more-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
               </Button>
             </div>
           </form>
