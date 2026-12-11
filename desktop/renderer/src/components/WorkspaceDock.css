@@ -810,6 +810,10 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   min-width: 0;
   flex: 0 1 auto;
   gap: 0.2rem;
+  /* A scroller clips on both axes. 6px of room on every side keeps the selected tab's shadow whole;
+     the negative margin keeps the tabs where they were. */
+  padding: 6px;
+  margin: -6px;
   overflow-x: auto;
   scrollbar-width: none;
 }

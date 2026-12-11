@@ -12,7 +12,7 @@ import type { ApprovalRequest, Item, Run } from "../src/contracts.js";
 import type { UserInputRequest } from "../../shared/planning.generated.js";
 import "../src/styles.css";
 
-type Sample = "controls" | "selected" | "content" | "layout" | "menu" | "scrollbars" | "fields";
+type Sample = "controls" | "selected" | "content" | "layout" | "menu" | "scrollbars" | "fields" | "tabs";
 const noop = () => {};
 const run = {
   id: "style-run", sessionId: "style-session", status: "waiting_approval",
@@ -102,6 +102,12 @@ function StyleSamples() {
     </div>
     <form className="composer"><textarea id="field-bare" className="field-bare" aria-label="输入" /></form>
   </div>;
+  if (sample === "tabs") return <header className="workspace-dock__header"><div className="workspace-dock__tabs-group">
+    <div id="dock-tabs" className="workspace-dock__tabs" role="tablist">
+      <div className="workspace-dock__tab-entry"><div id="dock-tab" className="workspace-dock__tab"><button role="tab" aria-selected="true">审查</button></div></div>
+      <div className="workspace-dock__tab-entry"><div className="workspace-dock__tab"><button role="tab" aria-selected="false">文件</button></div></div>
+    </div>
+  </div></header>;
   if (sample === "scrollbars") return <div id="scrollbar-samples">
     {["feed", "workspace-tree-list", "settings-content-col", "input-picker__list", "input-reference-list", "git-review-files", "git-file-diff-scroll", "environment-popover__body", "agent-list", "mcp-create-body", "skill-detail-dialog", "code-block-content", "diff-file-body"].map((className, index) =>
       <div key={className} id={`scrollbar-${index}`} className={`scrollbar-sample ${className}`}><div>{className}</div></div>,

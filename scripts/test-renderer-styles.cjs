@@ -239,6 +239,15 @@ app.whenReady().then(async () => {
     assert.equal(bare.focused, "rgba(0, 0, 0, 0)", "A bare input has no well");
     win.webContents.debugger.detach();
 
+    // The dock's tab strip scrolls, so it clips: it must leave the selected tab's shadow room.
+    await show("tabs");
+    const tabRoom = await evaluate(`(() => {
+      const tab = document.querySelector('#dock-tab').getBoundingClientRect();
+      const strip = document.querySelector('#dock-tabs').getBoundingClientRect();
+      return Math.min(tab.left - strip.left, strip.right - tab.right, tab.top - strip.top, strip.bottom - tab.bottom);
+    })()`);
+    assert.ok(tabRoom >= 6, `The dock tab strip leaves the selected tab's shadow room (${tabRoom}px)`);
+
     const baselineFile = process.env.EIDOS_STYLE_BASELINE_CSS;
     const compareBaseline = async (targets, current) => {
       if (!baselineFile) return;
