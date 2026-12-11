@@ -297,6 +297,6 @@ it("removes accent focus glow, box-shadow and outlines from search inputs", () =
 
   const controlsStyles = fs.readFileSync(path.resolve(__dirname, "../../styles/controls.css"), "utf8");
   expect(controlsStyles).toMatch(
-    /input\[type="search"\]:focus,\s*input\[type="search"\]:focus-visible\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*none;[^}]*border-color:\s*var\(--line\);/,
+    /input\[type="search"\]:focus,\s*input\[type="search"\]:focus-visible\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*none;[^}]*border-color:\s*transparent;/,
   );
 });

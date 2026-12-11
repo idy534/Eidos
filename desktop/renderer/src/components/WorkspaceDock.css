@@ -208,7 +208,7 @@
   z-index: 30;
   display: flex;
   width: min(20rem, calc(100vw - 2rem));
-  max-height: min(30rem, calc(100vh - 5rem));
+  max-height: min(28rem, calc(100vh - 5rem));
   flex-direction: column;
   border: 0.5px solid var(--glass-edge);
   border-radius: 18px;

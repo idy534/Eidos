@@ -20,7 +20,7 @@
     "desktop/renderer/src/components/Tooltip.css": 1,
     "desktop/renderer/src/components/TurnResults.css": 2,
     "desktop/renderer/src/components/WorkspaceDock.css": 3,
-    "desktop/renderer/src/components/common.css": 9,
+    "desktop/renderer/src/components/common.css": 3,
     "desktop/renderer/src/components/planning.css": 8,
     "desktop/renderer/src/components/settings/ChannelSettings.css": 4,
     "desktop/renderer/src/components/settings/ManagedResourceSettings.css": 7,
