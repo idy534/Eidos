@@ -149,6 +149,8 @@ export function ModelSelector({
     const chosen = panel?.querySelector<HTMLInputElement>("input[type='radio']:checked")
       ?? panel?.querySelector<HTMLInputElement>("input[type='radio']");
     chosen?.focus();
+    // The info card follows hover and keyboard moves, not the focus that comes with opening.
+    setHoveredModel(null);
     // Only when the panel opens; later choices keep focus where the user put it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);

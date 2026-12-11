@@ -103,6 +103,10 @@ describe("ModelSelector", () => {
     expect(Array.from(effort.querySelectorAll("[role='radio']")).map((option) => option.textContent)).toEqual(["关闭思考", "启用思考"]);
     expect(screen.getByRole("radio", { name: "启用思考" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "MiniMax M3，MiniMax" })).toHaveFocus();
+    // Opening moves focus to the chosen model without popping its info card.
+    expect(panel.querySelector(".model-selector__info-card")).toBeNull();
+    fireEvent.mouseEnter(screen.getByRole("radio", { name: "MiniMax M3，MiniMax" }).closest("label")!);
+    expect(panel.querySelector(".model-selector__info-card")).toHaveTextContent("上下文");
     fireEvent.click(screen.getByRole("radio", { name: "关闭思考" }));
     expect(onChange).toHaveBeenCalledWith("none");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
