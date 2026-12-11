@@ -18,14 +18,15 @@
   --line-height-body: 22px;
   --line-height-title: 24px;
 
-  /* Accent (设置 › 个性化 › 外观 › 强调色). Apple system colours: the base value
-     fills controls, the increased-contrast value ("ink") colours text. */
-  --accent-light: #0088ff;
-  --accent-ink-light: #1e6ef4;
-  --accent-rgb-light: 0 136 255;
-  --accent-dark: #0091ff;
-  --accent-ink-dark: #5cb8ff;
-  --accent-rgb-dark: 0 145 255;
+  /* Accent (设置 › 个性化 › 外观 › 强调色). ChatGPT's accent presets: the base value
+     fills controls, the ink value colours text, and accent-on is text on a solid fill. */
+  --accent-light: #3a83f7;
+  --accent-ink-light: #2451da;
+  --accent-rgb-light: 58 131 247;
+  --accent-dark: #3a83f7;
+  --accent-ink-dark: #b0c9fe;
+  --accent-rgb-dark: 58 131 247;
+  --accent-on: #ffffff;
 
   /* Liquid Glass materials. Glass sits only on the functional layer (sidebar,
      composer, menus, popovers, dialogs); content stays on plain surfaces. */
@@ -128,11 +129,11 @@
   --control-disabled-opacity: 0.55;
   /* Keyboard focus ring */
   --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.5);
-  /* Text fields: one rounded well; focus adds only this ring around it, never a fill or size change. */
+  /* Text fields: one rounded well; focus only colours its edge, never a halo, fill or size change. */
   --field-radius: 8px;
   --field-radius-multiline: 10px;
-  --field-focus-ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.35);
-  --field-invalid-ring: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent);
+  --field-focus-ring: 0 0 0 1px rgb(var(--accent-rgb));
+  --field-invalid-ring: 0 0 0 1px var(--danger);
   --radius-xs: 4px;
   --radius-md: 8px;
   --radius-menu: 14px;
@@ -264,7 +265,6 @@
   --action-danger-hover: #cf4c4f;
   --action-danger-active: #b94346;
   --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.6);
-  --field-focus-ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.45);
   --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
   --shadow-popover: 0 0.7rem 2rem rgb(0 0 0 / 48%);
   --scrollbar-thumb: rgba(180, 186, 194, 0.28);
@@ -380,8 +380,7 @@
     --action-danger-hover: #cf4c4f;
     --action-danger-active: #b94346;
     --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.6);
-    --field-focus-ring: 0 0 0 3px rgb(var(--accent-rgb) / 0.45);
-    --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
+      --shadow-menu: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 12px 28px -4px rgba(0, 0, 0, 0.45), 0 2px 6px -1px rgba(0, 0, 0, 0.3);
     --shadow-popover: 0 0.7rem 2rem rgb(0 0 0 / 48%);
     --scrollbar-thumb: rgba(180, 186, 194, 0.28);
     --scrollbar-thumb-hover: rgba(180, 186, 194, 0.45);
@@ -435,27 +434,40 @@
 
 /* Accent choices (设置 › 个性化 › 外观 › 强调色); blue has no attribute. */
 :root[data-accent="purple"] {
-  --accent-light: #cb30e0; --accent-ink-light: #b02fc2; --accent-rgb-light: 203 48 224;
-  --accent-dark: #db34f2; --accent-ink-dark: #ea8dff; --accent-rgb-dark: 219 52 242;
+  --accent-light: #a25bff; --accent-ink-light: #7d15d1; --accent-rgb-light: 162 91 255;
+  --accent-dark: #8f3be9; --accent-ink-dark: #d3b8ff; --accent-rgb-dark: 143 59 233;
 }
 :root[data-accent="pink"] {
-  --accent-light: #ff2d55; --accent-ink-light: #e7124d; --accent-rgb-light: 255 45 85;
-  --accent-dark: #ff375f; --accent-ink-dark: #ff8ac4; --accent-rgb-dark: 255 55 95;
+  --accent-light: #ff49ac; --accent-ink-light: #c21c77; --accent-rgb-light: 255 73 172;
+  --accent-dark: #ff49ac; --accent-ink-dark: #ff89bf; --accent-rgb-dark: 255 73 172;
 }
 :root[data-accent="orange"] {
-  --accent-light: #ff8d28; --accent-ink-light: #c55300; --accent-rgb-light: 255 141 40;
-  --accent-dark: #ff9230; --accent-ink-dark: #ffa056; --accent-rgb-dark: 255 146 48;
+  --accent-light: #f96f0d; --accent-ink-light: #924115; --accent-rgb-light: 249 111 13;
+  --accent-dark: #dc5f06; --accent-ink-dark: #ff9961; --accent-rgb-dark: 220 95 6;
+}
+:root[data-accent="lime"] {
+  --accent-light: #b6d80b; --accent-ink-light: #586c11; --accent-rgb-light: 182 216 11;
+  --accent-dark: #b6d80b; --accent-ink-dark: #d8f590; --accent-rgb-dark: 182 216 11;
+  --accent-on: #0d0d0d;
 }
 :root[data-accent="green"] {
-  --accent-light: #34c759; --accent-ink-light: #008932; --accent-rgb-light: 52 199 89;
-  --accent-dark: #30d158; --accent-ink-dark: #4ad968; --accent-rgb-dark: 48 209 88;
+  --accent-light: #00b047; --accent-ink-light: #296734; --accent-rgb-light: 0 176 71;
+  --accent-dark: #1b9b41; --accent-ink-dark: #55c76f; --accent-rgb-dark: 27 155 65;
+}
+:root[data-accent="sky"] {
+  --accent-light: #00a6f0; --accent-ink-light: #0b5c7c; --accent-rgb-light: 0 166 240;
+  --accent-dark: #00a6f0; --accent-ink-dark: #9bdafe; --accent-rgb-dark: 0 166 240;
+}
+:root[data-accent="slate"] {
+  --accent-light: #7c9cc3; --accent-ink-light: #4a6e98; --accent-rgb-light: 124 156 195;
+  --accent-dark: #6e8eb5; --accent-ink-dark: #acc7e8; --accent-rgb-dark: 110 142 181;
 }
 
 /* The 强调色 swatches show every choice in the current appearance. */
-:root { --swatch-blue: #0088ff; --swatch-purple: #cb30e0; --swatch-pink: #ff2d55; --swatch-orange: #ff8d28; --swatch-green: #34c759; }
-:root[data-theme="dark"] { --swatch-blue: #0091ff; --swatch-purple: #db34f2; --swatch-pink: #ff375f; --swatch-orange: #ff9230; --swatch-green: #30d158; }
+:root { --swatch-blue: #3a83f7; --swatch-purple: #a25bff; --swatch-pink: #ff49ac; --swatch-orange: #f96f0d; --swatch-lime: #b6d80b; --swatch-green: #00b047; --swatch-sky: #00a6f0; --swatch-slate: #7c9cc3; }
+:root[data-theme="dark"] { --swatch-blue: #3a83f7; --swatch-purple: #8f3be9; --swatch-pink: #ff49ac; --swatch-orange: #dc5f06; --swatch-lime: #b6d80b; --swatch-green: #1b9b41; --swatch-sky: #00a6f0; --swatch-slate: #6e8eb5; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --swatch-blue: #0091ff; --swatch-purple: #db34f2; --swatch-pink: #ff375f; --swatch-orange: #ff9230; --swatch-green: #30d158; }
+  :root:not([data-theme="light"]) { --swatch-blue: #3a83f7; --swatch-purple: #8f3be9; --swatch-pink: #ff49ac; --swatch-orange: #dc5f06; --swatch-lime: #b6d80b; --swatch-green: #1b9b41; --swatch-sky: #00a6f0; --swatch-slate: #6e8eb5; }
 }
 
 /* 玻璃效果：降低透明度 (and the system setting) turns every glass surface and the sidebars solid. */

@@ -1,5 +1,5 @@
 // Accent colour and glass material, stored and applied like the theme preference.
-export type AccentPreference = "blue" | "purple" | "pink" | "orange" | "green";
+export type AccentPreference = "blue" | "purple" | "pink" | "orange" | "lime" | "green" | "sky" | "slate";
 export type GlassPreference = "standard" | "reduced";
 
 export const ACCENT_STORAGE_KEY = "eidos.accentPreference";
@@ -10,7 +10,10 @@ export const ACCENT_CHOICES: readonly { value: AccentPreference; label: string }
   { value: "purple", label: "紫色" },
   { value: "pink", label: "粉色" },
   { value: "orange", label: "橙色" },
+  { value: "lime", label: "青柠色" },
   { value: "green", label: "绿色" },
+  { value: "sky", label: "天蓝色" },
+  { value: "slate", label: "石板蓝" },
 ];
 
 export function isAccentPreference(value: unknown): value is AccentPreference {

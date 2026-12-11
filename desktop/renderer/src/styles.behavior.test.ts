@@ -51,9 +51,10 @@ describe("focus ring and dark theme", () => {
     expect(styles).toContain(':root[data-theme="dark"]');
     expect(styles).toContain("@media (prefers-color-scheme: dark)");
     expect(styles).toMatch(/\[type="file"\]\):focus-visible,\s*select:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring\);/s);
-    // Text fields draw their focus as one accent ring around the well, never a second outline.
-    expect(styles).toMatch(/--field-focus-ring:\s*0 0 0 3px rgb\(var\(--accent-rgb\) \/ 0\.35\);/);
-    expect(styles.match(/--field-focus-ring:\s*0 0 0 3px rgb\(var\(--accent-rgb\) \/ 0\.45\);/g)).toHaveLength(2);
+    // Text fields show focus only as an accent edge on the well: no halo, no second outline.
+    expect(styles.match(/--field-focus-ring:[^;]*;/g)).toEqual(["--field-focus-ring: 0 0 0 1px rgb(var(--accent-rgb));"]);
+    expect(styles).toMatch(/--field-invalid-ring:\s*0 0 0 1px var\(--danger\);/);
+    expect(styles).not.toMatch(/var\(--control-edge\),\s*var\(--field-focus-ring\)/);
     expect(styles).not.toMatch(/^(input|textarea):focus-visible/m);
   });
 
@@ -79,8 +80,11 @@ describe("interactive color tokens", () => {
     // Hover and press darken whichever accent the user picked.
     expect(styles).toMatch(/--action-primary-hover:\s*color-mix\(in srgb, var\(--accent\) 88%, #000\);/);
     expect(styles).toMatch(/--action-primary-active:\s*color-mix\(in srgb, var\(--accent\) 78%, #000\);/);
-    expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-primary-hover\);/s);
-    expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background-color:\s*var\(--action-primary-active\);/s);
+    // Text on an accent fill follows the accent, so a light accent such as lime gets dark text.
+    expect(styles).toMatch(/\.btn--primary\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--accent\);/s);
+    expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--action-primary-hover\);/s);
+    expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--action-primary-active\);/s);
+    expect(styles).toMatch(/\.composer-submit-btn\s*\{[^}]*background-color:\s*var\(--accent\) !important;[^}]*color:\s*var\(--accent-on\) !important;/s);
 
     // Danger button must keep pure white text on hover and active so labels like "遗忘" remain crisp and visible
     expect(styles).toMatch(/--action-danger-hover:\s*#bd3437;/);
@@ -485,13 +489,17 @@ describe("windows platform styles", () => {
 });
 
 describe("Liquid Glass materials", () => {
-  it("offers the five accent colours and keeps blue as the attribute-free default", () => {
-    for (const accent of ["purple", "pink", "orange", "green"]) {
+  it("offers ChatGPT's accent colours and keeps blue as the attribute-free default", () => {
+    for (const accent of ["purple", "pink", "orange", "lime", "green", "sky", "slate"]) {
       expect(styles).toMatch(new RegExp(`:root\\[data-accent="${accent}"\\]\\s*\\{[^}]*--accent-light:[^}]*--accent-dark:`, "s"));
+      expect(styles).toMatch(new RegExp(`--swatch-${accent}:\\s*#[0-9a-f]{6};`));
     }
     expect(styles).not.toContain('[data-accent="blue"]');
-    expect(styles).toMatch(/--accent-light:\s*#0088ff;/);
+    expect(styles).toMatch(/--accent-light:\s*#3a83f7;/);
     expect(styles).toMatch(/--accent:\s*var\(--accent-light\);/);
+    // White text on accent fills, except lime, which is too light for it.
+    expect(styles).toMatch(/--accent-on:\s*#ffffff;/);
+    expect(styles).toMatch(/:root\[data-accent="lime"\]\s*\{[^}]*--accent-on:\s*#0d0d0d;/s);
   });
 
   it("turns every glass surface solid for 降低透明度 and the system setting", () => {

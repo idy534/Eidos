@@ -331,7 +331,7 @@ describe("Personalization settings", () => {
     const user = userEvent.setup();
     render(<PersonalizationSettings />);
     const accent = await screen.findByRole("radiogroup", { name: "强调色" });
-    expect(Array.from(accent.querySelectorAll("[role='radio']")).map((swatch) => swatch.getAttribute("aria-label"))).toEqual(["蓝色", "紫色", "粉色", "橙色", "绿色"]);
+    expect(Array.from(accent.querySelectorAll("[role='radio']")).map((swatch) => swatch.getAttribute("aria-label"))).toEqual(["蓝色", "紫色", "粉色", "橙色", "青柠色", "绿色", "天蓝色", "石板蓝"]);
     expect(screen.getByRole("radio", { name: "蓝色" })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("radio", { name: "橙色" }));
     expect(document.documentElement.dataset.accent).toBe("orange");

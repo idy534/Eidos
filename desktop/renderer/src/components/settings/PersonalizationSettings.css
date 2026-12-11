@@ -105,7 +105,7 @@
   }
 }
 
-/* 强调色: Apple system colours as round swatches; the chosen one carries a white dot, as in macOS. */
+/* 强调色: round swatches; the chosen one carries a dot in the colour text takes on that accent. */
 .accent-swatches {
   display: flex;
   align-items: center;
@@ -135,7 +135,7 @@
   position: absolute;
   inset: 6.5px;
   border-radius: 50%;
-  background: white;
+  background: var(--accent-on);
   box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.2);
 }
 
@@ -148,4 +148,7 @@
 .accent-swatch--purple { --swatch: var(--swatch-purple); }
 .accent-swatch--pink { --swatch: var(--swatch-pink); }
 .accent-swatch--orange { --swatch: var(--swatch-orange); }
+.accent-swatch--lime { --swatch: var(--swatch-lime); }
 .accent-swatch--green { --swatch: var(--swatch-green); }
+.accent-swatch--sky { --swatch: var(--swatch-sky); }
+.accent-swatch--slate { --swatch: var(--swatch-slate); }

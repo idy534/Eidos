@@ -487,7 +487,7 @@
 
 .comment-pill-popover__confirm.is-ready {
   background: var(--accent);
-  color: var(--text-on-accent, #ffffff);
+  color: var(--accent-on);
   border: 1px solid var(--accent);
   box-shadow: 0 2px 6px var(--accent-glow);
 }
@@ -495,7 +495,7 @@
 .comment-pill-popover__confirm.is-ready:hover:not(:disabled) {
   background: var(--action-primary-hover, var(--accent));
   border-color: var(--action-primary-hover, var(--accent));
-  color: var(--text-on-accent, #ffffff);
+  color: var(--accent-on);
 }
 /* Fig 2: Quote Inspector & Inline Editor Popover */
 .quote-inspector-popover {

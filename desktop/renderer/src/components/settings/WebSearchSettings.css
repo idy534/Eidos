@@ -395,7 +395,7 @@
 .web-search-field-item select:focus {
   border-color: transparent;
   outline: none;
-  box-shadow: 0 0 0 0.5px var(--control-edge), var(--field-focus-ring);
+  box-shadow: var(--field-focus-ring);
 }
 
 .web-search-custom-date-container {

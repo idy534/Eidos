@@ -12,7 +12,7 @@ button {
   border: 1px solid transparent;
   border-radius: var(--radius);
   padding: 0.55rem 0.875rem;
-  color: var(--text-on-accent);
+  color: var(--accent-on);
   background: var(--accent);
   font-weight: 550;
   font-size: var(--font-size-sidebar);

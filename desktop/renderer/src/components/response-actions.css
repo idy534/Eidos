@@ -263,7 +263,7 @@
 
 .user-message-editor-actions .user-message-editor-submit {
   background: var(--accent);
-  color: var(--text-on-accent);
+  color: var(--accent-on);
 }
 
 @media (prefers-reduced-motion: reduce) {

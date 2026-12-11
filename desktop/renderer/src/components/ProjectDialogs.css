@@ -368,7 +368,7 @@
 .handoff-branch-select-wrap select:focus {
   outline: none;
   border-color: transparent;
-  box-shadow: 0 0 0 0.5px var(--control-edge), var(--field-focus-ring);
+  box-shadow: var(--field-focus-ring);
 }
 
 .handoff-select-chevron {
