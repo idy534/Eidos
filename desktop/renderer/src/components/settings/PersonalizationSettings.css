@@ -30,11 +30,22 @@
 
 .personalization-settings input:not([type="checkbox"]):not([type="radio"]) { height: 30px; }
 
+/* Pop-up buttons hug the chosen value, like macOS. */
 .personalization-settings select {
-  min-width: 9rem;
+  width: auto;
   height: 26px;
-  padding: 0 2rem 0 11px;
+  padding: 0 26px 0 11px;
+  background-position: right 6px center;
   font-size: 12.5px;
+}
+
+/* Short text answers sit on the row, opposite their label. */
+.personalization-settings .personalization-inline-field {
+  width: 300px;
+}
+
+.personalization-settings .personalization-inline-field--short {
+  width: 200px;
 }
 
 .personalization-settings select:hover:not(:disabled) {
@@ -88,7 +99,8 @@
   }
 
   .personalization-settings .setting-row-action,
-  .personalization-settings select {
+  .personalization-settings select,
+  .personalization-settings .personalization-inline-field {
     width: 100%;
   }
 }

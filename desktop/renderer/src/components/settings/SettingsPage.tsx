@@ -209,110 +209,108 @@ export function SettingsPage({
 
   return (
     <div className="settings-page-wrapper">
-      <header className="settings-page-header">
-        <div className="header-left">
+      {/* The sidebar is the window's glass: it runs the full height and holds the window controls' row. */}
+      <aside className="settings-sidebar">
+        <div className="settings-sidebar-top">
           <Button
             variant="secondary"
             size="small"
+            className="settings-back-button"
             onClick={() => navigate("close")}
             disabled={activeCategory === "personalization" && personalizationBusy}
             aria-label="返回 Eidos"
+            icon={<svg viewBox="0 0 20 20"><path d="M12.5 5L7.5 10L12.5 15" /></svg>}
           >
-            ← 返回 Eidos
+            返回 Eidos
           </Button>
         </div>
-        <div className="header-center">
+        <div className="settings-sidebar-col">
+          <SettingsNavigation
+            groups={groups}
+            activeCategory={activeCategory}
+            onSelectCategory={category => { if (category !== activeCategory) navigate(category); }}
+          />
+        </div>
+      </aside>
+
+      <main className="settings-main">
+        <header className="settings-page-header">
           <span className="settings-header-title">设置</span>
-        </div>
-        <div className="header-right">
           <span className="version-pill">Eidos {runtime.state === "ready" ? runtime.runtimeVersion : "0.x"}</span>
-        </div>
-      </header>
-
-      <main className="settings-page-body">
-        <div className="settings-container">
-          <aside className="settings-sidebar-col">
-            <SettingsNavigation
-              groups={groups}
-              activeCategory={activeCategory}
-              onSelectCategory={category => { if (category !== activeCategory) navigate(category); }}
+        </header>
+        <section className={`settings-content-col${activeCategory === "memory" ? " settings-content-col--wide" : ""}`}>
+          {activeCategory === "personalization" && <PersonalizationSettings ready={storageReady} paused={pendingNavigation !== undefined} onShowToast={showToast} onDirtyChange={setPersonalizationDirty} onBusyChange={setPersonalizationBusy} />}
+          {activeCategory === "web_search" && (storageReady ? <WebSearchSettings onShowToast={showToast}/> : <p role="alert">Runtime 尚未就绪。</p>)}
+          {activeCategory === "channels" && (storageReady ? <ChannelSettings modelList={modelList} onShowToast={showToast} /> : <p role="alert">Runtime 尚未就绪。</p>)}
+          {activeCategory === "memory" && storageReady && <MemorySettings onOpenSource={onOpenMemorySource} onShowToast={showToast} onTidy={onTidyMemory} />}
+          {activeCategory === "memory" && !storageReady && <p role="alert">Runtime 尚未就绪。</p>}
+          {activeCategory === "model" && (
+            <ModelSettings
+              modelList={modelList}
+              modelLoading={modelLoading}
+              modelError={modelError}
+              storageHealthReady={storageReady}
+              onModelsChanged={onModelsChanged}
+              onShowToast={showToast}
             />
-          </aside>
+          )}
 
-          <section className="settings-content-col">
-            {activeCategory === "personalization" && <PersonalizationSettings ready={storageReady} paused={pendingNavigation !== undefined} onShowToast={showToast} onDirtyChange={setPersonalizationDirty} onBusyChange={setPersonalizationBusy} />}
-            {activeCategory === "web_search" && (storageReady ? <WebSearchSettings onShowToast={showToast}/> : <p role="alert">Runtime 尚未就绪。</p>)}
-            {activeCategory === "channels" && (storageReady ? <ChannelSettings modelList={modelList} onShowToast={showToast} /> : <p role="alert">Runtime 尚未就绪。</p>)}
-            {activeCategory === "memory" && storageReady && <MemorySettings onOpenSource={onOpenMemorySource} onShowToast={showToast} onTidy={onTidyMemory} />}
-            {activeCategory === "memory" && !storageReady && <p role="alert">Runtime 尚未就绪。</p>}
-            {activeCategory === "model" && (
-              <ModelSettings
-                modelList={modelList}
-                modelLoading={modelLoading}
-                modelError={modelError}
-                storageHealthReady={storageReady}
-                onModelsChanged={onModelsChanged}
-                onShowToast={showToast}
-              />
-            )}
+          {activeCategory === "plugins" && (
+            <PluginSettings
+              sessionId={sessionId}
+              plugins={plugins}
+              skills={skills}
+              mcpServers={mcpServers}
+              storageReady={storageReady}
+              resourceError={extensionError}
+              pendingAction={pendingAction}
+              pendingSkillIds={pendingSkillIds}
+              onImportPlugin={onImportPlugin}
+              onInstallBuiltinPlugin={onInstallBuiltinPlugin}
+              onExtensionsChanged={onExtensionsChanged}
+              onTogglePlugin={onTogglePlugin}
+              onTrustPluginHooks={onTrustPluginHooks}
+              onActivatePlugin={onActivatePlugin}
+              onRemovePlugin={onRemovePlugin}
+              onToggleSkill={onToggleSkill}
+              onToggleMcp={onToggleMcp}
+              onShowToast={showToast}
+            />
+          )}
 
-            {activeCategory === "plugins" && (
-              <PluginSettings
-                sessionId={sessionId}
-                plugins={plugins}
-                skills={skills}
-                mcpServers={mcpServers}
-                storageReady={storageReady}
-                resourceError={extensionError}
-                pendingAction={pendingAction}
-                pendingSkillIds={pendingSkillIds}
-                onImportPlugin={onImportPlugin}
-                onInstallBuiltinPlugin={onInstallBuiltinPlugin}
-                onExtensionsChanged={onExtensionsChanged}
-                onTogglePlugin={onTogglePlugin}
-                onTrustPluginHooks={onTrustPluginHooks}
-                onActivatePlugin={onActivatePlugin}
-                onRemovePlugin={onRemovePlugin}
-                onToggleSkill={onToggleSkill}
-                onToggleMcp={onToggleMcp}
-                onShowToast={showToast}
-              />
-            )}
+          {activeCategory === "skills" && (
+            <SkillSettings
+              skills={standaloneSkills}
+              pendingAction={pendingAction}
+              pendingSkillIds={pendingSkillIds}
+              storageReady={storageReady}
+              onToggleSkill={onToggleSkill}
+              onRemoveSkill={onRemoveSkill}
+              onShowToast={showToast}
+            />
+          )}
 
-            {activeCategory === "skills" && (
-              <SkillSettings
-                skills={standaloneSkills}
-                pendingAction={pendingAction}
-                pendingSkillIds={pendingSkillIds}
-                storageReady={storageReady}
-                onToggleSkill={onToggleSkill}
-                onRemoveSkill={onRemoveSkill}
-                onShowToast={showToast}
-              />
-            )}
+          {activeCategory === "agents" && <AgentSettings ready={storageReady} onShowToast={showToast} />}
 
-            {activeCategory === "agents" && <AgentSettings ready={storageReady} onShowToast={showToast} />}
+          {activeCategory === "mcp" && (
+            <McpSettings
+              servers={standaloneServers}
+              pendingAction={pendingAction}
+              onToggleMcp={onToggleMcp}
+              onCreateMcp={onCreateMcp}
+              onUpdateMcp={onUpdateMcp}
+              onRemoveMcp={onRemoveMcp}
+              onShowToast={showToast}
+            />
+          )}
 
-            {activeCategory === "mcp" && (
-              <McpSettings
-                servers={standaloneServers}
-                pendingAction={pendingAction}
-                onToggleMcp={onToggleMcp}
-                onCreateMcp={onCreateMcp}
-                onUpdateMcp={onUpdateMcp}
-                onRemoveMcp={onRemoveMcp}
-                onShowToast={showToast}
-              />
-            )}
+          {activeCategory === "remote_connections" && <RemoteConnectionSettings ready={storageReady} />}
+          {activeCategory === "runtime" && (
+            <RuntimeSettings runtime={runtime} onShowToast={showToast} />
+          )}
 
-            {activeCategory === "remote_connections" && <RemoteConnectionSettings ready={storageReady} />}
-            {activeCategory === "runtime" && (
-              <RuntimeSettings runtime={runtime} onShowToast={showToast} />
-            )}
-
-            {activeCategory === "worktrees" && <WorktreeSettings onShowToast={showToast} />}
-          </section>
-        </div>
+          {activeCategory === "worktrees" && <WorktreeSettings onShowToast={showToast} />}
+        </section>
       </main>
 
       {!onShowToast && <ToastContainer toasts={toasts} onDismiss={dismissToast} />}

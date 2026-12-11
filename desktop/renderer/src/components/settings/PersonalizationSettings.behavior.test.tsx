@@ -346,5 +346,31 @@ describe("Personalization settings", () => {
     await user.click(screen.getByRole("radio", { name: "标准" }));
     expect(document.documentElement.dataset.glass).toBeUndefined();
     expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText("玻璃效果").closest(".setting-row")).toHaveTextContent("默认跟随系统的“降低透明度”");
+  });
+
+  it("puts short answers on the row opposite their label and keeps 熟悉的领域 below its label", async () => {
+    install();
+    render(<PersonalizationSettings />);
+    await waitFor(() => expect(screen.getByLabelText("称呼")).toBeEnabled());
+    for (const label of ["称呼", "角色"]) {
+      const field = screen.getByLabelText(label);
+      expect(field.closest(".setting-row-action")).not.toBeNull();
+      expect(field).toHaveClass("personalization-inline-field");
+    }
+    expect(screen.getByLabelText("熟悉的领域").closest(".setting-row-body")).not.toBeNull();
+  });
+
+  it("opens settings as a glass sidebar holding the back button beside the titled main area", async () => {
+    install();
+    const { container } = render(<PageHost />);
+    expect(container.querySelector(".settings-sidebar-top button.settings-back-button")).not.toBeNull();
+    expect(screen.getByRole("navigation").closest(".settings-sidebar")).not.toBeNull();
+    const main = screen.getByRole("main");
+    expect(main).toHaveClass("settings-main");
+    expect(main.querySelector(".settings-page-header")).toHaveTextContent("设置");
+    expect(main.querySelector(".version-pill")).toHaveTextContent("Eidos 0.5.4");
+    expect(main.querySelector(".settings-content-col")).not.toHaveClass("settings-content-col--wide");
+    await waitFor(() => expect(screen.getByLabelText("称呼")).toBeEnabled());
   });
 });

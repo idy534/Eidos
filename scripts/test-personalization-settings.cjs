@@ -35,11 +35,13 @@ app.whenReady().then(async () => {
       await writeFile(path.join(process.env.EIDOS_PERSONALIZATION_SCREENSHOT_DIR, `${name}.png`), (await win.webContents.capturePage()).toPNG());
     };
     const findControl = label => `document.getElementById(Array.from(document.querySelectorAll('label')).find(label => label.textContent === ${JSON.stringify(label)}).htmlFor)`;
+    // 语气 is a segmented control: a radio group named by its row title.
+    const choice = (group, label) => `Array.from(Array.from(document.querySelectorAll('[role=radiogroup]')).find(node => document.getElementById(node.getAttribute('aria-labelledby'))?.textContent === ${JSON.stringify(group)}).querySelectorAll('[role=radio]')).find(node => node.textContent === ${JSON.stringify(label)})`;
     const button = label => `Array.from(document.querySelectorAll('button')).find(button => button.textContent === ${JSON.stringify(label)})`;
     await win.loadURL(`${server.resolvedUrls.local[0]}test/personalization-settings.html`);
     await waitFor("document.querySelector('.personalization-settings') && document.querySelector('.personalization-settings').getAttribute('aria-busy') !== 'true'");
     await script("document.querySelector('.settings-content-col').style.scrollBehavior = 'auto'");
-    assert.deepEqual(await script("Array.from(document.querySelectorAll('.personalization-settings h2')).map(node => node.textContent)"), ["语言与表达", "关于你", "自定义指令"]);
+    assert.deepEqual(await script("Array.from(document.querySelectorAll('.personalization-settings h2')).map(node => node.textContent)"), ["外观", "语言与表达", "关于你", "自定义指令"]);
     for (const width of [320, 768, 1024, 1440]) {
       win.setContentSize(width, 900);
       await script("document.querySelector('.settings-content-col').scrollTop = 0");
@@ -58,12 +60,13 @@ app.whenReady().then(async () => {
     win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Tab" });
     win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Tab" });
     await settle();
-    assert.equal(await script(`document.activeElement === ${findControl("语气")}`), true);
-    await script(`(() => { window.personalizationFixture.failSave=true; const node = ${findControl("语气")}; node.value='friendly'; node.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+    // Tab from 回答语言 lands on 语气's chosen option (the fixture saved 直接).
+    assert.equal(await script(`document.activeElement === ${choice("语气", "直接")}`), true);
+    await script(`(() => { window.personalizationFixture.failSave=true; ${choice("语气", "友好")}.click(); })()`);
     await waitFor("document.body.textContent.includes('当前修改已保留')");
-    assert.equal(await script(`${findControl("语气")}.value`), "friendly");
+    assert.equal(await script(`${choice("语气", "友好")}.getAttribute('aria-checked')`), "true");
     await capture("personalization-save-error");
-    await script(`(() => { window.personalizationFixture.failSave=false; const node = ${findControl("语气")}; node.value='formal'; node.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+    await script(`(() => { window.personalizationFixture.failSave=false; ${choice("语气", "正式")}.click(); })()`);
     await waitFor("!document.body.textContent.includes('当前修改已保留')");
     assert.equal(await script("window.personalizationFixture.saves.length >= 2"), true);
     await win.loadURL(`${server.resolvedUrls.local[0]}test/personalization-settings.html?failRead=1`);
@@ -74,7 +77,7 @@ app.whenReady().then(async () => {
     await waitFor("!document.body.textContent.includes('无法读取')");
     assert.equal(await script(`${findControl("称呼")}.disabled`), false);
     assert.deepEqual(errors, []);
-    console.log("Personalization settings: three sections, 320/768/1024/1440px controls, keyboard navigation, save failure/draft retry, read failure/retry and clean console passed.");
+    console.log("Personalization settings: four sections, 320/768/1024/1440px controls, keyboard navigation, save failure/draft retry, read failure/retry and clean console passed.");
   } catch (error) { console.error(error); code = 1; }
   finally {
     clearTimeout(deadline);

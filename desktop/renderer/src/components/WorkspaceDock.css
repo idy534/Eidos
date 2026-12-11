@@ -1242,6 +1242,14 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
     -webkit-backdrop-filter: none;
   }
 }
+:root[data-glass="reduced"] .environment-popover__panel {
+  background: var(--surface-raised);
+  backdrop-filter: none;
+}
+:root[data-glass="reduced"] .workspace-dock__header {
+  background: var(--dock-bg, #f4f5f8);
+  backdrop-filter: none;
+}
 
 @media (prefers-contrast: more) {
   .environment-popover__panel,

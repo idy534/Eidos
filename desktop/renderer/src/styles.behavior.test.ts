@@ -214,10 +214,43 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/\.git-workflow-branch-dropdown\s*\{[^}]*border-left:\s*1px solid var\(--primary-action-border\);/s);
   });
 
-  it("places the settings content scrollbar flush against the window edge", () => {
-    expect(styles).toMatch(/\.settings-container\s*\{[^}]*padding:\s*0\s+0\s+0\s+1\.75rem;/s);
-    // 4px of left room for a focused field's ring, given back by the negative margin.
-    expect(styles).toMatch(/\.settings-content-col\s*\{[^}]*overflow-y:\s*auto;[^}]*margin-left:\s*-4px;[^}]*padding:\s*2rem\s+1\.75rem\s+2\.5rem\s+4px;/s);
+  it("lays settings out as a glass sidebar beside a centred content column", () => {
+    // Nothing behind the settings sidebar is opaque, so the window's native glass shows through its tint.
+    expect(styles).toMatch(/\.workspace:has\(\.settings-page-wrapper\)\s*\{[^}]*background:\s*transparent;/s);
+    expect(styles).toMatch(/\.settings-page-wrapper\s*\{[^}]*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0, 1fr\);[^}]*background:\s*transparent;/s);
+    expect(styles).toMatch(/\.settings-sidebar\s*\{[^}]*background:\s*var\(--sidebar\);/s);
+    expect(styles).toMatch(/\.settings-main\s*\{[^}]*background:\s*var\(--surface\);/s);
+    // The window controls sit in the sidebar's top row; the title is centred over the main area.
+    expect(styles).toMatch(/\.settings-sidebar-top\s*\{[^}]*padding-left:\s*86px;[^}]*-webkit-app-region:\s*drag;/s);
+    expect(styles).toMatch(/\.workbench\.workbench--settings \.settings-page-header \{ padding: 0 16px; \}/);
+    expect(styles).toMatch(/\.settings-content-col\s*\{[^}]*--settings-content-width:\s*688px;[^}]*padding:\s*3\.75rem max\(36px, calc\(\(100% - var\(--settings-content-width\)\) \/ 2\)\) 3\.5rem;/s);
+  });
+
+  it("lets the window glass show through the sidebar at the prototype's tint", () => {
+    expect(styles).toMatch(/^\s*--sidebar:\s*rgba\(238, 240, 245, 0\.58\);/m);
+    expect(styles.match(/--sidebar:\s*rgba\(26, 28, 34, 0\.68\);/g)).toHaveLength(2);
+  });
+
+  it("makes 降低透明度 do everything the system's Reduce Transparency does", () => {
+    expect(styles).toMatch(/:root:root\[data-glass="reduced"\]\s*\{[^}]*--glass-filter:\s*none;[^}]*--sidebar:\s*var\(--sidebar-solid\);/s);
+    expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\/\*[^*]*\*\/\s*:root:root\s*\{[^}]*--sidebar:\s*var\(--sidebar-solid\);/s);
+    // Every surface a component turns solid for the system setting is turned solid for the in-app one too.
+    // (.sidebar needs no rule of its own: its fill is the --sidebar token.)
+    const blocks = [...styles.matchAll(/@media \(prefers-reduced-transparency: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}/g)].map((match) => match[1]!.replace(/\/\*[\s\S]*?\*\//g, ""));
+    const selectors = blocks.flatMap((block) => [...block.matchAll(/([^{}]+)\{/g)].flatMap((match) => match[1]!.split(",").map((part) => part.trim())))
+      .filter((selector) => !selector.startsWith(":root") && selector !== ".sidebar");
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const selector of selectors) {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      expect(styles, selector).toMatch(new RegExp(`:root\\[data-glass="reduced"\\] ${escaped}\\s*\\{[^}]*backdrop-filter:\\s*none;`));
+    }
+  });
+
+  it("ships the CSS unminified so the glass blur survives the build", () => {
+    // Lightning CSS keeps only the later of `backdrop-filter` and `-webkit-backdrop-filter`, and Electron's
+    // Chromium ignores the prefixed one: minified, those surfaces lost their blur in the packaged app.
+    const viteConfig = readFileSync(path.resolve(process.cwd(), "vite.config.ts"), "utf8");
+    expect(viteConfig).toMatch(/cssMinify:\s*false,/);
   });
 
   it("maintains typography consistency between session and workspace", () => {

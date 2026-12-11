@@ -81,6 +81,14 @@
     -webkit-backdrop-filter: none;
   }
 }
+:root[data-glass="reduced"] .chat-search-dialog {
+  background: var(--surface-raised);
+  backdrop-filter: none;
+}
+:root[data-glass="reduced"] .chat-search-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: none;
+}
 
 /* Search Input Bar */
 .chat-search-input {

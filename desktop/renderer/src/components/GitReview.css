@@ -1839,6 +1839,10 @@
     backdrop-filter: none;
   }
 }
+:root[data-glass="reduced"] .git-workflow-dialog-content {
+  background: var(--surface-raised);
+  backdrop-filter: none;
+}
 
 /* --------------------------------------------------------------------------
    7. Diff Syntax Tokens & Review Findings

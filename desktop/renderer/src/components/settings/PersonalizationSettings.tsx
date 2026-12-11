@@ -101,6 +101,7 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
         />
         <SettingRow
           title={<span id={`${id}-glass`}>玻璃效果</span>}
+          description="默认跟随系统的“降低透明度”"
           action={
             <SegmentedControl
               ariaLabelledBy={`${id}-glass`}
@@ -147,42 +148,55 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
               />
             ))}
             {draft.responseLanguage === "custom" && (
-              <SettingRow title={<label htmlFor={`${id}-custom-language`}>其他回答语言</label>}>
-                <input
-                  id={`${id}-custom-language`}
-                  value={draft.customLanguage ?? ""}
-                  maxLength={80}
-                  placeholder="例如：Español"
-                  aria-invalid={Boolean(languageError)}
-                  aria-describedby={languageError ? `${id}-language-error` : undefined}
-                  onChange={event => update("customLanguage", event.target.value)}
-                  onBlur={handleBlur}
-                />
+              <SettingRow
+                title={<label htmlFor={`${id}-custom-language`}>其他回答语言</label>}
+                action={
+                  <input
+                    id={`${id}-custom-language`}
+                    className="personalization-inline-field personalization-inline-field--short"
+                    value={draft.customLanguage ?? ""}
+                    maxLength={80}
+                    placeholder="例如：Español"
+                    aria-invalid={Boolean(languageError)}
+                    aria-describedby={languageError ? `${id}-language-error` : undefined}
+                    onChange={event => update("customLanguage", event.target.value)}
+                    onBlur={handleBlur}
+                  />
+                }
+              >
                 {languageError && <p id={`${id}-language-error`} className="field-error" role="alert">请填写回答语言。</p>}
               </SettingRow>
             )}
           </SettingSection>
           <SettingSection title="关于你">
-            <SettingRow title={<label htmlFor={`${id}-name`}>称呼</label>}>
-              <input
-                id={`${id}-name`}
-                value={draft.preferredName ?? ""}
-                maxLength={100}
-                placeholder="你希望 Eidos 如何称呼你"
-                onChange={event => update("preferredName", event.target.value)}
-                onBlur={handleBlur}
-              />
-            </SettingRow>
-            <SettingRow title={<label htmlFor={`${id}-role`}>角色</label>}>
-              <input
-                id={`${id}-role`}
-                value={draft.role ?? ""}
-                maxLength={300}
-                placeholder="例如：产品经理、开发者、学生"
-                onChange={event => update("role", event.target.value)}
-                onBlur={handleBlur}
-              />
-            </SettingRow>
+            <SettingRow
+              title={<label htmlFor={`${id}-name`}>称呼</label>}
+              action={
+                <input
+                  id={`${id}-name`}
+                  className="personalization-inline-field"
+                  value={draft.preferredName ?? ""}
+                  maxLength={100}
+                  placeholder="你希望 Eidos 如何称呼你"
+                  onChange={event => update("preferredName", event.target.value)}
+                  onBlur={handleBlur}
+                />
+              }
+            />
+            <SettingRow
+              title={<label htmlFor={`${id}-role`}>角色</label>}
+              action={
+                <input
+                  id={`${id}-role`}
+                  className="personalization-inline-field"
+                  value={draft.role ?? ""}
+                  maxLength={300}
+                  placeholder="例如：产品经理、开发者、学生"
+                  onChange={event => update("role", event.target.value)}
+                  onBlur={handleBlur}
+                />
+              }
+            />
             <SettingRow title={<label htmlFor={`${id}-topics`}>熟悉的领域</label>}>
               <textarea
                 id={`${id}-topics`}

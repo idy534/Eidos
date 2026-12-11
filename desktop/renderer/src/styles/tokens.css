@@ -52,7 +52,8 @@
   --surface-muted: #f0f2f5;
   --dock-bg: #ffffff;
   --user-bubble-bg: #eef0f4;
-  --sidebar: rgba(238, 240, 244, 0.72);
+  /* The prototype's sidebar material: the native window glass shows through it. */
+  --sidebar: rgba(238, 240, 245, 0.58);
   --sidebar-border: rgba(0, 0, 0, 0.08);
   --sidebar-width: 17.5rem;
   --text: #1d1d1f;
@@ -219,7 +220,7 @@
   --surface-muted: #22262c;
   --dock-bg: #1c1f24;
   --user-bubble-bg: #272b31;
-  --sidebar: rgba(24, 27, 32, 0.88);
+  --sidebar: rgba(26, 28, 34, 0.68);
   --sidebar-border: rgba(255, 255, 255, 0.08);
   --text: #eceef1;
   --muted: #9aa0a6;
@@ -335,7 +336,7 @@
     --surface-muted: #22262c;
     --dock-bg: #1c1f24;
     --user-bubble-bg: #272b31;
-    --sidebar: rgba(24, 27, 32, 0.88);
+    --sidebar: rgba(26, 28, 34, 0.68);
     --sidebar-border: rgba(255, 255, 255, 0.08);
     --text: #eceef1;
     --muted: #9aa0a6;
@@ -457,11 +458,12 @@
   :root:not([data-theme="light"]) { --swatch-blue: #0091ff; --swatch-purple: #db34f2; --swatch-pink: #ff375f; --swatch-orange: #ff9230; --swatch-green: #30d158; }
 }
 
-/* 玻璃效果：降低透明度 (and the system setting) turns every glass surface solid. */
-:root[data-glass="reduced"] {
+/* 玻璃效果：降低透明度 (and the system setting) turns every glass surface and the sidebars solid. */
+:root:root[data-glass="reduced"] {
   --glass-filter: none;
   --glass-bg: var(--surface-raised);
   --glass-bg-thick: var(--surface-raised);
+  --sidebar: var(--sidebar-solid);
 }
 @media (prefers-reduced-transparency: reduce) {
   /* Doubled so it outranks the theme blocks above. */
@@ -469,6 +471,7 @@
     --glass-filter: none;
     --glass-bg: var(--surface-raised);
     --glass-bg-thick: var(--surface-raised);
+    --sidebar: var(--sidebar-solid);
   }
 }
 /* Increased contrast: glass keeps a visible edge. */
