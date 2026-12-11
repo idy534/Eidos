@@ -18,10 +18,11 @@
 }
 .feed[data-following-bottom="true"] { overflow-anchor: none; }
 /* Scroll edge: the conversation fades out above the composer instead of stopping at a hard line.
+   The fade is as tall as the bottom padding, so fully scrolled content is never faded.
    The scrollbar strip on the right stays unmasked. */
 .feed {
-  -webkit-mask-image: linear-gradient(black calc(100% - 1.75rem), transparent), linear-gradient(black, black);
-  mask-image: linear-gradient(black calc(100% - 1.75rem), transparent), linear-gradient(black, black);
+  -webkit-mask-image: linear-gradient(black calc(100% - 1.25rem), transparent), linear-gradient(black, black);
+  mask-image: linear-gradient(black calc(100% - 1.25rem), transparent), linear-gradient(black, black);
   -webkit-mask-size: calc(100% - 12px) 100%, 12px 100%;
   mask-size: calc(100% - 12px) 100%, 12px 100%;
   -webkit-mask-position: left top, right top;

@@ -32,6 +32,17 @@ describe("DropdownMenu & ContextMenu DOM interaction behavior", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
+  it("grows the menu from the trigger corner it is aligned to", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<DropdownMenu trigger="Left Trigger" items={mockItems} />);
+    await user.click(screen.getByRole("button", { name: "Left Trigger" }));
+    expect(screen.getByRole("menu")).toHaveStyle({ transformOrigin: "left top" });
+    unmount();
+    render(<DropdownMenu trigger="Right Trigger" items={mockItems} align="right" />);
+    await user.click(screen.getByRole("button", { name: "Right Trigger" }));
+    expect(screen.getByRole("menu")).toHaveStyle({ transformOrigin: "right top" });
+  });
+
   it("Keyboard navigation: ArrowDown/ArrowUp/Home/End and skip disabled items", async () => {
     const user = userEvent.setup();
     render(<DropdownMenu trigger="Menu Trigger" items={mockItems} />);

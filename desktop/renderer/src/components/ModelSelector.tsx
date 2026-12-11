@@ -138,6 +138,15 @@ export function ModelSelector({
     setMorph({ width: rect.width, edge: rect.bottom + CAPSULE_GROW_INSET - grownHeight >= 8 ? "bottom" : "top" });
   }, [open]);
 
+  // Picking another model keeps the menu open while it still offers 思考强度; the chip behind the panel
+  // then changes width, and its copy follows.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const width = triggerRef.current?.getBoundingClientRect().width;
+    if (width === undefined) return;
+    setMorph((current) => (current && current.width !== width ? { ...current, width } : current));
+  }, [open, selectedModelId, currentLabel]);
+
   useLayoutEffect(() => {
     if (!open) return;
     const positionPanel = () => {

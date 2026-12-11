@@ -35,11 +35,13 @@
 }
 
 .approval-card--unsandboxed {
-  border-color: var(--glass-edge);
+  /* Running outside the sandbox stays visibly different from a routine approval. */
+  border-color: color-mix(in srgb, var(--danger) 34%, var(--glass-edge));
 }
 
 .approval-card--unsandboxed .approval-heading {
-  background: transparent;
+  margin-bottom: 8px;
+  background: color-mix(in srgb, var(--status-danger-bg) 70%, transparent);
   border-bottom: 0;
 }
 

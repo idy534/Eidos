@@ -51,6 +51,8 @@ function MemorySettingsContent({
   const [path, setPath] = useState<string | null>("MEMORY.md");
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [modeSaving, setModeSaving] = useState(false);
+  const modeSavingRef = useRef(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [localToasts, setLocalToasts] = useState<ToastItem[]>([]);
 
@@ -84,6 +86,10 @@ function MemorySettingsContent({
   }, [library.error, handleShowToast]);
 
   async function changeMode(mode: MemoryMode) {
+    // One save at a time. The mode radios stay enabled meanwhile so keyboard focus stays on them.
+    if (modeSavingRef.current) return;
+    modeSavingRef.current = true;
+    setModeSaving(true);
     setBusy(true);
     try {
       await window.eidosRuntime.memory("memory/policy", {
@@ -95,6 +101,8 @@ function MemorySettingsContent({
     } catch {
       handleShowToast("记忆模式未能保存，请重试。", "error");
     } finally {
+      modeSavingRef.current = false;
+      setModeSaving(false);
       setBusy(false);
     }
   }
@@ -198,7 +206,7 @@ function MemorySettingsContent({
             <SegmentedControl<MemoryMode>
               ariaLabel="模式"
               value={currentMode}
-              disabled={!valid || !selected || busy || dirty}
+              disabled={!valid || !selected || (busy && !modeSaving) || dirty}
               options={(Object.entries(modes) as [MemoryMode, string][]).map(([value, label]) => ({ value, label }))}
               onChange={(next) => void changeMode(next)}
             />

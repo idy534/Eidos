@@ -86,6 +86,29 @@ it("changes the selected scope mode and exports through the native save action",
   expect(exportMemoryNotes).toHaveBeenCalledWith({ scope: "global", projectId: "project" });
 });
 
+it("keeps keyboard focus on the mode while it saves and ignores keys until the save ends", async () => {
+  let release: (() => void) | undefined;
+  const { memory } = mount(async (method, request) => {
+    if (method === "memory/policy") await new Promise<void>((resolve) => { release = resolve; });
+    if (method === "memory/list" || method === "memory/policy") return structuredClone(state);
+    return read(request);
+  });
+  const user = userEvent.setup();
+  await screen.findByRole("link", { name: note.path });
+  const group = screen.getByRole("radiogroup", { name: "模式" });
+  within(group).getByRole("radio", { name: "只读" }).focus();
+  await user.keyboard("{ArrowRight}");
+  const auto = within(group).getByRole("radio", { name: "自动" });
+  await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/policy", { projectId: "project", scope: "current", mode: "auto" }));
+  expect(auto).toHaveFocus();
+  expect(auto).toBeEnabled();
+  await user.keyboard("{ArrowRight}");
+  expect(memory.mock.calls.filter(([method]) => method === "memory/policy")).toHaveLength(1);
+  await act(async () => { release?.(); });
+  await waitFor(() => expect(within(group).getByRole("radio", { name: "关闭" })).toBeEnabled());
+  expect(group.contains(document.activeElement)).toBe(true);
+});
+
 it("loads every body page at the same revision and preserves the draft after a conflict", async () => {
   const memoryHandler: Handler = async (method, request) => {
     if (method === "memory/list") return state;

@@ -34,6 +34,7 @@ import { BrowserToolBody, McpPluginNamesContext, McpToolBody, browserPageHost, m
 import { ImageLightbox, type LightboxImage } from "./ImageLightbox.js";
 import { toolFilePaths } from "./ResultFiles.js";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CSSProperties, SyntheticEvent } from "react";
 import type { ReactNode } from "react";
 import stripAnsi from "strip-ansi";
@@ -1751,7 +1752,9 @@ function AssistantMessage({
                 >
                   <RegenerateIcon />
                 </ActionButton>
-                <ConfirmDialog
+                {/* The feed masks its scroll edge, which would clip a modal rendered inside it. Static markup
+                    (no document) has nothing to portal: the dialog renders only when open. */}
+                {typeof document !== "undefined" && createPortal(<ConfirmDialog
                   open={confirmRegenerateOpen}
                   title="重新回答？"
                   description="重新回答将放弃当前的回答并重新生成。确定要继续吗？"
@@ -1764,7 +1767,7 @@ function AssistantMessage({
                     void onRegenerate(run);
                   }}
                   onCancel={() => setConfirmRegenerateOpen(false)}
-                />
+                />, document.body)}
               </>
             )}
             {!item.inherited && <MoreActionsDropdown

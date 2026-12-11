@@ -73,6 +73,25 @@ describe("智能体设置与编辑", () => {
     expect(screen.queryByRole("radiogroup", { name: /思考强度/ })).not.toBeInTheDocument();
   });
 
+  it("keeps Tab inside the editor when the saved model no longer exists", async () => {
+    setup();
+    const missing = { ...document, definition: { ...definition, model: { providerId: "gone", configId: "gone-config" } } };
+    render(<AgentEditorDialog document={missing} onSaved={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByText("正在读取模型配置…")).not.toBeInTheDocument());
+    expect(screen.getByText("已保存的模型配置不可用或提供商不匹配，请重新选择。")).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: /^选择模型/ });
+    fireEvent.click(trigger);
+    const first = screen.getByRole("radio", { name: "deepseek-config，深度求索" });
+    expect(first).not.toBeChecked();
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: "Tab" });
+    expect(screen.getByLabelText(/Agent\.md|指令/)).toHaveFocus();
+    fireEvent.click(trigger);
+    const reopened = screen.getByRole("radio", { name: "deepseek-config，深度求索" });
+    fireEvent.keyDown(reopened, { key: "Tab", shiftKey: true });
+    expect(trigger).toHaveFocus();
+  });
+
   it("edits manual files with a version and shows conflicts in Chinese", async () => {
     const api = setup({ saveAgentDefinition: vi.fn().mockRejectedValue(new Error("EIDOS_RUNTIME_ERROR:AGENT_DEFINITION_CONFLICT")) });
     render(<AgentEditorDialog document={document} onSaved={vi.fn()} onClose={vi.fn()} />);
