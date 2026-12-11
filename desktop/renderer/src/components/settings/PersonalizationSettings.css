@@ -124,7 +124,7 @@
   position: absolute;
   inset: 6.5px;
   border-radius: 50%;
-  background: #ffffff;
+  background: white;
   box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.2);
 }
 
@@ -133,22 +133,8 @@
   outline-offset: 2px;
 }
 
-.accent-swatch--blue { --swatch: #0088ff; }
-.accent-swatch--purple { --swatch: #cb30e0; }
-.accent-swatch--pink { --swatch: #ff2d55; }
-.accent-swatch--orange { --swatch: #ff8d28; }
-.accent-swatch--green { --swatch: #34c759; }
-
-:root[data-theme="dark"] .accent-swatch--blue { --swatch: #0091ff; }
-:root[data-theme="dark"] .accent-swatch--purple { --swatch: #db34f2; }
-:root[data-theme="dark"] .accent-swatch--pink { --swatch: #ff375f; }
-:root[data-theme="dark"] .accent-swatch--orange { --swatch: #ff9230; }
-:root[data-theme="dark"] .accent-swatch--green { --swatch: #30d158; }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .accent-swatch--blue { --swatch: #0091ff; }
-  :root:not([data-theme="light"]) .accent-swatch--purple { --swatch: #db34f2; }
-  :root:not([data-theme="light"]) .accent-swatch--pink { --swatch: #ff375f; }
-  :root:not([data-theme="light"]) .accent-swatch--orange { --swatch: #ff9230; }
-  :root:not([data-theme="light"]) .accent-swatch--green { --swatch: #30d158; }
-}
+.accent-swatch--blue { --swatch: var(--swatch-blue); }
+.accent-swatch--purple { --swatch: var(--swatch-purple); }
+.accent-swatch--pink { --swatch: var(--swatch-pink); }
+.accent-swatch--orange { --swatch: var(--swatch-orange); }
+.accent-swatch--green { --swatch: var(--swatch-green); }

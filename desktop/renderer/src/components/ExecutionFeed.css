@@ -20,8 +20,8 @@
 /* Scroll edge: the conversation fades out above the composer instead of stopping at a hard line.
    The scrollbar strip on the right stays unmasked. */
 .feed {
-  -webkit-mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent), linear-gradient(#000, #000);
-  mask-image: linear-gradient(#000 calc(100% - 1.75rem), transparent), linear-gradient(#000, #000);
+  -webkit-mask-image: linear-gradient(black calc(100% - 1.75rem), transparent), linear-gradient(black, black);
+  mask-image: linear-gradient(black calc(100% - 1.75rem), transparent), linear-gradient(black, black);
   -webkit-mask-size: calc(100% - 12px) 100%, 12px 100%;
   mask-size: calc(100% - 12px) 100%, 12px 100%;
   -webkit-mask-position: left top, right top;

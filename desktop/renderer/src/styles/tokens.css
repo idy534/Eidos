@@ -443,6 +443,13 @@
   --accent-dark: #30d158; --accent-ink-dark: #4ad968; --accent-rgb-dark: 48 209 88;
 }
 
+/* The 强调色 swatches show every choice in the current appearance. */
+:root { --swatch-blue: #0088ff; --swatch-purple: #cb30e0; --swatch-pink: #ff2d55; --swatch-orange: #ff8d28; --swatch-green: #34c759; }
+:root[data-theme="dark"] { --swatch-blue: #0091ff; --swatch-purple: #db34f2; --swatch-pink: #ff375f; --swatch-orange: #ff9230; --swatch-green: #30d158; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --swatch-blue: #0091ff; --swatch-purple: #db34f2; --swatch-pink: #ff375f; --swatch-orange: #ff9230; --swatch-green: #30d158; }
+}
+
 /* 玻璃效果：降低透明度 (and the system setting) turns every glass surface solid. */
 :root[data-glass="reduced"] {
   --glass-filter: none;
