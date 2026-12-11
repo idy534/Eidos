@@ -742,6 +742,7 @@ export function GitWorkflowControls({
           </button>
           <DropdownMenu
             className="git-workflow-branch-dropdown"
+            menuClassName="git-workflow-branch-menu"
             label="切换分支"
             triggerAriaLabel="切换分支"
             trigger={(

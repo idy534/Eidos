@@ -12,7 +12,7 @@ import type { ApprovalRequest, Item, Run } from "../src/contracts.js";
 import type { UserInputRequest } from "../../shared/planning.generated.js";
 import "../src/styles.css";
 
-type Sample = "controls" | "selected" | "content" | "layout" | "menu" | "scrollbars" | "fields" | "tabs";
+type Sample = "controls" | "selected" | "content" | "layout" | "menu" | "scrollbars" | "fields" | "tabs" | "menus";
 const noop = () => {};
 const run = {
   id: "style-run", sessionId: "style-session", status: "waiting_approval",
@@ -108,6 +108,17 @@ function StyleSamples() {
       <div className="workspace-dock__tab-entry"><div className="workspace-dock__tab"><button role="tab" aria-selected="false">文件</button></div></div>
     </div>
   </div></header>;
+  if (sample === "menus") {
+    const branches = Array.from({ length: 15 }, (_, index) => <button key={index} role="menuitem" className="dropdown-menu-item">branch-{index}</button>);
+    return <>
+      <div id="branch-menu" role="menu" className="dropdown-menu git-workflow-branch-menu" style={{ top: 16, left: 16 }}>
+        {branches}
+        <div className="dropdown-menu-separator" role="separator" />
+        <button role="menuitem" className="dropdown-menu-item">创建分支...</button>
+      </div>
+      <div id="branch-menu-plain" role="menu" className="dropdown-menu git-workflow-branch-menu" style={{ top: 16, left: 300 }}>{branches}</div>
+    </>;
+  }
   if (sample === "scrollbars") return <div id="scrollbar-samples">
     {["feed", "workspace-tree-list", "settings-content-col", "input-picker__list", "input-reference-list", "git-review-files", "git-file-diff-scroll", "environment-popover__body", "agent-list", "mcp-create-body", "skill-detail-dialog", "code-block-content", "diff-file-body"].map((className, index) =>
       <div key={className} id={`scrollbar-${index}`} className={`scrollbar-sample ${className}`}><div>{className}</div></div>,

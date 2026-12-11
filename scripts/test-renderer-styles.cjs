@@ -248,6 +248,21 @@ app.whenReady().then(async () => {
     })()`);
     assert.ok(tabRoom >= 6, `The dock tab strip leaves the selected tab's shadow room (${tabRoom}px)`);
 
+    // The branch menu shows 10 branches (and 创建分支… when offered); longer lists scroll inside it.
+    await show("menus");
+    for (const [selector, extra] of [["#branch-menu", "创建分支"], ["#branch-menu-plain", ""]]) {
+      const menu = await evaluate(`(() => {
+        const menu = document.querySelector(${JSON.stringify(selector)});
+        const rows = [...menu.querySelectorAll('[role=menuitem]')];
+        const top = menu.getBoundingClientRect().top + menu.clientTop + parseFloat(getComputedStyle(menu).paddingTop);
+        const bottom = top + menu.clientHeight - parseFloat(getComputedStyle(menu).paddingTop) - parseFloat(getComputedStyle(menu).paddingBottom);
+        const visible = rows.filter(row => { const box = row.getBoundingClientRect(); return box.top >= top - 0.5 && box.bottom <= bottom + 0.5; });
+        return { scrolls: menu.scrollHeight > menu.clientHeight, visible: visible.length, last: rows.at(-1).textContent };
+      })()`);
+      assert.equal(menu.scrolls, true, `${selector} scrolls once it holds more than 10 branches`);
+      assert.equal(menu.visible, extra ? 11 : 10, `${selector} shows 10 branches${extra ? " plus 创建分支…" : ""} at a time`);
+    }
+
     const baselineFile = process.env.EIDOS_STYLE_BASELINE_CSS;
     const compareBaseline = async (targets, current) => {
       if (!baselineFile) return;

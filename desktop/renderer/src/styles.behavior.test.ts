@@ -207,6 +207,13 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/\.sidebar-resize-handle\s*\{[^}]*cursor:\s*col-resize;[^}]*-webkit-app-region:\s*no-drag\s*!important;/s);
   });
 
+  it("keeps the commit-or-push control's original glyph and bordered split button", () => {
+    // A line that stops at a hollow ring, drawn with a gap so it reads the same on any background.
+    expect(styles).toMatch(/\.git-workflow-commit-glyph::before\s*\{[^}]*background:\s*linear-gradient\(90deg, currentColor 3px, transparent 3px 10px, currentColor 10px\);/s);
+    expect(styles).toMatch(/\.git-workflow-pill-group\s*\{[^}]*border:\s*1px solid var\(--primary-action-border\);[^}]*border-radius:\s*7px;/s);
+    expect(styles).toMatch(/\.git-workflow-branch-dropdown\s*\{[^}]*border-left:\s*1px solid var\(--primary-action-border\);/s);
+  });
+
   it("places the settings content scrollbar flush against the window edge", () => {
     expect(styles).toMatch(/\.settings-container\s*\{[^}]*padding:\s*0\s+0\s+0\s+1\.75rem;/s);
     // 4px of left room for a focused field's ring, given back by the negative margin.

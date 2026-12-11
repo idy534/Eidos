@@ -854,41 +854,38 @@
 .git-workflow-pill-group {
   display: inline-flex;
   align-items: center;
-  margin-left: 4px;
-  border: 0;
-  border-radius: 9px;
+  border: 1px solid var(--primary-action-border);
+  border-radius: 7px;
   background: var(--primary-action-bg);
   color: var(--primary-action-text);
-  box-shadow: inset 0 1px 0 var(--tint-highlight), 0 0 0 0.5px rgb(var(--accent-rgb) / 0.26);
+  box-shadow: var(--primary-action-shadow);
   height: 1.75rem;
   box-sizing: border-box;
-  transition: background-color 140ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
 .git-workflow-pill-group:hover {
-  border-color: transparent;
+  border-color: var(--primary-action-border-hover);
 }
 
 .git-workflow-pill-action {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 32px;
+  gap: 0.35rem;
   border: 0;
-  border-radius: 9px 0 0 9px;
+  border-radius: 6px 0 0 6px;
   background: transparent;
   padding: 0 0.55rem;
   height: 100%;
   color: var(--primary-action-text);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 120ms ease;
 }
 
 .git-workflow-pill-action:only-child {
-  border-radius: 9px;
+  border-radius: 6px;
 }
 
 .git-workflow-pill-action:not(.git-workflow-pill-action--expanded) {
@@ -898,7 +895,7 @@
 .git-workflow-pill-action:hover:not(:disabled),
 .git-workflow-pill-action:active:not(:disabled) {
   color: var(--primary-action-text);
-  background: rgb(var(--accent-rgb) / 0.1);
+  background: var(--primary-action-bg-hover);
 }
 
 .git-workflow-pill-action:focus-visible {
@@ -925,13 +922,15 @@
   flex: none;
 }
 
+/* A commit: a line that stops at a hollow ring. The line leaves a gap for the ring rather than the ring
+   being filled with the button colour, so it reads the same on any background. */
 .git-workflow-commit-glyph::before {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
   height: 1.5px;
-  background-color: currentColor;
+  background: linear-gradient(90deg, currentColor 3px, transparent 3px 10px, currentColor 10px);
 }
 
 .git-workflow-commit-glyph::after {
@@ -942,39 +941,29 @@
   height: 5px;
   border-radius: 50%;
   border: 1.5px solid currentColor;
-  background-color: transparent;
-  transition: background-color 120ms ease;
-}
-
-.git-workflow-pill-action:hover:not(:disabled) .git-workflow-commit-glyph::after,
-.git-workflow-pill-action:active:not(:disabled) .git-workflow-commit-glyph::after {
-  background-color: transparent;
 }
 
 .git-workflow-branch-dropdown {
   display: inline-flex;
   height: 100%;
-  border-left: 0;
-  box-shadow: inset 0.5px 0 0 rgb(var(--accent-rgb) / 0.3);
-  border-radius: 0 9px 9px 0;
+  border-left: 1px solid var(--primary-action-border);
 }
 
 .git-workflow-branch-trigger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
+  width: 22px;
   padding: 0;
   height: 100%;
-  border-radius: 0 9px 9px 0;
+  border-radius: 0 6px 6px 0;
   color: var(--primary-action-text);
   cursor: pointer;
-  font-size: 10px;
   transition: background-color 120ms ease;
 }
 
 .git-workflow-branch-trigger:hover {
-  background: rgb(var(--accent-rgb) / 0.1);
+  background: var(--primary-action-bg-hover);
 }
 
 .git-workflow-branch-dropdown .dropdown-trigger {
@@ -987,7 +976,7 @@
   height: 100%;
   min-width: unset;
   min-height: unset;
-  border-radius: 0 9px 9px 0;
+  border-radius: 0 6px 6px 0;
   box-shadow: none;
   color: inherit;
 }
@@ -995,7 +984,7 @@
 .git-workflow-branch-dropdown .dropdown-trigger:hover:not(:disabled),
 .git-workflow-branch-dropdown .dropdown-trigger:active:not(:disabled) {
   color: var(--primary-action-text);
-  background: rgb(var(--accent-rgb) / 0.1);
+  background: var(--primary-action-bg-hover);
 }
 
 .git-workflow-branch-dropdown .dropdown-trigger:focus-visible {
@@ -1005,6 +994,18 @@
 
 .git-workflow-branch-glyph {
   display: none;
+}
+
+/* The branch menu shows at most 10 branches (30px rows inside 5px of menu padding), plus 创建分支… below
+   its separator; longer lists scroll inside the menu. */
+.git-workflow-branch-menu {
+  max-height: calc(10 * 30px + 10px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.git-workflow-branch-menu:has(.dropdown-menu-separator) {
+  max-height: calc(11 * 30px + 8.5px + 10px);
 }
 
 /* Diff Stats Cluster */
