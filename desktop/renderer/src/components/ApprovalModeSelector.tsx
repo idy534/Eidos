@@ -59,7 +59,7 @@ export function ApprovalModeSelector({
   const panelRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   // In the composer the chip grows into the menu (see useCapsuleGrow); elsewhere the menu pops above it.
-  const [echoWidth, setEchoWidth] = useState<number | null>(null);
+  const [grown, setGrown] = useState(false);
   const [showRiskDialog, setShowRiskDialog] = useState(false);
 
   const currentOption = MODE_OPTIONS.find((opt) => opt.id === mode) ?? DEFAULT_OPTION;
@@ -81,9 +81,9 @@ export function ApprovalModeSelector({
 
   useLayoutEffect(() => {
     const trigger = triggerRef.current;
-    setEchoWidth(open && trigger?.closest(".composer") ? trigger.getBoundingClientRect().width : null);
+    setGrown(open && Boolean(trigger?.closest(".composer")));
   }, [open]);
-  useCapsuleGrow(open && echoWidth !== null, panelRef, triggerRef, "bottom");
+  useCapsuleGrow(open && grown, panelRef, triggerRef, "bottom");
 
   useEffect(() => {
     if (!open) return;
@@ -136,7 +136,7 @@ export function ApprovalModeSelector({
         <div
           id={panelId}
           ref={panelRef}
-          className={`approval-mode-selector__panel${echoWidth !== null ? " approval-mode-selector__panel--grown" : ""}`}
+          className={`approval-mode-selector__panel${grown ? " approval-mode-selector__panel--grown" : ""}`}
           role="dialog"
           aria-label="选择审批模式"
         >
@@ -186,24 +186,6 @@ export function ApprovalModeSelector({
               </label>
             ))}
           </fieldset>
-          {echoWidth !== null && (
-            // The chip, now part of the panel; clicking it folds the menu back.
-            <div
-              className={`approval-mode-selector__trigger approval-mode-selector__echo${
-                mode === "full_access" ? " approval-mode-selector__trigger--danger" : ""
-              }`}
-              style={{ width: echoWidth }}
-              data-capsule-echo=""
-              aria-hidden="true"
-              onClick={() => {
-                setOpen(false);
-                triggerRef.current?.focus();
-              }}
-            >
-              <span className="approval-mode-selector__trigger-text">{currentOption.name}</span>
-              <ChevronIcon />
-            </div>
-          )}
         </div>
       )}
 

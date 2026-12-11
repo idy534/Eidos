@@ -75,9 +75,8 @@ export function ModelSelector({
   const [hoveredModel, setHoveredModel] = useState<ModelOption | null>(null);
   const [cardTop, setCardTop] = useState(0);
   const [cardPlacement, setCardPlacement] = useState<"right" | "left">("right");
-  // In the composer the chip itself grows into the menu: the panel starts as the chip's outline and expands,
-  // with a copy of the chip at its edge, so the capsule and the menu read as one piece of glass.
-  const [morph, setMorph] = useState<{ width: number; edge: "bottom" | "top" } | null>(null);
+  // In the composer the chip itself grows into the menu (see useCapsuleGrow), toward the side with room.
+  const [morph, setMorph] = useState<{ edge: "bottom" | "top" } | null>(null);
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const selections = getSelections(selectedModel?.reasoning);
@@ -133,19 +132,8 @@ export function ModelSelector({
     if (!trigger?.closest(".composer")) return;
     const rect = trigger.getBoundingClientRect();
     const panelHeight = panelRef.current?.getBoundingClientRect().height ?? 0;
-    // The panel is about one chip taller once the chip's copy joins it.
-    const grownHeight = panelHeight + rect.height + CAPSULE_GROW_INSET;
-    setMorph({ width: rect.width, edge: rect.bottom + CAPSULE_GROW_INSET - grownHeight >= 8 ? "bottom" : "top" });
+    setMorph({ edge: rect.bottom + CAPSULE_GROW_INSET - panelHeight >= 8 ? "bottom" : "top" });
   }, [open]);
-
-  // Picking another model keeps the menu open while it still offers 思考强度; the chip behind the panel
-  // then changes width, and its copy follows.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const width = triggerRef.current?.getBoundingClientRect().width;
-    if (width === undefined) return;
-    setMorph((current) => (current && current.width !== width ? { ...current, width } : current));
-  }, [open, selectedModelId, currentLabel]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -155,7 +143,7 @@ export function ModelSelector({
       if (!trigger || !panel) return;
       const margin = 8;
       if (morph) {
-        // The copy of the chip inside the panel lands exactly on the chip.
+        // The panel covers the chip, reaching CAPSULE_GROW_INSET past it, and grows away from the chip's edge.
         const left = Math.max(margin, Math.min(trigger.right + CAPSULE_GROW_INSET - panel.width, window.innerWidth - panel.width - margin));
         const top = morph.edge === "bottom" ? trigger.bottom + CAPSULE_GROW_INSET - panel.height : trigger.top - CAPSULE_GROW_INSET;
         // Applied at once as well, so the grow animation measures the panel where it will be painted.
@@ -261,7 +249,7 @@ export function ModelSelector({
         <div
           id={panelId}
           ref={panelRef}
-          className={`model-selector model-selector__panel${morph ? ` model-selector__panel--morph model-selector__panel--from-${morph.edge}` : ""}`}
+          className={`model-selector model-selector__panel${morph ? " model-selector__panel--morph" : ""}`}
           style={panelPosition}
           role="dialog"
           aria-label="模型与思考强度"
@@ -345,26 +333,6 @@ export function ModelSelector({
                 allowReselect={invalidSelection}
                 onChange={(next) => onChange(next)}
               />
-            </div>
-          )}
-          {morph && (
-            // The chip, now part of the panel; clicking it folds the menu back.
-            <div
-              className="model-selector__trigger model-selector__echo"
-              style={{ width: morph.width }}
-              data-capsule-echo=""
-              aria-hidden="true"
-              onClick={() => {
-                setOpen(false);
-                triggerRef.current?.focus();
-              }}
-            >
-              <span className="model-selector__trigger-model">
-                {selectedModel && <ProviderLogo provider={selectedModel.provider} icon={selectedModel.custom?.icon} className="model-selector__trigger-logo" />}
-                <span className="model-selector__trigger-model-name">{modelName}</span>
-              </span>
-              {canAdjustReasoning && <span className="model-selector__trigger-selection">{currentLabel}</span>}
-              <ChevronIcon />
             </div>
           )}
         </div>, document.body

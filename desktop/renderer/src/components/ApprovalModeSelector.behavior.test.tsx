@@ -19,19 +19,14 @@ describe("ApprovalModeSelector", () => {
     expect(trigger).toHaveClass("approval-mode-selector__trigger--danger");
   });
 
-  it("grows from its composer chip and folds back when the chip's copy is clicked", () => {
+  it("grows from its composer chip over the chip, marking the chosen mode without a copy of the chip", () => {
     render(<div className="composer"><ApprovalModeSelector mode="full_access" onChange={vi.fn()} /></div>);
-    const trigger = screen.getByRole("button", { name: "审批模式：完全访问" });
-    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "审批模式：完全访问" }));
     const dialog = screen.getByRole("dialog", { name: "选择审批模式" });
     expect(dialog).toHaveClass("approval-mode-selector__panel--grown");
-    const echo = dialog.querySelector<HTMLElement>("[data-capsule-echo]");
-    expect(echo).toHaveAttribute("aria-hidden", "true");
-    expect(echo).toHaveTextContent("完全访问");
-    expect(echo).toHaveClass("approval-mode-selector__trigger--danger");
-    fireEvent.click(echo!);
-    expect(screen.queryByRole("dialog", { name: "选择审批模式" })).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
+    expect(dialog.querySelector(".approval-mode-selector__trigger")).toBeNull();
+    expect(within(dialog).getAllByText("完全访问")).toHaveLength(1);
+    expect(within(dialog).getByRole("radio", { name: /完全访问/ })).toBeChecked();
   });
 
   it("opens the panel on click and renders all mode options with descriptions and badges", () => {

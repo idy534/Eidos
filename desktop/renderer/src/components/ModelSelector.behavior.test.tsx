@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import deepseekLogo from "../assets/providers/deepseek.svg";
 import anthropicLogo from "../assets/providers/anthropic.svg";
@@ -173,45 +173,43 @@ describe("ModelSelector", () => {
     expect(screen.getByRole("tooltip")).toHaveTextContent("已关闭思考");
   });
 
-  it("grows from its composer chip and folds back when the chip's copy is clicked", () => {
+  it("grows from its composer chip over the chip, marking the chosen model without a copy of the chip", () => {
     render(<div className="composer"><ModelSelector models={models} selectedModelId="deepseek-flash" selection="high"
       disabled={false} onModelChange={vi.fn()} onChange={vi.fn()} /></div>);
     const trigger = screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ });
     fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog", { name: "模型与思考强度" });
     expect(dialog).toHaveClass("model-selector__panel--morph");
-    const echo = dialog.querySelector<HTMLElement>("[data-capsule-echo]");
-    expect(echo).toHaveAttribute("aria-hidden", "true");
-    expect(echo).toHaveTextContent("DeepSeek Flash");
-    fireEvent.click(echo!);
-    expect(screen.queryByRole("dialog", { name: "模型与思考强度" })).not.toBeInTheDocument();
-    expect(trigger).toHaveFocus();
+    expect(dialog.querySelector(".model-selector__trigger")).toBeNull();
+    expect(within(dialog).getAllByText("DeepSeek Flash")).toHaveLength(1);
+    expect(within(dialog).getByRole("radio", { name: /DeepSeek Flash/ })).toBeChecked();
   });
 
-  it("keeps the chip's copy as wide as the chip after another model is picked", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const chip = this.classList.contains("model-selector__trigger") && !this.classList.contains("model-selector__echo");
-      const width = chip ? (this.textContent ?? "").length * 8 : 0;
-      return { width, height: chip ? 32 : 0, top: 0, left: 0, right: width, bottom: chip ? 32 : 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-    });
-    const props = { models, selection: undefined, disabled: false, onModelChange: vi.fn(), onChange: vi.fn() };
-    const { rerender } = render(<div className="composer"><ModelSelector {...props} selectedModelId="deepseek-flash" /></div>);
-    const trigger = screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ });
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("radio", { name: /MiniMax M3/ }));
-    rerender(<div className="composer"><ModelSelector {...props} selectedModelId="MiniMax-M3" /></div>);
-    const echo = screen.getByRole("dialog", { name: "模型与思考强度" }).querySelector<HTMLElement>("[data-capsule-echo]");
-    expect(echo).toHaveTextContent("MiniMax M3");
-    expect(echo!.style.width).toBe(`${trigger.getBoundingClientRect().width}px`);
+  it("lets a quick second click through to the chip while the panel grows over it", () => {
+    vi.useFakeTimers();
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "animate", { value: animate, configurable: true, writable: true });
+    try {
+      render(<div className="composer"><ModelSelector models={models} selectedModelId="deepseek-flash" selection="high"
+        disabled={false} onModelChange={vi.fn()} onChange={vi.fn()} /></div>);
+      fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
+      const dialog = screen.getByRole("dialog", { name: "模型与思考强度" });
+      expect(animate).toHaveBeenCalled();
+      expect(dialog.style.pointerEvents).toBe("none");
+      act(() => { vi.advanceTimersByTime(360); });
+      expect(dialog.style.pointerEvents).toBe("");
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+      vi.useRealTimers();
+    }
   });
 
-  it("opens a plain menu without the chip's copy outside the composer", () => {
+  it("opens a plain menu above the chip outside the composer", () => {
     render(<ModelSelector models={models} selectedModelId="deepseek-flash" selection="high" disabled={false}
       onModelChange={vi.fn()} onChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
     const dialog = screen.getByRole("dialog", { name: "模型与思考强度" });
     expect(dialog).not.toHaveClass("model-selector__panel--morph");
-    expect(dialog.querySelector("[data-capsule-echo]")).toBeNull();
   });
 
   it("renders its menu outside forms and closes on Escape or disabled state", () => {

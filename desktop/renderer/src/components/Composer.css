@@ -1033,7 +1033,8 @@ button.composer-context-project--empty:hover:not(:disabled) {
   pointer-events: none;
 }
 
-/* Grown from the composer chip: the panel's bottom-left corner holds the chip, exactly where the chip is. */
+/* Grown from the composer chip: the panel covers the chip from its bottom-left corner, and the chosen mode
+   is marked inside it. */
 .approval-mode-selector__panel--grown {
   display: flex;
   flex-direction: column;
@@ -1042,13 +1043,3 @@ button.composer-context-project--empty:hover:not(:disabled) {
   border-radius: 18px;
   animation: none;
 }
-.approval-mode-selector__echo {
-  align-self: flex-start;
-  flex: none;
-  box-sizing: border-box;
-  max-width: none;
-  margin-top: 6px;
-  background: var(--hover-fill);
-}
-.approval-mode-selector__echo svg { transform: rotate(180deg); }
-.approval-mode-selector__echo:hover { background: var(--press-fill); }

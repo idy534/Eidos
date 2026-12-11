@@ -55,7 +55,7 @@
   .model-selector__panel { animation: none; }
 }
 
-/* Grown from the composer chip: the chip's copy sits at the panel's edge, where the chip was. */
+/* Grown from the composer chip: the panel covers the chip, and the chosen model is marked inside it. */
 .model-selector__panel--morph {
   display: flex;
   flex-direction: column;
@@ -63,20 +63,6 @@
   border-radius: 18px;
   animation: none;
 }
-.model-selector__echo {
-  align-self: flex-end;
-  flex: none;
-  box-sizing: border-box;
-  max-width: none;
-  margin-top: 6px;
-  background: var(--hover-fill);
-}
-.model-selector__panel--from-top .model-selector__echo {
-  order: -1;
-  margin: 0 0 6px;
-}
-.model-selector__echo svg { transform: rotate(180deg); }
-.model-selector__echo:hover { background: var(--press-fill); }
 
 .model-selector__section-title {
   margin: 0;
