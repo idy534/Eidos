@@ -117,20 +117,23 @@ describe("Background guardrail settings", () => {
     await user.type(tokensInput, "500");
     await user.click(screen.getByRole("button", { name: "保存护栏" }));
     expect(saveGuardrails).not.toHaveBeenCalled();
-    expect(await screen.findByRole("alert")).toHaveTextContent("单轮 Token 上限范围为");
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("单轮 Token 上限范围为"), "error");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await user.clear(tokensInput);
     await user.type(costInput, "0");
     await user.click(screen.getByRole("button", { name: "保存护栏" }));
     expect(saveGuardrails).not.toHaveBeenCalled();
-    expect(await screen.findByRole("alert")).toHaveTextContent("单轮 Credits 上限需要大于 0");
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("单轮 Credits 上限需要大于 0"), "error");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await user.clear(costInput);
     await user.clear(idleInput);
     await user.type(idleInput, "0");
     await user.click(screen.getByRole("button", { name: "保存护栏" }));
     expect(saveGuardrails).not.toHaveBeenCalled();
-    expect(await screen.findByRole("alert")).toHaveTextContent("连续无进展轮次上限范围为");
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining("连续无进展轮次上限范围为"), "error");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("renders nothing when readGuardrails bridge is unavailable", () => {

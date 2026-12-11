@@ -303,7 +303,7 @@ export function SettingsPage({
             />
           )}
 
-          {activeCategory === "remote_connections" && <RemoteConnectionSettings ready={storageReady} />}
+          {activeCategory === "remote_connections" && <RemoteConnectionSettings ready={storageReady} onShowToast={showToast} />}
           {activeCategory === "runtime" && (
             <RuntimeSettings runtime={runtime} onShowToast={showToast} />
           )}

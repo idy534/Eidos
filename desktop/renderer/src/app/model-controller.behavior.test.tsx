@@ -147,6 +147,6 @@ describe("useModelController", () => {
     listModels.mockRejectedValueOnce(new Error("offline"));
     await act(async () => result.current[1].load());
     expect(result.current[0].list?.models).toEqual([]);
-    expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].error).toBe("操作失败，请稍后重试。");
   });
 });

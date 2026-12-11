@@ -172,7 +172,7 @@ describe("GitChangesPanel", () => {
     });
     expect(await screen.findByText("正在读取…")).toBeInTheDocument();
     pending.reject(new Error("Draft preview unavailable"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请查看 Runtime 日志。");
+    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请稍后重试。");
     readStatus.mockResolvedValue(status);
     fireEvent.click(screen.getByRole("button", { name: "刷新 Git 变更" }));
     expect(await screen.findByRole("button", { name: "README.md" })).toBeInTheDocument();

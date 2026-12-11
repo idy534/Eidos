@@ -196,7 +196,7 @@ describe("useSessionController real Hook behavior", () => {
     await act(async () => { await result.current[1].loadSessions(); });
     await act(async () => { await result.current[1].loadSessions(); });
     expect(result.current[0].sessions).toEqual([mockSession1, mockSession2]);
-    expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].error).toBe("操作失败，请稍后重试。");
   });
 
   it("stops a repeated pagination cursor without publishing a partial list", async () => {
@@ -206,7 +206,7 @@ describe("useSessionController real Hook behavior", () => {
     await act(async () => { await result.current[1].loadSessions(); });
     expect(listSessions).toHaveBeenCalledTimes(2);
     expect(result.current[0].sessions).toEqual([]);
-    expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].error).toBe("操作失败，请稍后重试。");
   });
 
   it("ignores an older list load after a newer refresh has completed", async () => {
@@ -302,7 +302,7 @@ describe("useSessionController real Hook behavior", () => {
     });
 
     expect(result.current[0].pending.creatingSession).toBeUndefined();
-    expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].error).toBe("操作失败，请稍后重试。");
   });
 
   it("6. Session creation IPC failure releases the lock", async () => {
@@ -316,7 +316,7 @@ describe("useSessionController real Hook behavior", () => {
     });
 
     expect(result.current[0].pending.creatingSession).toBeUndefined();
-    expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].error).toBe("操作失败，请稍后重试。");
   });
 
   it("7. Snapshot load failure releases the lock", async () => {
@@ -330,7 +330,7 @@ describe("useSessionController real Hook behavior", () => {
     });
 
     expect(result.current[0].pending.creatingSession).toBeUndefined();
-    expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].error).toBe("操作失败，请稍后重试。");
   });
 
   it("8. A later retry succeeds after failure", async () => {
@@ -344,7 +344,7 @@ describe("useSessionController real Hook behavior", () => {
     await act(async () => {
       await result.current[1].createSession("/workspace/new");
     });
-    expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].error).toBe("操作失败，请稍后重试。");
 
     // Retry succeeds
     await act(async () => {
@@ -438,7 +438,7 @@ describe("useSessionController real Hook behavior", () => {
     });
 
     expect(deleteRes?.confirmed).toBe(false);
-    expect(deleteRes?.error).toBe("操作失败，请查看 Runtime 日志。");
+    expect(deleteRes?.error).toBe("操作失败，请稍后重试。");
   });
 
   it("Same-Session selection deduplication: A1 and A2 share one Promise and call readSession once", async () => {

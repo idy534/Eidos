@@ -2392,7 +2392,7 @@ class RuntimeServer:
                     "WORKTREE_RESTORE_REQUIRED": "本地工作树需要恢复，请先处理原会话。",
                     "GIT_WORKTREE_INVALID": "工作树或起始分支不可用，请检查执行配置。",
                 }
-                reason = str(error) if isinstance(error, AutomationError) else reasons.get(code, "任务准备失败，请检查执行位置和 Runtime 日志。")
+                reason = str(error) if isinstance(error, AutomationError) else reasons.get(code, "任务准备失败，请检查执行位置后重试。")
                 application.repository.finish(occurrence_id, reason, pause=code in {
                     "MODEL_NOT_AVAILABLE", "INVALID_PARAMS", "RESOURCE_NOT_FOUND", "WORKSPACE_IDENTITY_CHANGED", "WORKSPACE_BOUNDARY_VIOLATION",
                     "GIT_WORKTREE_MISSING", "WORKTREE_RESTORE_REQUIRED", "GIT_WORKTREE_INVALID",

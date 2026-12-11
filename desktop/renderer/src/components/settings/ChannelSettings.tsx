@@ -92,8 +92,8 @@ export function ChannelSettings({ modelList, initialChannel = "list", onShowToas
         showToast("助理状态已刷新", "success");
       }
     } catch {
-      setError("无法读取助理状态，请检查 Runtime 后刷新。 ");
-      showToast("无法读取助理状态，请检查 Runtime 后刷新。", "error");
+      setError("无法读取助理状态，请稍后刷新重试。");
+      showToast("无法读取助理状态，请稍后刷新重试。", "error");
     } finally {
       setRefreshing(false);
     }
@@ -107,7 +107,7 @@ export function ChannelSettings({ modelList, initialChannel = "list", onShowToas
         const value = await load();
         if (active) setResponses(value);
       } catch {
-        if (active) setError("无法读取助理状态，请检查 Runtime 后刷新。 ");
+        if (active) setError("无法读取助理状态，请稍后刷新重试。");
       }
     }
 
@@ -118,7 +118,7 @@ export function ChannelSettings({ modelList, initialChannel = "list", onShowToas
           setResponses((prev) => ({ ...prev, [channel]: single }));
         }
       } catch {
-        if (active) setError("无法读取助理状态，请检查 Runtime 后刷新。 ");
+        if (active) setError("无法读取助理状态，请稍后刷新重试。");
       }
     }
 

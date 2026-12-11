@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type FormEvent } from "react";
 
 import { Button } from "../Button.js";
-import { FieldError } from "../FieldError.js";
+import { ToastContainer } from "../ToastContainer.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
 
 export interface RemoteConnectionDraft {
@@ -101,6 +101,11 @@ export function RemoteConnectionDialog({
       className="modal-backdrop"
       role="presentation"
     >
+      {error && (
+        <ToastContainer
+          toasts={[{ id: `remote-connection-dialog-error-${error}`, message: error, type: "error", duration: 4000 }]}
+        />
+      )}
       <div
         ref={dialogRef}
         className="modal-dialog remote-connection-dialog"
@@ -232,8 +237,6 @@ export function RemoteConnectionDialog({
               <p className="remote-connection-footnote">
                 请从管理员或可信终端取得主机公钥，并在本机 SSH Agent 中加载登录密钥。
               </p>
-
-              <FieldError error={error} />
             </div>
           </div>
 

@@ -78,7 +78,7 @@ describe("managed document resources", () => {
     } });
     render(<ManagedResourceSettings />);
     await userEvent.click(await screen.findByText("文档组件"));
-    expect(screen.getByRole("status")).toHaveTextContent("操作失败，请查看 Runtime 日志。");
+    expect(screen.getByRole("status")).toHaveTextContent("操作失败，请稍后重试。");
   });
 
   it("stops polling when shutdown makes resources unavailable", async () => {
@@ -113,10 +113,10 @@ describe("managed document resources", () => {
     Object.defineProperty(window, "eidosRuntime", { configurable: true, value: { getResourceStatus: read } });
     render(<ManagedResourceSettings />);
     await act(async () => {});
-    expect(screen.getByText("操作失败，请查看 Runtime 日志。")).toBeInTheDocument();
+    expect(screen.getByText("操作失败，请稍后重试。")).toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
     expect(read).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("操作失败，请查看 Runtime 日志。")).toBeNull();
+    expect(screen.queryByText("操作失败，请稍后重试。")).toBeNull();
     expect(screen.getByText("1/3 已就绪")).toBeInTheDocument();
   });
 

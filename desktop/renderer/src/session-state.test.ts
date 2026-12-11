@@ -13,6 +13,7 @@ import {
   taskStatusFromRun,
   taskStatusPresentation,
   terminalRunPresentation,
+  RUNTIME_ERROR_MESSAGES,
   userFacingError,
   isQueuedMessage,
 } from "./session-state.js";
@@ -460,8 +461,19 @@ test("closed runtime business errors map to safe user-facing guidance", () => {
   );
   assert.equal(
     userFacingError(new Error("provider secret details")),
-    "操作失败，请查看 Runtime 日志。",
+    "操作失败，请稍后重试。",
   );
+  assert.equal(
+    userFacingError(new Error("EIDOS_RUNTIME_ERROR:INTERNAL_ERROR")),
+    "发生内部错误，请稍后重试。",
+  );
+  assert.equal(
+    userFacingError(new Error("EIDOS_RUNTIME_ERROR:UNKNOWN_FUTURE_CODE")),
+    "发生内部错误，请稍后重试。",
+  );
+  for (const [code, message] of Object.entries(RUNTIME_ERROR_MESSAGES)) {
+    assert.doesNotMatch(message, /日志|Runtime\s*诊断/i, `RUNTIME_ERROR_MESSAGES.${code} should not ask users to check logs`);
+  }
   assert.equal(
     userFacingError(new Error("EIDOS_RUNTIME_ERROR:PROJECT_HAS_SESSIONS")),
     "项目下还有任务，请先删除任务后再删除项目。",

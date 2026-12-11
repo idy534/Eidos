@@ -178,7 +178,7 @@ export function ModelSettings({
       setDraft(undefined);
       onShowToast("模型已保存", "success");
     } catch {
-      onShowToast("模型保存失败，请检查配置或 Runtime 日志。", "error");
+      onShowToast("模型保存失败，请检查配置后重试。", "error");
     } finally {
       setBusy(false);
     }
@@ -194,7 +194,7 @@ export function ModelSettings({
       setModelToDelete(undefined);
       onShowToast("模型已删除", "success");
     } catch {
-      onShowToast("模型删除失败，请查看 Runtime 日志。", "error");
+      onShowToast("模型删除失败，请稍后重试。", "error");
     } finally {
       setBusy(false);
     }

@@ -450,6 +450,6 @@ describe("Model settings", () => {
     expect(dialog.querySelector(".confirm-dialog-error")).toBeNull();
     const alert = screen.getByRole("alert");
     expect(alert).toHaveClass("app-toast", "app-toast--error");
-    expect(alert).toHaveTextContent("模型删除失败，请查看 Runtime 日志。");
+    expect(alert).toHaveTextContent("模型删除失败，请稍后重试。");
   });
 });

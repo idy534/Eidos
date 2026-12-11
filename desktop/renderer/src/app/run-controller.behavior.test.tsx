@@ -134,7 +134,7 @@ describe("useRunController real behavior", () => {
         });
       });
 
-      expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+      expect(result.current[0].error).toBe("操作失败，请稍后重试。");
       expect(result.current[0].isSubmitting).toBe(false);
       expect(result.current[0].input).toBe("Do task"); // Input preserved on failure
 
@@ -477,7 +477,7 @@ describe("useRunController real behavior", () => {
 
       // Switch to A -> A displays its own error
       rerender({ snap: mockSnapshotA });
-      expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+      expect(result.current[0].error).toBe("操作失败，请稍后重试。");
 
       // 11 & 12. Resolve later A retry -> only A's draft is cleared
       const secondStartSpy = vi.fn().mockResolvedValue(mockRunA);
@@ -515,7 +515,7 @@ describe("useRunController real behavior", () => {
       });
 
       expect(cancelSpy).toHaveBeenCalledTimes(1);
-      expect(result.current[0].error).toBe("操作失败，请查看 Runtime 日志。");
+      expect(result.current[0].error).toBe("操作失败，请稍后重试。");
       expect(result.current[0].cancelingRunId).toBeUndefined();
     });
   });

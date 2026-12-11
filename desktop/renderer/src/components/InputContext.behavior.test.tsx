@@ -90,7 +90,7 @@ describe("InputContext behavior", () => {
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("session-1", fileReference));
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(api.prepareInput).toHaveBeenCalledTimes(2);
-    expect(screen.getByText("操作失败，请查看 Runtime 日志。")).toBeInTheDocument();
+    expect(screen.getByText("操作失败，请稍后重试。")).toBeInTheDocument();
   });
 
   describe("pasted image files", () => {
@@ -134,7 +134,7 @@ describe("InputContext behavior", () => {
 
       await waitFor(() => expect(api.pasteInputImage).toHaveBeenCalledTimes(1));
       // The original Runtime error is shown, not the Main retry error.
-      await waitFor(() => expect(screen.getByText("Runtime 遇到内部错误，请查看诊断日志。")).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByText("发生内部错误，请稍后重试。")).toBeInTheDocument());
       expect(onAdd).not.toHaveBeenCalled();
     });
 

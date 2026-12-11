@@ -18,7 +18,6 @@ import type {
 import { GitCommitJobsContext, useGitCommitJobs } from "../app/useGitCommitJobs.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
 import { Button, Spinner } from "./Button.js";
-import { FieldError } from "./FieldError.js";
 import { Toggle } from "./Toggle.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
 import { DropdownMenu } from "./DropdownMenu.js";
@@ -151,7 +150,6 @@ export function GitWorkflowControls({
   const [includeUnstaged, setIncludeUnstaged] = useState(true);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
-  const [jobError, setJobError] = useState<string>();
   const [notice, setNotice] = useState<ToastItem>();
   const [operation, setOperation] = useState<GitMergeResult>();
   const [observedDiff, setObservedDiff] = useState<SessionGitDiff>();
@@ -179,7 +177,6 @@ export function GitWorkflowControls({
   const closeWorkflow = useCallback(() => {
     setMoreOpen(false);
     setWorkflowOpen(false);
-    setJobError(undefined);
     onClose?.();
   }, [onClose]);
 
@@ -281,17 +278,15 @@ export function GitWorkflowControls({
     setObservedDiff(undefined);
     setMoreOpen(false);
     setError(undefined);
-    setJobError(undefined);
     void loadObservations();
   }, [loadObservations]);
 
-  // A failed job hands its draft and error back the next time the dialog opens.
+  // A failed job hands its draft back the next time the dialog opens.
   useEffect(() => {
     if (!workflowOpen || !jobFailure) return;
     const draft = jobFailure.message;
     if (draft !== undefined) setMessage((current) => (current.trim() ? current : draft));
     setIncludeUnstaged(jobFailure.includeUnstaged);
-    setJobError(jobFailure.error);
     jobs.clearFailure(sessionId);
   }, [jobFailure, jobs, sessionId, workflowOpen]);
 
@@ -596,7 +591,6 @@ export function GitWorkflowControls({
               </Button>
             </div>
           </form>
-          <FieldError error={jobError} />
 
           <div
             id="git-workflow-more-panel"
