@@ -39,7 +39,7 @@ from eidos_runtime.db.schema import (
     V54_SCHEMA_VERSION,
     V55_SCHEMA_VERSION,
     V56_SCHEMA_VERSION,
-    V57_SCHEMA_VERSION, V58_SCHEMA_VERSION, V59_SCHEMA_VERSION,
+    V57_SCHEMA_VERSION, V58_SCHEMA_VERSION, V59_SCHEMA_VERSION, V60_SCHEMA_VERSION,
     V5_SCHEMA_VERSION,
     V6_SCHEMA_VERSION,
     V7_SCHEMA_VERSION,
@@ -245,6 +245,7 @@ class Database:
                     V57_SCHEMA_VERSION,
                     V58_SCHEMA_VERSION,
                     V59_SCHEMA_VERSION,
+                    V60_SCHEMA_VERSION,
                     SCHEMA_VERSION,
                     4,
                 }
@@ -634,6 +635,12 @@ class Database:
                 from eidos_runtime.db.background_tasks_migration import migrate_background_tasks
                 try:
                     migrate_background_tasks(connection)
+                except sqlite3.Error as error:
+                    raise StorageError("schema_migration_failed") from error
+            if connection.execute("PRAGMA user_version").fetchone()[0] == V60_SCHEMA_VERSION:
+                from eidos_runtime.db.personal_migration import migrate_personal
+                try:
+                    migrate_personal(connection)
                 except sqlite3.Error as error:
                     raise StorageError("schema_migration_failed") from error
             self._verify_startup_integrity(

@@ -358,6 +358,8 @@ class RunRepository(Repository):
                 session_id=session_id,
                 run_id=run_id,
             )
+            from eidos_runtime.persistence.personal import work_transition
+            work_transition(connection, session_id, run_id, "created", now)
             if queued and connection.execute(
                 "SELECT 1 FROM runs WHERE session_id = ? AND id != ? "
                 "AND status IN ('queued', 'running', 'waiting_approval', 'waiting_input', 'waiting_agents', 'finalizing')",
@@ -548,7 +550,7 @@ class RunRepository(Repository):
                 """SELECT substr(i.content, 1, 65537) AS content FROM items i
                    JOIN runs current ON current.id = ?
                    JOIN runs source ON source.id = i.run_id
-                   WHERE i.session_id = current.session_id AND i.kind = 'user_message'
+                   WHERE i.session_id = current.session_id AND i.kind = 'user_message' AND i.status = 'completed'
                      AND NOT EXISTS (SELECT 1 FROM automation_run_origins a WHERE a.run_id=source.id)
                      AND NOT EXISTS (SELECT 1 FROM channel_run_origins c WHERE c.run_id=source.id)
                      AND source.creation_seq <= current.creation_seq

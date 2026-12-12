@@ -1,0 +1,167 @@
+"""Personal timeline facts. No second state machine for executing work."""
+
+from typing import Annotated, Literal
+
+from pydantic import Field, model_validator
+
+from eidos_runtime.domain.approval_policy import ApprovalMode
+from eidos_runtime.domain.input_reference import InputReferenceId
+from eidos_runtime.models.base import EidosFrozenStrictModel as Model
+
+
+Id = Annotated[str, Field(min_length=1, max_length=128)]
+DispatchState = Literal["pending", "replying", "choice", "preparing", "held", "sent", "answered", "failed", "canceled"]
+
+
+class PersonalSend(Model):
+    operation_id: Id
+    text: str = Field(max_length=32768)
+    model_id: str = Field(min_length=1, max_length=256)
+    reasoning_selection: Literal["none", "thinking", "low", "medium", "high", "xhigh", "max"] | None = None
+    project_id: str | None = Field(default=None, min_length=1, max_length=256)
+    reference_ids: list[InputReferenceId] = Field(default_factory=list, max_length=20)
+    target_work_id: Id | None = None
+    reply_to_entry_id: Id | None = None
+    expected_revision: int | None = None
+    intent: Literal["auto", "new", "follow", "lookup"] = "auto"
+    approval_mode: ApprovalMode = "manual"
+    full_access_confirmation: Literal["full-access-v1"] | None = None
+    execution_mode: Literal["local", "worktree"] = "local"
+    base_ref: str | None = Field(default=None, max_length=4096)
+    include_local_changes: bool = False
+    excerpt: str | None = Field(default=None, max_length=8000)
+    source_entry_id: Id | None = None
+
+    @model_validator(mode="after")
+    def check(self):
+        if not self.text.strip() and not self.reference_ids:
+            raise ValueError("消息不能为空")
+        if (self.approval_mode == "full_access") != bool(self.full_access_confirmation):
+            raise ValueError("完全访问需要明确确认")
+        if self.intent in {"follow", "lookup"} and not self.target_work_id:
+            raise ValueError("请指定工作")
+        if self.intent == "new" and self.target_work_id:
+            raise ValueError("新工作不能同时指定已有工作")
+        if bool(self.excerpt) != bool(self.source_entry_id):
+            raise ValueError("摘录需要明确来源")
+        if self.execution_mode == "worktree" and not self.project_id:
+            raise ValueError("工作树需要项目")
+        return self
+
+
+class PersonalRead(Model):
+    before: int | None = Field(default=None, gt=0)
+    limit: int = Field(default=40, ge=1, le=80)
+    work_id: Id | None = None
+    view: Literal["chat", "work"] = "chat"
+
+
+class PersonalResolve(Model):
+    operation_id: Id
+    message_id: Id
+    expected_revision: int
+    choice_id: Id
+    work_id: Id | None = None
+    project_id: str | None = Field(default=None, max_length=256)
+
+
+class PersonalCancel(Model):
+    operation_id: Id
+    message_id: Id
+    attempt_id: Id
+
+
+class PersonalSetCompleted(Model):
+    operation_id: Id
+    work_id: Id
+    expected_revision: int
+    completed: bool
+
+
+class PersonalReceipt(Model):
+    message_id: str
+    seq: int
+    received_at: int
+
+
+class PersonalChanged(Model):
+    id: Id
+
+
+class PersonalReplyDelta(Model):
+    message_id: Id
+    attempt_id: Id
+    offset: int = Field(ge=0)
+    text: str
+
+
+class PersonalChoice(Model):
+    id: str
+    label: str
+    work_id: str | None = None
+    run_id: str | None = None
+
+
+class PersonalFile(Model):
+    path: str
+    title: str | None = None
+    execution_root: str
+    version: str
+    size_bytes: int
+    item_id: str
+    run_id: str
+
+
+class PersonalWork(Model):
+    id: str
+    session_id: str
+    title: str
+    project_id: str | None = None
+    project: str | None = None
+    location: str
+    revision: int
+    status: str
+    run_id: str | None = None
+    updated_at: int
+    approval_mode: ApprovalMode
+    model_id: str | None = None
+    completed: bool
+    needs_check: bool
+    worktree: bool
+    files: list[PersonalFile]
+
+
+class PersonalEntry(Model):
+    seq: int
+    id: str
+    kind: Literal["user", "reply", "result"]
+    text: str
+    created_at: int
+    source_id: str | None = None
+    work_id: str | None = None
+    run_id: str | None = None
+    attempt_id: str | None = None
+    state: DispatchState | None = None
+    revision: int | None = None
+    prompt: str | None = None
+    choices: list[PersonalChoice] | None = None
+    delivery: str | None = None
+    excerpt: str | None = None
+    attachments: list[str] | None = None
+    files: list[PersonalFile] | None = None
+
+
+class PersonalSnapshot(Model):
+    entries: list[PersonalEntry]
+    works: list[PersonalWork]
+    before: int | None = None
+
+
+class RouteProposal(Model):
+    action: Literal["answer", "explain", "lookup", "new_work", "follow_up", "stop", "clarify"]
+    target: str | None = None
+    title: str | None = Field(default=None, max_length=80)
+    text: str | None = Field(default=None, max_length=1600)
+    needs_project: bool = False
+    # Optional exact source spans for a compound request. Never synthesized instructions.
+    parts: list[str] = Field(default_factory=list, max_length=5)

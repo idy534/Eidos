@@ -86,6 +86,7 @@ export interface ComposerProps {
   onBranchChange?: ((branch: string) => void) | undefined;
   branchChanging?: boolean;
   draftGit?: DraftGitView | undefined;
+  onNewPersonalWork?: (() => void) | undefined;
   onSelectProject?: (() => void) | undefined;
   onLeaveProject?: (() => void) | undefined;
   onExecutionModeChange?: ((mode: "local" | "worktree") => void) | undefined;
@@ -136,6 +137,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   onBranchChange,
   branchChanging = false,
   draftGit,
+  onNewPersonalWork,
   onSelectProject,
   onLeaveProject,
   onExecutionModeChange,
@@ -368,7 +370,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           ? "输入目标，Eidos 会持续推进直到完成"
           : workMode === "team"
           ? "描述任务，Eidos 会先提议团队成员与分工"
-          : "想做什么，从这里开始"
+          : onNewPersonalWork ? "有什么想让我帮你做的？" : "想做什么，从这里开始"
         : "请先在设置中添加模型";
 
   const statusLabel = modelLoading
@@ -643,7 +645,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       {picker && <InputPicker mode={picker.mode} query={picker.query} inline={picker.start !== undefined}
         anchor={composerRef}
         commandAvailability={{
-          team: teamAvailable,
+          plan: !onNewPersonalWork, goal: !onNewPersonalWork, team: teamAvailable,
           compact: Boolean(onCompactContext),
           fork: Boolean(onForkSession),
           review: Boolean(onOpenReview),
@@ -673,6 +675,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
             composerRef.current?.querySelector<HTMLButtonElement>(".model-selector > button")?.click();
           } else context?.settings(command);
         }}
+        onNewPersonalWork={onNewPersonalWork}
         onSelectPlanMode={() => onWorkModeChange?.("plan")}
         onSelectGoalMode={() => onWorkModeChange?.("goal")}
         {...(teamAvailable ? { onSelectTeamMode: () => onWorkModeChange?.("team") } : {})} />}

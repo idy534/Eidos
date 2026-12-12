@@ -104,7 +104,7 @@ def test_v59_upgrade_adds_background_tasks_and_failure_rolls_back(tmp_path):
     storage.initialize()
     try:
         assert storage.health_state == "ready"
-        assert storage.connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 60
+        assert storage.connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 61
         assert storage.connection.execute("SELECT COUNT(*) FROM background_tasks").fetchone()[0] == 0
         assert "waiting_for" in {row[1] for row in storage.connection.execute("PRAGMA table_info(runs)")}
     finally:

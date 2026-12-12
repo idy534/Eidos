@@ -29,6 +29,7 @@ import { isPlanningReadResponse, isUserInputRequest, isPlanResponse } from "../s
 import { isSidebarPinsResponse } from "../shared/sidebar.js";
 import { isAutomationResponse, isAutomationOrigin, type AutomationExecuteRequest, type AutomationHistoryRequest, type AutomationRunNowRequest, type AutomationResponse } from "../shared/automation.js";
 import { isGoalView, isGoalChangedNotice, isGoalRunOrigin, type GoalRequest, type GoalView } from "../shared/goals.js";
+import { isPersonalChanged, isPersonalRequest, isPersonalResponse, isPersonalReplyDelta, type PersonalMethods } from "../shared/personal.js";
 import { isTeamChangedNotice, isTeamRequest, isTeamResponse, isTeamRunOrigin, type TeamMethods } from "../shared/teams.js";
 import {
   isBackgroundTaskChangedNotice, isBackgroundTaskList, isBackgroundTaskPromoteResult, isBackgroundTaskSummary,
@@ -732,6 +733,10 @@ export class RuntimeClient {
     return this.validatedRequest(method, { ...request }, isGoalView);
   }
 
+  personal<K extends keyof PersonalMethods>(method: K, request: PersonalMethods[K]["request"]): Promise<PersonalMethods[K]["response"]> {
+    if (!isPersonalRequest(method, request)) throw new Error("个人助理请求无效。");
+    return this.validatedRequest(method, Object.fromEntries(Object.entries(request)), (value): value is PersonalMethods[K]["response"] => isPersonalResponse(method, value));
+  }
   team<K extends keyof TeamMethods>(method: K, request: TeamMethods[K]["request"]): Promise<TeamMethods[K]["response"]> {
     if (!isTeamRequest(method, request)) throw new Error("团队请求无效。");
     return this.validatedRequest(method, Object.fromEntries(Object.entries(request)), (value): value is TeamMethods[K]["response"] => isTeamResponse(method, value));
@@ -1879,6 +1884,8 @@ function isNotification(value: unknown): value is RuntimeNotification {
   }
   const params = value.params;
   if (value.method === "goal/updated") return isGoalChangedNotice(params);
+  if (value.method === "personal/changed") return isPersonalChanged(params);
+  if (value.method === "personal/replyDelta") return isPersonalReplyDelta(params);
   if (value.method === "team/updated") return isTeamChangedNotice(params);
   if (value.method === "backgroundTask/changed") return isBackgroundTaskChangedNotice(params);
   if (value.method === "memory/changed") {

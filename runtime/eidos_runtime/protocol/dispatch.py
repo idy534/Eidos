@@ -74,7 +74,7 @@ SESSION_READS = frozenset({
 })
 
 # Reads of the Session index (sidebar, search).
-INDEX_READS = frozenset({"search/sessions", "session/list", "sidebar/listPins"})
+INDEX_READS = frozenset({"personal/read", "search/sessions", "session/list", "sidebar/listPins"})
 
 # Reads of settings and catalogs; every exclusive write touches them.
 CONFIG_READS = frozenset({
@@ -156,6 +156,7 @@ EXCLUSIVE_WRITES = frozenset({
     "agent/definitionRemove",
     "agent/definitionSave",
     "channel/save",
+    "personal/send", "personal/resolve", "personal/cancel", "personal/setCompleted",
     "data/backup",
     "guardrails/save",
     "mcp/connection",

@@ -52,6 +52,7 @@ import {
 import { isBuiltinPluginRequest, isMcpConnectionRequest } from "../shared/mcp-connections.js";
 import { isAutomationRequest, isAutomationHistoryRequest, isAutomationRunNowRequest } from "../shared/automation.js";
 import { isGoalRequest } from "../shared/goals.js";
+import { isPersonalMethod, isPersonalRequest } from "../shared/personal.js";
 import { isTeamMethod, isTeamRequest } from "../shared/teams.js";
 import { resolveRuntimePaths } from "./runtime-paths.js";
 import "./response-runtime-client.js";
@@ -362,6 +363,31 @@ function publishStatus(status: RuntimeStatus): void {
   }
 }
 
+// Personal work has one inbox. A burst of results should raise a single OS notice.
+let personalSessions = new Set<string>();
+const personalResults = new Map<string, string>();
+let personalNotice: ReturnType<typeof setTimeout> | undefined;
+
+function notifyPersonalResult(run: { id: string; status: string }): void {
+  if (!buildRunCompletedNotification(run.status)) return;
+  personalResults.set(run.id, run.status);
+  if (personalNotice) return;
+  personalNotice = setTimeout(() => {
+    personalNotice = undefined;
+    const statuses = [...personalResults.values()];
+    personalResults.clear();
+    if (quitFlowController.getState().quitCommitted || !isMainWindowUnfocused()) return;
+    const payload = statuses.length === 1
+      ? buildRunCompletedNotification(statuses[0]!)
+      : { title: "Eidos 个人助理", body: "有 " + statuses.length + " 项工作返回了结果。" };
+    if (!payload) return;
+    const notice = new Notification(payload);
+    notice.on("click", showMainWindow);
+    notice.show();
+  }, 1000);
+  personalNotice.unref();
+}
+
 function publishNotification(notification: RuntimeNotification): void {
   updateActiveRunProjection(activeRunProjectionMap, notification);
   keepAwake.refresh();
@@ -381,7 +407,9 @@ function publishNotification(notification: RuntimeNotification): void {
       }
     }
     if (!quitFlowController.getState().quitCommitted && isMainWindowUnfocused() && Notification.isSupported()) {
-      const payload = buildRunCompletedNotification(notification.params.run.status);
+      const inPersonal = personalSessions.has(notification.params.sessionId);
+      if (inPersonal) notifyPersonalResult(notification.params.run);
+      const payload = inPersonal ? null : buildRunCompletedNotification(notification.params.run.status);
       if (payload) {
         const nativeNotice = new Notification(payload);
         nativeNotice.on("click", showMainWindow);
@@ -1203,6 +1231,16 @@ handleIpc(IPC.CHANNEL_SAVE, (_event, request: unknown) => {
 handleIpc(IPC.GOAL_EXECUTE, (_event, request: unknown) => {
   if (!isGoalRequest(request)) throw new Error("目标参数无效。");
   return clientOrThrow().goal(request);
+});
+handleIpc(IPC.PERSONAL_REQUEST, (event, method: unknown, request: unknown) => {
+  inputOwner(event);
+  if (!isPersonalMethod(method) || !isPersonalRequest(method, request)) throw new Error("个人助理请求无效。");
+  return clientOrThrow().personal(method, request).then(result => {
+    if ("works" in result && !("workId" in request && request.workId)) {
+      personalSessions = new Set(result.works.map(work => work.sessionId));
+    }
+    return result;
+  });
 });
 handleIpc(IPC.TEAM_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);

@@ -82,12 +82,13 @@ function measurePickerLayout(surface: HTMLElement, boundary: HTMLElement | null)
   return { top: placement === "above" ? aboveBottom - height : belowTop, left, width, height, placement };
 }
 
-export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, onCommand, commandAvailability, onListId, onSelectPlanMode, onSelectGoalMode, onSelectTeamMode, onCreateAgent, anchor }: {
+export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, onCommand, commandAvailability, onListId, onNewPersonalWork, onSelectPlanMode, onSelectGoalMode, onSelectTeamMode, onCreateAgent, anchor }: {
   mode: InputPickerMode; query: string; inline: boolean;
   onQuery(value: string): void; onChoose(request: InputPrepareRequest): void; onClose(): void;
   onCommand(command: string): void;
   commandAvailability?: Partial<Record<SlashCommandId, boolean>> | undefined;
   onListId?(id: string, active: string | undefined): void;
+  onNewPersonalWork?: (() => void) | undefined;
   onSelectPlanMode?(): void;
   onSelectGoalMode?(): void;
   onSelectTeamMode?(): void;
@@ -420,6 +421,10 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
 
             <span className="input-picker__actions-divider" aria-hidden="true" />
 
+            {onNewPersonalWork ? (
+              <button type="button" className="input-picker__action-btn"
+                onClick={() => { onNewPersonalWork(); onClose(); }}>新工作</button>
+            ) : <>
             <Tooltip content="开始 Plan 模式">
               <button
                 type="button"
@@ -448,6 +453,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                 <span>目标</span>
               </button>
             </Tooltip>
+            </>}
             {onSelectTeamMode && <Tooltip content="组建 Agent 团队">
               <button
                 type="button"

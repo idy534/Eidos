@@ -92,6 +92,9 @@ interface Props {
   onCreateInProjectById?: ((projectId: string) => void) | undefined;
   onShowInFinder?: (project: Project) => void;
   onOpenSettings: () => void;
+  onOpenPersonal?: () => void;
+  personalSelected?: boolean;
+  personalAttention?: number;
   onOpenAutomations?: () => void;
   onOpenAutomation?: (id: string) => void;
   canReferenceSession?: boolean;
@@ -125,7 +128,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   runtimePresentation, isSelectingSessionId, gitStatusBySessionId = new Map(), onEnsureSessionGitStatus,
   onCreate, onCreateInProject, onSelect, onRename, onDelete, onDeleteProject, onEditProject, onCreateInProjectById, onShowInFinder, onOpenSettings,
   canReferenceSession = false, onReferenceSession,
-  navigationSlot, footerAccessory, onOpenAutomations, onOpenAutomation, onSearch,
+  navigationSlot, footerAccessory, onOpenPersonal, personalSelected, personalAttention, onOpenAutomations, onOpenAutomation, onSearch,
 }: Props) {
   const visibleSessions = useMemo(
     () => sessions.filter(
@@ -764,6 +767,16 @@ export const SessionSidebar = memo(function SessionSidebar({
         aria-label="项目与最近"
         onScroll={handleNavScroll}
       >
+        {onOpenPersonal && (
+          <div className="sidebar-automation-section">
+            <button type="button" className="sidebar-automation-entry personal-nav" disabled={disabled}
+              aria-current={personalSelected ? "page" : undefined} onClick={onOpenPersonal}>
+              <EidosMark variant="glyph" className="sidebar-automation-icon" />
+              <span className="sidebar-automation-label">个人助理</span>
+              {Boolean(personalAttention) && <span className="personal-count">{personalAttention}</span>}
+            </button>
+          </div>
+        )}
         {onOpenAutomations && (
           <div className="sidebar-automation-section">
             <button

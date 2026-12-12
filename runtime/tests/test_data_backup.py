@@ -12,7 +12,7 @@ from uuid import uuid4
 import pytest
 
 from eidos_runtime.db.backup import FORMAT, backup, restore
-from eidos_runtime.db.schema import SCHEMA_VERSION, V57_SCHEMA_VERSION, V58_SCHEMA_VERSION, V59_SCHEMA_VERSION
+from eidos_runtime.db.schema import SCHEMA_VERSION, V57_SCHEMA_VERSION, V58_SCHEMA_VERSION, V59_SCHEMA_VERSION, V60_SCHEMA_VERSION
 from eidos_runtime.db.storage import SessionStore
 from eidos_runtime.application.projects import ProjectApplication
 from eidos_runtime.application.sessions import SessionApplication
@@ -169,7 +169,7 @@ def test_v46_backup_restore_pins_existing_worktree_gitdir_identity(tmp_path):
 @pytest.mark.parametrize(
     "schema_version",
     [40, 41, 42, 43, 44, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56,
-     V57_SCHEMA_VERSION, V58_SCHEMA_VERSION, V59_SCHEMA_VERSION, SCHEMA_VERSION],
+     V57_SCHEMA_VERSION, V58_SCHEMA_VERSION, V59_SCHEMA_VERSION, V60_SCHEMA_VERSION, SCHEMA_VERSION],
 )
 def test_data_backup_round_trip_preserves_chat_notes_and_reads_by_default(
     tmp_path, schema_version, downgrade_project_workspaces_schema
@@ -209,7 +209,11 @@ def test_data_backup_round_trip_preserves_chat_notes_and_reads_by_default(
                 remove_shell_display_schema,
                 remove_team_schema,
             )
-            remove_background_tasks_schema(connection)
+            connection.execute("DROP TABLE personal_dispatches")
+            connection.execute("DROP TABLE personal_entries")
+            connection.execute("DROP TABLE personal_work")
+            if schema_version < V60_SCHEMA_VERSION:
+                remove_background_tasks_schema(connection)
             if schema_version < V59_SCHEMA_VERSION:
                 remove_remote_connections_schema(connection)
             if schema_version == 56:

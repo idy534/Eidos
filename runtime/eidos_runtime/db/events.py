@@ -50,6 +50,10 @@ class McpConnectionChangedPayload(ClosedModel):
     updated_at: int = Field(alias="updatedAt")
 
 
+class PersonalChangedPayload(ClosedModel):
+    id: str
+
+
 class AutomationChangedPayload(ClosedModel):
     id: str
 
@@ -226,6 +230,7 @@ EVENT_PAYLOADS: dict[EventType, type[ClosedModel]] = {
     EventType.PERSONALIZATION_CHANGED: AutomationChangedPayload,
     EventType.WEB_SEARCH_CHANGED: AutomationChangedPayload,
     EventType.CHANNEL_CHANGED: AutomationChangedPayload,
+    EventType.PERSONAL_CHANGED: PersonalChangedPayload,
     EventType.AUTOMATION_CHANGED: AutomationChangedPayload,
     EventType.PROJECT_UPDATED: AutomationChangedPayload,
     EventType.SESSION_CREATED: SessionCreatedPayload,

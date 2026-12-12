@@ -145,6 +145,7 @@ EXPECTED_TABLES = {
     "projectless_workspace_creations",
     "remote_connections",
     "background_tasks",
+    "personal_entries", "personal_work", "personal_dispatches",
     "memory_scopes", "memory_sources", "memory_source_items", "memory_documents",
     "memory_revisions", "memory_evidence", "memory_actions", "memory_suppressions",
     "memory_indexes", "memory_snapshot_refs", "memory_tool_reads", "memory_metadata",
@@ -506,7 +507,7 @@ class StorageSchemaTests(unittest.TestCase):
             indexes - {"memory_source_items_session", "memory_document_path", "memory_evidence_source"},
             {
                 "hook_invocations_plugin", "hook_invocations_run",
-                "background_tasks_session", "background_tasks_unobserved",
+                "personal_pending", "personal_runs", "background_tasks_session", "background_tasks_unobserved",
                 "channel_inbound_status", "channel_deliveries_pending",
                 "one_active_run_per_session",
                 "one_open_goal_per_session", "one_pending_goal_continuation", "goal_runs_by_goal",
@@ -624,10 +625,10 @@ class StorageSchemaTests(unittest.TestCase):
             connection.execute("PRAGMA user_version").fetchone()[0],
             SCHEMA_VERSION,
         )
-        self.assertEqual(SCHEMA_VERSION, 60)
+        self.assertEqual(SCHEMA_VERSION, 61)
         self.assertEqual(V47_SCHEMA_VERSION, 47)
         self.assertEqual(V46_SCHEMA_VERSION, 46)
-        self.assertEqual(PREVIOUS_SCHEMA_VERSION, 59)
+        self.assertEqual(PREVIOUS_SCHEMA_VERSION, 60)
         self.assertEqual(connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
         self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
         self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
