@@ -19,6 +19,7 @@ export interface ModelSelectorProps {
   selectedModelId: ModelId | undefined;
   selection: ModelReasoningSelection | undefined;
   disabled: boolean;
+  showChevron?: boolean;
   onModelChange: (id: ModelId) => void;
   onChange: (selection: ModelReasoningSelection | undefined) => void;
 }
@@ -62,6 +63,7 @@ export function ModelSelector({
   selectedModelId,
   selection,
   disabled,
+  showChevron = true,
   onModelChange,
   onChange,
 }: ModelSelectorProps) {
@@ -242,7 +244,7 @@ export function ModelSelector({
             {currentLabel}
           </span>
         )}
-        <ChevronIcon />
+        {showChevron && <ChevronIcon />}
       </button>
 
       {open && createPortal(
@@ -347,7 +349,7 @@ function getSelections(reasoning: ModelOption["reasoning"]): ModelReasoningSelec
 
 function ChevronIcon() {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+    <svg className="model-selector__trigger-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
       <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

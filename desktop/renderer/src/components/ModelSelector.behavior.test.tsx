@@ -352,4 +352,21 @@ describe("ModelSelector", () => {
     expect(container.querySelector(".model-selector__model-logo")).toBeInTheDocument();
   });
 
+  it("shows the trigger chevron by default and hides it when showChevron is false", () => {
+    const props = {
+      models,
+      selectedModelId: "deepseek-flash",
+      selection: "high" as const,
+      disabled: false,
+      onModelChange: vi.fn(),
+      onChange: vi.fn(),
+    };
+    const { rerender } = render(<ModelSelector {...props} />);
+    const trigger = screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ });
+    expect(trigger.querySelector(".model-selector__trigger-chevron")).toBeInTheDocument();
+
+    rerender(<ModelSelector {...props} showChevron={false} />);
+    expect(trigger.querySelector(".model-selector__trigger-chevron")).toBeNull();
+  });
+
 });

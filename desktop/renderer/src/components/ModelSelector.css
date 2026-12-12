@@ -26,9 +26,9 @@
 
 .model-selector__trigger-selection { flex: none; color: var(--text-tertiary); font-size: var(--font-size-caption); font-weight: 600; }
 
-.model-selector__trigger svg{ flex: none; color: var(--muted); transition: transform 120ms ease; }
+.model-selector__trigger-chevron{ flex: none; color: var(--muted); transition: transform 120ms ease; }
 
-.model-selector__trigger[aria-expanded="true"] svg{ transform: rotate(180deg); }
+.model-selector__trigger[aria-expanded="true"] .model-selector__trigger-chevron{ transform: rotate(180deg); }
 
 .model-selector__trigger:focus-visible{ outline: var(--focus-ring); outline-offset: 2px; }
 

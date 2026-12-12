@@ -3,12 +3,13 @@ import { describe, expect, it, vi } from "vitest";
 import { ApprovalModeSelector } from "./ApprovalModeSelector.js";
 
 describe("ApprovalModeSelector", () => {
-  it("renders the trigger button with the current mode label", () => {
+  it("renders the trigger button with the current mode label and no chevron", () => {
     render(<ApprovalModeSelector mode="manual" onChange={vi.fn()} />);
 
     const trigger = screen.getByRole("button", { name: "审批模式：请求审批" });
     expect(trigger).toHaveTextContent("请求审批");
     expect(trigger).not.toHaveClass("approval-mode-selector__trigger--danger");
+    expect(trigger.querySelector("svg")).toBeNull();
   });
 
   it("applies danger styling when mode is full_access", () => {

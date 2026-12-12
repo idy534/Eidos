@@ -325,8 +325,6 @@ button.composer-context-project--empty:hover:not(:disabled) {
   line-height: 1.4;
   cursor: pointer;
 }
-.approval-mode-selector__trigger svg { flex: none; color: var(--muted); transition: transform 120ms ease; }
-.approval-mode-selector__trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
 .approval-mode-selector__trigger:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .approval-mode-selector__trigger:disabled { cursor: default; opacity: var(--control-disabled-opacity); }
 .approval-mode-selector__remote-target { overflow-wrap: anywhere; }
@@ -807,10 +805,6 @@ button.composer-context-project--empty:hover:not(:disabled) {
 .approval-mode-selector__trigger--danger .approval-mode-selector__trigger-text {
   color: var(--danger);
   font-weight: 500;
-}
-
-.approval-mode-selector__trigger--danger svg {
-  color: var(--danger);
 }
 
 .approval-mode-selector__choice--full-access.is-selected .approval-mode-selector__check {

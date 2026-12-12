@@ -884,6 +884,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
               selectedModelId={selectedModelId}
               selection={selectedReasoning}
               disabled={modelLoading || isSubmitting}
+              showChevron={false}
               onModelChange={onModelChange}
               onChange={(selection) => onReasoningSelectionChange?.(selection)}
             />

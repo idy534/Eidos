@@ -129,7 +129,6 @@ export function ApprovalModeSelector({
         onClick={() => setOpen((prev) => !prev)}
       >
         <span className="approval-mode-selector__trigger-text">{currentOption.name}</span>
-        <ChevronIcon />
       </button>
 
       {open && (
@@ -217,13 +216,5 @@ export function ApprovalModeSelector({
         }}
       />, document.body)}
     </div>
-  );
-}
-
-function ChevronIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-      <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
