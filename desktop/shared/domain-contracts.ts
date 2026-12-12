@@ -848,6 +848,8 @@ export type RuntimeNotification =
   | { method: "team/updated"; params: import("./teams.generated.js").TeamChangedNotice }
   | { method: "backgroundTask/changed"; params: import("./background-tasks.generated.js").BackgroundTaskChangedNotice }
   | { method: "memory/changed"; params: import("./memory.generated.js").MemoryChangedNotice }
+  | { method: "personal/changed"; params: import("./personal.generated.js").PersonalChanged }
+  | { method: "personal/replyDelta"; params: import("./personal.generated.js").PersonalReplyDelta }
   | { method: "channel/updated"; params: { channel: "dingtalk" | "feishu" | "wecom" } }
   | { method: "context/compactionUpdated"; params: { sessionId: string; activity: ContextCompactionActivity } }
   | { method: "model/retryUpdated"; params: { sessionId: string; activity: ModelRetryActivity } }

@@ -1,0 +1,546 @@
+"""Transactional receipts for Personal. Execution state stays in runs and input_mailbox."""
+
+from __future__ import annotations
+
+import json
+from uuid import uuid4
+
+from eidos_runtime.db.database import Repository, now_ms
+from eidos_runtime.db.events import append_event
+from eidos_runtime.db.repositories.sessions import _collect_declared_batch, _read_declared_outputs
+from eidos_runtime.domain.personal import (
+    PersonalCancel,
+    PersonalChoice,
+    PersonalEntry,
+    PersonalFile,
+    PersonalRead,
+    PersonalResolve,
+    PersonalSend,
+    PersonalSetCompleted,
+    PersonalSnapshot,
+    PersonalWork,
+)
+from eidos_runtime.persistence.queued_runs import insert_steering_input
+from eidos_runtime.runtime.state_machine import EventType
+
+ACTIVE = {"running", "queued", "waiting_approval", "waiting_input", "waiting_agents", "finalizing"}
+WAITING = {"waiting_approval", "waiting_input"}
+FINISHED = {"succeeded", "failed", "canceled", "stopped", "interrupted"}
+_BUSY = ("pending", "preparing", "replying")
+
+
+def changed(db, key):
+    append_event(db, EventType.PERSONAL_CHANGED, now_ms(), {"id": key})
+
+
+def _result(db, run_id):
+    row = db.execute(
+        "SELECT substr(content,1,16000) FROM items WHERE run_id=? AND kind='assistant_message' "
+        "AND status='completed' AND content<>'' ORDER BY creation_seq DESC LIMIT 1",
+        (run_id,),
+    ).fetchone()
+    return row[0] if row else ""
+
+
+def _files(db, run_id):
+    batch = {}
+    for row in db.execute(
+        "SELECT i.id,tc.provenance_json,COALESCE(tc.ui_result_json,tc.result_json) AS result "
+        "FROM items i JOIN tool_calls tc ON tc.item_id=i.id WHERE i.run_id=? AND i.status='completed' "
+        "AND tc.tool_name='declare_outputs' AND tc.status='completed' ORDER BY i.creation_seq",
+        (run_id,),
+    ):
+        _collect_declared_batch(
+            batch, item_id=row["id"], run_id=run_id, provenance_raw=row["provenance_json"], result_raw=row["result"]
+        )
+    return [PersonalFile.model_validate(v) for v in list(batch.values())[-20:]]
+
+
+def _works(db, work_id=None, *, files=True):
+    rows = db.execute(
+        """SELECT w.*,COALESCE(t.worktree_root,s.workspace_root) AS workspace_root,s.worktree_id,COALESCE(s.project_id,t.project_id) project_id,
+                  p.name AS project,s.updated_at,r.id run_id,r.status,r.approval_mode,r.model_id,
+                  EXISTS(SELECT 1 FROM runs x WHERE x.session_id=s.id AND x.reconciliation_required=1) needs_check
+           FROM personal_work w JOIN sessions s ON w.session_id=s.id
+           LEFT JOIN worktrees t ON t.id=s.worktree_id
+           LEFT JOIN projects p ON p.id=COALESCE(s.project_id,t.project_id)
+           LEFT JOIN runs r ON r.id=(SELECT id FROM runs WHERE session_id=s.id ORDER BY
+             CASE WHEN status IN ('running','waiting_approval','waiting_input','waiting_agents','finalizing') THEN 0
+                  WHEN status='queued' THEN 1 ELSE 2 END,creation_seq DESC LIMIT 1)
+           WHERE (? IS NULL OR w.id=?) ORDER BY w.completed_at IS NOT NULL,s.updated_at DESC,w.rowid DESC""",
+        (work_id, work_id),
+    )
+    return [
+        PersonalWork(
+            id=r["id"],
+            session_id=r["session_id"],
+            title=r["title"],
+            project_id=r["project_id"],
+            project=r["project"],
+            location=r["workspace_root"],
+            revision=r["revision"],
+            status=r["status"] or "new",
+            run_id=r["run_id"],
+            updated_at=r["updated_at"],
+            approval_mode=r["approval_mode"] or "manual",
+            model_id=r["model_id"],
+            completed=r["completed_at"] is not None,
+            needs_check=bool(r["needs_check"]),
+            worktree=bool(r["worktree_id"]),
+            files=[PersonalFile.model_validate(f) for f in _read_declared_outputs(db, r["session_id"])]
+            if files
+            else [],
+        )
+        for r in rows
+    ]
+
+
+def _guard(db, message_id, attempt):
+    row = db.execute("SELECT * FROM personal_dispatches WHERE id=? AND attempt=?", (message_id, attempt)).fetchone()
+    if not row or row["state"] not in _BUSY:
+        raise ValueError("这条消息已经处理或取消")
+    return row
+
+
+def _move(db, mid, state, prompt="", options=(), **fields):
+    assignments = "".join(f",{key}=?" for key in fields)
+    db.execute(
+        "UPDATE personal_dispatches SET state=?,revision=revision+1,prompt=?,options_json=?"
+        + assignments
+        + " WHERE id=?",
+        (state, prompt, json.dumps(options, ensure_ascii=False), *fields.values(), mid),
+    )
+    changed(db, mid)
+
+
+def _record_result(db, run_id, stamp):
+    db.execute(
+        "INSERT OR IGNORE INTO personal_entries(id,kind,result_run_id,created_at) VALUES(?,'result',?,?)",
+        (str(uuid4()), run_id, stamp),
+    )
+
+
+def work_transition(db, session_id, run_id, status, stamp):
+    row = db.execute("SELECT id FROM personal_work WHERE session_id=?", (session_id,)).fetchone()
+    if row is None:
+        return
+    work_id = row["id"]
+    if status in FINISHED:
+        _record_result(db, run_id, stamp)
+    if status == "created":
+        db.execute("UPDATE personal_work SET completed_at=NULL,revision=revision+1 WHERE id=?", (work_id,))
+    if status in FINISHED or status == "running":
+        for held in db.execute(
+            "SELECT d.* FROM personal_dispatches d JOIN personal_entries e ON d.id=e.id "
+            "WHERE d.run_id=? AND d.state='held' ORDER BY e.seq",
+            (run_id,),
+        ).fetchall():
+            if status in FINISHED:
+                _move(
+                    db,
+                    held["id"],
+                    "choice",
+                    "本轮已结束，补充未生效。",
+                    [
+                        {"id": "continue", "label": "继续一轮", "workId": work_id, "runId": run_id},
+                    ],
+                )
+                continue
+            # Never reopen a decision already made by the user. A waiting supplement
+            # carries no permission until the original question has been resolved.
+            details = json.loads(held["options_json"])[0]
+            active = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+            request = PersonalSend.model_validate_json(held["request_json"])
+            if (
+                active["cancel_requested_at"] is not None
+                or details["revision"] != _works(db, work_id, files=False)[0].revision
+                or request.reference_ids
+                or request.excerpt
+                or not details["independent"]
+            ):
+                _move(
+                    db,
+                    held["id"],
+                    "choice",
+                    "原请求已处理。现在发送补充吗？",
+                    [
+                        {"id": "continue", "label": "发送补充", "workId": work_id, "runId": run_id},
+                    ],
+                )
+                continue
+            input_id, _ = insert_steering_input(db, session_id, run_id, request.text, "[]", stamp)
+            _move(db, held["id"], "sent", input_id=input_id)
+    changed(db, work_id)
+
+
+def change_queued(db, run_id, text, target, input_id):
+    row = db.execute("SELECT id FROM personal_dispatches WHERE run_id=? AND input_id IS NULL", (run_id,)).fetchone()
+    if row:
+        if target:
+            _move(db, row[0], "sent", run_id=target, input_id=input_id)
+        elif text is None:
+            _move(db, row[0], "canceled", "排队消息已删除")
+        else:
+            db.execute("UPDATE personal_entries SET text=? WHERE id=?", (text, row[0]))
+            changed(db, row[0])
+
+
+def remove_personal_session(db, session_id):
+    row = db.execute("SELECT id FROM personal_work WHERE session_id=?", (session_id,)).fetchone()
+    if row:
+        for item in db.execute("SELECT id FROM personal_dispatches WHERE work_id=?", (row[0],)).fetchall():
+            _move(db, item[0], "canceled", "工作已删除", request_json="{}")
+        changed(db, row[0])
+
+
+def _save_reply(db, mid, text):
+    db.execute(
+        "INSERT INTO personal_entries(id,kind,text,created_at,source_id) VALUES(?,'reply',?,?,?)",
+        (str(uuid4()), text, now_ms(), mid),
+    )
+
+
+class PersonalRepository(Repository):
+    def receive(self, request: PersonalSend):
+        def write(db):
+            mid, stamp = str(uuid4()), now_ms()
+            cursor = db.execute(
+                "INSERT INTO personal_entries(id,kind,text,created_at,source_id) VALUES(?,'user',?,?,?)",
+                (mid, request.text, stamp, request.reply_to_entry_id),
+            )
+            db.execute(
+                "INSERT INTO personal_dispatches(id,attempt,request_json,state) VALUES(?,?,?,'pending')",
+                (mid, str(uuid4()), request.model_dump_json(by_alias=True)),
+            )
+            changed(db, mid)
+            return {"messageId": mid, "seq": cursor.lastrowid, "receivedAt": stamp}
+
+        return self._write(
+            write,
+            operation_id=request.operation_id,
+            operation_scope="personal/send",
+            operation_request=request.to_wire_dict(),
+        )
+
+    def next(self):
+        with self.database.read_transaction() as db:
+            row = db.execute(
+                "SELECT d.* FROM personal_dispatches d JOIN personal_entries e ON d.id=e.id "
+                "WHERE d.state='pending' ORDER BY e.seq LIMIT 1"
+            ).fetchone()
+            return dict(row) if row else None
+
+    def works(self):
+        with self.database.read_transaction() as db:
+            return _works(db, files=False)
+
+    def files(self, work):
+        with self.database.read_transaction() as db:
+            return [PersonalFile.model_validate(f) for f in _read_declared_outputs(db, work.session_id)]
+
+    def focus(self, mid):
+        with self.database.read_transaction() as db:
+            row = db.execute(
+                "SELECT d.work_id FROM personal_dispatches d JOIN personal_entries e ON e.id=d.id "
+                "WHERE e.seq<(SELECT seq FROM personal_entries WHERE id=?) AND d.state='sent' "
+                "AND d.work_id IS NOT NULL ORDER BY e.seq DESC LIMIT 1",
+                (mid,),
+            ).fetchone()
+            return row[0] if row else None
+
+    def source(self, entry_id):
+        with self.database.read_transaction() as db:
+            row = db.execute(
+                "SELECT e.*,COALESCE(d.work_id,w.id) work_id FROM personal_entries e "
+                "LEFT JOIN personal_dispatches d ON d.id=CASE WHEN e.kind='reply' THEN e.source_id ELSE e.id END "
+                "LEFT JOIN runs r ON r.id=e.result_run_id LEFT JOIN personal_work w ON w.session_id=r.session_id "
+                "WHERE e.id=?",
+                (entry_id,),
+            ).fetchone()
+            if not row:
+                raise ValueError("引用已失效")
+            return (
+                row["work_id"],
+                _result(db, row["result_run_id"]) if row["result_run_id"] else row["text"],
+                _files(db, row["result_run_id"]) if row["result_run_id"] else [],
+            )
+
+    def read(self, request: PersonalRead) -> PersonalSnapshot:
+        with self.database.read_transaction() as db:
+            works = _works(db, request.work_id, files=False)
+            entries = []
+            before = None
+            size = 0
+            if request.view == "chat":
+                rows = db.execute(
+                    """SELECT e.*,d.state,d.attempt,d.revision,d.request_json,d.prompt,d.options_json,
+                        COALESCE(d.work_id,w.id,source.work_id) work_id,COALESCE(d.run_id,e.result_run_id,source.run_id) run_id,
+                        m.status delivery,r.status AS result_status
+                        FROM personal_entries e LEFT JOIN personal_dispatches d ON d.id=e.id
+                        LEFT JOIN personal_dispatches source ON e.kind='reply' AND source.id=e.source_id
+                        LEFT JOIN input_mailbox m ON m.id=d.input_id
+                        LEFT JOIN runs r ON r.id=e.result_run_id LEFT JOIN personal_work w ON w.session_id=r.session_id
+                        WHERE e.seq<? ORDER BY e.seq DESC LIMIT ?""",
+                    (request.before or 2**63 - 1, request.limit + 1),
+                )
+                for r in rows:
+                    if len(entries) == request.limit:
+                        before = entries[-1].seq
+                        break
+                    result = r["result_run_id"]
+                    original = json.loads(r["request_json"] or "{}")
+                    options = json.loads(r["options_json"] or "[]") if r["state"] == "choice" else []
+                    text = r["text"]
+                    if result:
+                        text = _result(db, result)
+                        if r["result_status"] != "succeeded":
+                            text = {"canceled": "本轮已停止", "interrupted": "执行已中断"}.get(
+                                r["result_status"], "本轮未完成，请查看过程。"
+                            )
+                    entry = PersonalEntry(
+                        seq=r["seq"],
+                        id=r["id"],
+                        kind=r["kind"],
+                        created_at=r["created_at"],
+                        text=text,
+                        source_id=r["source_id"],
+                        work_id=r["work_id"],
+                        run_id=r["run_id"],
+                        state=r["state"],
+                        delivery=r["delivery"],
+                        revision=r["revision"],
+                        attempt_id=r["attempt"],
+                        prompt=r["prompt"] or None,
+                        choices=[
+                            PersonalChoice.model_validate(
+                                {k: opt[k] for k in ("id", "label", "workId", "runId") if k in opt}
+                            )
+                            for opt in options
+                        ]
+                        or None,
+                        excerpt=original.get("excerpt"),
+                        files=_files(db, r["run_id"]) if r["run_id"] and r["kind"] != "user" else None,
+                        attachments=[
+                            item[0]
+                            for ref in original.get("referenceIds", [])
+                            for item in db.execute(
+                                "SELECT json_extract(reference_json,'$.label') FROM input_references WHERE id=?", (ref,)
+                            )
+                        ]
+                        or None,
+                    )
+                    size += len(entry.model_dump_json().encode())
+                    if size > 440_000 and entries:
+                        before = entries[-1].seq
+                        break
+                    entries.append(entry)
+            return PersonalSnapshot(entries=entries[::-1], works=works, before=before)
+
+    def save_usage(self, mid, attempt, data):
+        with self.database.transaction() as db:
+            db.execute(
+                "UPDATE personal_dispatches SET usage_json=json_insert(usage_json,'$[#]',json(?)) "
+                "WHERE id=? AND attempt=?",
+                (json.dumps(data), mid, attempt),
+            )
+
+    def update(self, mid, attempt, state, prompt="", options=(), *, partial=None, **fields):
+        with self.database.transaction() as db:
+            _guard(db, mid, attempt)
+            if partial:
+                _save_reply(db, mid, partial + "\n\n（回复中断）")
+            _move(db, mid, state, prompt, options, **fields)
+
+    def answer(self, mid, attempt, text, work_id=None, run_id=None):
+        with self.database.transaction() as db:
+            _guard(db, mid, attempt)
+            _save_reply(db, mid, text)
+            if work_id and not db.execute("SELECT 1 FROM personal_work WHERE id=?", (work_id,)).fetchone():
+                raise ValueError("工作已被删除")
+            _move(db, mid, "answered", work_id=work_id, run_id=run_id)
+
+    def bind(self, mid, attempt, session_id, title):
+        with self.database.transaction() as db:
+            _guard(db, mid, attempt)
+            db.execute("INSERT INTO personal_work(id,session_id,title) VALUES(?,?,?)", (mid, session_id, title))
+            _move(db, mid, "preparing", work_id=mid)
+            return _works(db, mid, files=False)[0]
+
+    def _check(self, db, mid, attempt, work):
+        _guard(db, mid, attempt)
+        current = _works(db, work.id, files=False)
+        if not current or current[0] != work.model_copy(update={"files": [], "updated_at": current[0].updated_at}):
+            raise ValueError("工作状态已变化，请重新选择")
+        if work.needs_check:
+            raise ValueError("请先核对上次操作的结果")
+
+    def accept(self, mid, attempt, work, create):
+        with self.database.transaction() as db:
+            self._check(db, mid, attempt, work)
+            created, item = create(db)
+            _move(db, mid, "sent", work_id=work.id, run_id=created["id"])
+            return created, item
+
+    def supplement(self, mid, attempt, work, text, references, independent):
+        with self.database.transaction() as db:
+            self._check(db, mid, attempt, work)
+            if work.status in WAITING:
+                _move(
+                    db,
+                    mid,
+                    "held",
+                    "待投递。若要阻止原操作，请先在原审批中拒绝。"
+                    if work.status == "waiting_approval"
+                    else "待投递。请先回答工作中的问题。",
+                    [{"revision": work.revision, "independent": independent}],
+                    work_id=work.id,
+                    run_id=work.run_id,
+                )
+                return
+            if work.status not in {"running", "waiting_agents"}:
+                raise ValueError("当前工作无法接收补充")
+            input_id, _ = insert_steering_input(
+                db, work.session_id, work.run_id, text, json.dumps([r.to_wire_dict() for r in references]), now_ms()
+            )
+            _move(db, mid, "sent", work_id=work.id, run_id=work.run_id, input_id=input_id)
+
+    def resolve(self, request: PersonalResolve | PersonalCancel | PersonalSetCompleted, partial=None):
+        def write(db):
+            if isinstance(request, PersonalSetCompleted):
+                works = _works(db, request.work_id, files=False)
+                if not works or works[0].revision != request.expected_revision:
+                    raise ValueError("工作已经变化")
+                work = works[0]
+                if request.completed and (
+                    work.status in ACTIVE
+                    or work.needs_check
+                    or db.execute(
+                        "SELECT 1 FROM personal_dispatches WHERE work_id=? AND state IN ('choice','held','preparing','pending')",
+                        (work.id,),
+                    ).fetchone()
+                ):
+                    raise ValueError("请先处理未完成的操作")
+                db.execute(
+                    "UPDATE personal_work SET revision=revision+1,completed_at=? WHERE id=?",
+                    (now_ms() if request.completed else None, work.id),
+                )
+                changed(db, work.id)
+                return {"id": work.id}
+            mid = request.message_id
+            row = db.execute("SELECT * FROM personal_dispatches WHERE id=?", (mid,)).fetchone()
+            if not row or row["state"] in {"sent", "answered", "canceled"}:
+                raise ValueError("这条消息已处理")
+            if isinstance(request, PersonalCancel):
+                if row["attempt"] != request.attempt_id:
+                    raise ValueError("这条消息已经变化")
+                if partial and row["state"] == "replying":
+                    _save_reply(db, mid, partial + "\n\n（已停止）")
+                _move(db, mid, "canceled", "已停止")
+                return {"id": mid}
+            if row["revision"] != request.expected_revision or row["state"] not in {
+                "failed",
+                "choice",
+                "held",
+                "pending",
+            }:
+                raise ValueError("选择已过期")
+            decision = next(
+                (item for item in json.loads(row["options_json"]) if item.get("id") == request.choice_id), None
+            )
+            if request.choice_id == "retry" and row["state"] == "failed":
+                decision = {}
+            elif request.choice_id == "redirect" and request.work_id:
+                work = _works(db, request.work_id, files=False)
+                if not work:
+                    raise ValueError("找不到工作")
+                decision = {"id": "redirect", "workId": request.work_id, "revision": work[0].revision}
+            elif request.choice_id == "new" and row["state"] == "failed" and not row["work_id"]:
+                decision = {"id": "new"}
+            if decision is None:
+                raise ValueError("目标不在选项内")
+            if request.project_id:
+                if decision.get("id") != "project":
+                    raise ValueError("无法切换项目")
+                decision["projectId"] = request.project_id
+            if decision.get("id") == "project" and not request.project_id:
+                raise ValueError("请选择项目")
+            if "part" in decision:
+                child = str(uuid4())
+                req = PersonalSend.model_validate_json(row["request_json"]).model_copy(
+                    update={
+                        "text": decision["part"],
+                        "operation_id": child,
+                        "target_work_id": None,
+                        "intent": "auto",
+                        "reply_to_entry_id": None,
+                        "expected_revision": None,
+                    }
+                )
+                db.execute(
+                    "INSERT INTO personal_entries(id,kind,text,source_id,created_at) VALUES(?,'user',?,?,?)",
+                    (child, req.text, mid, now_ms()),
+                )
+                db.execute(
+                    "INSERT INTO personal_dispatches(id,attempt,request_json,state) VALUES(?,?,?,'pending')",
+                    (child, str(uuid4()), req.model_dump_json(by_alias=True)),
+                )
+                rest = [v for v in json.loads(row["options_json"]) if v != decision]
+                _move(db, mid, "choice" if rest else "answered", "选择下一项" if rest else "已分项处理", rest)
+            else:
+                _move(
+                    db,
+                    mid,
+                    "pending",
+                    options=[decision] if decision else [],
+                    attempt=str(uuid4()),
+                    work_id=decision.get("workId") or row["work_id"],
+                )
+            return {"id": mid}
+
+        return self._write(
+            write,
+            operation_id=request.operation_id,
+            operation_scope="personal/" + type(request).__name__,
+            operation_request=request.to_wire_dict(),
+        )
+
+    def recover(self):
+        with self.database.transaction() as db:
+            for row in db.execute(
+                "SELECT id,options_json FROM personal_dispatches WHERE state IN ('replying','preparing')"
+            ).fetchall():
+                options = json.loads(row["options_json"])
+                if options and options[0].get("id") == "create":
+                    _move(db, row["id"], "choice", "工作区准备中断，请核对后继续。", options)
+                else:
+                    _move(db, row["id"], "failed", "上次处理已中断，请核对后重试。")
+            for row in db.execute(
+                "SELECT d.id FROM personal_dispatches d LEFT JOIN runs r ON r.id=d.run_id "
+                "WHERE d.state='held' AND (r.id IS NULL OR r.status NOT IN ('waiting_input','waiting_approval'))"
+            ).fetchall():
+                _move(db, row[0], "failed", "上次补充未生效，请重新选择工作。")
+            for row in db.execute(
+                "SELECT r.id,r.updated_at FROM runs r JOIN personal_work w ON w.session_id=r.session_id "
+                "LEFT JOIN personal_entries e ON e.result_run_id=r.id WHERE e.id IS NULL "
+                "AND r.status IN ('succeeded','failed','stopped','canceled','interrupted') ORDER BY r.updated_at"
+            ).fetchall():
+                _record_result(db, row[0], row[1])
+                changed(db, row[0])
+
+    def recent(self, mid, model_id, project_id=None):
+        with self.database.read_transaction() as db:
+            return [
+                dict(row)
+                for row in db.execute(
+                    """SELECT e.kind,e.text,CASE WHEN d.state='sent' THEN d.work_id END work
+                   FROM personal_entries e JOIN personal_dispatches d
+                     ON d.id=CASE WHEN e.kind='user' THEN e.id ELSE e.source_id END
+                   WHERE e.seq < (SELECT seq FROM personal_entries WHERE id=?) AND e.kind IN ('user','reply')
+                   AND d.state IN ('sent','answered','held')
+                   AND json_extract(d.request_json,'$.modelId')=?
+                   AND (? IS NULL OR COALESCE((SELECT s.project_id FROM personal_work w JOIN sessions s
+                         ON s.id=w.session_id WHERE w.id=d.work_id),json_extract(d.request_json,'$.projectId'))=?)
+                   ORDER BY e.seq DESC LIMIT 8""",
+                    (mid, model_id, project_id, project_id),
+                )
+            ]

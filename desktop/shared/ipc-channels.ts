@@ -7,6 +7,7 @@
 
 export const IPC = {
   GOAL_EXECUTE: "goal:execute",
+  PERSONAL_REQUEST: "personal:request",
   TEAM_REQUEST: "team:request",
   REMOTE_CONNECTIONS_LIST: "remote-connections:list",
   REMOTE_CONNECTION_ADD: "remote-connections:add",

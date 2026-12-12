@@ -61,6 +61,8 @@ class EventProjector:
             return ()
         if event_type == "project.updated" and isinstance(payload, dict):
             return (self._notification("project/updated", {"id": payload["id"]}),)
+        if event_type == "personal.changed" and isinstance(payload, dict):
+            return (self._notification("personal/changed", payload),)
         if event_type == "automation.changed" and isinstance(payload, dict) and isinstance(payload.get("id"), str):
             return (self._notification("automation/changed", {"id": payload["id"]}),)
         if event_type == "goal.changed" and isinstance(payload, dict):

@@ -41,6 +41,11 @@ from eidos_runtime.domain.hooks import HookActivityPage, HookConfigurationReques
 
 from eidos_runtime import __version__
 from eidos_runtime.application.channels import ChannelApplication
+from eidos_runtime.application.personal import PersonalApplication
+from eidos_runtime.domain.personal import (
+    PersonalCancel, PersonalChanged, PersonalRead, PersonalReceipt, PersonalResolve, PersonalSend,
+    PersonalSetCompleted, PersonalSnapshot,
+)
 from eidos_runtime.domain.channels import ChannelError
 from eidos_runtime.application.shell_environment import ShellEnvironmentApplication
 from eidos_runtime.application.remote_connections import RemoteConnectionsApplication
@@ -940,6 +945,7 @@ class RuntimeServer:
         self.model_gateway: ModelGateway | None = None
         self.storage_maintenance: StorageMaintenance | None = None
         self.browser_host: BrowserHost | None = None
+        self.personal: PersonalApplication | None = None
         self.channel_service: ChannelService | None = None
         self.automation_scheduler: AutomationScheduler | None = None
         self._frozen_model_configs: dict[str, ModelConfig] = {}
@@ -1166,6 +1172,11 @@ class RuntimeServer:
         handlers: tuple[
             tuple[str, type[BaseModel], type[method_dtos.MethodResultDto], Any], ...
         ] = (
+            ("personal/read", PersonalRead, PersonalSnapshot, self._personal_request),
+            ("personal/send", PersonalSend, PersonalReceipt, self._personal_request),
+            ("personal/resolve", PersonalResolve, PersonalChanged, self._personal_request),
+            ("personal/cancel", PersonalCancel, PersonalChanged, self._personal_request),
+            ("personal/setCompleted", PersonalSetCompleted, PersonalChanged, self._personal_request),
             ("goal/get", GoalGetRequest, GoalView, lambda _id, request: self._goal_request(request)),
             ("goal/update", GoalUpdateRequest, GoalView, lambda _id, request: self._goal_request(request)),
             ("goal/clear", GoalClearRequest, GoalView, lambda _id, request: self._goal_request(request)),
@@ -1907,7 +1918,9 @@ class RuntimeServer:
             "mcp/remove",
         }
         draining_blocked.update(method for method, _request, _response in MEMORY_METHODS if method not in {"memory/list", "memory/read", "memory/export"})
-        reconfiguration_blocked = {"webSearch/save", "channel/save", "run/start", "schedule/execute", "schedule/runNow"}
+        personal_writes = {"personal/send", "personal/resolve", "personal/setCompleted"}
+        draining_blocked.update(personal_writes)
+        reconfiguration_blocked = personal_writes | {"webSearch/save", "channel/save", "run/start", "schedule/execute", "schedule/runNow"}
         for name, request_type, response_type, handler in handlers:
             registry.register(
                 MethodRegistration(
@@ -2157,6 +2170,11 @@ class RuntimeServer:
         response = self._web_search_application().save(request)
         self.supervisor.events.deliver_pending()
         return response
+
+    def _personal_request(self, _request_id, request):
+        if self.personal is None:
+            raise ApplicationError("INVALID_STATE")
+        return self.personal.dispatch(request)
 
     def _channel_read(self, request: ChannelReadRequest) -> ChannelResponse:
         if self.channel_service is None:
@@ -2728,6 +2746,10 @@ class RuntimeServer:
             )
         )
         if self.store.health_state == "ready":
+            applications = self._applications_or_error()
+            self.personal = PersonalApplication(self.store, applications.sessions, applications.runs,
+                                                self._input_application(), self.supervisor, self._model_lease_for, self._scan_text)
+            self.personal.recover()
             with startup_phase("pending_events"):
                 self.supervisor.events.deliver_pending()
         logger.info("Runtime initialized duration_ms=%.3f", (time.perf_counter() - startup_started) * 1000)

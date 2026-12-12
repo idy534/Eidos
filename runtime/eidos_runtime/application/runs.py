@@ -313,7 +313,7 @@ class RunApplication:
         return AutomationModel(model_id=model_id, reasoning_selection=profile.reasoning_selection)
 
     def start(self, request: RunStartRequestDto, *, automation_occurrence_id: str | None = None, regenerate_source_run_id: str | None = None, agent_source_run_id: str | None = None, channel_message_id: str | None = None, goal_intent_id: str | None = None,
-              team_wake_id: str | None = None) -> RunStartOutcome:
+              team_wake_id: str | None = None, personal: tuple | None = None) -> RunStartOutcome:
         store, runtime, environment, scan_text = self._start_dependencies()
         if (request.goal_mode or request.goal_revision is not None) and any(value is not None for value in (automation_occurrence_id, regenerate_source_run_id, agent_source_run_id, channel_message_id, goal_intent_id)):
             raise ApplicationError("INVALID_PARAMS", "只有用户输入可以创建目标。")
@@ -480,7 +480,18 @@ class RunApplication:
                     ):
                         self._repository_runtime.activate_workspace(workspace.path)
                     needs_title = "title" not in current_session
-                    if team_wake_id is not None:
+                    if personal is not None:
+                        from eidos_runtime.persistence.personal import PersonalRepository
+                        from eidos_runtime.db.repositories.runs import RunRepository
+                        created, _user_item = PersonalRepository(store.database).accept(
+                            *personal, lambda connection: RunRepository(store.database).create_run(
+                                request.session_id, user_input, queued=True,
+                                references=[value.reference for value in input_snapshots],
+                                model_id=model_id, model_profile=model_profile, approval_mode=request.approval_mode,
+                                extension_snapshot=extension_snapshot, agent_catalog=agent_snapshot,
+                                expected_workspace_identity=expected_workspace_identity, transaction_connection=connection,
+                            ))
+                    elif team_wake_id is not None:
                         from eidos_runtime.persistence.teams import TeamRepository
                         from eidos_runtime.db.repositories.runs import RunRepository
                         created, _user_item = TeamRepository(store.database).accept_wake(team_wake_id,

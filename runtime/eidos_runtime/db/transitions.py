@@ -98,6 +98,8 @@ def transition_run(
         session_id=str(run["sessionId"]),
         run_id=run_id,
     )
+    from eidos_runtime.persistence.personal import work_transition
+    work_transition(connection, str(run["sessionId"]), run_id, target_status.value, now)
     if target_status in {RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.STOPPED, RunStatus.CANCELED, RunStatus.INTERRUPTED}:
         from eidos_runtime.persistence.goals import settle_goal_run
         settle_goal_run(connection, run_id, target_status.value, reason)

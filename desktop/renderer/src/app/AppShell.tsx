@@ -1,3 +1,6 @@
+import { PersonalPage } from "./PersonalPage.js";
+import { PERSONAL, usePersonal } from "./usePersonal.js";
+import type { PersonalFile } from "../../../shared/personal.js";
 import { ProjectMutationRetry } from "./project-mutation-retry.js";
 import type { ProjectRootInput } from "../../../shared/project-workspaces.generated.js";
 import { ProjectEditorDialog } from "../components/ProjectEditorDialog.js";
@@ -937,6 +940,7 @@ export function AppShell({ runtime }: AppShellProps) {
   const handleNavigateToSession = useCallback((target: string) => {
     searchSelection.current += 1;
     setAutomationsOpen(false);
+    if (target === PERSONAL) return;
     if (target === "draft") {
       sessionActions.startDraft();
       return;
@@ -957,6 +961,13 @@ export function AppShell({ runtime }: AppShellProps) {
   }, [sessionState.sessions, sessionActions]);
 
   const [navHistoryState, navHistoryActions] = useNavigationHistory(handleNavigateToSession);
+
+  const personalOpen = navHistoryState.history[navHistoryState.currentIndex] === PERSONAL;
+  const personal = usePersonal(isStorageReady && runtimeStatus.state === "ready", personalOpen && !settingsOpen && !automationsOpen);
+  const personalFile = useRef<{ sessionId: string; file: PersonalFile } | undefined>(undefined);
+  const sidebarSessions = useMemo(() => sessionState.sessions.filter(s =>
+    !s.projectless || !personal.sessionIds.has(s.id) || s.id === sessionState.navigationSessionId && !personalOpen
+  ), [sessionState.sessions, personal.sessionIds, sessionState.navigationSessionId, personalOpen]);
 
   // Initialize history with initial session or draft once
   useEffect(() => {
@@ -2119,6 +2130,13 @@ export function AppShell({ runtime }: AppShellProps) {
     });
   }, [currentSnapshot, openFileTabInDock]);
 
+  useEffect(() => {
+    const pending = personalFile.current;
+    if (!pending || personalOpen || currentSnapshot?.session.id !== pending.sessionId) return;
+    personalFile.current = undefined;
+    handleOpenFileInDock(joinWorkspacePath(pending.file.executionRoot, pending.file.path));
+  }, [currentSnapshot, handleOpenFileInDock, personalOpen]);
+
   const changedFileSet = useMemo(
     () => new Set(gitReviewState.summary?.changedFiles ?? []),
     [gitReviewState.summary?.changedFiles],
@@ -2378,13 +2396,21 @@ export function AppShell({ runtime }: AppShellProps) {
       <SessionSidebar
         onSearch={sidebarHandlers.onSearch}
         collapsed={!sidebarOpen || settingsOpen || automationsOpen}
-        sessions={sessionState.sessions}
+        sessions={sidebarSessions}
+        personalSelected={personalOpen}
+        personalAttention={personal.attention}
+        onOpenPersonal={() => {
+          setSearchMode(undefined);
+          setSettingsOpen(false);
+          setAutomationsOpen(false);
+          navHistoryActions.navigateTo(PERSONAL);
+        }}
         projects={sessionState.projects}
         pins={sidebarPins.pins}
         pinningDisabled={!sidebarPins.loaded || !isStorageReady}
         pendingPinTargets={sidebarPins.pending}
         onSetPinned={sidebarHandlers.onSetPinned}
-        selectedId={sessionState.navigationSessionId ?? currentSnapshot?.session.id}
+        selectedId={personalOpen ? undefined : sessionState.navigationSessionId ?? currentSnapshot?.session.id}
         disabled={sidebarDisabled}
         readCompletedSessions={sessionState.readCompletedSessions}
         runtimePresentation={runtimePresentation}
@@ -2460,7 +2486,7 @@ export function AppShell({ runtime }: AppShellProps) {
             </div>
           </div>
         )}
-        {currentSnapshot?.session.worktreeRestoreAvailable === true && !isDraft && (
+        {!personalOpen && currentSnapshot?.session.worktreeRestoreAvailable === true && !isDraft && (
           <div className="worktree-restore-banner" role="status">
             <span>本地工作树已清理，以释放磁盘空间</span>
             <Button
@@ -2534,6 +2560,16 @@ export function AppShell({ runtime }: AppShellProps) {
             onUpdateMcp={(input) => extensionActions.updateMcpServer(input)}
             onRemoveMcp={(serverId) => extensionActions.removeMcpServer(serverId)}
           />
+        ) : personalOpen ? (
+          <PersonalPage controller={personal} ready={runtimeStatus.state === "ready" && isStorageReady}
+            model={modelState} models={modelActions} projects={sessionState.projects} sessions={sessionState.sessions}
+            approval={approvalState} approvals={approvalActions}
+            openSession={(id, file) => {
+              personalFile.current = file ? { sessionId: id, file } : undefined;
+              navHistoryActions.navigateTo(id);
+              handleNavigateToSession(id);
+            }}
+            settings={handleInputSettings} modelSettings={handleOpenModelSettings} createProject={handleOpenCreateProject} />
         ) : currentSnapshot ? (
           <>
 

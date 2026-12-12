@@ -737,6 +737,11 @@ class SessionRepository(Repository):
                     session_id,
                 ),
             )
+            personal = connection.execute(
+                "UPDATE personal_work SET revision=revision+1 WHERE session_id=? RETURNING id", (session_id,)
+            ).fetchone()
+            if personal:
+                append_event(connection, EventType.PERSONAL_CHANGED, now, {"id": personal[0]})
             event = append_event(
                 connection,
                 EventType.SESSION_HANDOFF_COMPLETED,
@@ -778,6 +783,8 @@ class SessionRepository(Repository):
             connection: sqlite3.Connection, session_id: str = session_id,
         ) -> CommittedMutation[DeletedSession]:
             self._assert_session_deletable(connection, session_id)
+            from eidos_runtime.persistence.personal import remove_personal_session
+            remove_personal_session(connection, session_id)
             from eidos_runtime.memory.lifecycle import invalidate_source
             invalidate_source(connection, session_id, reason='delete')
             children = connection.execute(

@@ -1246,7 +1246,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   backdrop-filter: none;
 }
 :root[data-glass="reduced"] .workspace-dock__header {
-  background: var(--dock-bg, #f4f5f8);
+  background: var(--dock-bg);
   backdrop-filter: none;
 }
 

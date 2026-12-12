@@ -78,6 +78,7 @@ class EventType(StrEnum):
     PERSONALIZATION_CHANGED = "personalization.settings_changed"
     WEB_SEARCH_CHANGED = "web_search.settings_changed"
     CHANNEL_CHANGED = "channel.changed"
+    PERSONAL_CHANGED = "personal.changed"
     AUTOMATION_CHANGED = "automation.changed"
     GOAL_CHANGED = "goal.changed"
     TEAM_CHANGED = "team.changed"

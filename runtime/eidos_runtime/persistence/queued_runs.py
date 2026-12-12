@@ -96,40 +96,13 @@ class QueuedRunRepository(Repository):
             change: QueuedRunChange
             events = []
             if target_run_id is not None:
-                target = connection.execute(
-                    "SELECT * FROM runs WHERE id = ? AND session_id = ? "
-                    "AND status IN ('running', 'waiting_approval', 'waiting_input', 'waiting_agents') "
-                    "AND cancel_requested_at IS NULL", (target_run_id, session_id),
-                ).fetchone()
-                if target is None:
-                    raise SteerTargetUnavailable("the selected run is no longer active")
-                references = tuple(InputReference.model_validate(value) for value in json.loads(item["input_references_json"]))
-                # A steering message cannot replace the active Run's frozen
-                # agent/extension catalog or an accepted plan execution.
-                if row["plan_id"] is not None or any(value.status == "selection" for value in references):
+                if row["plan_id"] is not None:
                     raise QueuedSteerUnsupported("selection messages must remain queued")
-                if any(value.kind == "image" for value in references) and not ModelProfileSnapshot.model_validate_json(target["model_profile_json"]).supports_images:
-                    raise QueuedSteerUnsupported("the active model does not support this image")
-                input_id = str(uuid4())
-                connection.execute(
-                    "INSERT INTO input_mailbox (id, run_id, content, status, created_at) "
-                    "VALUES (?, ?, ?, 'pending', ?)",
-                    (input_id, target_run_id, row["user_input"], now),
+                input_id, events = insert_steering_input(
+                    connection, session_id, target_run_id, row["user_input"], item["input_references_json"], now,
                 )
-                # The mailbox and its visible Item share one identity. Pending
-                # Items remain out of model context until a sampling boundary.
-                connection.execute(
-                    "INSERT INTO items (id, session_id, run_id, ordinal, kind, status, content, created_at, input_references_json) "
-                    "VALUES (?, ?, ?, ?, 'user_message', 'in_progress', ?, ?, ?)",
-                    (input_id, session_id, target_run_id, self._next_ordinal(connection, target_run_id),
-                     row["user_input"], now, item["input_references_json"]),
-                )
-                for event_type, payload in (
-                    (EventType.INPUT_QUEUED, {"inputId": input_id}),
-                    (EventType.ITEM_STARTED, {"itemId": input_id}),
-                ):
-                    events.append(append_event(connection, event_type, now, payload,
-                                               session_id=session_id, run_id=target_run_id))
+            from eidos_runtime.persistence.personal import change_queued
+            change_queued(connection, run_id, user_input, target_run_id, input_id if target_run_id else None)
             if user_input is None:
                 # These Runs have no execution resources. Remove their input and snapshots,
                 # so a deleted message cannot enter the following Run's context.
@@ -185,3 +158,45 @@ class QueuedRunRepository(Repository):
             serialize_value=lambda change: change.to_wire_dict(),
             deserialize_value=lambda value: TypeAdapter(QueuedRunChange).validate_python(value),
         )
+
+def insert_steering_input(
+    connection: sqlite3.Connection, session_id: str, target_run_id: str,
+    text: str, references_json: str, now: int,
+) -> tuple[str, list[dict[str, object]]]:
+    """Write the mailbox and visible item under the caller's admission lock."""
+    references = tuple(InputReference.model_validate(value) for value in json.loads(references_json))
+    events = []
+    target = connection.execute(
+        "SELECT * FROM runs WHERE id = ? AND session_id = ? "
+        "AND status IN ('running', 'waiting_approval', 'waiting_input', 'waiting_agents') "
+        "AND cancel_requested_at IS NULL", (target_run_id, session_id),
+    ).fetchone()
+    if target is None:
+        raise SteerTargetUnavailable("the selected run is no longer active")
+    # A steering message cannot replace the active Run's frozen
+    # agent/extension catalog or an accepted plan execution.
+    if any(value.status == "selection" for value in references):
+        raise QueuedSteerUnsupported("selection messages must remain queued")
+    if any(value.kind == "image" for value in references) and not ModelProfileSnapshot.model_validate_json(target["model_profile_json"]).supports_images:
+        raise QueuedSteerUnsupported("the active model does not support this image")
+    input_id = str(uuid4())
+    connection.execute(
+        "INSERT INTO input_mailbox (id, run_id, content, status, created_at) "
+        "VALUES (?, ?, ?, 'pending', ?)",
+        (input_id, target_run_id, text, now),
+    )
+    # The mailbox and its visible Item share one identity. Pending
+    # Items remain out of model context until a sampling boundary.
+    connection.execute(
+        "INSERT INTO items (id, session_id, run_id, ordinal, kind, status, content, created_at, input_references_json) "
+        "VALUES (?, ?, ?, ?, 'user_message', 'in_progress', ?, ?, ?)",
+        (input_id, session_id, target_run_id, Repository._next_ordinal(connection, target_run_id),
+         text, now, references_json),
+    )
+    for event_type, payload in (
+        (EventType.INPUT_QUEUED, {"inputId": input_id}),
+        (EventType.ITEM_STARTED, {"itemId": input_id}),
+    ):
+        events.append(append_event(connection, event_type, now, payload,
+                                   session_id=session_id, run_id=target_run_id))
+    return input_id, events
