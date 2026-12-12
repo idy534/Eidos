@@ -10,6 +10,7 @@ import { Select } from "../Select.js";
 
 const CUSTOM_LABELS: Record<ModelReasoningSelection, string> = {
   ...REASONING_SELECTION_LABELS,
+  none: "关闭",
   thinking: "开启",
 };
 
@@ -66,7 +67,7 @@ export function CustomReasoningFields({ custom, busy, onChange }: Props) {
             ? currentDefault
             : pickDefaultReasoningSelection(nextSelections);
           commit(nextSelections, nextDefault);
-        }} /><svg className="custom-model-check__mark" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3.5 8.4 3 3 6-6.8" /></svg>{CUSTOM_LABELS[selection]}</label>)}
+        }} />{CUSTOM_LABELS[selection]}</label>)}
     </div></fieldset>
   </div>;
 }

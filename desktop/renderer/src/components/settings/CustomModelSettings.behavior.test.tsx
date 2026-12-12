@@ -76,7 +76,7 @@ describe("Custom provider settings", () => {
     expect(screen.getByLabelText("最大输出")).toHaveValue("4096");
     expect(screen.getByRole("checkbox", { name: "图像" })).toBeChecked();
     expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
-    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "关闭" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "超高" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "低", exact: true })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "高", exact: true })).toBeChecked();
@@ -143,7 +143,7 @@ describe("Custom provider settings", () => {
     await user.click(screen.getByLabelText("模型 ID"));
     await user.click(screen.getByRole("option", { name: /First Model/ }));
     expect(screen.getByLabelText("上下文窗口")).toHaveValue("127001");
-    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "关闭" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "超高" })).toBeChecked();
     expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
     expect(screen.queryByRole("option", { name: /自动/ })).not.toBeInTheDocument();
@@ -205,7 +205,7 @@ describe("Custom provider settings", () => {
     await user.type(screen.getByLabelText("展示名"), "本地模型");
     await user.type(screen.getByLabelText("上下文窗口"), "32");
     await user.type(screen.getByLabelText("最大输出"), "2");
-    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
+    await user.click(screen.getByRole("checkbox", { name: "关闭" }));
     expect(screen.getByLabelText("默认思考强度")).toHaveValue("none");
     await user.click(screen.getByRole("button", { name: "保存" }));
     expect(api.createModel).toHaveBeenCalledWith(expect.objectContaining({ modelId: "private-model", apiKey: "", custom: expect.objectContaining({ contextWindowTokens: 32, maxOutputTokens: 2, reasoning: { selections: ["none"], defaultSelection: "none" } }) }));
@@ -390,7 +390,7 @@ describe("Custom provider settings", () => {
     await user.click(screen.getByRole("checkbox", { name: "高", exact: true }));
     expect(screen.queryByLabelText("默认思考强度")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
+    await user.click(screen.getByRole("checkbox", { name: "关闭" }));
     expect(screen.getByLabelText("默认思考强度")).toHaveValue("none");
     await user.click(screen.getByRole("checkbox", { name: "最高" }));
     expect(screen.getByLabelText("默认思考强度")).toHaveValue("none");
@@ -427,13 +427,13 @@ describe("Custom provider settings", () => {
     await user.click(await screen.findByRole("button", { name: "编辑 已保存模型" }));
     expect(screen.getByLabelText("默认思考强度")).toHaveValue("high");
     expect(screen.queryByRole("option", { name: /自动/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "关闭" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "最高" })).toBeChecked();
     await user.click(screen.getByRole("checkbox", { name: "中", exact: true }));
     for (const name of ["低", "中", "高", "最高"]) expect(screen.getByRole("checkbox", { name, exact: true })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "关闭思考" })).not.toBeChecked();
-    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
-    await user.click(screen.getByRole("checkbox", { name: "关闭思考" }));
+    expect(screen.getByRole("checkbox", { name: "关闭" })).not.toBeChecked();
+    await user.click(screen.getByRole("checkbox", { name: "关闭" }));
+    await user.click(screen.getByRole("checkbox", { name: "关闭" }));
     await user.click(screen.getByRole("button", { name: "保存" }));
     expect(api.updateModel).toHaveBeenCalledWith(expect.objectContaining({ id: "custom-explicit", custom: expect.objectContaining({ reasoning: { defaultSelection: "high", selections: ["low", "medium", "high", "max"] } }) }));
   });

@@ -68,7 +68,7 @@ app.whenReady().then(async () => {
     await wait("document.querySelector('[aria-label=\"上下文窗口\"]').value === '128000'");
     assert.equal(await script("document.querySelector('[aria-label=\"最大输出\"]').value"), "8192");
     assert.equal(await script("document.querySelector('[aria-label=\"展示名\"]').value"), "公司推理模型");
-    assert.deepEqual(await script("Array.from(document.querySelectorAll('.custom-model-efforts label')).map(label => label.textContent.trim())"), ["关闭思考", "低", "中", "高", "超高", "最高"]);
+    assert.deepEqual(await script("Array.from(document.querySelectorAll('.custom-model-efforts label')).map(label => label.textContent.trim())"), ["关闭", "低", "中", "高", "超高", "最高"]);
     assert.deepEqual(await script("Array.from(document.querySelectorAll('.custom-model-efforts label')).filter(label => label.querySelector('input').checked).map(label => label.textContent.trim())"), ["低", "高", "最高"]);
     assert.equal(await script("document.querySelector('[aria-label=\"默认思考强度\"]').value"), "high");
     await script("document.querySelector('.modal-body').scrollTop = 0");
