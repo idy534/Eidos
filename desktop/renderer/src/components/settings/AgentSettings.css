@@ -23,27 +23,11 @@
   margin: 0.5rem 0;
 }
 
-/* Custom Agent Card Section */
+/* Agent list: custom and built-in agents share one row. */
 
-.agent-section-card {
+.agent-section {
   margin-top: 0.5rem;
-  overflow: visible !important;
 }
-
-.agent-section-card .agent-settings__list {
-  overflow: visible !important;
-}
-
-.agent-section-badge {
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--text-tertiary);
-  background: var(--surface-muted);
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-}
-
-/* Agent List Rows */
 
 .agent-settings__list {
   display: flex;
@@ -52,128 +36,104 @@
 
 .agent-row {
   display: flex;
-  align-items: flex-start;
-  gap: 1rem;
-  padding: 1.05rem 1.25rem;
-  border-bottom: 1px solid var(--surface-muted);
-  transition: background-color 140ms ease;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  transition: background-color 120ms ease;
 }
 
-.agent-row:first-child {
-  border-top-left-radius: var(--radius-lg);
-  border-top-right-radius: var(--radius-lg);
-}
-
-.agent-row:last-child {
-  border-bottom: 0;
-  border-bottom-left-radius: var(--radius-lg);
-  border-bottom-right-radius: var(--radius-lg);
+/* Hairlines between rows start at the text, as in System Settings. */
+.agent-row + .agent-row {
+  background-image: linear-gradient(var(--line), var(--line));
+  background-size: calc(100% - 64px) 0.5px;
+  background-position: 64px 0;
+  background-repeat: no-repeat;
 }
 
 .agent-row:hover {
   background-color: var(--surface-hover);
 }
 
-/* Role Avatars */
+/* Role avatars: one neutral tile for every role; the icon shape tells them apart. */
+
+.agent-role-avatar,
+.agent-editor-header__icon {
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral);
+}
 
 .agent-role-avatar {
   flex: none;
   width: 36px;
   height: 36px;
   border-radius: var(--radius-md);
-  background: var(--surface-muted);
-  color: var(--text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-top: 2px;
-  transition: transform 140ms ease, background-color 140ms ease;
+  transition: opacity 120ms ease;
 }
 
-.agent-role-avatar--worker {
-  background: var(--status-success-bg);
-  color: var(--status-success);
-}
-
-.agent-role-avatar--explorer {
-  background: var(--status-info-bg);
-  color: var(--status-info);
-}
-
-.agent-role-avatar--default {
-  background: var(--status-neutral-bg);
-  color: var(--status-neutral);
-}
-
-/* Agent Row Content */
+/* Agent row content */
 
 .agent-row-content {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 2px;
+  transition: opacity 120ms ease;
+}
+
+/* A switched-off agent steps back; the toggle already says why. */
+.agent-row--off .agent-role-avatar,
+.agent-row--off .agent-row-content {
+  opacity: 0.55;
 }
 
 .agent-row-header-line {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .agent-name {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
-  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
 .agent-role-tag {
-  display: inline-flex;
-  align-items: center;
   font-family: var(--font-code);
   font-size: 11px;
-  font-weight: 550;
-  padding: 1.5px 7px;
-  border-radius: var(--radius-pill);
+  color: var(--text-tertiary);
   user-select: none;
 }
 
-.agent-role-tag--worker {
-  background: var(--status-success-bg);
-  color: var(--status-success);
-}
-
-.agent-role-tag--explorer {
-  background: var(--status-info-bg);
-  color: var(--status-info);
-}
-
-.agent-role-tag--default {
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-}
-
 .agent-desc {
-  margin: 0.15rem 0 0;
-  font-size: 0.82rem;
+  margin: 0;
+  font-size: 12.5px;
   color: var(--text-secondary);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
-.agent-meta-badge {
+.agent-row-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+.agent-meta-model {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  background: var(--surface-muted);
-  padding: 1.5px 7px;
-  border-radius: var(--radius-xs);
-  color: var(--text-secondary);
-  font-size: 11.5px;
+  gap: 5px;
 }
 
 .agent-provider-logo {
@@ -185,20 +145,15 @@
 
 .agent-meta-source {
   font-family: var(--font-code);
-  font-size: 11.5px;
-  color: var(--muted);
-  opacity: 0.85;
-  margin-left: 0.2rem;
 }
 
-/* Agent Row Actions */
+/* Agent row actions */
 
 .agent-row-actions {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  align-self: center;
+  gap: 10px;
 }
 
 .agent-settings__more {
@@ -232,26 +187,23 @@
   border-color: var(--line);
 }
 
-/* Built-in Agent Roles Card */
+/* Built-in agents: a disclosure that reads as a section header above the same card. */
 
-.agent-builtin-card {
-  margin-top: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--apple-shadow-sm);
-  overflow: hidden;
+.agent-builtin {
+  margin-top: 1.25rem;
 }
 
 .agent-builtin-summary {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  padding: 0.85rem 1.25rem;
+  gap: 6px;
+  padding: 0 4px 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
   cursor: pointer;
   list-style: none;
   user-select: none;
-  background: rgb(var(--surface-rgb) / 0.45);
-  transition: background-color 140ms ease;
 }
 
 .agent-builtin-summary::-webkit-details-marker {
@@ -259,91 +211,16 @@
 }
 
 .agent-builtin-summary:hover {
-  background: var(--surface-hover);
-}
-
-.agent-builtin-summary__left {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
+  color: var(--text);
 }
 
 .agent-builtin-chevron {
-  width: 12px;
-  height: 12px;
-  color: var(--muted);
-  transition: transform 160ms var(--apple-spring);
-  display: block;
   flex-shrink: 0;
+  transition: transform 160ms var(--apple-spring);
 }
 
-.agent-builtin-card[open] .agent-builtin-chevron {
+.agent-builtin[open] .agent-builtin-chevron {
   transform: rotate(90deg);
-}
-
-.agent-builtin-summary:hover .agent-builtin-chevron {
-  color: var(--text);
-}
-
-.agent-builtin-title {
-  font-size: 0.88rem;
-  font-weight: 650;
-  color: var(--text);
-}
-
-.agent-builtin-tag {
-  font-size: 10.5px;
-  font-weight: 550;
-  color: var(--text-tertiary);
-  background: var(--surface-muted);
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-}
-
-.agent-builtin-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.agent-builtin-row {
-  display: flex;
-  align-items: center;
-  gap: 0.95rem;
-  padding: 0.9rem 1.25rem;
-  border-top: 1px solid var(--surface-muted);
-  transition: background-color 120ms ease;
-}
-
-.agent-builtin-row:hover {
-  background-color: var(--surface-hover);
-}
-
-.agent-builtin-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.agent-builtin-title-row {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.agent-builtin-name {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.agent-builtin-desc {
-  margin: 0.2rem 0 0;
-  font-size: 0.78rem;
-  color: var(--muted);
-  line-height: 1.4;
-}
-
-.agent-builtin-row .btn-icon {
-  margin-right: 4px;
 }
 
 /* Agent Editor Modal Dialog */
@@ -1011,12 +888,10 @@
 
 @media (max-width: 640px) {
   .agent-row {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
+    flex-wrap: wrap;
   }
   .agent-row-actions {
-    align-self: flex-start;
+    margin-left: 48px;
   }
   .agent-editor__grid-row {
     grid-template-columns: 1fr;

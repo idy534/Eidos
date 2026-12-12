@@ -166,7 +166,7 @@ export function AgentEditorDialog({ document: original, initialDefinition, refer
         }}
       >
         <header className="modal-header agent-editor-header">
-          <div className={`agent-editor-header__icon agent-role-avatar--${draft.baseRole ?? "default"}`} aria-hidden="true">
+          <div className="agent-editor-header__icon" aria-hidden="true">
             <AgentRoleIcon role={draft.baseRole ?? "default"} size={22} />
           </div>
           <div className="agent-editor-header__text">

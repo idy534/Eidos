@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { DeepSeekSearchOptions, DoubaoSearchOptions, LangSearchOptions, Provider } from "../../../../shared/web-search.generated.js";
 import { Select } from "../Select.js";
+import { Toggle } from "./Toggle.js";
 
 export const searchOptionDefaults = {
   defaultCount: 5,
@@ -143,61 +144,47 @@ export function WebSearchProviderFields({
     }
   };
 
-  return (
-    <div className="web-search-options-grid">
-      <div className="web-search-options-section">
-        <div className="web-search-options-title">常规参数</div>
-        <div className="web-search-num-row">
-          <label className="web-search-field-item">
-            <span className="web-search-field-label">默认结果条数</span>
-            <SearchNumberInput
-              min={1}
-              max={50}
-              value={values.defaultCount}
-              onChange={(value) => update({ defaultCount: value })}
-            />
-          </label>
-          <label className="web-search-field-item">
-            <span className="web-search-field-label">请求超时（秒）</span>
-            <SearchNumberInput
-              min={5}
-              max={120}
-              value={values.timeoutSeconds}
-              onChange={(value) => update({ timeoutSeconds: value })}
-            />
-          </label>
-          <label className="web-search-field-item">
-            <span className="web-search-field-label">每条结果最多字符数</span>
-            <SearchNumberInput
-              min={100}
-              max={10000}
-              value={values.maxExcerptCharacters}
-              onChange={(value) => update({ maxExcerptCharacters: value })}
-            />
-          </label>
-        </div>
+  const chevron = (
+    <span className="model-select-control__chevron" aria-hidden="true">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </span>
+  );
 
-        <div className="web-search-option-check-wrap">
-          <label className="web-search-check">
-            <input
-              type="checkbox"
-              checked={values.includePageContent}
-              onChange={(event) => update({ includePageContent: event.target.checked })}
-            />
-            <span>返回网页正文</span>
-          </label>
+  return (
+    <div className="web-search-options">
+      <label className="web-search-option">
+        <span className="web-search-option-label">默认结果条数</span>
+        <SearchNumberInput min={1} max={50} value={values.defaultCount} onChange={(value) => update({ defaultCount: value })} />
+      </label>
+      <label className="web-search-option">
+        <span className="web-search-option-label">请求超时（秒）</span>
+        <SearchNumberInput min={5} max={120} value={values.timeoutSeconds} onChange={(value) => update({ timeoutSeconds: value })} />
+      </label>
+      <label className="web-search-option">
+        <span className="web-search-option-label">每条结果最多字符数</span>
+        <SearchNumberInput min={100} max={10000} value={values.maxExcerptCharacters} onChange={(value) => update({ maxExcerptCharacters: value })} />
+      </label>
+      <div className="web-search-option">
+        <span className="web-search-option-text">
+          <span className="web-search-option-label">返回网页正文</span>
           <span className="web-search-hint">{provider === "doubao"
             ? "Eidos 会优先使用服务返回的正文；正文缺失时仍使用摘要。正文会占用更多上下文。"
             : "提取完整正文有助于理解复杂页面，但会消耗更多上下文 Token。"}</span>
-        </div>
+        </span>
+        <Toggle
+          label="返回网页正文"
+          checked={values.includePageContent}
+          onChange={(checked) => update({ includePageContent: checked })}
+        />
       </div>
 
       {(provider === "langsearch" || provider === "doubao") && (
-        <div className="web-search-options-section">
-          <div className="web-search-options-title">高级控制</div>
-          <div className="web-search-langsearch-fields">
-            <div className="web-search-field-item">
-              <span className="web-search-field-label">时间范围</span>
+        <>
+          <div className="web-search-option">
+            <span className="web-search-option-label">时间范围</span>
+            <div className="model-select-control web-search-option-select">
               <Select
                 aria-label="时间范围"
                 value={freshnessPreset}
@@ -209,76 +196,78 @@ export function WebSearchProviderFields({
                   </option>
                 ))}
               </Select>
-              {freshnessPreset === "custom" && (
-                <div className="web-search-custom-date-container">
-                  <div className="web-search-custom-date-row">
-                    <label className="web-search-custom-date-col">
-                      <span className="web-search-field-label">起始日期</span>
-                      <input
-                        type="date"
-                        aria-label="起始日期"
-                        required
-                        value={customStart}
-                        onChange={(event) => handleStartChange(event.target.value)}
-                      />
-                    </label>
-                    <span className="web-search-date-sep">至</span>
-                    <label className="web-search-custom-date-col">
-                      <span className="web-search-field-label">截止日期（可选）</span>
-                      <input
-                        type="date"
-                        aria-label="截止日期（可选）"
-                        value={customEnd}
-                        min={customStart || undefined}
-                        onChange={(event) => handleEndChange(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <span className="web-search-hint">
-                    {provider === "doubao"
-                      ? "用户只填写起始日期时，系统搜索当天发布的内容。用户也可以填写起止日期范围。"
-                      : "支持指定单个起始日期或起止区间（例如 2026-01-01 至 2026-10-21）。"}
-                  </span>
-                </div>
-              )}
+              {chevron}
             </div>
-            <label className="web-search-field-item web-search-wide">
-              <span className="web-search-field-label">仅搜索这些域名（可选）</span>
-              <input
-                aria-label="仅搜索这些域名（可选）"
-                value={includeText}
-                placeholder="例如 github.com, python.org（逗号分隔）"
-                onChange={(event) => {
-                  setIncludeText(event.target.value);
-                  update({
-                    includeDomains: event.target.value
-                      .split(/[,，\n]/)
-                      .map((v) => v.trim())
-                      .filter(Boolean),
-                  });
-                }}
-              />
-            </label>
-            <label className="web-search-field-item web-search-wide">
-              <span className="web-search-field-label">排除这些域名（可选）</span>
-              <input
-                aria-label="排除这些域名（可选）"
-                value={excludeText}
-                placeholder="例如 adsite.com, spam.org"
-                onChange={(event) => {
-                  setExcludeText(event.target.value);
-                  update({
-                    excludeDomains: event.target.value
-                      .split(/[,，\n]/)
-                      .map((v) => v.trim())
-                      .filter(Boolean),
-                  });
-                }}
-              />
-              {provider === "doubao" && <span className="web-search-hint">豆包搜索最多支持排除 5 个域名。</span>}
-            </label>
           </div>
-        </div>
+          {freshnessPreset === "custom" && (
+            <div className="web-search-option web-search-option--sub">
+              <span className="web-search-option-text">
+                <span className="web-search-option-label">日期范围</span>
+                <span className="web-search-hint">
+                  {provider === "doubao"
+                    ? "用户只填写起始日期时，系统搜索当天发布的内容。用户也可以填写起止日期范围。"
+                    : "支持指定单个起始日期或起止区间（例如 2026-01-01 至 2026-10-21）。"}
+                </span>
+              </span>
+              <span className="web-search-date-range">
+                <input
+                  type="date"
+                  aria-label="起始日期"
+                  required
+                  value={customStart}
+                  onChange={(event) => handleStartChange(event.target.value)}
+                />
+                <span className="web-search-date-sep">至</span>
+                <input
+                  type="date"
+                  aria-label="截止日期（可选）"
+                  value={customEnd}
+                  min={customStart || undefined}
+                  onChange={(event) => handleEndChange(event.target.value)}
+                />
+              </span>
+            </div>
+          )}
+          <label className="web-search-option">
+            <span className="web-search-option-label">仅搜索这些域名</span>
+            <input
+              className="web-search-option-wide"
+              aria-label="仅搜索这些域名（可选）"
+              value={includeText}
+              placeholder="github.com, python.org"
+              onChange={(event) => {
+                setIncludeText(event.target.value);
+                update({
+                  includeDomains: event.target.value
+                    .split(/[,，\n]/)
+                    .map((v) => v.trim())
+                    .filter(Boolean),
+                });
+              }}
+            />
+          </label>
+          <label className="web-search-option">
+            <span className="web-search-option-text">
+              <span className="web-search-option-label">排除这些域名</span>
+              {provider === "doubao" && <span className="web-search-hint">豆包搜索最多支持排除 5 个域名。</span>}
+            </span>
+            <input
+              className="web-search-option-wide"
+              aria-label="排除这些域名（可选）"
+              value={excludeText}
+              placeholder="adsite.com, spam.org"
+              onChange={(event) => {
+                setExcludeText(event.target.value);
+                update({
+                  excludeDomains: event.target.value
+                    .split(/[,，\n]/)
+                    .map((v) => v.trim())
+                    .filter(Boolean),
+                });
+              }}
+            />
+          </label>
+        </>
       )}
     </div>
   );

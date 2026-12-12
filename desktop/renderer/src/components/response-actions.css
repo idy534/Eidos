@@ -220,6 +220,7 @@
   border: 1px solid transparent;
   border-radius: var(--field-radius-multiline);
   background: var(--field-fill);
+  box-shadow: 0 0 0 0.5px var(--field-edge);
   caret-color: var(--accent);
   transition: box-shadow 140ms ease;
   white-space: pre-wrap;

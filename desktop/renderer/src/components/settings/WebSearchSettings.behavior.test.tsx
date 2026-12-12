@@ -38,6 +38,8 @@ function setup(value = initial()) {
   return api;
 }
 
+const defaultCheck = (name: string) => screen.getByRole("checkbox", { name: `默认使用 ${name}` });
+
 async function openService(name: string) {
   fireEvent.click(await screen.findByRole("button", { name, expanded: false }));
 }
@@ -48,13 +50,12 @@ afterEach(() => {
   else delete (window as Partial<Window>).eidosRuntime;
 });
 
-it("requires an explicit default, allows neither selection and auto-saves credentials and default switch", async () => {
+it("checks a configured service as the default, moves the check and unchecks it again", async () => {
   const user = userEvent.setup();
   const api = setup();
-  const deep = await screen.findByRole("checkbox", { name: "DeepSeek Search 默认使用" });
-  const lang = screen.getByRole("checkbox", { name: "LangSearch 默认使用" });
-  expect(deep).not.toBeChecked();
-  expect(lang).not.toBeChecked();
+  expect(await screen.findByRole("checkbox", { name: "默认使用 DeepSeek Search" })).not.toBeChecked();
+  expect(screen.queryByRole("combobox", { name: "默认搜索服务" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/Key 已保存|尚未配置 Key/)).not.toBeInTheDocument();
   await openService("DeepSeek Search");
   await openService("LangSearch");
 
@@ -80,8 +81,8 @@ it("requires an explicit default, allows neither selection and auto-saves creden
     }),
   );
 
-  // Toggle default to deepseek, then langsearch, then deselect
-  await user.click(deep);
+  // Check deepseek, then langsearch, then uncheck langsearch to leave no default
+  await user.click(defaultCheck("DeepSeek Search"));
   await waitFor(() =>
     expect(api.saveWebSearch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -91,7 +92,9 @@ it("requires an explicit default, allows neither selection and auto-saves creden
     ),
   );
 
-  await user.click(lang);
+  expect(defaultCheck("DeepSeek Search")).toBeChecked();
+
+  await user.click(defaultCheck("LangSearch"));
   await waitFor(() =>
     expect(api.saveWebSearch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -101,7 +104,10 @@ it("requires an explicit default, allows neither selection and auto-saves creden
     ),
   );
 
-  await user.click(lang);
+  expect(defaultCheck("LangSearch")).toBeChecked();
+  expect(defaultCheck("DeepSeek Search")).not.toBeChecked();
+
+  await user.click(defaultCheck("LangSearch"));
   await waitFor(() =>
     expect(api.saveWebSearch).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -110,20 +116,22 @@ it("requires an explicit default, allows neither selection and auto-saves creden
       }),
     ),
   );
+  expect(defaultCheck("LangSearch")).not.toBeChecked();
+  // Checking only changes the default; it never sends a credential again.
+  expect(api.saveWebSearch.mock.calls.slice(2).every(([request]) => !request.credentialChanges)).toBe(true);
 
   expect(api.openWebSearchOfficialPage).not.toHaveBeenCalled();
 });
 
-it("opens a service from its row and keeps 默认 a separate target", async () => {
+it("opens a service from its row and leaves rows as they are when the default changes", async () => {
   const user = userEvent.setup();
   setup({ ...initial(), credentials: { deepseek: "stored", langsearch: "missing" }, credentialValues: { deepseek: "deep-key" } });
   const row = await screen.findByRole("button", { name: "DeepSeek Search" });
   expect(row).toHaveAttribute("aria-expanded", "false");
   expect(screen.queryByLabelText("DeepSeek Search API Key", { selector: "input" })).not.toBeInTheDocument();
 
-  const deep = screen.getByRole("checkbox", { name: "DeepSeek Search 默认使用" });
-  await user.click(deep);
-  await waitFor(() => expect(deep).toBeChecked());
+  await user.click(defaultCheck("DeepSeek Search"));
+  await waitFor(() => expect(defaultCheck("DeepSeek Search")).toBeChecked());
   expect(row).toHaveAttribute("aria-expanded", "false");
 
   await user.click(row);
@@ -272,15 +280,26 @@ it("shows a recoverable read error", async () => {
   expect(screen.getByRole("button", { name: "刷新配置" })).toBeEnabled();
 });
 
-it("explains a missing default credential before auto-saving default", async () => {
+it("opens the Key field instead of checking a service without a saved Key", async () => {
   const user = userEvent.setup();
   const api = setup();
-  await user.click(await screen.findByRole("checkbox", { name: "LangSearch 默认使用" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("请先为默认搜索服务填写 API Key");
+  const check = await screen.findByRole("checkbox", { name: "默认使用 LangSearch" });
+  expect(check).toHaveAttribute("aria-disabled", "true");
+  await user.click(check);
   expect(api.saveWebSearch).not.toHaveBeenCalled();
+  expect(check).not.toBeChecked();
   // The collapsed row opens on its Key field, ready for typing.
   expect(screen.getByRole("button", { name: "LangSearch" })).toHaveAttribute("aria-expanded", "true");
   await waitFor(() => expect(screen.getByLabelText("LangSearch API Key", { selector: "input" })).toHaveFocus());
+  // Once its Key is saved the same check takes it as the default.
+  await user.type(screen.getByLabelText("LangSearch API Key", { selector: "input" }), "lang-key{Enter}");
+  await waitFor(() => expect(check).toHaveAttribute("aria-disabled", "false"));
+  await user.click(check);
+  await waitFor(() => expect(api.saveWebSearch).toHaveBeenLastCalledWith({
+    expectedRevision: 1,
+    config: { defaultProvider: "langsearch" },
+  }));
+  expect(check).toBeChecked();
 });
 
 it("removes localization IP entry from deepseek search settings", async () => {
@@ -411,12 +430,11 @@ it("saves Doubao credentials, switches default, masks the key and clears the sel
   await waitFor(() => expect(api.saveWebSearch).toHaveBeenCalledWith(expect.objectContaining({
     credentialChanges: [{ provider: "doubao", action: "set", value: "doubao-key" }],
   })));
-  const selected = screen.getByRole("checkbox", { name: "豆包搜索 默认使用" });
-  await user.click(selected);
+  await user.click(defaultCheck("豆包搜索"));
   await waitFor(() => expect(api.saveWebSearch).toHaveBeenLastCalledWith(expect.objectContaining({
     config: expect.objectContaining({ defaultProvider: "doubao" }),
   })));
-  expect(screen.getByRole("checkbox", { name: "LangSearch 默认使用" })).not.toBeChecked();
+  expect(defaultCheck("豆包搜索")).toBeChecked();
   await user.click(screen.getByRole("button", { name: "显示 豆包搜索 API Key" }));
   expect(input).toHaveAttribute("type", "text");
   await user.clear(input);
@@ -425,7 +443,8 @@ it("saves Doubao credentials, switches default, masks the key and clears the sel
     config: expect.objectContaining({ defaultProvider: null }),
     credentialChanges: [{ provider: "doubao", action: "clear" }],
   })));
-  expect(selected).not.toBeChecked();
+  expect(defaultCheck("豆包搜索")).not.toBeChecked();
+  expect(defaultCheck("豆包搜索")).toHaveAttribute("aria-disabled", "true");
 });
 
 it("loads Doubao options and saves its time and domain filters through the shared controls", async () => {

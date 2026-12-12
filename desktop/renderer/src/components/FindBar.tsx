@@ -17,7 +17,7 @@ export function FindBar({ query, onQuery, onClose, onNext, onPrevious, status, o
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   useEffect(() => setDraft(query), [query]);
   return <div className={`find-bar${options ? " find-bar--file" : ""}`} role="search" aria-label={placeholder}>
-    <div className="field-shell find-bar-input">{!options && <SearchIcon />}<input ref={input} aria-label={placeholder} placeholder={placeholder} value={draft} maxLength={256}
+    <div className="field-shell field-shell--search find-bar-input">{!options && <SearchIcon />}<input ref={input} aria-label={placeholder} placeholder={placeholder} value={draft} maxLength={256}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={(event) => { composing.current = false; onQuery(event.currentTarget.value); }}
       onChange={(event) => { setDraft(event.target.value); if (!composing.current) onQuery(event.target.value); }}

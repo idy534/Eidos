@@ -441,7 +441,7 @@
   letter-spacing: -0.01em;
 }
 
-/* Text inputs take the shared field (controls.css); the select control is a raised pop-up button. */
+/* Text inputs take the shared field (controls.css); the select control is the shared pop-up button. */
 .model-dialog-fields input {
   height: 2.25rem;
   font-size: 13.5px;
@@ -455,9 +455,13 @@
   border: 1px solid transparent;
   border-radius: 8px;
   color: var(--text);
-  background-color: var(--surface-raised);
+  background-color: var(--popup-fill);
   box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
-  transition: box-shadow 140ms ease;
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.model-select-control:hover:not(:has(select:disabled)) {
+  background-color: var(--popup-fill-hover);
 }
 
 .model-select-control:focus-within {
@@ -466,9 +470,17 @@
 }
 
 .model-select-control:has(select:disabled) {
-  opacity: 0.6;
   cursor: not-allowed;
-  background-color: var(--surface-muted);
+  background-color: var(--field-fill-disabled);
+  box-shadow: none;
+}
+
+.model-select-control:has(select:disabled) :is(select, .model-select-control__chevron) {
+  color: var(--text-tertiary);
+}
+
+.model-select-control:has(select:disabled) .model-provider-control__logo {
+  opacity: 0.6;
 }
 
 /* Custom Select Container */
@@ -921,7 +933,8 @@
 .model-dialog--custom .model-dialog-fields { gap: 12px; }
 .model-dialog--custom .model-dialog-header { padding-bottom: 16px; }
 .model-dialog--custom .modal-header, .model-dialog--custom .modal-footer { flex: none; }
-.model-dialog-fields select:not(.model-select-control select) { width: 100%; min-height: 38px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--radius); background-color: var(--surface-raised); color: var(--text); font: inherit; font-size: 13px; padding: 8px 32px 8px 12px; }
+/* Plain selects in the dialog keep the shared pop-up look and only take the field's size. */
+.model-dialog-fields select:not(.model-select-control select) { width: 100%; height: 2.25rem; box-sizing: border-box; font-size: 13.5px; padding: 0 2rem 0 0.85rem; }
 .model-dialog-fields select:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .custom-model-section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 4px; }
 .custom-model-section-heading strong { font-size: 13px; color: var(--text); font-weight: 600; }
@@ -957,10 +970,26 @@
 .custom-model-key-row { display: flex; align-items: flex-end; gap: 8px; }
 .custom-model-key-row > label { flex: 1; min-width: 0; }
 .custom-model-test-actions { position: relative; flex: none; display: flex; flex-direction: column; align-items: flex-end; }
-.custom-model-test-actions > button { min-height: 38px; white-space: nowrap; }
+.custom-model-test-actions > button { min-height: 2.25rem; white-space: nowrap; }
 .custom-model-test-actions .custom-model-status { position: absolute; right: 0; bottom: calc(100% + 7px); font-size: 11px; text-align: right; white-space: nowrap; }
-.model-dialog-fields .custom-model-check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12.5px; font-weight: 400; }
-.model-dialog-fields .custom-model-check input { appearance: auto; accent-color: var(--accent); width: 15px; height: 15px; margin: 0; box-shadow: none; flex: none; }
+/* 输入类型 and 思考强度 are toggle chips over native checkboxes (which keep focus, Space and the label).
+   Off is a light well like a field; on is the subdued accent tint. Hover lightens, press darkens, nothing shrinks. */
+.model-dialog-fields .custom-model-check { position: relative; display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); color: var(--text-secondary); background: var(--field-fill); box-shadow: 0 0 0 0.5px var(--field-edge); font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; user-select: none; transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease; }
+.model-dialog-fields .custom-model-check input[type="checkbox"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; border-radius: inherit; opacity: 0; appearance: none; background: transparent; box-shadow: none; cursor: inherit; }
+.model-dialog-fields .custom-model-check:hover:not(:has(input:disabled)) { color: var(--text); background: var(--popup-fill-hover); }
+.model-dialog-fields .custom-model-check:active:not(:has(input:disabled)) { background: color-mix(in srgb, var(--text) 7%, var(--field-fill)); }
+.model-dialog-fields .custom-model-check:has(input:checked) { color: var(--accent-text); background: var(--chip-on-fill); box-shadow: 0 0 0 0.5px rgb(var(--accent-rgb) / 0.4); }
+.model-dialog-fields .custom-model-check:has(input:checked):hover:not(:has(input:disabled)) { color: var(--accent-text); background: var(--chip-on-fill-hover); }
+.model-dialog-fields .custom-model-check:has(input:checked):active:not(:has(input:disabled)) { background: var(--chip-on-fill-press); }
+.model-dialog-fields .custom-model-check:has(input:focus-visible) { box-shadow: var(--field-focus-ring); }
+.model-dialog-fields .custom-model-check:has(input:disabled) { cursor: default; color: var(--text-tertiary); background: var(--field-fill-disabled); box-shadow: none; }
+.model-dialog-fields .custom-model-check:has(input:checked:disabled) { color: rgb(var(--accent-rgb) / 0.6); background: rgb(var(--accent-rgb) / 0.08); }
+/* 文本 is always supported: lit, but it never reacts. */
+.model-dialog-fields .custom-model-check[data-locked]:has(input:disabled) { color: var(--accent-text); background: rgb(var(--accent-rgb) / 0.09); }
+.custom-model-check__icon { width: 14px; height: 14px; flex: none; }
+.custom-model-check__mark { display: none; width: 13px; height: 13px; flex: none; }
+.custom-model-check:has(input:checked) .custom-model-check__mark { display: block; }
+.custom-model-check[data-default]::after { content: "默认"; margin-left: 2px; padding: 1px 5px; border-radius: var(--radius-pill); background: rgb(var(--accent-rgb) / 0.22); color: var(--accent-text); font-size: 10.5px; font-weight: 600; }
 .custom-model-check small { color: var(--muted); font-size: 11px; }
 .custom-model-status { font-size: 12px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .custom-model-status.is-success { color: var(--status-success); }
@@ -968,13 +997,17 @@
 .custom-model-grid > label { min-width: 0; }
 .custom-model-endpoint-row { grid-template-columns: minmax(0, 1fr) minmax(0, 180px); }
 .custom-model-capabilities { display: flex; flex-direction: column; gap: 8px; color: var(--text); font-size: 12.5px; font-weight: 600; }
-.custom-model-capabilities > div { display: flex; align-items: center; gap: 20px; }
+.custom-model-capabilities > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .custom-model-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .custom-model-reasoning { display: flex; flex-direction: column; gap: 12px; }
 .custom-model-reasoning fieldset { flex: none; margin: 0; padding: 0; border: 0; min-width: 0; }
-.custom-model-reasoning legend { color: var(--text); font-size: 12.5px; font-weight: 600; margin-bottom: 12px; }
-.custom-model-efforts { display: grid; grid-template-columns: minmax(max-content, 1fr) repeat(5, minmax(0, 1fr)); gap: 12px; }
-.custom-model-efforts .custom-model-check { white-space: nowrap; }
+.custom-model-efforts-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 30px; }
+.custom-model-efforts-title { color: var(--text); font-size: 12.5px; font-weight: 600; }
+.model-dialog-fields .custom-model-default { flex-direction: row; align-items: center; gap: 8px; }
+.model-dialog-fields .custom-model-default > span { color: var(--text-secondary); font-weight: 400; }
+.model-dialog-fields .custom-model-reasoning .custom-model-default select { width: auto; min-width: 92px; height: 30px; font-size: 12.5px; padding: 0 1.9rem 0 0.75rem; }
+.custom-model-efforts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.model-dialog-fields .custom-model-efforts .custom-model-check { width: 100%; padding: 0 6px; }
 .custom-model-token-field { position: relative; min-width: 0; }
 .custom-model-token-field > label small { color: var(--muted); font-size: 11px; font-weight: 400; }
 .custom-model-token-control { position: relative; }
@@ -1016,14 +1049,14 @@
 .custom-model-icon-field { display: flex; flex-direction: column; gap: 7px; }
 .custom-model-icon-field > span { color: var(--text); font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em; }
 .custom-model-icon-trigger {
-  width: 58px;
-  height: 2.375rem;
+  width: 64px;
+  height: 2.25rem;
   padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-raised);
+  border: 0;
+  border-radius: var(--field-radius);
+  background: var(--popup-fill);
   color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1032,20 +1065,19 @@
   transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
 }
 .custom-model-icon-trigger:hover:not(:disabled) {
-  border-color: rgb(var(--ink-rgb) / 0.18);
-  background: var(--surface-hover);
+  background: var(--popup-fill-hover);
 }
 .custom-model-icon-trigger:focus-visible,
 .custom-model-icon-trigger[aria-expanded="true"] {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: var(--field-focus-ring), var(--control-shadow);
 }
 .custom-model-icon-trigger:disabled {
-  opacity: 0.6;
   cursor: not-allowed;
-  background-color: var(--surface-muted);
+  background: var(--field-fill-disabled);
+  box-shadow: none;
 }
+.custom-model-icon-trigger:disabled .custom-model-icon-trigger__logo { opacity: 0.6; }
 .custom-model-icon-trigger__logo {
   width: 20px;
   height: 20px;
@@ -1063,9 +1095,7 @@
 .custom-model-icon-trigger[aria-expanded="true"] .custom-model-icon-trigger__chevron {
   color: var(--text);
 }
-.custom-model-icon-trigger[aria-expanded="true"] .custom-model-icon-trigger__chevron {
-  transform: rotate(180deg);
-}
+
 .custom-model-icon-popover {
   position: fixed;
   z-index: 10000;
@@ -1157,11 +1187,9 @@
   .custom-model-key-row { gap: 8px; }
   .custom-model-secret { gap: 0; }
   .custom-model-secret button { padding-inline: 6px; }
-  .custom-model-capabilities > div { gap: 12px; }
-  .custom-model-efforts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+  .custom-model-efforts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .custom-model-section-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
   .custom-model-check small { flex-basis: 100%; }
-  .model-dialog-fields .custom-model-check { flex-wrap: wrap; }
   .custom-model-icon-grid { grid-template-columns: repeat(4, minmax(60px, 1fr)); }
 }
 

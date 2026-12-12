@@ -41,7 +41,16 @@
   --press-fill: rgb(var(--ink-rgb) / 0.08);
   --control-edge: rgba(0, 0, 0, 0.1);
   --control-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.07);
-  --field-fill: rgba(118, 118, 128, 0.08);
+  /* Form fields: a light well with a hairline edge, lighter than the surface it sits on. Grey means
+     disabled (it matches --control-fill-disabled); search fields keep the grey capsule. */
+  --field-fill: #ffffff;
+  --field-edge: rgba(0, 0, 0, 0.13);
+  --field-edge-hover: rgba(0, 0, 0, 0.22);
+  --field-fill-disabled: rgba(120, 120, 128, 0.1);
+  --field-search-fill: rgba(118, 118, 128, 0.08);
+  /* Pop-up buttons: the same light fill, lifted by a 1px shadow. */
+  --popup-fill: #ffffff;
+  --popup-fill-hover: #f6f6f8;
   /* Filled buttons: macOS 26 grey fill, no edge or shadow */
   --control-fill: rgba(120, 120, 128, 0.12);
   --control-fill-hover: rgba(120, 120, 128, 0.17);
@@ -68,6 +77,10 @@
   --accent: var(--accent-light);
   --accent-soft: rgb(var(--accent-rgb) / 0.12);
   --accent-glow: rgb(var(--accent-rgb) / 0.24);
+  /* Toggle chips (输入类型, 思考强度): the subdued accent tint when on. */
+  --chip-on-fill: rgb(var(--accent-rgb) / 0.15);
+  --chip-on-fill-hover: rgb(var(--accent-rgb) / 0.21);
+  --chip-on-fill-press: rgb(var(--accent-rgb) / 0.27);
   --danger: #d13b3f;
   --danger-soft: rgba(209, 59, 63, 0.1);
 
@@ -219,7 +232,13 @@
   --glass-highlight: rgba(255, 255, 255, 0.12);
   --control-edge: rgba(255, 255, 255, 0.1);
   --control-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.3);
-  --field-fill: rgba(118, 118, 128, 0.18);
+  --field-fill: rgba(255, 255, 255, 0.06);
+  --field-edge: rgba(255, 255, 255, 0.14);
+  --field-edge-hover: rgba(255, 255, 255, 0.22);
+  --field-fill-disabled: rgba(255, 255, 255, 0.03);
+  --field-search-fill: rgba(118, 118, 128, 0.18);
+  --popup-fill: rgba(255, 255, 255, 0.11);
+  --popup-fill-hover: rgba(255, 255, 255, 0.15);
   --control-fill: rgba(120, 120, 128, 0.26);
   --control-fill-hover: rgba(120, 120, 128, 0.32);
   --control-fill-press: rgba(120, 120, 128, 0.4);
@@ -241,6 +260,9 @@
   --accent: var(--accent-dark);
   --accent-soft: rgb(var(--accent-rgb) / 0.16);
   --accent-glow: rgb(var(--accent-rgb) / 0.32);
+  --chip-on-fill: rgb(var(--accent-rgb) / 0.26);
+  --chip-on-fill-hover: rgb(var(--accent-rgb) / 0.32);
+  --chip-on-fill-press: rgb(var(--accent-rgb) / 0.38);
   --danger: #e2575a;
   --danger-soft: rgba(226, 87, 90, 0.16);
   --link-color: #7ab0ff;
@@ -340,7 +362,13 @@
     --glass-highlight: rgba(255, 255, 255, 0.12);
     --control-edge: rgba(255, 255, 255, 0.1);
     --control-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.3);
-    --field-fill: rgba(118, 118, 128, 0.18);
+    --field-fill: rgba(255, 255, 255, 0.06);
+    --field-edge: rgba(255, 255, 255, 0.14);
+    --field-edge-hover: rgba(255, 255, 255, 0.22);
+    --field-fill-disabled: rgba(255, 255, 255, 0.03);
+    --field-search-fill: rgba(118, 118, 128, 0.18);
+    --popup-fill: rgba(255, 255, 255, 0.11);
+    --popup-fill-hover: rgba(255, 255, 255, 0.15);
     --control-fill: rgba(120, 120, 128, 0.26);
     --control-fill-hover: rgba(120, 120, 128, 0.32);
     --control-fill-press: rgba(120, 120, 128, 0.4);
@@ -362,6 +390,9 @@
     --accent: var(--accent-dark);
     --accent-soft: rgb(var(--accent-rgb) / 0.16);
     --accent-glow: rgb(var(--accent-rgb) / 0.32);
+    --chip-on-fill: rgb(var(--accent-rgb) / 0.26);
+    --chip-on-fill-hover: rgb(var(--accent-rgb) / 0.32);
+    --chip-on-fill-press: rgb(var(--accent-rgb) / 0.38);
     --danger: #e2575a;
     --danger-soft: rgba(226, 87, 90, 0.16);
     --link-color: #7ab0ff;
@@ -508,9 +539,9 @@
 }
 /* Increased contrast: glass keeps a visible edge. */
 @media (prefers-contrast: more) {
-  :root { --glass-edge: rgba(0, 0, 0, 0.32); }
-  :root[data-theme="dark"] { --glass-edge: rgba(255, 255, 255, 0.4); }
+  :root { --glass-edge: rgba(0, 0, 0, 0.32); --field-edge: rgba(0, 0, 0, 0.45); --field-edge-hover: rgba(0, 0, 0, 0.6); }
+  :root[data-theme="dark"] { --glass-edge: rgba(255, 255, 255, 0.4); --field-edge: rgba(255, 255, 255, 0.45); --field-edge-hover: rgba(255, 255, 255, 0.6); }
 }
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --glass-edge: rgba(255, 255, 255, 0.4); }
+  :root:not([data-theme="light"]) { --glass-edge: rgba(255, 255, 255, 0.4); --field-edge: rgba(255, 255, 255, 0.45); --field-edge-hover: rgba(255, 255, 255, 0.6); }
 }

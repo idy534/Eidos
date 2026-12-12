@@ -110,7 +110,7 @@ export function CustomModelIconPicker({ value, disabled, onChange }: Props) {
       >
         <ProviderLogo provider="custom" icon={value} className="custom-model-icon-trigger__logo" />
         <svg className="custom-model-icon-trigger__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" />
+          <path d="m7 9 5-5 5 5M7 15l5 5 5-5" />
         </svg>
       </button>
       {open && createPortal(

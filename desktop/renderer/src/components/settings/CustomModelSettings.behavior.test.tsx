@@ -149,7 +149,11 @@ describe("Custom provider settings", () => {
     expect(screen.queryByRole("option", { name: /自动/ })).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText("展示名"));
     await user.type(screen.getByLabelText("展示名"), "我的名称");
+    const defaultMarks = () => Array.from(document.querySelectorAll(".custom-model-efforts [data-default]")).map((label) => label.textContent);
+    expect(defaultMarks()).toEqual(["高"]);
+    expect(screen.getByRole("group", { name: "支持的思考强度" })).toContainElement(screen.getByRole("checkbox", { name: "超高" }));
     await user.selectOptions(screen.getByLabelText("默认思考强度"), "xhigh");
+    expect(defaultMarks()).toEqual(["超高"]);
     await user.click(screen.getByRole("button", { name: "测试连接" }));
     await screen.findByText("已获取 2 个模型");
     await user.click(screen.getByLabelText("模型 ID"));

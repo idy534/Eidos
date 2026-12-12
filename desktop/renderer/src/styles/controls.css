@@ -49,12 +49,15 @@ button:disabled { cursor: not-allowed; opacity: var(--control-disabled-opacity);
 /* Note: Reusable UI component styles (.btn, .primary-action-btn, .icon-button,
    .toggle-switch, .code-copy-btn, etc.) are centralized in components/common.css */
 
-/* Text fields follow the macOS field: a rounded well whose fill, size and shape stay the same in every
-   state. Keyboard focus only adds a 3px accent ring around it (the ring sits outside the field, so a
-   clipping parent must leave it room), and the caret takes the accent colour. Components set size and
-   padding only; the well, the ring and the states come from here. A field with icons or buttons inside
-   puts the well on a .field-shell wrapper; an input that is part of a larger surface (the composer, a
-   search palette's header) is .field-bare. A pop-up select is a raised button with a hairline edge. */
+/* Text fields follow the macOS field: a light rounded well with a hairline edge, lighter than the surface
+   it sits on, whose fill, size and shape stay the same in every state. Hover only darkens the edge;
+   keyboard focus swaps the edge for a 1px accent ring (the ring sits outside the field, so a clipping
+   parent must leave it room), and the caret takes the accent colour. Disabled is grey, the same grey as a
+   disabled button. Components set size and padding only; the well, the ring and the states come from
+   here. A field with icons or buttons inside puts the well on a .field-shell wrapper; a search field adds
+   .field-shell--search and keeps the grey capsule; an input that is part of a larger surface (the
+   composer, a search palette's header) is .field-bare. A pop-up select is the same light fill, lifted by
+   a hairline edge and a 1px shadow, with the up-and-down chevrons. */
 input,
 textarea,
 select {
@@ -71,6 +74,15 @@ select {
 }
 
 textarea { border-radius: var(--field-radius-multiline); }
+
+/* The edge and its hover sit at element specificity, so any component rule that clears them wins. */
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])), textarea),
+.field-shell { box-shadow: 0 0 0 0.5px var(--field-edge); }
+
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])), textarea):where(:hover:not(:disabled, :focus, [aria-invalid="true"])),
+.field-shell:where(:hover:not(:focus-within, :has(:disabled), :has([aria-invalid="true"]))) {
+  box-shadow: 0 0 0 0.5px var(--field-edge-hover);
+}
 
 input::placeholder,
 textarea::placeholder { color: var(--text-tertiary); opacity: 1; }
@@ -89,8 +101,15 @@ textarea::placeholder { color: var(--text-tertiary); opacity: 1; }
 :is(input, textarea)[aria-invalid="true"]:focus,
 .field-shell:has([aria-invalid="true"]):focus-within { box-shadow: var(--field-invalid-ring); }
 
-:is(input, textarea):disabled,
-.field-shell:has(:is(input, textarea):disabled) { cursor: not-allowed; opacity: var(--control-disabled-opacity); }
+:is(input, textarea):disabled { cursor: not-allowed; }
+:is(input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])), textarea):where(:disabled),
+.field-shell:has(:is(input, textarea):disabled) {
+  color: var(--text-tertiary);
+  background: var(--field-fill-disabled);
+  box-shadow: none;
+}
+.field-shell:has(:is(input, textarea):disabled) { cursor: not-allowed; }
+input:is([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]):disabled { opacity: var(--control-disabled-opacity); }
 
 .field-shell {
   display: flex;
@@ -99,6 +118,12 @@ textarea::placeholder { color: var(--text-tertiary); opacity: 1; }
   border-radius: var(--field-radius);
   background: var(--field-fill);
   transition: box-shadow 140ms ease;
+}
+
+.field-shell--search,
+.field-shell--search:where(:hover) {
+  background: var(--field-search-fill);
+  box-shadow: none;
 }
 
 .field-shell :is(input, textarea),
@@ -116,9 +141,9 @@ textarea::placeholder { color: var(--text-tertiary); opacity: 1; }
 }
 
 select {
-  border-radius: 7px;
+  border-radius: var(--field-radius);
   padding-block: 0.3rem;
-  background-color: var(--surface-raised);
+  background-color: var(--popup-fill);
   box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
   cursor: pointer;
   /* A pop-up button's up-and-down chevrons, as on macOS. */
@@ -129,6 +154,10 @@ select {
 }
 
 select:focus { outline: none; }
+
+/* Low specificity, so selects a component draws transparent stay transparent. */
+select:where(:hover:not(:disabled)) { background-color: var(--popup-fill-hover); }
+select:where(:disabled) { color: var(--text-tertiary); background-color: var(--field-fill-disabled); box-shadow: none; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 

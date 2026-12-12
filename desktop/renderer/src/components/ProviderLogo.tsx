@@ -7,6 +7,7 @@ import geminiLogo from "../assets/providers/gemini.svg";
 import grokLogo from "../assets/providers/grok.svg";
 import hunyuanLogo from "../assets/providers/hunyuan.svg";
 import kimiLogo from "../assets/providers/kimi.svg";
+import langsearchLogo from "../assets/providers/langsearch.svg";
 import metaLogo from "../assets/providers/meta.svg";
 import minimaxLogo from "../assets/providers/minimax.svg";
 import mistralLogo from "../assets/providers/mistral.svg";
@@ -61,6 +62,7 @@ const providerLogos: Record<string, string> = {
   meta: metaLogo,
   mistral: mistralLogo,
   cohere: cohereLogo,
+  langsearch: langsearchLogo,
 };
 
 const monochromeProviders = new Set(["qoder", "openai", "grok"]);

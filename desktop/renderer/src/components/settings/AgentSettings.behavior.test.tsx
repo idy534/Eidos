@@ -156,10 +156,40 @@ describe("智能体设置与编辑", () => {
     setup({ listAgentTypes: vi.fn().mockResolvedValue({ agents: [] }) });
     render(<AgentSettings ready onCountChange={vi.fn()} onShowToast={vi.fn()} />);
     expect(await screen.findByText("还没有自定义智能体")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("内置智能体 · 3"));
-    fireEvent.click(screen.getAllByRole("button", { name: "复制为自定义智能体" })[2]!);
+    fireEvent.click(screen.getByText("内置智能体 · 4"));
+    fireEvent.click(screen.getAllByRole("button", { name: "复制" })[2]!);
     expect(screen.getByLabelText("基础角色")).toHaveValue("worker");
     expect(screen.getByLabelText("名称")).toHaveValue("worker-custom");
+  });
+
+  it("leaves enabled state to the toggle and only flags agents that cannot run", async () => {
+    setup({ listAgentTypes: vi.fn().mockResolvedValue({ agents: [
+      { name: "ok-agent", source: "/data/agents/ok.toml", description: "正常", enabled: true, available: true, baseRole: "worker", definitionVersion: "b".repeat(64) },
+      { name: "off-agent", source: "/data/agents/off.toml", description: "已关闭", enabled: false, available: true, baseRole: "explorer", definitionVersion: "c".repeat(64) },
+      { name: "broken-agent", source: "/data/agents/broken.toml", description: "模型丢失", enabled: true, available: false, reason: "模型配置不可用", baseRole: "verifier", definitionVersion: "d".repeat(64) },
+    ] }) });
+    render(<AgentSettings ready onCountChange={vi.fn()} onShowToast={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "ok-agent" })).toBeInTheDocument();
+    expect(screen.queryByText("已启用")).not.toBeInTheDocument();
+    expect(screen.queryByText("已停用")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("启用 ok-agent")).toBeChecked();
+    expect(screen.getByLabelText("启用 off-agent")).not.toBeChecked();
+    expect(screen.getByText("模型配置不可用")).toBeInTheDocument();
+  });
+
+  it("lists every built-in role, verifier included, with the same row structure", async () => {
+    setup({ listAgentTypes: vi.fn().mockResolvedValue({ agents: [] }) });
+    const { container } = render(<AgentSettings ready onCountChange={vi.fn()} onShowToast={vi.fn()} />);
+    await screen.findByText("还没有自定义智能体");
+    const rows = container.querySelectorAll(".agent-builtin-list > .agent-row");
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      expect(row.querySelector(".agent-role-avatar")).not.toBeNull();
+      expect(row.querySelector(".agent-role-tag")).not.toBeNull();
+      expect(row.querySelector(".agent-desc")).not.toBeNull();
+    }
+    fireEvent.click(screen.getAllByRole("button", { name: "复制" })[3]!);
+    expect(screen.getByLabelText("基础角色")).toHaveValue("verifier");
   });
 
   it("closes the more options menu when clicking outside or pressing Escape", async () => {

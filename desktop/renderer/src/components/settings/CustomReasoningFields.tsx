@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { CustomModelSettings } from "../../../../shared/custom-models.js";
 import type { ModelReasoningSelection } from "../../contracts.js";
 import {
@@ -15,6 +16,7 @@ const CUSTOM_LABELS: Record<ModelReasoningSelection, string> = {
 interface Props { custom: CustomModelSettings; busy: boolean; onChange: (value: CustomModelSettings) => void; }
 
 export function CustomReasoningFields({ custom, busy, onChange }: Props) {
+  const titleId = useId();
   const reasoning = custom.reasoning;
   const selected = CUSTOM_REASONING_EFFORTS.filter((value) => reasoning?.selections.includes(value));
   const currentDefault = reasoning?.defaultSelection && (selected.includes(reasoning.defaultSelection) || reasoning.defaultSelection === "thinking")
@@ -37,8 +39,21 @@ export function CustomReasoningFields({ custom, busy, onChange }: Props) {
 
   return <div className="custom-model-reasoning">
     <div className="custom-model-section-heading"><strong>思考设置</strong></div>
-    <fieldset disabled={busy}><legend>支持的思考强度</legend><div className="custom-model-efforts">
-      {CUSTOM_REASONING_EFFORTS.map((selection) => <label className="custom-model-check" key={selection}><input type="checkbox"
+    <div className="custom-model-efforts-head">
+      <span id={titleId} className="custom-model-efforts-title">支持的思考强度</span>
+      {selected.length > 0 && currentDefault && (
+        <label className="custom-model-default"><span>默认思考强度</span><Select aria-label="默认思考强度" value={currentDefault} disabled={busy}
+          onChange={(event) => {
+            commit(selected, event.target.value as ModelReasoningSelection);
+          }}>
+          {selected.map((value) => <option key={value} value={value}>{CUSTOM_LABELS[value]}</option>)}
+          {currentDefault === "thinking" && <option value="thinking">{CUSTOM_LABELS.thinking}</option>}
+        </Select></label>
+      )}
+    </div>
+    <fieldset disabled={busy} aria-labelledby={titleId}><div className="custom-model-efforts">
+      {CUSTOM_REASONING_EFFORTS.map((selection) => <label className="custom-model-check" key={selection}
+        data-default={selection === currentDefault ? "" : undefined}><input type="checkbox"
         checked={selected.includes(selection)} onChange={(event) => {
           const nextSelections = event.target.checked
             ? CUSTOM_REASONING_EFFORTS.filter((value) => value === selection || selected.includes(value))
@@ -51,16 +66,7 @@ export function CustomReasoningFields({ custom, busy, onChange }: Props) {
             ? currentDefault
             : pickDefaultReasoningSelection(nextSelections);
           commit(nextSelections, nextDefault);
-        }} />{CUSTOM_LABELS[selection]}</label>)}
+        }} /><svg className="custom-model-check__mark" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3.5 8.4 3 3 6-6.8" /></svg>{CUSTOM_LABELS[selection]}</label>)}
     </div></fieldset>
-    {selected.length > 0 && currentDefault && (
-      <label><span>默认思考强度</span><Select aria-label="默认思考强度" value={currentDefault} disabled={busy}
-        onChange={(event) => {
-          commit(selected, event.target.value as ModelReasoningSelection);
-        }}>
-        {selected.map((value) => <option key={value} value={value}>{CUSTOM_LABELS[value]}</option>)}
-        {currentDefault === "thinking" && <option value="thinking">{CUSTOM_LABELS.thinking}</option>}
-      </Select></label>
-    )}
   </div>;
 }

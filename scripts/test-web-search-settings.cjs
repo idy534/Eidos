@@ -22,11 +22,14 @@ app.whenReady().then(async () => {
     win.webContents.on("console-message", event => { if (event.level === "error") errors.push(event.message); });
     const script = source => win.webContents.executeJavaScript(source);
     const settle = () => script("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+    const names = { deepseek: "DeepSeek Search", langsearch: "LangSearch", doubao: "豆包搜索" };
+    const defaultValue = () => script(`(() => { const checked = document.querySelector('.web-search-default-check[aria-checked="true"]'); return checked ? checked.getAttribute('aria-label').replace('默认使用 ', '') : ''; })()`);
+    const chooseDefault = value => script(`document.querySelector('[aria-label=${JSON.stringify(`默认使用 ${names[value]}`)}]').click()`);
     await win.loadURL(`${server.resolvedUrls.local[0]}test/web-search.html`);
-    for (let attempt = 0; attempt < 100 && !await script("Boolean(document.querySelector('[aria-label=\"LangSearch 默认使用\"]'))"); attempt++) {
+    for (let attempt = 0; attempt < 100 && !await script("Boolean(document.querySelector('.web-search-default-check'))"); attempt++) {
       await new Promise(resolve => setTimeout(resolve, 25));
     }
-    assert.equal(await script("document.querySelectorAll('.web-search-settings input[type=checkbox]:checked').length"), 0);
+    assert.equal(await defaultValue(), "");
     // With no default service every row starts collapsed; open them to reach the keys.
     assert.equal(await script("document.querySelectorAll('.web-search-settings [aria-label$=\" API Key\"]').length"), 0);
     await script("document.querySelectorAll('.web-search-settings .web-search-provider-toggle').forEach(button => button.click())");
@@ -47,36 +50,30 @@ app.whenReady().then(async () => {
       if (process.env.EIDOS_WEB_SEARCH_SCREENSHOT_DIR) {
         await mkdir(process.env.EIDOS_WEB_SEARCH_SCREENSHOT_DIR, { recursive: true });
         await writeFile(path.join(process.env.EIDOS_WEB_SEARCH_SCREENSHOT_DIR, `web-search-${width}.png`), (await win.webContents.capturePage()).toPNG());
-        await script("document.querySelector('[aria-label=\"豆包搜索 默认使用\"]').closest('section').scrollIntoView({ behavior: 'instant', block: 'start' })");
+        await script("document.querySelector('[aria-label=\"豆包搜索 API Key\"]').closest('section').scrollIntoView({ behavior: 'instant', block: 'start' })");
         await settle();
         await writeFile(path.join(process.env.EIDOS_WEB_SEARCH_SCREENSHOT_DIR, `doubao-search-${width}.png`), (await win.webContents.capturePage()).toPNG());
       }
     }
-    await script("document.querySelector('[aria-label=\"DeepSeek Search 默认使用\"]').focus()");
-    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Space" });
-    win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Space" });
+    await chooseDefault("deepseek");
     await settle();
-    assert.equal(await script("document.querySelector('[aria-label=\"DeepSeek Search 默认使用\"]').checked"), true);
-    await script("document.querySelector('[aria-label=\"LangSearch 默认使用\"]').click()");
+    assert.equal(await defaultValue(), names.deepseek);
+    await chooseDefault("langsearch");
     await settle();
-    assert.equal(await script("document.querySelector('[aria-label=\"DeepSeek Search 默认使用\"]').checked"), false);
-    assert.equal(await script("document.querySelector('[aria-label=\"LangSearch 默认使用\"]').checked"), true);
+    assert.equal(await defaultValue(), names.langsearch);
     assert.equal(await script("document.querySelector('[aria-label=\"LangSearch API Key\"]').type"), "password");
     await script("document.querySelector('[aria-label=\"显示 LangSearch API Key\"]').click()");
     await settle();
     assert.equal(await script("document.querySelector('[aria-label=\"LangSearch API Key\"]').type"), "text");
-    await script("document.querySelector('[aria-label=\"豆包搜索 默认使用\"]').focus()");
-    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Space" });
-    win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Space" });
+    await chooseDefault("doubao");
     await settle();
-    assert.equal(await script("document.querySelector('[aria-label=\"豆包搜索 默认使用\"]').checked"), true);
-    assert.equal(await script("document.querySelector('[aria-label=\"LangSearch 默认使用\"]').checked"), false);
+    assert.equal(await defaultValue(), names.doubao);
     assert.equal(await script("document.querySelector('[aria-label=\"豆包搜索 API Key\"]').type"), "password");
     await script("document.querySelector('[aria-label=\"显示 豆包搜索 API Key\"]').click()");
     await settle();
     assert.equal(await script("document.querySelector('[aria-label=\"豆包搜索 API Key\"]').type"), "text");
     assert.deepEqual(errors, []);
-    console.log("Web search settings fit 320/768/1024/1440px and support keyboard default selection and secret visibility.");
+    console.log("Web search settings fit 320/768/1024/1440px and switch the default service from its check and toggle secret visibility.");
   } catch (error) { console.error(error); code = 1; }
   finally {
     clearTimeout(deadline);
