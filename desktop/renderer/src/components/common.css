@@ -7,17 +7,17 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
-   1. Toggle Switch (Unified Compact Eidos Green Theme)
+   1. Toggle Switch (Unified Compact Theme)
    Used by: components/Toggle.tsx, SkillSettings, AgentSettings, SettingsPage, etc.
-   Dimensions: 32x18px track, 14px thumb, Eidos green on-state (#2e624c)
+   Dimensions: 32x18px track, 14px thumb, accent on-state
    -------------------------------------------------------------------------- */
 
 .toggle-switch {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 32px;
-  height: 18px;
+  width: 36px;
+  height: 21px;
   flex: 0 0 auto;
   margin: 0;
   border-radius: var(--radius-pill);
@@ -50,11 +50,11 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 14px;
-  height: 14px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
   transition: transform 160ms var(--apple-spring);
 }
 
@@ -65,7 +65,7 @@
 }
 
 .toggle-switch--checked .toggle-thumb {
-  transform: translateX(14px);
+  transform: translateX(15px);
 }
 
 .toggle-switch__input:focus-visible + .toggle-track {
@@ -73,10 +73,6 @@
   outline-offset: 2px;
 }
 
-.toggle-switch .toggle-switch__input:not(:disabled):hover + .toggle-track,
-.toggle-switch--checked .toggle-switch__input:not(:disabled):hover + .toggle-track {
-  box-shadow: 0 0 0 2px var(--accent-glow);
-}
 
 .toggle-switch--disabled {
   cursor: not-allowed;
@@ -142,46 +138,43 @@
 
 /* Button Variants */
 
+/* Flat, as macOS 26 draws its buttons: colour alone tells the roles apart, with no gradient,
+   inner highlight, edge or shadow. Hover and press change only the fill; nothing sinks or shrinks. */
 .btn--primary {
-  background: var(--accent);
-  color: var(--text-on-accent);
-  border: 1px solid var(--accent);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  color: var(--accent-on);
+  background-color: var(--accent);
+  border: 1px solid transparent;
 }
 
 .btn--primary:hover:not(:disabled) {
-  color: var(--text-on-accent);
-  background: var(--action-primary-hover);
-  border-color: var(--action-primary-hover);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12), 0 1px 2px rgb(var(--accent-rgb) / 0.2);
+  color: var(--accent-on);
+  background-color: var(--action-primary-hover);
+  border-color: transparent;
 }
 
 .btn--primary:active:not(:disabled) {
-  color: var(--text-on-accent);
-  background: var(--action-primary-active);
-  border-color: var(--action-primary-active);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  color: var(--accent-on);
+  background-color: var(--action-primary-active);
+  border-color: transparent;
 }
 
+/* Secondary is a grey fill. */
 .btn--secondary {
-  background: var(--surface-raised, #ffffff);
+  background: var(--control-fill);
   color: var(--text);
-  border: 1px solid var(--line, var(--line));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  border: 1px solid transparent;
 }
 
 .btn--secondary:hover:not(:disabled) {
   color: var(--text);
-  background: var(--surface-hover, #f3f2eb);
-  border-color: rgb(var(--ink-rgb) / 0.2);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  background: var(--control-fill-hover);
+  border-color: transparent;
 }
 
 .btn--secondary:active:not(:disabled) {
   color: var(--text);
-  background: var(--surface-muted, #f0efe9);
-  border-color: var(--line);
-  box-shadow: none;
+  background: var(--control-fill-press);
+  border-color: transparent;
 }
 
 .btn--ghost {
@@ -202,25 +195,55 @@
   border-color: transparent;
 }
 
+/* Dialog footers: 取消 takes the secondary grey fill, so it reads as a button beside the action. */
+.modal-footer .btn--ghost {
+  color: var(--text);
+  background: var(--control-fill);
+}
+
+.modal-footer .btn--ghost:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--control-fill-hover);
+}
+
+.modal-footer .btn--ghost:active:not(:disabled) {
+  color: var(--text);
+  background: var(--control-fill-press);
+}
+
+/* Destructive actions are a red tint with red text, a step below the primary action. */
 .btn--danger {
-  background: var(--danger, #913d34);
-  color: var(--text-on-accent);
-  border: 1px solid var(--danger, #913d34);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  color: var(--action-danger-text);
+  background-color: var(--action-danger);
+  border: 1px solid transparent;
 }
 
 .btn--danger:hover:not(:disabled) {
-  color: var(--text-on-accent);
-  background: var(--action-danger-hover);
-  border-color: var(--action-danger-hover);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(145, 61, 52, 0.2);
+  color: var(--action-danger-text);
+  background-color: var(--action-danger-hover);
+  border-color: transparent;
 }
 
 .btn--danger:active:not(:disabled) {
-  color: var(--text-on-accent);
-  background: var(--action-danger-active);
-  border-color: var(--action-danger-active);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  color: var(--action-danger-text);
+  background-color: var(--action-danger-active);
+  border-color: transparent;
+}
+
+/* A disabled filled button turns grey rather than fading its colour. One that is busy keeps its
+   colour beside the spinner. */
+.btn--primary:disabled:not(.btn--loading),
+.btn--secondary:disabled:not(.btn--loading),
+.btn--danger:disabled:not(.btn--loading),
+.modal-footer .btn--ghost:disabled:not(.btn--loading) {
+  opacity: 1;
+  color: var(--text-tertiary);
+  background: var(--control-fill-disabled);
+}
+
+.btn--loading:disabled {
+  opacity: 1;
+  cursor: progress;
 }
 
 /* Button Loading & Spinner */
@@ -274,11 +297,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  border: 1px solid var(--primary-action-border);
+  border: 1px solid transparent;
   border-radius: var(--radius);
   color: var(--primary-action-text);
   background: var(--primary-action-bg);
-  box-shadow: var(--primary-action-shadow);
   font-weight: 550;
   letter-spacing: -0.01em;
   cursor: pointer;
@@ -287,14 +309,13 @@
 }
 
 .primary-action-btn:hover:not(:disabled) {
+  color: var(--primary-action-text);
   background: var(--primary-action-bg-hover);
-  border-color: var(--primary-action-border-hover);
-  box-shadow: var(--primary-action-shadow-hover);
 }
 
 .primary-action-btn:active:not(:disabled) {
+  color: var(--primary-action-text);
   background: var(--primary-action-bg-active);
-  box-shadow: none;
 }
 
 .primary-action-btn:focus-visible {
@@ -475,9 +496,22 @@
    -------------------------------------------------------------------------- */
 
 .setting-row {
-  padding: 0.9rem 1.25rem;
-  border-bottom: 1px solid var(--surface-muted);
+  min-height: 48px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 16px;
+  border-bottom: 0;
   transition: background-color 120ms ease;
+}
+
+/* Hairlines between rows start at the text, as in System Settings. */
+.setting-row + .setting-row {
+  background-image: linear-gradient(var(--line), var(--line));
+  background-size: calc(100% - 16px) 0.5px;
+  background-position: 16px 0;
+  background-repeat: no-repeat;
 }
 
 .setting-row:last-child {
@@ -492,32 +526,32 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.25rem;
+  gap: 12px;
 }
 
 .setting-row-info {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: 1px;
   min-width: 0;
 }
 
 .setting-row-title {
-  font-size: 0.88rem;
-  font-weight: 550;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text);
 }
 
 .setting-row-desc {
-  color: var(--muted);
-  font-size: 0.78rem;
-  line-height: 1.4;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .setting-row-meta {
-  margin-top: 0.2rem;
+  margin-top: 2px;
   color: var(--text-tertiary);
-  font-size: 0.75rem;
+  font-size: 12px;
 }
 
 .setting-row-action {
@@ -532,9 +566,9 @@
 }
 
 .setting-row-expandable {
-  margin-top: 0.6rem;
-  padding-top: 0.5rem;
-  border-top: 1px dashed var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--line);
 }
 
 .setting-row-expand-btn {
@@ -567,9 +601,9 @@
 }
 
 .setting-row-details-content {
-  margin-top: 0.65rem;
-  padding: 0.75rem 0.85rem;
-  border-radius: var(--radius-sm);
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
   background: var(--surface-muted);
   font-size: var(--font-size-caption);
 }
@@ -633,35 +667,30 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 24px;
+  height: 24px;
   margin: 0;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border: 0;
+  border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-tertiary);
   cursor: pointer;
   box-shadow: none !important;
   transition:
-    color 150ms var(--apple-spring),
-    background-color 150ms var(--apple-spring),
-    border-color 150ms var(--apple-spring),
-    transform 150ms var(--apple-spring);
+  color 150ms var(--apple-spring),
+  background-color 150ms var(--apple-spring);
   flex-shrink: 0;
 }
 
 .code-copy-btn:hover {
   color: var(--text);
-  border-color: var(--line);
-  background: var(--surface);
-  transform: scale(1.05);
+  background: var(--hover-fill);
   box-shadow: none !important;
 }
 
 .code-copy-btn:active {
-  background: var(--surface-muted);
-  transform: scale(0.94);
+  background: var(--press-fill);
   box-shadow: none !important;
 }
 
@@ -680,40 +709,42 @@
    Used by: components/SettingSection.tsx (and settings/panels)
    -------------------------------------------------------------------------- */
 
+/* Grouped list, as in System Settings: the title sits above one rounded card of rows. */
 .setting-section {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--apple-shadow-sm);
-  overflow: hidden;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .setting-section-header {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1.1rem 1.25rem 0.9rem;
-  border-bottom: 1px solid var(--surface-muted);
-  background: rgb(var(--surface-rgb) / 0.5);
+  padding: 0 4px 7px 14px;
 }
 
 .setting-section-title-group h2 {
-  margin: 0 0 0.2rem;
-  font-size: 0.95rem;
-  font-weight: 650;
-  color: var(--text);
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .setting-section-desc {
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.45;
+  margin-top: 2px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .setting-section-content {
   display: flex;
   flex-direction: column;
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 0.5px var(--line), 0 1px 2px rgb(0 0 0 / 0.035);
+  overflow: hidden;
 }
 
 /* --------------------------------------------------------------------------
@@ -770,16 +801,8 @@
   display: flex;
   align-items: center;
   width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface-raised);
   transition: border-color 140ms ease, box-shadow 140ms ease;
   box-sizing: border-box;
-}
-
-.search-input-box:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .search-input-box--disabled {
@@ -801,13 +824,9 @@
   width: 100%;
   height: 32px;
   padding: 0 2rem 0 2rem;
-  border: none !important;
-  background: transparent !important;
   color: var(--text);
   font: inherit;
   font-size: var(--font-size-sidebar, 0.82rem);
-  box-shadow: none !important;
-  outline: none !important;
 }
 
 .search-input-field::-webkit-search-cancel-button {
@@ -1002,7 +1021,7 @@
 
 .app-toast-container {
   position: fixed;
-  top: 1.25rem;
+  top: 3.5rem;
   left: 50%;
   transform: translateX(-50%);
   z-index: 9000;
@@ -1109,11 +1128,10 @@
 .app-toast--success {
   border-color: color-mix(in srgb, var(--status-success) 32%, transparent);
   background: color-mix(in srgb, var(--status-success-bg) 92%, var(--surface-raised));
-  color: var(--accent-text);
 }
 
 .app-toast--success .app-toast-icon {
-  color: var(--accent-text);
+  color: var(--status-success);
 }
 
 .app-toast--info {
@@ -1178,19 +1196,19 @@
   padding: 2px;
   background: var(--tab-seg-track);
   border: 1px solid var(--tab-seg-border);
-  border-radius: var(--radius-md);
+  border-radius: 9px;
   box-sizing: border-box;
   max-width: 100%;
 }
 
 .eidos-segmented--xs {
   height: 26px;
-  border-radius: 7px;
+  border-radius: 8px;
 }
 
 .eidos-segmented--sm {
   height: 28px;
-  border-radius: var(--radius-md);
+  border-radius: 9px;
 }
 
 .eidos-segmented--md {
@@ -1215,11 +1233,11 @@
   gap: 5px;
   height: 100%;
   min-height: 0;
-  padding: 0 9px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text-secondary);
   box-shadow: none;
   font-family: var(--font-ui);
   font-size: var(--font-size-caption);
@@ -1236,9 +1254,9 @@
 }
 
 .eidos-segmented--xs .eidos-segmented__tab {
-  border-radius: 5px;
-  padding: 0 8px;
-  font-size: 11.5px;
+  border-radius: 6px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .eidos-segmented--md .eidos-segmented__tab {
@@ -1252,11 +1270,6 @@
   background: transparent;
   box-shadow: none;
 }
-
-.eidos-segmented__tab:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
 .eidos-segmented__tab[aria-selected="true"],
 .eidos-segmented__tab[aria-selected="true"]:hover:not(:disabled),
 .eidos-segmented__tab[aria-selected="true"]:active:not(:disabled),
@@ -1268,7 +1281,7 @@
   background: var(--tab-seg-active-bg);
   color: var(--text);
   box-shadow: var(--tab-seg-active-shadow);
-  font-weight: 580;
+  font-weight: 550;
 }
 
 .eidos-segmented__tab:focus-visible {
@@ -1335,11 +1348,6 @@
   color: var(--text);
   box-shadow: none;
 }
-
-.eidos-filter-tab:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
 .eidos-filter-tab[aria-selected="true"],
 .eidos-filter-tab[aria-selected="true"]:hover:not(:disabled),
 .eidos-filter-tab.is-active,

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
-import type { Session } from "../contracts.js";
+import type { Session, SessionGitStatus } from "../contracts.js";
 import {
   SidebarTooltip,
   formatSessionTime,
@@ -229,10 +229,218 @@ describe("SidebarTooltip rendering", () => {
     expect(screen.getByText("最近会话")).toBeInTheDocument();
     expect(screen.getByText(/^\(\d{4}-\d{2}-\d{2} \d{2}:\d{2}\)$/)).toBeInTheDocument();
     expect(screen.getByText("5 分钟前")).toBeInTheDocument();
-    expect(screen.getByText("关联分支")).toBeInTheDocument();
     expect(screen.getByText("feat/hover-tooltips")).toBeInTheDocument();
+    expect(screen.getByText("工作树")).toBeInTheDocument();
     expect(screen.getByText("任务状态")).toBeInTheDocument();
     expect(screen.getByText("进行中")).toBeInTheDocument();
+  });
+
+  it("renders session task status and seamless local dirty Git summary", () => {
+    const session: Session = {
+      id: "session-local",
+      workspaceRoot: "/workspace/af-x",
+      executionMode: "local",
+      title: "检查代码库状态",
+      taskStatus: "completed",
+      project: { id: "proj-afx", name: "AF-X", workspaceRoot: "/workspace/af-x", gitAvailable: true },
+      createdAt: Date.now() - 2 * 60 * 1000,
+      updatedAt: Date.now() - 2 * 60 * 1000,
+    };
+    const gitStatus: SessionGitStatus = {
+      worktreeId: null,
+      branch: "main",
+      head: "da7ef8ad1234567890",
+      baseRef: null,
+      baseCommit: null,
+      dirty: true,
+      stagedCount: 1,
+      unstagedCount: 2,
+      untrackedCount: 1,
+      conflictCount: 0,
+      stagedFiles: ["a.ts"],
+      unstagedFiles: ["b.ts", "c.ts"],
+      untrackedFiles: ["d.ts"],
+      conflictFiles: [],
+      observedAt: Date.now(),
+    };
+
+    render(
+      <SidebarTooltip
+        state={{
+          kind: "session",
+          session,
+          projectDisplayName: "AF-X",
+          gitAvailable: true,
+          gitStatus,
+          statusLabel: "已完成",
+          statusTone: "success",
+          rect: dummyRect,
+        }}
+      />,
+    );
+
+    const tooltip = screen.getByRole("tooltip");
+    expect(tooltip.querySelector(".sidebar-hover-card__git")).toBeTruthy();
+    expect(screen.getByText("任务状态")).toBeInTheDocument();
+    expect(screen.getByText("已完成")).toBeInTheDocument();
+    expect(screen.getByText("main")).toBeInTheDocument();
+    expect(screen.getByText("本地")).toBeInTheDocument();
+    expect(screen.getByText("未提交改动")).toBeInTheDocument();
+    expect(screen.getByText("暂存 1")).toBeInTheDocument();
+    expect(screen.getByText("修改 2")).toBeInTheDocument();
+    expect(screen.getByText("未跟踪 1")).toBeInTheDocument();
+    expect(screen.getByText("da7ef8a")).toBeInTheDocument();
+  });
+
+  it("renders clean, conflict, loading, error, and unavailable worktree Git states", () => {
+    const baseSession: Session = {
+      id: "session-git",
+      workspaceRoot: "/workspace/eidos",
+      executionMode: "local",
+      title: "同步仓库",
+      taskStatus: "in_progress",
+      activeRunStatus: "running",
+      project: { id: "proj-1", name: "Eidos", workspaceRoot: "/workspace/eidos", gitAvailable: true },
+      createdAt: 1,
+      updatedAt: 2,
+    };
+
+    const { rerender } = render(
+      <SidebarTooltip
+        state={{
+          kind: "session",
+          session: baseSession,
+          projectDisplayName: "Eidos",
+          gitAvailable: true,
+          gitLoadState: "loading",
+          rect: dummyRect,
+        }}
+      />,
+    );
+    expect(screen.getByText("Git 状态")).toBeInTheDocument();
+    expect(screen.getByText("本地")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("读取中…");
+
+    rerender(
+      <SidebarTooltip
+        state={{
+          kind: "session",
+          session: baseSession,
+          projectDisplayName: "Eidos",
+          gitAvailable: true,
+          gitLoadState: "error",
+          rect: dummyRect,
+        }}
+      />,
+    );
+    expect(screen.getByText("暂不可读取")).toBeInTheDocument();
+
+    rerender(
+      <SidebarTooltip
+        state={{
+          kind: "session",
+          session: baseSession,
+          projectDisplayName: "Eidos",
+          gitAvailable: true,
+          gitStatus: {
+            worktreeId: null,
+            branch: "main",
+            head: "2462a49f00",
+            baseRef: null,
+            baseCommit: null,
+            dirty: false,
+            stagedCount: 0,
+            unstagedCount: 0,
+            untrackedCount: 0,
+            conflictCount: 0,
+            stagedFiles: [],
+            unstagedFiles: [],
+            untrackedFiles: [],
+            conflictFiles: [],
+            observedAt: 2,
+          },
+          rect: dummyRect,
+        }}
+      />,
+    );
+    expect(screen.getByText("工作区干净")).toBeInTheDocument();
+    expect(screen.getByText("当前提交")).toBeInTheDocument();
+    expect(screen.getByText("2462a49")).toBeInTheDocument();
+
+    rerender(
+      <SidebarTooltip
+        state={{
+          kind: "session",
+          session: {
+            ...baseSession,
+            executionMode: "worktree",
+            worktree: {
+              worktreeId: "wt-1",
+              projectId: "proj-1",
+              repositoryRoot: "/workspace/eidos",
+              worktreeRoot: "/workspace/eidos/wt-1",
+              baseRef: "main",
+              baseCommit: "abc",
+              branch: "fix/conflict",
+              state: "active",
+            },
+          },
+          projectDisplayName: "Eidos",
+          gitAvailable: true,
+          gitStatus: {
+            worktreeId: "wt-1",
+            branch: "fix/conflict",
+            head: "4f10c8e999",
+            baseRef: "main",
+            baseCommit: "abc",
+            dirty: true,
+            stagedCount: 1,
+            unstagedCount: 0,
+            untrackedCount: 0,
+            conflictCount: 2,
+            stagedFiles: ["x.ts"],
+            unstagedFiles: [],
+            untrackedFiles: [],
+            conflictFiles: ["y.ts", "z.ts"],
+            observedAt: 3,
+          },
+          rect: dummyRect,
+        }}
+      />,
+    );
+    expect(screen.getByText("fix/conflict")).toBeInTheDocument();
+    expect(screen.getByText("工作树")).toBeInTheDocument();
+    expect(screen.getByText("存在冲突")).toBeInTheDocument();
+    expect(screen.getByText("冲突 2")).toBeInTheDocument();
+
+    rerender(
+      <SidebarTooltip
+        state={{
+          kind: "session",
+          session: {
+            ...baseSession,
+            executionMode: "worktree",
+            worktree: {
+              worktreeId: "wt-gone",
+              projectId: "proj-1",
+              repositoryRoot: "/workspace/eidos",
+              worktreeRoot: "/workspace/eidos/wt-gone",
+              baseRef: "main",
+              baseCommit: "abc",
+              branch: "chore/removed",
+              state: "deleted",
+            },
+          },
+          projectDisplayName: "Eidos",
+          gitAvailable: true,
+          gitLoadState: "loading",
+          rect: dummyRect,
+        }}
+      />,
+    );
+    expect(screen.getByText("chore/removed")).toBeInTheDocument();
+    expect(screen.getByText("工作树已移除")).toBeInTheDocument();
+    expect(screen.queryByText("读取中…")).not.toBeInTheDocument();
   });
 
   it("does not render 所属项目 for projectless (最近) session", () => {
@@ -259,9 +467,12 @@ describe("SidebarTooltip rendering", () => {
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip).toBeInTheDocument();
     expect(screen.getByText("临时快速任务")).toBeInTheDocument();
+    expect(screen.getByText("任务状态")).toBeInTheDocument();
+    expect(screen.getByText("已完成")).toBeInTheDocument();
     expect(screen.getByText("最近会话")).toBeInTheDocument();
     expect(screen.queryByText("所属项目")).not.toBeInTheDocument();
     expect(screen.queryByText("来源会话")).not.toBeInTheDocument();
+    expect(tooltip.querySelector(".sidebar-hover-card__git")).toBeNull();
   });
 
   it("opens the source Session by clicking its current name", () => {

@@ -45,20 +45,18 @@
 }
 /* Fallback default card style if no variant specified (clean capsule pill) */
 .input-reference:not(.input-reference--bubble):not(.input-reference--shelf-card):not(.input-reference--inline-token) {
-  height: 28px;
-  border-radius: var(--radius-pill, 9999px);
-  background: var(--surface-raised, #ffffff);
-  border: 1px solid rgb(var(--ink-rgb) / 0.09);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  height: 26px;
+  border-radius: 8px;
+  background: var(--hover-fill);
+  border: 0;
+  box-shadow: none;
 }
 .input-reference:not(.input-reference--bubble):not(.input-reference--shelf-card):not(.input-reference--inline-token):hover {
-  border-color: rgb(var(--ink-rgb) / 0.22);
-  background: var(--surface-raised, #ffffff);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  background: var(--press-fill);
+  box-shadow: none;
 }
 .input-reference:not(.input-reference--bubble):not(.input-reference--shelf-card):not(.input-reference--inline-token):focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
+  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3px rgb(var(--accent-rgb) / 0.22);
 }
 /* Variant: Bubble fallback */
 .input-reference--bubble:not(.input-reference--shelf-card):not(.input-reference--inline-token) {
@@ -74,17 +72,15 @@
 .input-reference--shelf-card {
   border-radius: 12px;
   background: var(--surface-raised, #ffffff);
-  border: 1px solid rgb(var(--ink-rgb) / 0.09);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  border: 0;
+  box-shadow: 0 0 0 0.5px var(--line), 0 1px 3px rgba(0, 0, 0, 0.04);
   flex: none;
 }
 .input-reference--shelf-card:hover {
-  border-color: rgb(var(--ink-rgb) / 0.2);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 0 0 0.5px var(--control-edge), 0 2px 6px rgba(0, 0, 0, 0.06);
 }
 .input-reference--shelf-card:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
+  box-shadow: 0 0 0 0.5px var(--control-edge), 0 0 0 3px rgb(var(--accent-rgb) / 0.22);
 }
 .input-reference--shelf-card.input-reference--kind-image {
   width: 88px;

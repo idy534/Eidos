@@ -52,7 +52,10 @@ export function QueuedMessages({ sessionId, ready, activeRunId, autoSteerRunId, 
         />
       )}
       {queue.items.length > 0 && (
-        <ol className="queued-messages" aria-label="待发送消息">
+        // The glass sits on a shell that does not scroll; only the list inside it scrolls, so the blur
+        // covers every row.
+        <div className="queued-messages">
+        <ol className="queued-messages__list" aria-label="待发送消息">
           <li role="presentation" className="queued-message-heading">
             <span>待发送消息 · {queue.items.length}{queue.nextSequence != null ? "+" : ""}</span>
             <span>当前任务结束后依次发送</span>
@@ -64,6 +67,7 @@ export function QueuedMessages({ sessionId, ready, activeRunId, autoSteerRunId, 
           ))}
           {queue.nextSequence != null && <li className="queued-message-more"><Button size="small" disabled={queue.loading} onClick={() => void queue.refresh(queue.nextSequence!)}>加载更多</Button></li>}
         </ol>
+        </div>
       )}
     </>
   );

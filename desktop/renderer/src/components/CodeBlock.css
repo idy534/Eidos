@@ -1,11 +1,11 @@
 /* Code Block Card & Chrome */
 .code-block-card {
   margin: 0.75rem 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md, 8px);
+  border: 0;
+  border-radius: 12px;
   background: var(--surface-muted);
   overflow: hidden;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+  box-shadow: 0 0 0 0.5px var(--line);
 }
 .code-block-content {
   max-height: 28rem;
@@ -29,7 +29,7 @@
   border-radius: 0;
   background: transparent;
   overflow: visible;
-  padding: 0.75rem 1rem;
+  padding: 2px 14px 12px;
   font: var(--font-size-code, 12.5px)/1.55 var(--font-code);
 }
 .code-block-card pre code {
@@ -45,11 +45,11 @@
   justify-content: space-between;
   align-items: center;
   height: 2rem;
-  padding: 0 0.5rem 0 0.75rem;
-  background: var(--surface-muted);
-  border-bottom: 1px solid var(--line);
-  font-size: var(--font-size-caption);
-  color: var(--muted);
+  padding: 0 6px 0 14px;
+  background: transparent;
+  border-bottom: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
   user-select: none;
 }
 .shiki-code-body {
@@ -58,7 +58,7 @@
 }
 .shiki-code-body pre {
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: 2px 14px 12px;
   background: transparent !important;
   overflow: visible;
   font: inherit;

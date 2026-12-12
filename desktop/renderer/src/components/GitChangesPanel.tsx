@@ -37,6 +37,16 @@ import { GitWorkflowControls } from "./GitWorkflowControls.js";
 import { ReviewFileHeader } from "./ReviewFileHeader.js";
 import { buildReviewFileMenuItems } from "./review-file-menu.js";
 import { Tooltip } from "./Tooltip.js";
+import { SegmentedControl } from "./SegmentedControl.js";
+
+/** Narrowest review panel whose toolbar fits the three scopes side by side with the counts and actions. */
+const SEGMENTED_SCOPE_MIN_WIDTH = 420;
+
+const REVIEW_SCOPE_OPTIONS = [
+  { value: "uncommitted", label: "未提交" },
+  { value: "lastRun", label: "最近一轮" },
+  { value: "entireTask", label: "整个任务" },
+] as const satisfies readonly { value: ReviewTab; label: string }[];
 
 
 type ReviewGroup = "staged" | "changes" | "untracked" | "conflicts";
@@ -260,6 +270,19 @@ function GitChangesContent(props: GitChangesPanelProps) {
   // - 最近一轮：最近一次 run 的 Item 补丁；
   // - 整个任务：本 session 全部 run 的 Item 补丁。
   const [reviewTab, setReviewTab] = useState<ReviewTab>("uncommitted");
+  // The scope reads as a segmented control whenever the panel has room for it (as in the full-width review);
+  // only a cramped dock folds it into a menu.
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [roomyToolbar, setRoomyToolbar] = useState(false);
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || typeof ResizeObserver === "undefined") return;
+    const measure = () => setRoomyToolbar(panel.getBoundingClientRect().width >= SEGMENTED_SCOPE_MIN_WIDTH);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
   const [diffViewType, setDiffViewType] = useState<"unified" | "split">(() => {
     try {
       return localStorage.getItem("eidos.gitDiffViewType") === "split" ? "split" : "unified";
@@ -699,6 +722,10 @@ function GitChangesContent(props: GitChangesPanelProps) {
     })
   ), [repositories, selectedRepositoryId, onSelectRepository]);
 
+  const selectReviewTab = (tab: ReviewTab) => {
+    setReviewTab(tab);
+    if (tab === "uncommitted" && scope !== "head") onScopeChange("head");
+  };
   const scopeMenuItems: DropdownMenuItem[] = [
     {
       key: "head",
@@ -706,10 +733,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
       icon: <FileDiffIcon />,
       checked: reviewTab === "uncommitted",
       disabled: reviewTab === "uncommitted",
-      onClick: () => {
-        setReviewTab("uncommitted");
-        if (scope !== "head") onScopeChange("head");
-      },
+      onClick: () => selectReviewTab("uncommitted"),
     },
     {
       key: "lastRun",
@@ -717,7 +741,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
       icon: <HistoryIcon />,
       checked: reviewTab === "lastRun",
       disabled: reviewTab === "lastRun",
-      onClick: () => setReviewTab("lastRun"),
+      onClick: () => selectReviewTab("lastRun"),
     },
     {
       key: "entireTask",
@@ -725,7 +749,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
       icon: <TaskScopeIcon />,
       checked: reviewTab === "entireTask",
       disabled: reviewTab === "entireTask",
-      onClick: () => setReviewTab("entireTask"),
+      onClick: () => selectReviewTab("entireTask"),
     },
   ];
 
@@ -755,7 +779,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
   ];
 
   return (
-    <section className={`git-changes-panel${expanded ? " git-changes-panel--expanded" : ""}`} aria-label="Git Changes">
+    <section ref={panelRef} className={`git-changes-panel${expanded ? " git-changes-panel--expanded" : ""}`} aria-label="Git Changes">
       <header className="git-changes-toolbar" aria-label="审查工具栏">
         <div className="git-changes-toolbar-left">
           {hasMultipleRepositories && (
@@ -773,19 +797,30 @@ function GitChangesContent(props: GitChangesPanelProps) {
               items={repoMenuItems}
             />
           )}
-          <DropdownMenu
-            className="git-scope-dropdown"
-            menuClassName="git-scope-dropdown-menu"
-            label="Diff 范围"
-            triggerAriaLabel="Diff 范围"
-            trigger={(
-              <span className="git-scope-dropdown-trigger" title={`切换变更范围: ${fullScopeLabel}`}>
-                <span className="git-scope-dropdown-label">{currentScopeLabel}</span>
-                <span className="dropdown-caret" aria-hidden="true">▾</span>
-              </span>
-            )}
-            items={scopeMenuItems}
-          />
+          {expanded || roomyToolbar ? (
+            <SegmentedControl
+              ariaLabel="Diff 范围"
+              size="xs"
+              className="git-scope-tabs"
+              value={reviewTab}
+              options={REVIEW_SCOPE_OPTIONS}
+              onChange={selectReviewTab}
+            />
+          ) : (
+            <DropdownMenu
+              className="git-scope-dropdown"
+              menuClassName="git-scope-dropdown-menu"
+              label="Diff 范围"
+              triggerAriaLabel="Diff 范围"
+              trigger={(
+                <span className="git-scope-dropdown-trigger" title={`切换变更范围: ${fullScopeLabel}`}>
+                  <span className="git-scope-dropdown-label">{currentScopeLabel}</span>
+                  <span className="dropdown-caret" aria-hidden="true">▾</span>
+                </span>
+              )}
+              items={scopeMenuItems}
+            />
+          )}
           <div className="git-review-stats" aria-label="变更统计">
             {isItemTab && !itemStats.statsKnown ? <span>行数未完整统计</span> : <>
               <span className="git-review-stat git-review-stat--addition">+{toolbarStats.additions}</span>

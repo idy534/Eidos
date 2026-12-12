@@ -105,7 +105,7 @@ describe("useApprovalController real behavior", () => {
       await result.current[1].approve(mockApprovalA);
     });
 
-    expect(result.current[0].errorsByApprovalId["app-A"]).toBe("操作失败，请查看 Runtime 日志。");
+    expect(result.current[0].errorsByApprovalId["app-A"]).toBe("操作失败，请稍后重试。");
     expect(result.current[0].errorsByApprovalId["app-B"]).toBeUndefined();
   });
 

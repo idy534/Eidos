@@ -728,6 +728,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
         <textarea
           ref={textareaRef}
           id="task-input"
+          className="field-bare"
           rows={1}
           maxLength={65536}
           role={picker ? "combobox" : undefined}

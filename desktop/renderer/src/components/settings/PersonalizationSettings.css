@@ -5,12 +5,12 @@
   min-width: 0;
 }
 
-.personalization-settings .setting-section {
+.personalization-fields .setting-section {
   margin-bottom: 1.5rem;
 }
 
 .personalization-settings .setting-row {
-  padding: 0.55rem 1.25rem;
+  padding: 8px 16px;
 }
 
 .personalization-settings .setting-row-body {
@@ -24,13 +24,28 @@
   max-width: 100%;
   min-width: 0;
   font: inherit;
-  font-size: var(--font-size-sm);
-  padding: 0.42rem 0.75rem;
+  font-size: 13px;
+  padding: 0 10px;
 }
 
+.personalization-settings input:not([type="checkbox"]):not([type="radio"]) { height: 30px; }
+
+/* Pop-up buttons hug the chosen value, like macOS. */
 .personalization-settings select {
-  min-width: 9rem;
-  padding-right: 2rem;
+  width: auto;
+  height: 26px;
+  padding: 0 26px 0 11px;
+  background-position: right 6px center;
+  font-size: 12.5px;
+}
+
+/* Short text answers sit on the row, opposite their label. */
+.personalization-settings .personalization-inline-field {
+  width: 300px;
+}
+
+.personalization-settings .personalization-inline-field--short {
+  width: 200px;
 }
 
 .personalization-settings select:hover:not(:disabled) {
@@ -38,7 +53,8 @@
 }
 
 .personalization-settings textarea {
-  padding: 0.5rem 0.75rem;
+  padding: 8px 10px;
+  line-height: 1.6;
   resize: vertical;
 }
 
@@ -58,13 +74,12 @@
 
 .personalization-settings .markdown-editor {
   min-width: 0;
-  padding: 0.75rem 1.25rem 1.25rem;
+  padding: 8px 16px 16px;
   gap: 0.45rem;
 }
 
 .personalization-settings .markdown-editor__textarea {
   min-height: 160px;
-  border-radius: var(--radius-md, 8px);
   padding: 0.75rem 0.95rem;
   font-family: inherit;
   font-size: var(--font-size-sm, 13px);
@@ -84,7 +99,56 @@
   }
 
   .personalization-settings .setting-row-action,
-  .personalization-settings select {
+  .personalization-settings select,
+  .personalization-settings .personalization-inline-field {
     width: 100%;
   }
 }
+
+/* 强调色: round swatches; the chosen one carries a dot in the colour text takes on that accent. */
+.accent-swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.accent-swatch,
+.accent-swatch:hover:not(:disabled),
+.accent-swatch:active:not(:disabled) {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 2px rgb(0 0 0 / 0.14);
+  transition: filter 140ms ease;
+}
+
+.accent-swatch:hover:not(:disabled) { filter: brightness(1.08); }
+.accent-swatch:active:not(:disabled) { filter: brightness(0.94); }
+
+.accent-swatch[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 6.5px;
+  border-radius: 50%;
+  background: var(--accent-on);
+  box-shadow: 0 0.5px 1px rgb(0 0 0 / 0.2);
+}
+
+.accent-swatch:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.accent-swatch--blue { --swatch: var(--swatch-blue); }
+.accent-swatch--purple { --swatch: var(--swatch-purple); }
+.accent-swatch--pink { --swatch: var(--swatch-pink); }
+.accent-swatch--orange { --swatch: var(--swatch-orange); }
+.accent-swatch--lime { --swatch: var(--swatch-lime); }
+.accent-swatch--green { --swatch: var(--swatch-green); }
+.accent-swatch--sky { --swatch: var(--swatch-sky); }
+.accent-swatch--slate { --swatch: var(--swatch-slate); }

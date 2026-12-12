@@ -4,12 +4,15 @@ import "react-diff-view/style/index.css";
 import "katex/dist/katex.min.css";
 import { Button } from "../src/components/Button.js";
 import { ApprovalComposer } from "../src/components/ApprovalComposer.js";
+import { ClarificationComposer } from "../src/components/ClarificationComposer.js";
+import { SearchInput } from "../src/components/SearchInput.js";
 import { MarkdownContent } from "../src/components/MarkdownContent.js";
 import { TurnResults } from "../src/components/TurnResults.js";
 import type { ApprovalRequest, Item, Run } from "../src/contracts.js";
+import type { UserInputRequest } from "../../shared/planning.generated.js";
 import "../src/styles.css";
 
-type Sample = "controls" | "selected" | "content" | "layout" | "menu" | "scrollbars";
+type Sample = "controls" | "selected" | "content" | "layout" | "menu" | "scrollbars" | "fields" | "tabs" | "menus";
 const noop = () => {};
 const run = {
   id: "style-run", sessionId: "style-session", status: "waiting_approval",
@@ -19,6 +22,11 @@ const approval = {
   id: "style-approval", sessionId: run.sessionId, runId: run.id, itemId: "style-item",
   toolCallId: "style-tool", kind: "file_change", summary: "Write document", diff: "+ document",
 } satisfies ApprovalRequest;
+
+const textQuestion = {
+  id: "style-input", sessionId: run.sessionId, runId: run.id, itemId: "style-input-item", status: "pending", createdAt: 1,
+  questions: [{ id: "topic", question: "这份文档要写什么主题？", type: "text" }],
+} satisfies UserInputRequest;
 
 const textChange = {
   id: "style-change", sessionId: run.sessionId, runId: run.id, ordinal: 1,
@@ -83,6 +91,34 @@ function StyleSamples() {
     <div className="mermaid-svg-wrapper"><svg><foreignObject width="200" height="40"><div><p>图表文字</p></div></foreignObject></svg></div>
   </div>;
   if (sample === "menu") return <div className={`${menu} fixture-menu`}><button id="menu-item">菜单操作</button></div>;
+  if (sample === "fields") return <div id="samples">
+    <ClarificationComposer request={textQuestion} ready onSaved={noop} />
+    <ApprovalComposer run={run} approval={approval} onApprove={noop} onReject={noop} />
+    <div className="sample-row">
+      <input id="field-input" aria-label="名称" />
+      <textarea id="field-textarea" aria-label="说明" />
+      <input id="field-invalid" aria-label="地址" aria-invalid="true" />
+      <SearchInput id="field-search" value="" onChange={noop} />
+    </div>
+    <form className="composer"><textarea id="field-bare" className="field-bare" aria-label="输入" /></form>
+  </div>;
+  if (sample === "tabs") return <header className="workspace-dock__header"><div className="workspace-dock__tabs-group">
+    <div id="dock-tabs" className="workspace-dock__tabs" role="tablist">
+      <div className="workspace-dock__tab-entry"><div id="dock-tab" className="workspace-dock__tab"><button role="tab" aria-selected="true">审查</button></div></div>
+      <div className="workspace-dock__tab-entry"><div className="workspace-dock__tab"><button role="tab" aria-selected="false">文件</button></div></div>
+    </div>
+  </div></header>;
+  if (sample === "menus") {
+    const branches = Array.from({ length: 15 }, (_, index) => <button key={index} role="menuitem" className="dropdown-menu-item">branch-{index}</button>);
+    return <>
+      <div id="branch-menu" role="menu" className="dropdown-menu git-workflow-branch-menu" style={{ top: 16, left: 16 }}>
+        {branches}
+        <div className="dropdown-menu-separator" role="separator" />
+        <button role="menuitem" className="dropdown-menu-item">创建分支...</button>
+      </div>
+      <div id="branch-menu-plain" role="menu" className="dropdown-menu git-workflow-branch-menu" style={{ top: 16, left: 300 }}>{branches}</div>
+    </>;
+  }
   if (sample === "scrollbars") return <div id="scrollbar-samples">
     {["feed", "workspace-tree-list", "settings-content-col", "input-picker__list", "input-reference-list", "git-review-files", "git-file-diff-scroll", "environment-popover__body", "agent-list", "mcp-create-body", "skill-detail-dialog", "code-block-content", "diff-file-body"].map((className, index) =>
       <div key={className} id={`scrollbar-${index}`} className={`scrollbar-sample ${className}`}><div>{className}</div></div>,
@@ -96,7 +132,7 @@ function StyleSamples() {
           <header className="session-header"><button className="workspace-dock-toggle">工作区</button></header>
           <div className="workspace-content"><div className="workspace-main">
             <div className="feed"><article className="feed-item feed-item--assistant">回答</article></div>
-            <form className="composer"><textarea aria-label="输入" defaultValue="内容" /></form>
+            <form className="composer"><textarea className="field-bare" aria-label="输入" defaultValue="内容" /></form>
           </div></div>
         </div>
         {dock && <><div className="workspace-dock-resize-handle" /><aside className="workspace-dock"><header className="workspace-dock__header">工作区</header></aside></>}

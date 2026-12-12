@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Project } from "../contracts.js";
 import type { ProjectRootInput } from "../../../shared/project-workspaces.generated.js";
 import { Button } from "./Button.js";
-import { FieldError } from "./FieldError.js";
+import { ToastContainer } from "./ToastContainer.js";
 import { WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
 import { pathBasename } from "../platform.js";
@@ -81,7 +81,14 @@ export function ProjectEditorDialog({ open, project, sourceFolder, busy = false,
   if (!open) return null;
   const disabled = busy || selecting;
   const title = project ? "编辑项目" : "创建项目";
+  const activeError = error || folderError;
   return <div className="modal-backdrop" onClick={disabled ? undefined : onCancel}>
+    {activeError && (
+      <ToastContainer
+        toasts={[{ id: `project-editor-error-${activeError}`, message: activeError, type: "error", duration: 4000 }]}
+        onDismiss={() => setFolderError(undefined)}
+      />
+    )}
     <div ref={dialogRef} className="modal-dialog create-project-dialog project-editor-dialog" role="dialog" aria-modal="true"
       aria-labelledby="project-editor-title" onClick={(event) => event.stopPropagation()}>
       <div className="create-project-dialog-header">
@@ -89,7 +96,7 @@ export function ProjectEditorDialog({ open, project, sourceFolder, busy = false,
         <button className="create-project-dialog-close" type="button" aria-label="关闭" disabled={disabled} onClick={onCancel}>×</button>
       </div>
       <div className="create-project-dialog-body">
-        <label className="create-project-name-field">
+        <label className="field-shell create-project-name-field">
           <span className="project-editor-folder-icon"><WorkspaceFolderIcon /></span>
           <span className="sr-only">项目名称（可选）</span>
           <input aria-label="项目名称（可选）" placeholder="项目名称（可选）" value={name} maxLength={120}
@@ -118,7 +125,6 @@ export function ProjectEditorDialog({ open, project, sourceFolder, busy = false,
           </div>
         </div>
         {project && <p className="project-editor-note">文件夹配置用于新聊天。已有聊天保留原工作目录。</p>}
-        {(error || folderError) && <FieldError error={error || folderError} />}
       </div>
       <div className="create-project-dialog-footer project-editor-footer">
         {onRemove && <Button variant="danger" disabled={disabled || !canRemove} onClick={onRemove}

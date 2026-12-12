@@ -1,17 +1,19 @@
 /* Popovers & Context Menus */
+/* Menus are thick glass that grows from its trigger. */
 .session-menu-popover, .task-context-menu,
 .dropdown-menu {
   min-width: max-content;
   width: max-content;
-  border: 1px solid rgb(var(--ink-rgb) / 0.1);
+  border: 0.5px solid var(--glass-edge);
   border-radius: var(--radius-menu);
-  padding: 4px;
-  background: rgb(var(--paper-rgb) / 0.75);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  backdrop-filter: blur(28px) saturate(190%);
+  padding: 5px;
+  background: var(--glass-bg-thick);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
   box-shadow:
-    var(--shadow-menu);
-  animation: apple-popover-in 140ms var(--apple-spring);
+    inset 0 0.5px 0 var(--glass-highlight),
+    var(--glass-shadow);
+  animation: glass-grow-in 260ms var(--glass-spring) both;
   user-select: none;
   -webkit-app-region: no-drag !important;
 }
@@ -32,9 +34,9 @@
   justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  min-height: 26px;
+  min-height: 30px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 9px;
   padding: 4px 10px;
   color: var(--text);
   background: transparent;
@@ -54,13 +56,13 @@
 .session-menu-popover button.is-submenu-open,
 .task-context-menu button.is-submenu-open,
 .dropdown-menu button.is-submenu-open {
-  background: rgb(var(--ink-rgb) / 0.055);
+  background: var(--hover-fill);
   color: var(--text);
 }
 .session-menu-popover button:active:not(:disabled),
 .task-context-menu button:active:not(:disabled),
 .dropdown-menu button:active:not(:disabled) {
-  background: rgb(var(--ink-rgb) / 0.09);
+  background: var(--press-fill);
 }
 .session-menu-popover .danger-action:hover:not(:disabled),
 .task-context-menu .danger-action:hover:not(:disabled),
@@ -71,7 +73,7 @@
 .session-menu-popover .danger-action:active:not(:disabled),
 .task-context-menu .danger-action:active:not(:disabled),
 .dropdown-menu .danger-action:active:not(:disabled) {
-  background: rgba(145, 61, 52, 0.18);
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
   color: var(--danger);
 }
 .session-menu-popover .danger-action,
@@ -86,7 +88,7 @@
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  color: var(--muted);
+  color: var(--text-secondary);
   transition: color 80ms ease;
 }
 .dropdown-menu-item__icon svg,
@@ -152,9 +154,20 @@
   animation: apple-popover-in 120ms var(--apple-spring);
 }
 .dropdown-menu-separator {
-  height: 1px;
-  margin: 3px 2px;
-  background: rgb(var(--ink-rgb) / 0.08);
+  height: 0.5px;
+  margin: 4px 10px;
+  background: var(--line);
+}
+@keyframes glass-grow-in {
+  from { opacity: 0; transform: scale(0.72); }
+  45% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .environment-popover__panel,
+  .git-workflow-dialog--anchored,
+  .dropdown-menu,
+  .dropdown-submenu { animation: none !important; }
 }
 @keyframes apple-popover-in {
   from { opacity: 0; transform: scale(0.96) translateY(-2px); }
@@ -173,27 +186,28 @@
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background: rgba(32, 36, 31, 0.35);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: var(--scrim);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
   animation: modal-fade-in 150ms ease-out;
   color: var(--text);
 }
 .modal-dialog {
   width: min(100%, 28rem);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: var(--apple-shadow-lg);
+  border: 0.5px solid var(--glass-edge);
+  border-radius: 20px;
+  background: var(--glass-bg-thick);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow), var(--apple-shadow-lg);
   animation: modal-scale-in 180ms var(--apple-spring);
   overflow: hidden;
+  position: relative;
+  isolation: isolate;
 }
 .modal-dialog--wide {
   width: min(100%, 36rem);
 }
 .modal-header {
-  padding: 1.25rem 1.35rem 0.75rem;
-  border-bottom: 1px solid var(--surface-muted);
+  padding: 1.3rem 1.4rem 0.35rem;
 }
 .modal-header h3 {
   margin: 0;
@@ -216,9 +230,8 @@
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
-  padding: 0.85rem 1.35rem;
-  border-top: 1px solid var(--surface-muted);
-  background: rgb(var(--surface-rgb) / 0.7);
+  padding: 0.75rem 1.4rem 1.2rem;
+  background: transparent;
 }
 @media (prefers-reduced-motion: reduce) {
   .session-menu-popover,
@@ -253,13 +266,13 @@ select::picker(select) {
   max-width: min(calc(100vw - 16px), max(anchor-size(width), 28rem));
   max-height: min(20rem, calc(100vh - 32px));
   margin-block: 4px;
-  padding: 4px;
-  border: 1px solid rgb(var(--ink-rgb) / 0.1);
+  padding: 5px;
+  border: 0.5px solid var(--glass-edge);
   border-radius: var(--radius-menu);
-  background: rgb(var(--paper-rgb) / 0.75);
-  -webkit-backdrop-filter: blur(28px) saturate(190%);
-  backdrop-filter: blur(28px) saturate(190%);
-  box-shadow: var(--shadow-menu);
+  background: var(--glass-bg-thick);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: var(--font-size-sidebar);
@@ -378,4 +391,17 @@ select option::checkmark {
 
 select option:checked::checkmark {
   opacity: 1;
+}
+
+/* The blur sits on a layer behind .modal-dialog rather than on it, so fixed-position
+   overlays opened inside (confirm dialogs) still cover the whole window. */
+.modal-dialog::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
 }

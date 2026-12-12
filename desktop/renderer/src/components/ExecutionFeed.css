@@ -17,6 +17,19 @@
   background: var(--scrollbar-thumb-hover);
 }
 .feed[data-following-bottom="true"] { overflow-anchor: none; }
+/* Scroll edge: the conversation fades out above the composer instead of stopping at a hard line.
+   The fade is as tall as the bottom padding, so fully scrolled content is never faded.
+   The scrollbar strip on the right stays unmasked. */
+.feed {
+  -webkit-mask-image: linear-gradient(black calc(100% - 1.25rem), transparent), linear-gradient(black, black);
+  mask-image: linear-gradient(black calc(100% - 1.25rem), transparent), linear-gradient(black, black);
+  -webkit-mask-size: calc(100% - 12px) 100%, 12px 100%;
+  mask-size: calc(100% - 12px) 100%, 12px 100%;
+  -webkit-mask-position: left top, right top;
+  mask-position: left top, right top;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
 .feed-content { display: flow-root; }
 .feed-run-group { display: flow-root; }
 .feed-run-placeholder { display: block; pointer-events: none; overflow-anchor: none; }
@@ -86,11 +99,12 @@
 }
 .user-message-bubble {
   width: fit-content;
-  border: 1px solid rgb(var(--ink-rgb) / 0.05);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 16px;
+  padding: 9px 14px;
   color: var(--text);
-  background: var(--surface-muted);
+  background: var(--user-bubble-bg);
+  box-shadow: 0 0 0 0.5px var(--line);
 }
 .user-message-bubble p {
   margin-bottom: 0;
@@ -196,12 +210,12 @@
 }
 .feed-label {
   margin-bottom: 0.25rem !important;
-  color: var(--accent);
-  font-size: var(--font-size-caption);
-  font-weight: 750;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 550;
   line-height: var(--line-height-code);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: normal;
+  text-transform: none;
 }
 @keyframes tokenFadeIn {
   0% {
@@ -246,17 +260,25 @@
 }
 .process-group > summary {
   display: flex;
-  gap: 0.4rem;
+  gap: 4px;
   align-items: center;
-  padding: 0 0 0.65rem;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  margin: 0 -6px;
+  border-bottom: 0;
+  border-radius: 8px;
+  box-shadow: inset 0 -0.5px 0 var(--line);
+  color: var(--text-tertiary);
   cursor: pointer;
-  font-size: var(--font-size-body);
+  font-size: 13px;
   line-height: var(--line-height-body);
   list-style: none;
   overflow-anchor: auto;
+  transition: background-color 120ms ease, color 120ms ease;
 }
+.process-group > summary:hover { background: var(--hover-fill); color: var(--text-secondary); }
+.process-group[data-live] > summary { box-shadow: none; }
 .process-group > summary::-webkit-details-marker,
 .tool-item > summary::-webkit-details-marker { display: none; }
 .process-group > summary::after,
@@ -856,8 +878,8 @@ button.tool-text-search-more:hover:not(:disabled) {
   margin: 0 0 0.5rem;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border: 0.5px solid var(--line);
+  border-radius: 12px;
   background: var(--surface-muted);
 }
 .shell-copy-button {
@@ -888,11 +910,11 @@ button.tool-text-search-more:hover:not(:disabled) {
   pointer-events: auto;
 }
 .shell-copy-button:hover:not(:disabled) {
-  background: rgb(var(--ink-rgb) / 0.055);
+  background: var(--hover-fill);
   color: var(--text);
 }
 .shell-copy-button:active:not(:disabled) {
-  background: rgb(var(--ink-rgb) / 0.08);
+  background: var(--press-fill);
 }
 .shell-copy-button.is-copied {
   color: var(--accent);

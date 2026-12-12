@@ -56,7 +56,10 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
       setMaxCost(value.policy.maxCostCreditsPerCycle != null ? String(value.policy.maxCostCreditsPerCycle) : "");
       setMaxIdleRounds(value.policy.maxIdleRounds != null ? String(value.policy.maxIdleRounds) : "");
     }).catch(() => {
-      if (active) setError("后台护栏设置无法读取，请稍后重试。");
+      if (!active) return;
+      const message = "后台护栏设置无法读取，请稍后重试。";
+      setError(message);
+      onShowToast?.(message, "error");
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -104,15 +107,12 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
 
   return (
     <SettingSection title="后台执行护栏">
-      {error && (
-        onShowToast ? null : (
-          <ToastContainer
-            toasts={[{ id: `guardrail-error-${error}`, message: error, type: "error", duration: 4000 }]}
-            onDismiss={() => setError("")}
-          />
-        )
+      {error && !onShowToast && (
+        <ToastContainer
+          toasts={[{ id: `guardrail-error-${error}`, message: error, type: "error", duration: 4000 }]}
+          onDismiss={() => setError("")}
+        />
       )}
-      {error && onShowToast && <p role="alert" className="settings-error-text">{error}</p>}
       <SettingRow
         title="单轮 Token 上限"
         description="仅作用于 Goal 目标与定时任务；超限后暂停执行，恢复后从 0 重新计算"

@@ -191,7 +191,7 @@ describe("Global common components", () => {
           open={true}
           title="删除任务？"
           description="删除后无法撤销。"
-          error="Runtime 遇到内部错误，请查看诊断日志。"
+          error="发生内部错误，请稍后重试。"
           onConfirm={vi.fn()}
           onCancel={vi.fn()}
         />,
@@ -203,7 +203,7 @@ describe("Global common components", () => {
 
       const alert = screen.getByRole("alert");
       expect(alert).toHaveClass("app-toast", "app-toast--error");
-      expect(alert).toHaveTextContent("Runtime 遇到内部错误，请查看诊断日志。");
+      expect(alert).toHaveTextContent("发生内部错误，请稍后重试。");
     });
   });
 

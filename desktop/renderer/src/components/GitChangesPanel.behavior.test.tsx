@@ -172,7 +172,7 @@ describe("GitChangesPanel", () => {
     });
     expect(await screen.findByText("正在读取…")).toBeInTheDocument();
     pending.reject(new Error("Draft preview unavailable"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请查看 Runtime 日志。");
+    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请稍后重试。");
     readStatus.mockResolvedValue(status);
     fireEvent.click(screen.getByRole("button", { name: "刷新 Git 变更" }));
     expect(await screen.findByRole("button", { name: "README.md" })).toBeInTheDocument();
@@ -628,14 +628,15 @@ describe("GitChangesPanel", () => {
     expect(document.querySelector(".git-review-compare")).not.toBeInTheDocument();
     first.result.unmount();
 
+    // The full-width review lays every scope out as a segmented control.
     const second = renderPanel({ onScopeChange, expanded: true });
     expect(document.querySelector(".git-changes-panel--expanded")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Diff 范围" })).toHaveTextContent("未提交");
-
-    fireEvent.click(screen.getByRole("button", { name: "Diff 范围" }));
-    expect(document.querySelector(".git-scope-dropdown-menu")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("menuitem", { name: "整个任务" }));
-    expect(screen.getByRole("button", { name: "Diff 范围" })).toHaveTextContent("整个任务");
+    expect(screen.queryByRole("button", { name: "Diff 范围" })).not.toBeInTheDocument();
+    const scopes = screen.getByRole("radiogroup", { name: "Diff 范围" });
+    expect(Array.from(scopes.querySelectorAll("[role='radio']")).map((option) => option.textContent)).toEqual(["未提交", "最近一轮", "整个任务"]);
+    expect(screen.getByRole("radio", { name: "未提交" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "整个任务" }));
+    expect(screen.getByRole("radio", { name: "整个任务" })).toHaveAttribute("aria-checked", "true");
     expect(onScopeChange).not.toHaveBeenCalled();
     second.result.unmount();
   });

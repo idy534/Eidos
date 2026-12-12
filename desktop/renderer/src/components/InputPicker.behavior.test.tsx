@@ -151,6 +151,31 @@ describe("InputPicker behavior", () => {
     await waitFor(() => expect(api.listSkills).toHaveBeenLastCalledWith({ projectId: "project-1" }));
   });
 
+  it("asks for global skills without a scope when a draft has no project", async () => {
+    const api = setupRuntime({
+      listSkills: vi.fn().mockResolvedValue({
+        skills: [{
+          qualifiedId: "user:notes",
+          name: "notes",
+          description: "Notes",
+          sourceKind: "user",
+          pluginId: "",
+          available: true,
+          enabled: true,
+        }],
+      }),
+    });
+
+    render(
+      <InputContextProvider sessionId="draft-1" workspaceRoot={undefined} ready onAdd={vi.fn()} onSettings={vi.fn()}>
+        <InputPicker {...pickerProps} mode="all" />
+      </InputContextProvider>,
+    );
+
+    expect(await screen.findByRole("option", { name: /notes.*skill/ })).toBeInTheDocument();
+    expect(api.listSkills).toHaveBeenLastCalledWith(undefined);
+  });
+
   it("hides unavailable skill, plugin, mcp, and agent candidates", async () => {
     setupRuntime({
       listSkills: vi.fn().mockResolvedValue({

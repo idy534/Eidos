@@ -91,18 +91,14 @@
   width: 100%;
   min-width: 0;
   justify-self: stretch;
-  border: 0;
   border-radius: 9999px;
   padding: .35rem .65rem;
   color: var(--text);
-  background: transparent;
-  outline: none;
   text-align: left;
   font-size: var(--font-size-body);
   font-weight: 400;
 }
 .browser-navigation__address::placeholder { color: var(--muted); opacity: 1; }
-.browser-navigation__address:focus { background: var(--surface-muted); }
 .browser-panel > p[role="alert"],
 .browser-panel > p[role="status"] {
   flex: none;

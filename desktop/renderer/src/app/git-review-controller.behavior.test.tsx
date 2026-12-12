@@ -313,4 +313,64 @@ describe("useGitReviewController", () => {
     expect(result.current[0].status?.branch).toBe("eidos/b");
     expect(result.current[0].statusBySessionId.has("session-a")).toBe(false);
   });
+
+  it("ensureSessionStatus caches unselected session status, deduplicates in-flight calls, and respects invalidation", async () => {
+    const otherStatus: SessionGitStatus = {
+      ...gitStatus,
+      worktreeId: null,
+      branch: "main",
+      head: "abcdef1234",
+      dirty: true,
+    };
+    let resolveHoverStatus: ((status: SessionGitStatus) => void) | undefined;
+    vi.mocked(window.eidosRuntime.readSessionGitStatus)
+      .mockResolvedValueOnce(gitStatus)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveHoverStatus = resolve; }))
+      .mockResolvedValueOnce({ ...otherStatus, branch: "release/v2" });
+
+    const { result } = renderHook(() => useGitReviewController({
+      ready: true,
+      session: managedSession,
+    }));
+    await waitFor(() => expect(result.current[0].status?.branch).toBe(gitStatus.branch));
+    vi.mocked(window.eidosRuntime.readSessionGitStatus).mockClear();
+
+    // Draft sessions are skipped without RPC
+    expect(await result.current[1].ensureSessionStatus("draft-1")).toBeUndefined();
+    expect(window.eidosRuntime.readSessionGitStatus).not.toHaveBeenCalled();
+
+    // Concurrent calls for the same session share one in-flight request
+    let firstPromise!: Promise<SessionGitStatus | undefined>;
+    let secondPromise!: Promise<SessionGitStatus | undefined>;
+    act(() => {
+      firstPromise = result.current[1].ensureSessionStatus("session-other");
+      secondPromise = result.current[1].ensureSessionStatus("session-other");
+    });
+    expect(window.eidosRuntime.readSessionGitStatus).toHaveBeenCalledExactlyOnceWith("session-other");
+
+    // Invalidate while in-flight -> late response must not pollute cache
+    act(() => {
+      result.current[1].invalidateCachedStatuses(["session-other"]);
+    });
+    await act(async () => {
+      resolveHoverStatus?.(otherStatus);
+      await Promise.all([firstPromise, secondPromise]);
+    });
+    expect(result.current[0].statusBySessionId.has("session-other")).toBe(false);
+
+    // Subsequent call fetches fresh status and caches it without disturbing selected session
+    let freshStatus: SessionGitStatus | undefined;
+    await act(async () => {
+      freshStatus = await result.current[1].ensureSessionStatus("session-other");
+    });
+    expect(freshStatus?.branch).toBe("release/v2");
+    expect(result.current[0].statusBySessionId.get("session-other")?.branch).toBe("release/v2");
+    expect(result.current[0].status?.branch).toBe(gitStatus.branch);
+
+    // Cache hit does not issue another RPC
+    vi.mocked(window.eidosRuntime.readSessionGitStatus).mockClear();
+    const cached = await result.current[1].ensureSessionStatus("session-other");
+    expect(cached?.branch).toBe("release/v2");
+    expect(window.eidosRuntime.readSessionGitStatus).not.toHaveBeenCalled();
+  });
 });

@@ -77,9 +77,9 @@ interface InputContextValue {
 const Context = createContext<InputContextValue | null>(null);
 
 /** Where project Skills come from: the Session, or for a draft its Project. */
-export function skillListScope(sessionId: string | undefined, projectId: string | undefined): SkillListScope {
+export function skillListScope(sessionId: string | undefined, projectId: string | undefined): SkillListScope | undefined {
   if (sessionId && !sessionId.startsWith("draft-")) return { sessionId };
-  return projectId ? { projectId } : {};
+  return projectId ? { projectId } : undefined;
 }
 const PASTED_IMAGE_PATH = /\.(?:png|jpe?g|gif|webp|tiff?|bmp)$/i;
 export const useInputContext = () => useContext(Context);

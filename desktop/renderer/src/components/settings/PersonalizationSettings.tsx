@@ -1,16 +1,39 @@
-import { useId, useState } from "react";
+import React, { useId, useState } from "react";
 import type { PersonalizationPreferences } from "../../../../shared/personalization.js";
 import { Button } from "../Button.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Select } from "../Select.js";
 import { MarkdownEditor } from "../MarkdownEditor.js";
 import { applyThemePreference, readThemePreference, writeThemePreference, type ThemePreference } from "../../theme.js";
+import {
+  ACCENT_CHOICES,
+  applyAccentPreference,
+  applyGlassPreference,
+  readAccentPreference,
+  readGlassPreference,
+  writeAccentPreference,
+  writeGlassPreference,
+  type AccentPreference,
+  type GlassPreference,
+} from "../../appearance.js";
+import { SegmentedControl } from "../SegmentedControl.js";
 import { SettingRow } from "./SettingRow.js";
 import { SettingSection } from "./SettingSection.js";
 import { usePersonalizationSettings } from "./usePersonalizationSettings.js";
 export { discardPersonalizationDraft } from "./usePersonalizationSettings.js";
 
 type ChoiceKey = "responseLanguage" | "tone" | "responseLength" | "outputFormat";
+// Short, single-word choices read best as a segmented control; the rest stay pop-up menus.
+const SEGMENTED_CHOICES = new Set<ChoiceKey>(["tone", "responseLength"]);
+const themeOptions = [
+  { value: "system", label: "跟随系统" },
+  { value: "light", label: "浅色" },
+  { value: "dark", label: "深色" },
+] as const satisfies readonly { value: ThemePreference; label: string }[];
+const glassOptions = [
+  { value: "standard", label: "标准" },
+  { value: "reduced", label: "降低透明度" },
+] as const satisfies readonly { value: GlassPreference; label: string }[];
 const choices: { key: ChoiceKey; label: string; fallback: string; options: [string, string][] }[] = [
   { key: "responseLanguage", label: "回答语言", fallback: "auto", options: [["auto", "自动跟随提问"], ["zh-CN", "简体中文"], ["zh-TW", "繁體中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["custom", "其他语言"]] },
   { key: "tone", label: "语气", fallback: "default", options: [["default", "默认"], ["direct", "直接"], ["friendly", "友好"], ["formal", "正式"]] },
@@ -28,6 +51,8 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
   const id = useId();
   const [reloadOpen, setReloadOpen] = useState(false);
   const [themePreference, setThemePreference] = useState<ThemePreference>(() => readThemePreference());
+  const [accentPreference, setAccentPreference] = useState<AccentPreference>(() => readAccentPreference());
+  const [glassPreference, setGlassPreference] = useState<GlassPreference>(() => readGlassPreference());
   const { saved, draft, busy, error, dirty, languageError, load, update, handleBlur } = usePersonalizationSettings({ ready, paused, onShowToast, onDirtyChange, onBusyChange });
 
   return (
@@ -44,10 +69,70 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
           <Button variant="secondary" size="small" disabled={!ready || busy !== null} onClick={() => dirty ? setReloadOpen(true) : void load()}>重新读取</Button>
         </div>
       )}
+      <SettingSection title="外观">
+        <SettingRow
+          title={<span id={`${id}-theme`}>主题</span>}
+          action={
+            <SegmentedControl
+              ariaLabelledBy={`${id}-theme`}
+              value={themePreference}
+              options={themeOptions}
+              onChange={(next) => {
+                setThemePreference(next);
+                writeThemePreference(next);
+                applyThemePreference(next);
+              }}
+            />
+          }
+        />
+        <SettingRow
+          title={<span id={`${id}-accent`}>强调色</span>}
+          action={
+            <AccentSwatches
+              labelledBy={`${id}-accent`}
+              value={accentPreference}
+              onChange={(next) => {
+                setAccentPreference(next);
+                writeAccentPreference(next);
+                applyAccentPreference(next);
+              }}
+            />
+          }
+        />
+        <SettingRow
+          title={<span id={`${id}-glass`}>玻璃效果</span>}
+          description="默认跟随系统的“降低透明度”"
+          action={
+            <SegmentedControl
+              ariaLabelledBy={`${id}-glass`}
+              value={glassPreference}
+              options={glassOptions}
+              onChange={(next) => {
+                setGlassPreference(next);
+                writeGlassPreference(next);
+                applyGlassPreference(next);
+              }}
+            />
+          }
+        />
+      </SettingSection>
       <form onSubmit={event => { event.preventDefault(); handleBlur(); }}>
         <fieldset className="personalization-fields" disabled={!ready || !saved || busy === "load"}>
           <SettingSection title="语言与表达">
-            {choices.map(choice => (
+            {choices.map(choice => SEGMENTED_CHOICES.has(choice.key) ? (
+              <SettingRow
+                key={choice.key}
+                title={<span id={`${id}-${choice.key}`}>{choice.label}</span>}
+                action={
+                  <SegmentedControl
+                    ariaLabelledBy={`${id}-${choice.key}`}
+                    value={draft[choice.key] ?? choice.fallback}
+                    options={choice.options.map(([value, label]) => ({ value, label }))}
+                    onChange={value => update(choice.key, value as PersonalizationPreferences[ChoiceKey], true)}
+                  />
+                }
+              />
+            ) : (
               <SettingRow
                 key={choice.key}
                 title={<label htmlFor={`${id}-${choice.key}`}>{choice.label}</label>}
@@ -63,42 +148,55 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
               />
             ))}
             {draft.responseLanguage === "custom" && (
-              <SettingRow title={<label htmlFor={`${id}-custom-language`}>其他回答语言</label>}>
-                <input
-                  id={`${id}-custom-language`}
-                  value={draft.customLanguage ?? ""}
-                  maxLength={80}
-                  placeholder="例如：Español"
-                  aria-invalid={Boolean(languageError)}
-                  aria-describedby={languageError ? `${id}-language-error` : undefined}
-                  onChange={event => update("customLanguage", event.target.value)}
-                  onBlur={handleBlur}
-                />
+              <SettingRow
+                title={<label htmlFor={`${id}-custom-language`}>其他回答语言</label>}
+                action={
+                  <input
+                    id={`${id}-custom-language`}
+                    className="personalization-inline-field personalization-inline-field--short"
+                    value={draft.customLanguage ?? ""}
+                    maxLength={80}
+                    placeholder="例如：Español"
+                    aria-invalid={Boolean(languageError)}
+                    aria-describedby={languageError ? `${id}-language-error` : undefined}
+                    onChange={event => update("customLanguage", event.target.value)}
+                    onBlur={handleBlur}
+                  />
+                }
+              >
                 {languageError && <p id={`${id}-language-error`} className="field-error" role="alert">请填写回答语言。</p>}
               </SettingRow>
             )}
           </SettingSection>
           <SettingSection title="关于你">
-            <SettingRow title={<label htmlFor={`${id}-name`}>称呼</label>}>
-              <input
-                id={`${id}-name`}
-                value={draft.preferredName ?? ""}
-                maxLength={100}
-                placeholder="你希望 Eidos 如何称呼你"
-                onChange={event => update("preferredName", event.target.value)}
-                onBlur={handleBlur}
-              />
-            </SettingRow>
-            <SettingRow title={<label htmlFor={`${id}-role`}>角色</label>}>
-              <input
-                id={`${id}-role`}
-                value={draft.role ?? ""}
-                maxLength={300}
-                placeholder="例如：产品经理、开发者、学生"
-                onChange={event => update("role", event.target.value)}
-                onBlur={handleBlur}
-              />
-            </SettingRow>
+            <SettingRow
+              title={<label htmlFor={`${id}-name`}>称呼</label>}
+              action={
+                <input
+                  id={`${id}-name`}
+                  className="personalization-inline-field"
+                  value={draft.preferredName ?? ""}
+                  maxLength={100}
+                  placeholder="你希望 Eidos 如何称呼你"
+                  onChange={event => update("preferredName", event.target.value)}
+                  onBlur={handleBlur}
+                />
+              }
+            />
+            <SettingRow
+              title={<label htmlFor={`${id}-role`}>角色</label>}
+              action={
+                <input
+                  id={`${id}-role`}
+                  className="personalization-inline-field"
+                  value={draft.role ?? ""}
+                  maxLength={300}
+                  placeholder="例如：产品经理、开发者、学生"
+                  onChange={event => update("role", event.target.value)}
+                  onBlur={handleBlur}
+                />
+              }
+            />
             <SettingRow title={<label htmlFor={`${id}-topics`}>熟悉的领域</label>}>
               <textarea
                 id={`${id}-topics`}
@@ -127,27 +225,6 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
           </SettingSection>
         </fieldset>
       </form>
-      <SettingSection title="外观">
-        <SettingRow
-          title={<label htmlFor={`${id}-theme`}>主题</label>}
-          action={
-            <Select
-              id={`${id}-theme`}
-              value={themePreference}
-              onChange={(event) => {
-                const next = event.target.value as ThemePreference;
-                setThemePreference(next);
-                writeThemePreference(next);
-                applyThemePreference(next);
-              }}
-            >
-              <option value="system">跟随系统</option>
-              <option value="light">浅色</option>
-              <option value="dark">深色</option>
-            </Select>
-          }
-        />
-      </SettingSection>
       <ConfirmDialog
         open={reloadOpen}
         title="重新读取个性化设置？"
@@ -157,6 +234,43 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
         onCancel={() => setReloadOpen(false)}
         onConfirm={() => { setReloadOpen(false); void load(); }}
       />
+    </div>
+  );
+}
+
+function AccentSwatches({ value, onChange, labelledBy }: {
+  value: AccentPreference;
+  onChange: (value: AccentPreference) => void;
+  labelledBy: string;
+}) {
+  const move = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1
+      : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = ACCENT_CHOICES[(index + step + ACCENT_CHOICES.length) % ACCENT_CHOICES.length];
+    if (!next) return;
+    onChange(next.value);
+    const group = event.currentTarget.parentElement;
+    group?.querySelector<HTMLButtonElement>(`[data-accent-choice="${next.value}"]`)?.focus();
+  };
+  return (
+    <div className="accent-swatches" role="radiogroup" aria-labelledby={labelledBy}>
+      {ACCENT_CHOICES.map((choice, index) => (
+        <button
+          key={choice.value}
+          type="button"
+          role="radio"
+          aria-checked={choice.value === value}
+          aria-label={choice.label}
+          title={choice.label}
+          tabIndex={choice.value === value ? 0 : -1}
+          data-accent-choice={choice.value}
+          className={`accent-swatch accent-swatch--${choice.value}`}
+          onClick={() => onChange(choice.value)}
+          onKeyDown={(event) => move(event, index)}
+        />
+      ))}
     </div>
   );
 }

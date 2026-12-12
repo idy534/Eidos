@@ -7,13 +7,12 @@ import type {
   ModelReasoningSelection,
 } from "../contracts.js";
 import {
-  pickDefaultReasoningSelection,
   REASONING_SELECTION_LABELS,
   sortReasoningSelections,
 } from "../model-reasoning.js";
 import { getProviderName, ProviderLogo } from "./ProviderLogo.js";
-
-type PickerView = "reasoning" | "models";
+import { SegmentedControl } from "./SegmentedControl.js";
+import { CAPSULE_GROW_INSET, useCapsuleGrow } from "./useCapsuleGrow.js";
 
 export interface ModelSelectorProps {
   models: ModelOption[];
@@ -58,10 +57,6 @@ function getModelContextDisplay(model: ModelOption): string {
   return "--";
 }
 
-function easeOutQuart(x: number): number {
-  return 1 - Math.pow(1 - x, 4);
-}
-
 export function ModelSelector({
   models,
   selectedModelId,
@@ -75,14 +70,13 @@ export function ModelSelector({
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const sliderRef = useRef<HTMLInputElement>(null);
-  const modelHeadingRef = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(false);
   const [panelPosition, setPanelPosition] = useState({ left: 0, top: 0 });
-  const [view, setView] = useState<PickerView>("reasoning");
   const [hoveredModel, setHoveredModel] = useState<ModelOption | null>(null);
   const [cardTop, setCardTop] = useState(0);
   const [cardPlacement, setCardPlacement] = useState<"right" | "left">("right");
+  // In the composer the chip itself grows into the menu (see useCapsuleGrow), toward the side with room.
+  const [morph, setMorph] = useState<{ edge: "bottom" | "top" } | null>(null);
 
   const selectedModel = models.find((model) => model.id === selectedModelId);
   const selections = getSelections(selectedModel?.reasoning);
@@ -93,54 +87,12 @@ export function ModelSelector({
   const selectedSelection = selection && selections.includes(selection)
     ? selection
     : fallbackSelection;
-  const selectedIndex = Math.max(0, selections.indexOf(selectedSelection ?? "none"));
-  const maxSliderIndex = Math.max(0, selections.length - 1);
-  const [sliderPosition, setSliderPosition] = useState(selectedIndex);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isAnimating, setIsAnimating] = useState(false);
-  const sliderPositionRef = useRef(selectedIndex);
-  const isDraggingRef = useRef(false);
-  const animatingTargetRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const lastMoveTimeRef = useRef(0);
-  const lastMovePositionRef = useRef(selectedIndex);
-  const velocityRef = useRef(0);
-  const sliderPositionValue = Math.min(maxSliderIndex, Math.max(0, sliderPosition));
-  const sliderRatio = maxSliderIndex > 0 ? sliderPositionValue / maxSliderIndex : 0;
-  const sliderInset = (Math.abs(0.5 - sliderRatio) * 1.5).toFixed(3);
-  const sliderProgress = (sliderRatio * 100).toFixed(3);
-  const sliderFillWidth = `calc(${sliderProgress}% ${sliderRatio <= 0.5 ? "+" : "-"} ${sliderInset}rem)`;
-  const sliderPreviewIndex = Math.min(maxSliderIndex, Math.max(0, Math.round(sliderPositionValue)));
   const invalidSelection = Boolean(selectedModel && selection && !selections.includes(selection));
   const currentLabel = invalidSelection ? "思考配置已变更" : REASONING_SELECTION_LABELS[selectedSelection ?? "none"];
-  const sliderLabel = REASONING_SELECTION_LABELS[selections[sliderPreviewIndex] ?? selectedSelection ?? "none"];
-  const firstSelection = selections[0] ?? selectedSelection ?? "none";
-  const lastSelection = selections.at(-1) ?? selectedSelection ?? "none";
   const modelName = selectedModel?.name ?? (selectedModelId ? "已保存的模型不可用" : "选择模型");
   const providerName = selectedModel ? getModelProviderDisplay(selectedModel) : "";
   const modelLabel = providerName ? `${modelName}，${providerName}` : modelName;
-
-  useEffect(() => {
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (isDraggingRef.current) return;
-    if (animatingTargetRef.current === selectedIndex) return;
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-      animatingTargetRef.current = null;
-      setIsAnimating(false);
-    }
-    sliderPositionRef.current = selectedIndex;
-    setSliderPosition(selectedIndex);
-  }, [selectedIndex, selectedModelId]);
+  const effortOptions = selections.map((value) => ({ value, label: REASONING_SELECTION_LABELS[value] }));
 
   useEffect(() => {
     if (!open) {
@@ -172,12 +124,34 @@ export function ModelSelector({
   }, [open]);
 
   useLayoutEffect(() => {
+    if (!open) {
+      setMorph(null);
+      return;
+    }
+    const trigger = triggerRef.current;
+    if (!trigger?.closest(".composer")) return;
+    const rect = trigger.getBoundingClientRect();
+    const panelHeight = panelRef.current?.getBoundingClientRect().height ?? 0;
+    setMorph({ edge: rect.bottom + CAPSULE_GROW_INSET - panelHeight >= 8 ? "bottom" : "top" });
+  }, [open]);
+
+  useLayoutEffect(() => {
     if (!open) return;
     const positionPanel = () => {
       const trigger = triggerRef.current?.getBoundingClientRect();
       const panel = panelRef.current?.getBoundingClientRect();
       if (!trigger || !panel) return;
       const margin = 8;
+      if (morph) {
+        // The panel covers the chip, reaching CAPSULE_GROW_INSET past it, and grows away from the chip's edge.
+        const left = Math.max(margin, Math.min(trigger.right + CAPSULE_GROW_INSET - panel.width, window.innerWidth - panel.width - margin));
+        const top = morph.edge === "bottom" ? trigger.bottom + CAPSULE_GROW_INSET - panel.height : trigger.top - CAPSULE_GROW_INSET;
+        // Applied at once as well, so the grow animation measures the panel where it will be painted.
+        panelRef.current!.style.left = `${left}px`;
+        panelRef.current!.style.top = `${top}px`;
+        setPanelPosition({ left, top });
+        return;
+      }
       const left = Math.max(margin, Math.min(trigger.right - panel.width, window.innerWidth - panel.width - margin));
       const above = trigger.top - panel.height - margin;
       const top = above >= margin ? above : Math.max(margin, Math.min(trigger.bottom + margin, window.innerHeight - panel.height - margin));
@@ -190,28 +164,30 @@ export function ModelSelector({
       window.removeEventListener("resize", positionPanel);
       window.removeEventListener("scroll", positionPanel, true);
     };
-  }, [open, view, models.length]);
+  }, [open, morph, canAdjustReasoning, models.length]);
+
+  useCapsuleGrow(open && morph !== null, panelRef, triggerRef, morph?.edge ?? "bottom");
 
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
 
   useLayoutEffect(() => {
     if (!open) return;
-    if (view === "reasoning") {
-      sliderRef.current?.focus();
-      return;
-    }
-    modelHeadingRef.current?.focus();
-  }, [open, selectedModelId, view]);
+    const panel = panelRef.current;
+    const chosen = panel?.querySelector<HTMLInputElement>("input[type='radio']:checked")
+      ?? panel?.querySelector<HTMLInputElement>("input[type='radio']");
+    chosen?.focus();
+    // The info card follows hover and keyboard moves, not the focus that comes with opening.
+    setHoveredModel(null);
+    // Only when the panel opens; later choices keep focus where the user put it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const selectModel = (modelId: ModelId) => {
     setHoveredModel(null);
     const nextModel = models.find((model) => model.id === modelId);
-    const nextCanAdjustReasoning = getSelections(nextModel?.reasoning).length > 1;
     onModelChange(modelId);
-
-    if (nextCanAdjustReasoning) {
-      setView("reasoning");
-    } else {
+    // The panel stays open while the new model still offers a 思考强度 choice.
+    if (getSelections(nextModel?.reasoning).length <= 1) {
       setOpen(false);
       triggerRef.current?.focus();
     }
@@ -242,103 +218,6 @@ export function ModelSelector({
     setHoveredModel((current) => (current?.id === modelId ? null : current));
   };
 
-  const stopAnimation = () => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    animatingTargetRef.current = null;
-    setIsAnimating(false);
-  };
-
-  const commitSliderPosition = (
-    position: number,
-    animate = false,
-    releaseVelocity = 0,
-  ) => {
-    let projected = position;
-    if (Math.abs(releaseVelocity) > 0.4) {
-      projected = position + releaseVelocity * 0.12;
-    }
-    const index = Math.min(maxSliderIndex, Math.max(0, Math.round(projected)));
-    const nextSelection = selections[index];
-
-    if (nextSelection && (index !== selectedIndex || invalidSelection)) {
-      onChange(nextSelection);
-    }
-
-    const startPos = sliderPositionRef.current;
-    const distance = Math.abs(index - startPos);
-
-    const prefersReducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
-    if (!animate || distance < 0.001 || prefersReducedMotion) {
-      stopAnimation();
-      sliderPositionRef.current = index;
-      setSliderPosition(index);
-      return;
-    }
-
-    stopAnimation();
-    setIsAnimating(true);
-    animatingTargetRef.current = index;
-
-    const startTime = performance.now();
-    const duration = Math.min(240, Math.max(160, distance * 220));
-
-    const step = (now: number) => {
-      const elapsed = now - startTime;
-      const progress = Math.min(1, elapsed / duration);
-      const eased = easeOutQuart(progress);
-      const current = startPos + (index - startPos) * eased;
-
-      sliderPositionRef.current = current;
-      setSliderPosition(current);
-
-      if (progress < 1) {
-        rafRef.current = requestAnimationFrame(step);
-      } else {
-        sliderPositionRef.current = index;
-        setSliderPosition(index);
-        setIsAnimating(false);
-        animatingTargetRef.current = null;
-        rafRef.current = null;
-      }
-    };
-
-    rafRef.current = requestAnimationFrame(step);
-  };
-
-  const updateSliderPosition = (value: number) => {
-    const position = Math.min(maxSliderIndex, Math.max(0, value));
-    const now = performance.now();
-    const dt = (now - lastMoveTimeRef.current) / 1000;
-    if (dt > 0.005 && dt < 0.2) {
-      const instantVelocity = (position - lastMovePositionRef.current) / dt;
-      velocityRef.current = instantVelocity * 0.5 + velocityRef.current * 0.5;
-    }
-    lastMoveTimeRef.current = now;
-    lastMovePositionRef.current = position;
-
-    sliderPositionRef.current = position;
-    setSliderPosition(position);
-    if (!isDraggingRef.current) {
-      commitSliderPosition(position, false);
-    }
-  };
-
-  const finishSliderDrag = () => {
-    if (!isDraggingRef.current) return;
-    isDraggingRef.current = false;
-    setIsDragging(false);
-
-    const timeSinceLastMove = (performance.now() - lastMoveTimeRef.current) / 1000;
-    const releaseVelocity = timeSinceLastMove > 0.08 ? 0 : velocityRef.current;
-    commitSliderPosition(sliderPositionRef.current, true, releaseVelocity);
-  };
-
   return (
     <div ref={rootRef} className="model-selector">
       <button
@@ -352,14 +231,7 @@ export function ModelSelector({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         disabled={disabled || models.length === 0}
-        onClick={() => {
-          if (open) {
-            setOpen(false);
-            return;
-          }
-          setView(canAdjustReasoning ? "reasoning" : "models");
-          setOpen(true);
-        }}
+        onClick={() => setOpen((current) => !current)}
       >
         <span className="model-selector__trigger-model">
           {selectedModel && <ProviderLogo provider={selectedModel.provider} icon={selectedModel.custom?.icon} className="model-selector__trigger-logo" />}
@@ -377,144 +249,91 @@ export function ModelSelector({
         <div
           id={panelId}
           ref={panelRef}
-          className="model-selector model-selector__panel"
+          className={`model-selector model-selector__panel${morph ? " model-selector__panel--morph" : ""}`}
           style={panelPosition}
           role="dialog"
-          aria-label={view === "models" ? "选择模型" : `${modelName} 思考强度`}
+          aria-label="模型与思考强度"
         >
-          {view === "models" ? (
-            <>
-              <header className="model-selector__header model-selector__header--models">
-                <h2 ref={modelHeadingRef} tabIndex={-1}>选择模型</h2>
-              </header>
-              <fieldset className="model-selector__model-list" aria-label="模型">
-                {models.map((model) => (
-                  <label
-                    key={model.id}
-                    className={`model-selector__model-choice${model.id === selectedModelId ? " is-selected" : ""}`}
-                    onMouseEnter={(event) => handleModelHover(model, event.currentTarget)}
-                    onMouseLeave={() => handleModelLeave(model.id)}
-                    onFocus={(event) => handleModelHover(model, event.currentTarget)}
-                    onBlur={() => handleModelLeave(model.id)}
-                  >
-                    <input
-                      type="radio"
-                      name={modelRadioName}
-                      value={model.id}
-                      aria-label={`${model.name}，${getModelProviderDisplay(model)}`}
-                      checked={model.id === selectedModelId}
-                      disabled={disabled}
-                      onChange={() => selectModel(model.id)}
-                    />
-                    <ProviderLogo provider={model.provider} icon={model.custom?.icon} className="model-selector__model-logo" />
-                    <span className="model-selector__model-name">{model.name}</span>
-                    {model.id === selectedModelId && (
-                      <span className="model-selector__check" aria-hidden="true">✓</span>
-                    )}
-                  </label>
-                ))}
-              </fieldset>
-              {hoveredModel && (
-                <div
-                  className={`model-selector__info-card model-selector__info-card--${cardPlacement}`}
-                  style={{ top: `${cardTop}px` }}
-                  role="tooltip"
-                  aria-live="polite"
-                >
-                  <div className="model-selector__info-row">
-                    <span className="model-selector__info-label">模型</span>
-                    <span className="model-selector__info-value" title={hoveredModel.name}>
-                      {hoveredModel.name}
-                    </span>
-                  </div>
-                  <div className="model-selector__info-row">
-                    <span className="model-selector__info-label">提供商</span>
-                    <span className="model-selector__info-value" title={getModelProviderDisplay(hoveredModel)}>
-                      {getModelProviderDisplay(hoveredModel)}
-                    </span>
-                  </div>
-                  <div className="model-selector__info-row">
-                    <span className="model-selector__info-label">输入</span>
-                    <span className="model-selector__info-value">
-                      {getModelInputDisplay(hoveredModel)}
-                    </span>
-                  </div>
-                  <div className="model-selector__info-row">
-                    <span className="model-selector__info-label">推理</span>
-                    <span className="model-selector__info-value">
-                      {getModelReasoningDisplay(hoveredModel)}
-                    </span>
-                  </div>
-                  <div className="model-selector__info-row">
-                    <span className="model-selector__info-label">上下文</span>
-                    <span className="model-selector__info-value">
-                      {getModelContextDisplay(hoveredModel)}
-                    </span>
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <header className="model-selector__header">
-                <button
-                  type="button"
-                  className="model-selector__model-button"
-                  disabled={disabled}
-                  aria-label={`切换模型，当前为 ${modelName}，提供商 ${providerName}`}
-                  onClick={() => setView("models")}
-                >
-                  {selectedModel && <ProviderLogo provider={selectedModel.provider} icon={selectedModel.custom?.icon} className="model-selector__model-button-logo" />}
-                  <span className="model-selector__model-button-name">{modelName}</span>
-                  <ChevronRightIcon />
-                </button>
-                <span>{isDragging || isAnimating ? sliderLabel : currentLabel}</span>
-              </header>
-              <label className="sr-only" htmlFor={`${panelId}-slider`}>思考强度</label>
-              <div className={`model-selector__slider-wrap${isDragging ? " is-dragging" : ""}${isAnimating ? " is-animating" : ""}`}>
-                <div className="model-selector__rail" aria-hidden="true">
-                  <span className="model-selector__fill" style={{ width: sliderFillWidth }} />
-                  <span className="model-selector__dots">
-                    {selections.map((value) => (
-                      <svg key={value} viewBox="0 0 8 8" aria-hidden="true">
-                        <circle cx="4" cy="4" r="4" fill="currentColor" />
-                      </svg>
-                    ))}
-                  </span>
-                </div>
+          <h2 className="model-selector__section-title" id={`${panelId}-models`}>模型</h2>
+          <fieldset className="model-selector__model-list" aria-labelledby={`${panelId}-models`}>
+            {models.map((model) => (
+              <label
+                key={model.id}
+                className={`model-selector__model-choice${model.id === selectedModelId ? " is-selected" : ""}`}
+                onMouseEnter={(event) => handleModelHover(model, event.currentTarget)}
+                onMouseLeave={() => handleModelLeave(model.id)}
+                onFocus={(event) => handleModelHover(model, event.currentTarget)}
+                onBlur={() => handleModelLeave(model.id)}
+              >
                 <input
-                  ref={sliderRef}
-                  id={`${panelId}-slider`}
-                  className="model-selector__range"
-                  type="range"
-                  min={0}
-                  max={maxSliderIndex}
-                  step={isDragging || isAnimating ? "any" : 1}
-                  value={sliderPositionValue}
-                  disabled={disabled || !canAdjustReasoning}
-                  aria-valuetext={isDragging || isAnimating ? sliderLabel : currentLabel}
-                  aria-label={`${modelName} 思考强度`}
-                  onPointerDown={(event) => {
-                    stopAnimation();
-                    isDraggingRef.current = true;
-                    setIsDragging(true);
-                    lastMoveTimeRef.current = performance.now();
-                    lastMovePositionRef.current = sliderPositionRef.current;
-                    velocityRef.current = 0;
-                    event.currentTarget.setPointerCapture?.(event.pointerId);
-                  }}
-                  onPointerUp={finishSliderDrag}
-                  onPointerCancel={finishSliderDrag}
-                  onLostPointerCapture={finishSliderDrag}
-                  onBlur={finishSliderDrag}
-                  onChange={(event) => updateSliderPosition(Number(event.currentTarget.value))}
+                  type="radio"
+                  name={modelRadioName}
+                  value={model.id}
+                  aria-label={`${model.name}，${getModelProviderDisplay(model)}`}
+                  checked={model.id === selectedModelId}
+                  disabled={disabled}
+                  onChange={() => selectModel(model.id)}
                 />
+                <ProviderLogo provider={model.provider} icon={model.custom?.icon} className="model-selector__model-logo" />
+                <span className="model-selector__model-name">{model.name}</span>
+                {model.id === selectedModelId && (
+                  <span className="model-selector__check" aria-hidden="true">✓</span>
+                )}
+              </label>
+            ))}
+          </fieldset>
+          {hoveredModel && (
+            <div
+              className={`model-selector__info-card model-selector__info-card--${cardPlacement}`}
+              style={{ top: `${cardTop}px` }}
+              role="tooltip"
+              aria-live="polite"
+            >
+              <div className="model-selector__info-row">
+                <span className="model-selector__info-label">模型</span>
+                <span className="model-selector__info-value" title={hoveredModel.name}>
+                  {hoveredModel.name}
+                </span>
               </div>
-              <div className="model-selector__scale-labels" aria-hidden="true">
-                <span>{REASONING_SELECTION_LABELS[firstSelection]}</span>
-                <span>{REASONING_SELECTION_LABELS[lastSelection]}</span>
+              <div className="model-selector__info-row">
+                <span className="model-selector__info-label">提供商</span>
+                <span className="model-selector__info-value" title={getModelProviderDisplay(hoveredModel)}>
+                  {getModelProviderDisplay(hoveredModel)}
+                </span>
               </div>
-            </>
+              <div className="model-selector__info-row">
+                <span className="model-selector__info-label">输入</span>
+                <span className="model-selector__info-value">
+                  {getModelInputDisplay(hoveredModel)}
+                </span>
+              </div>
+              <div className="model-selector__info-row">
+                <span className="model-selector__info-label">推理</span>
+                <span className="model-selector__info-value">
+                  {getModelReasoningDisplay(hoveredModel)}
+                </span>
+              </div>
+              <div className="model-selector__info-row">
+                <span className="model-selector__info-label">上下文</span>
+                <span className="model-selector__info-value">
+                  {getModelContextDisplay(hoveredModel)}
+                </span>
+              </div>
+            </div>
+          )}
+          {canAdjustReasoning && (
+            <div className="model-selector__effort">
+              <h2 className="model-selector__section-title">思考强度</h2>
+              <SegmentedControl
+                ariaLabel={`${modelName} 思考强度`}
+                className="eidos-segmented--fill"
+                value={(selectedSelection ?? "none") as ModelReasoningSelection}
+                options={effortOptions}
+                disabled={disabled}
+                allowReselect={invalidSelection}
+                onChange={(next) => onChange(next)}
+              />
+            </div>
           )}
         </div>, document.body
       )}
@@ -530,14 +349,6 @@ function ChevronIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
       <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function ChevronRightIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
-      <path d="m6 4 4 4-4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

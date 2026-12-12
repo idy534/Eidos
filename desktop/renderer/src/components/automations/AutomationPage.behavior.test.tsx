@@ -250,7 +250,8 @@ describe("local automation management", () => {
   it("offers only configured reasoning levels and disables changes while saving", () => {
     const { rerender } = render(<AutomationForm projects={[]} sessions={[]} models={[model]} busy={false} onSave={async () => {}} />);
     fireEvent.click(screen.getByRole("button", { name: /本地配置模型.*思考强度/ }));
-    expect(screen.getByRole("slider", { name: "本地配置模型 思考强度" })).toHaveAttribute("max", "1");
+    const effort = screen.getByRole("radiogroup", { name: "本地配置模型 思考强度" });
+    expect(Array.from(effort.querySelectorAll("[role='radio']")).map((option) => option.textContent)).toEqual(["关闭思考", "高"]);
     expect(screen.queryByRole("option", { name: "max" })).not.toBeInTheDocument();
     rerender(<AutomationForm projects={[]} sessions={[]} models={[model]} busy onSave={async () => {}} />);
     expect(screen.getByRole("textbox", { name: "名称" })).toBeDisabled();
@@ -386,12 +387,12 @@ describe("local automation management", () => {
     }
   });
 
-  it("calls onClose on '返回 Eidos' button click and Escape key", async () => {
+  it("calls onClose on '返回' button click and Escape key", async () => {
     const onClose = vi.fn();
     render(<AutomationPage projects={[]} sessions={[session]} models={[model]} onClose={onClose} onOpenSession={vi.fn()} />);
     expect(await screen.findByRole("button", { name: /检查部署/ })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "返回 Eidos" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -420,7 +421,7 @@ describe("local automation management", () => {
     const save = vi.fn(async (_request: unknown) => {});
     render(<AutomationForm task={task} projects={[]} sessions={[session]} models={[model]} busy={false} onSave={save} />);
     fireEvent.click(screen.getByRole("button", { name: /本地配置模型.*思考强度/ }));
-    fireEvent.change(screen.getByRole("slider"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("radio", { name: "关闭思考" }));
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "保存任务" }));
     await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ changes: { model: { modelId: "model", reasoningSelection: "none" } } })));

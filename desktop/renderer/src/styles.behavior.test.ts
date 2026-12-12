@@ -50,7 +50,12 @@ describe("focus ring and dark theme", () => {
     expect(styles).toMatch(/--focus-ring:\s*2px\s+solid/);
     expect(styles).toContain(':root[data-theme="dark"]');
     expect(styles).toContain("@media (prefers-color-scheme: dark)");
-    expect(styles).toMatch(/input:focus-visible,\s*textarea:focus-visible,\s*select:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring\);/s);
+    expect(styles).toMatch(/\[type="file"\]\):focus-visible,\s*select:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring\);/s);
+    // Text fields show focus only as an accent edge on the well: no halo, no second outline.
+    expect(styles.match(/--field-focus-ring:[^;]*;/g)).toEqual(["--field-focus-ring: 0 0 0 1px rgb(var(--accent-rgb));"]);
+    expect(styles).toMatch(/--field-invalid-ring:\s*0 0 0 1px var\(--danger\);/);
+    expect(styles).not.toMatch(/var\(--control-edge\),\s*var\(--field-focus-ring\)/);
+    expect(styles).not.toMatch(/^(input|textarea):focus-visible/m);
   });
 
   it("themes app headers, Shiki dual-theme blocks, and Windows dark sidebar", () => {
@@ -69,19 +74,42 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/button:hover:not\(:disabled\)\s*\{[^}]*background: var\(--surface-hover\);/);
   });
 
-  it("maintains high contrast and dark hover background on unified primary and danger buttons", () => {
+  it("keeps unified primary and danger buttons legible through pointer interaction", () => {
     // Action variants retain their contrast throughout pointer interaction.
     expect(styles).not.toMatch(/\.btn--primary:hover[^{]*\{[^}]*background:\s*var\(--primary-action-bg-hover\);/s);
-    expect(styles).toMatch(/--action-primary-hover:\s*#274e3c;/);
-    expect(styles).toMatch(/--action-primary-active:\s*#1e3d2f;/);
-    expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-primary-hover\);/s);
-    expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-primary-active\);/s);
+    // Hover lightens and press darkens whichever accent the user picked.
+    expect(styles).toMatch(/--action-primary-hover:\s*color-mix\(in srgb, var\(--accent\) 92%, #fff\);/);
+    expect(styles).toMatch(/--action-primary-active:\s*color-mix\(in srgb, var\(--accent\) 92%, #000\);/);
+    // Text on an accent fill follows the accent, so a light accent such as lime gets dark text.
+    expect(styles).toMatch(/\.btn--primary\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--accent\);/s);
+    expect(styles).toMatch(/\.btn--primary:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--action-primary-hover\);/s);
+    expect(styles).toMatch(/\.btn--primary:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--accent-on\);[^}]*background-color:\s*var\(--action-primary-active\);/s);
+    expect(styles).toMatch(/\.composer-submit-btn\s*\{[^}]*background-color:\s*var\(--accent\) !important;[^}]*color:\s*var\(--accent-on\) !important;/s);
 
-    // Danger button must keep pure white text on hover and active so labels like "遗忘" remain crisp and visible
-    expect(styles).toMatch(/--action-danger-hover:\s*#7a3028;/);
-    expect(styles).toMatch(/--action-danger-active:\s*#65251e;/);
-    expect(styles).toMatch(/\.btn--danger:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-danger-hover\);/s);
-    expect(styles).toMatch(/\.btn--danger:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--text-on-accent\);[^}]*background:\s*var\(--action-danger-active\);/s);
+    // Danger is a red tint with red text in every state, a step below the primary action.
+    expect(styles).toMatch(/--action-danger:\s*color-mix\(in srgb, var\(--danger\) 12%, transparent\);/);
+    expect(styles).toMatch(/--action-danger-text:\s*#b3262b;/);
+    expect(styles).toMatch(/\.btn--danger\s*\{[^}]*color:\s*var\(--action-danger-text\);[^}]*background-color:\s*var\(--action-danger\);/s);
+    expect(styles).toMatch(/\.btn--danger:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--action-danger-text\);[^}]*background-color:\s*var\(--action-danger-hover\);/s);
+    expect(styles).toMatch(/\.btn--danger:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--action-danger-text\);[^}]*background-color:\s*var\(--action-danger-active\);/s);
+  });
+
+  it("draws filled buttons flat, with no gradient, inner highlight or glow", () => {
+    for (const selector of ["btn--primary", "btn--secondary", "btn--danger", "composer-submit-btn", "primary-action-btn"]) {
+      const rules = Array.from(styles.matchAll(new RegExp(`\\.${selector}(?![\\w-])[^{}]*\\{([^}]*)\\}`, "g"))).map((match) => match[1] ?? "");
+      expect(rules.length).toBeGreaterThan(0);
+      for (const body of rules) {
+        expect(body).not.toMatch(/linear-gradient\(180deg, rgb\(255 255 255/);
+        expect(body).not.toMatch(/box-shadow:[^;]*inset/);
+        expect(body).not.toMatch(/box-shadow:[^;]*rgb\(var\(--accent-rgb\)/);
+      }
+    }
+    expect(styles).toMatch(/--primary-action-shadow:\s*none;/);
+  });
+
+  it("greys out a disabled filled button instead of fading its colour", () => {
+    expect(styles).toMatch(/\.btn--primary:disabled:not\(\.btn--loading\),[^{]*\.btn--danger:disabled:not\(\.btn--loading\),[^{]*\{[^}]*opacity:\s*1;[^}]*color:\s*var\(--text-tertiary\);[^}]*background:\s*var\(--control-fill-disabled\);/s);
+    expect(styles).toMatch(/\.btn--loading:disabled\s*\{[^}]*opacity:\s*1;/s);
   });
 
   it("does not wash out the selected session item on hover and keeps it borderless matching hover surface", () => {
@@ -125,18 +153,20 @@ describe("interactive color tokens", () => {
   });
 
   it("keeps a narrow dock beside the session and aligns its header controls", () => {
-    expect(dockStyles).toMatch(/\.workspace-body--with-dock\s*\{[^}]*--workspace-dock-width: 20rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-body--with-dock\s*\{[^}]*--workspace-dock-width: clamp\(20rem, 32vw, 28rem\);/s);
     expect(dockStyles).toMatch(/\.workspace-body--with-dock\s*\{[^}]*grid-template-columns: minmax\(16rem, 1fr\) 0\.5rem var\(--workspace-dock-width\);/s);
     expect(dockStyles).not.toMatch(/\.workspace-body--with-dock:not\(\.workspace-body--expanded\)\s*\.workspace-dock\s*\{[^}]*position: absolute;/s);
-    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger,\s*\.workspace-dock__actions \.icon-button\s*\{[^}]*width: 2\.25rem;[^}]*height: 2\.25rem;[^}]*min-height: 2\.25rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger,\s*\.workspace-dock__actions \.icon-button\s*\{[^}]*width: 34px;[^}]*height: 30px;[^}]*min-height: 30px;[^}]*border-radius: 15px;/s);
     expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger > span\[aria-hidden\]\s*\{[^}]*font-size: 1\.25rem;[^}]*line-height: 1;/s);
   });
 
   it("flows open dock controls in one fixed-size header group", () => {
-    expect(dockStyles).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0\.25rem 0\.65rem;/s);
-    expect(dockStyles).toMatch(/\.workspace-dock__actions\s*\{[^}]*flex: none;[^}]*gap: 0\.35rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__header\s*\{[^}]*padding: 0\.25rem 0\.5rem 0\.25rem 0\.65rem;/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__actions\s*\{[^}]*flex: none;[^}]*gap: 2px;/s);
+    // The dock's own tools share one glass capsule.
+    expect(dockStyles).toMatch(/\.workspace-dock__actions::after\s*\{[^}]*z-index: -1;[^}]*backdrop-filter: var\(--glass-filter\);/s);
     expect(dockStyles).toMatch(/\.workspace-dock-toggle svg,\s*\.workspace-header-tools svg,\s*\.workspace-dock__actions svg,\s*\.workspace-dock__add svg\s*\{[^}]*width: 1\.25rem;[^}]*height: 1\.25rem;/s);
-    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger:hover,[^}]*\.workspace-dock__actions \.icon-button:hover\s*\{[^}]*background: var\(--surface-selected\);/s);
+    expect(dockStyles).toMatch(/\.workspace-dock__add \.dropdown-trigger:hover,[^}]*\.workspace-dock__actions \.icon-button:hover\s*\{[^}]*background: var\(--hover-fill\);/s);
     expect(dockStyles).toMatch(/\.workspace-body \.session-header,\s*\.workspace-dock__header\s*\{[^}]*height:\s*2\.75rem;[^}]*min-height:\s*2\.75rem;/s);
   });
 
@@ -148,11 +178,11 @@ describe("interactive color tokens", () => {
     expect(dockStyles).toMatch(/\.workspace-dock--expanded\s+\.workspace-dock__empty-list--single[\s\S]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
   });
 
-  it("renders compact single-column and organic diff colors", () => {
+  it("renders compact single-column diffs in the prototype's red and green", () => {
     expect(styles).toMatch(/\.git-diff-unified:not\(\.git-diff-unified--dual\) col\.diff-gutter-col:nth-of-type\(2\)/);
-    expect(styles).toMatch(/--diff-code-insert-background-color:\s*rgba\(46,\s*98,\s*76,\s*0\.065\);/);
+    expect(styles).toMatch(/--diff-code-insert-background-color:\s*rgba\(36,\s*150,\s*86,\s*0\.1\);/);
     expect(styles).toMatch(/--diff-code-insert-text-color:\s*var\(--text\);/);
-    expect(styles).toMatch(/--diff-code-delete-background-color:\s*rgba\(158,\s*53,\s*43,\s*0\.06\);/);
+    expect(styles).toMatch(/--diff-code-delete-background-color:\s*rgba\(215,\s*58,\s*48,\s*0\.09\);/);
     expect(styles).toMatch(/--diff-code-delete-text-color:\s*var\(--text\);/);
   });
 
@@ -200,9 +230,50 @@ describe("interactive color tokens", () => {
     expect(styles).toMatch(/\.sidebar-resize-handle\s*\{[^}]*cursor:\s*col-resize;[^}]*-webkit-app-region:\s*no-drag\s*!important;/s);
   });
 
-  it("places the settings content scrollbar flush against the window edge", () => {
-    expect(styles).toMatch(/\.settings-container\s*\{[^}]*padding:\s*0\s+0\s+0\s+1\.75rem;/s);
-    expect(styles).toMatch(/\.settings-content-col\s*\{[^}]*overflow-y:\s*auto;[^}]*padding:\s*2rem\s+1\.75rem\s+2\.5rem\s+0;/s);
+  it("keeps the commit-or-push control's original glyph and bordered split button", () => {
+    // A line that stops at a hollow ring, drawn with a gap so it reads the same on any background.
+    expect(styles).toMatch(/\.git-workflow-commit-glyph::before\s*\{[^}]*background:\s*linear-gradient\(90deg, currentColor 3px, transparent 3px 10px, currentColor 10px\);/s);
+    expect(styles).toMatch(/\.git-workflow-pill-group\s*\{[^}]*border:\s*1px solid var\(--primary-action-border\);[^}]*border-radius:\s*7px;/s);
+    expect(styles).toMatch(/\.git-workflow-branch-dropdown\s*\{[^}]*border-left:\s*1px solid var\(--primary-action-border\);/s);
+  });
+
+  it("lays settings out as a glass sidebar beside a centred content column", () => {
+    // Nothing behind the settings sidebar is opaque, so the window's native glass shows through its tint.
+    expect(styles).toMatch(/\.workspace:has\(\.settings-page-wrapper\)\s*\{[^}]*background:\s*transparent;/s);
+    expect(styles).toMatch(/\.settings-page-wrapper\s*\{[^}]*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0, 1fr\);[^}]*background:\s*transparent;/s);
+    expect(styles).toMatch(/\.settings-sidebar\s*\{[^}]*background:\s*var\(--sidebar\);/s);
+    expect(styles).toMatch(/\.settings-main\s*\{[^}]*background:\s*var\(--surface\);/s);
+    // The window controls sit in the sidebar's top row; the title is centred over the main area.
+    expect(styles).toMatch(/\.settings-sidebar-top\s*\{[^}]*padding-left:\s*86px;[^}]*-webkit-app-region:\s*drag;/s);
+    expect(styles).toMatch(/\.workbench\.workbench--settings \.settings-page-header \{ padding: 0 16px; \}/);
+    expect(styles).toMatch(/\.settings-content-col\s*\{[^}]*--settings-content-width:\s*688px;[^}]*padding:\s*3\.75rem max\(36px, calc\(\(100% - var\(--settings-content-width\)\) \/ 2\)\) 3\.5rem;/s);
+  });
+
+  it("lets the window glass show through the sidebar at the prototype's tint", () => {
+    expect(styles).toMatch(/^\s*--sidebar:\s*rgba\(238, 240, 245, 0\.58\);/m);
+    expect(styles.match(/--sidebar:\s*rgba\(26, 28, 34, 0\.68\);/g)).toHaveLength(2);
+  });
+
+  it("makes 降低透明度 do everything the system's Reduce Transparency does", () => {
+    expect(styles).toMatch(/:root:root\[data-glass="reduced"\]\s*\{[^}]*--glass-filter:\s*none;[^}]*--sidebar:\s*var\(--sidebar-solid\);/s);
+    expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\)\s*\{\s*\/\*[^*]*\*\/\s*:root:root\s*\{[^}]*--sidebar:\s*var\(--sidebar-solid\);/s);
+    // Every surface a component turns solid for the system setting is turned solid for the in-app one too.
+    // (.sidebar needs no rule of its own: its fill is the --sidebar token.)
+    const blocks = [...styles.matchAll(/@media \(prefers-reduced-transparency: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}/g)].map((match) => match[1]!.replace(/\/\*[\s\S]*?\*\//g, ""));
+    const selectors = blocks.flatMap((block) => [...block.matchAll(/([^{}]+)\{/g)].flatMap((match) => match[1]!.split(",").map((part) => part.trim())))
+      .filter((selector) => !selector.startsWith(":root") && selector !== ".sidebar");
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const selector of selectors) {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      expect(styles, selector).toMatch(new RegExp(`:root\\[data-glass="reduced"\\] ${escaped}\\s*\\{[^}]*backdrop-filter:\\s*none;`));
+    }
+  });
+
+  it("ships the CSS unminified so the glass blur survives the build", () => {
+    // Lightning CSS keeps only the later of `backdrop-filter` and `-webkit-backdrop-filter`, and Electron's
+    // Chromium ignores the prefixed one: minified, those surfaces lost their blur in the packaged app.
+    const viteConfig = readFileSync(path.resolve(process.cwd(), "vite.config.ts"), "utf8");
+    expect(viteConfig).toMatch(/cssMinify:\s*false,/);
   });
 
   it("maintains typography consistency between session and workspace", () => {
@@ -232,7 +303,7 @@ describe("interactive color tokens", () => {
   it("frames run_shell command input with a minimalist border while keeping output open and scrollbar flush", () => {
     expect(styles).toMatch(/\.markdown-body pre\s*\{[^}]*background:\s*var\(--surface-muted\);/s);
     expect(styles).toMatch(/\.shell-result\s*\{[^}]*background:\s*transparent;[^}]*border:\s*0;/s);
-    expect(styles).toMatch(/\.shell-command-zone\s*\{[^}]*padding:\s*0;[^}]*overflow:\s*hidden;[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--surface-muted\);/s);
+    expect(styles).toMatch(/\.shell-command-zone\s*\{[^}]*padding:\s*0;[^}]*overflow:\s*hidden;[^}]*border:\s*0\.5px solid var\(--line\);[^}]*border-radius:\s*12px;[^}]*background:\s*var\(--surface-muted\);/s);
     expect(styles).toMatch(/\.shell-command\s*\{[^}]*padding:\s*0\.5rem 2\.25rem 0\.5rem 0\.65rem;/s);
   });
 
@@ -293,6 +364,13 @@ describe("interactive color tokens", () => {
   it("keeps toast notifications interactive and non-draggable over window header drag regions", () => {
     expect(styles).toMatch(/\.app-toast\s*\{[^}]*-webkit-app-region:\s*no-drag\s*!important;/s);
     expect(styles).toMatch(/\.app-toast-close\s*\{[^}]*-webkit-app-region:\s*no-drag\s*!important;/s);
+  });
+
+  it("positions toast notifications below the 2.75rem title bar and keeps success toast text on neutral foreground", () => {
+    expect(styles).toMatch(/\.app-toast-container\s*\{[^}]*top:\s*3\.5rem;/s);
+    expect(styles).toMatch(/\.app-toast\s*\{[^}]*color:\s*var\(--text\);/s);
+    expect(styles).not.toMatch(/\.app-toast--success\s*\{[^}]*color:\s*var\(--accent-text\)/s);
+    expect(styles).toMatch(/\.app-toast--success\s+\.app-toast-icon\s*\{[^}]*color:\s*var\(--status-success\);/s);
   });
 
   it("isolates Mermaid nodes from markdown prose styles and preserves natural fixed dimensions", () => {
@@ -391,7 +469,9 @@ describe("windows platform styles", () => {
     expect(controlsStyles).not.toContain(':root[data-platform="windows"]');
     expect(styles).not.toMatch(/(?:^|[\s>+~])select(?=\s|,|\{|::|:|\[)[^{};]*\{[^}]*appearance:\s*none;/);
     expect(styles).not.toMatch(/\.(?:shell-environment-select|chat-search-scope)[^{};]*\{[^}]*appearance:\s*none;/);
-    expect(overlaysStyles).toMatch(/^\s*select::picker\(select\)\s*\{[^}]*border-radius:\s*var\(--radius-menu\);[^}]*background:\s*rgb\(var\(--paper-rgb\)\s*\/\s*0\.75\);[^}]*backdrop-filter:\s*blur\(28px\)\s*saturate\(190%\);[^}]*box-shadow:\s*var\(--shadow-menu\);/ms);
+    // The picker is the same thick glass as every other menu.
+    expect(overlaysStyles).toMatch(/^\s*select::picker\(select\)\s*\{[^}]*border-radius:\s*var\(--radius-menu\);[^}]*background:\s*var\(--glass-bg-thick\);[^}]*backdrop-filter:\s*var\(--glass-filter\);[^}]*box-shadow:\s*inset 0 0\.5px 0 var\(--glass-highlight\), var\(--glass-shadow\);/ms);
+    expect(overlaysStyles).toMatch(/\.dropdown-menu\s*\{[^}]*background:\s*var\(--glass-bg-thick\);[^}]*backdrop-filter:\s*var\(--glass-filter\);/s);
     expect(overlaysStyles).toMatch(/:root\[data-platform="windows"\] select::picker\(select\)\s*\{[^}]*background:\s*rgb\(var\(--paper-rgb\)\s*\/\s*0\.94\);[^}]*backdrop-filter:\s*blur\(24px\)\s*saturate\(180%\);/s);
     expect(overlaysStyles).toMatch(/^\s*select option::checkmark\s*\{[^}]*background-color:\s*var\(--accent\);/m);
     expect(styles).toMatch(/\.composer-context-mode select,\s*\.composer-context-branch select\s*\{[^}]*width:\s*auto;/s);
@@ -424,5 +504,52 @@ describe("windows platform styles", () => {
     expect(styles).toMatch(/\.workspace-explorer--side\.workspace-explorer--unified\.workspace-explorer--tree-collapsed \.workspace-tree-pane\s*\{[^}]*transform:\s*translateX\(100%\);/s);
     expect(styles).toMatch(/\.workspace-file-crumb\s*\{[^}]*justify-content:\s*flex-start;/s);
     expect(styles).toMatch(/\.workspace-tree-flat-item\s*\{[^}]*justify-content:\s*flex-start;/s);
+  });
+});
+
+describe("Liquid Glass materials", () => {
+  it("offers ChatGPT's accent colours and keeps blue as the attribute-free default", () => {
+    for (const accent of ["purple", "pink", "orange", "lime", "green", "sky", "slate"]) {
+      expect(styles).toMatch(new RegExp(`:root\\[data-accent="${accent}"\\]\\s*\\{[^}]*--accent-light:[^}]*--accent-dark:`, "s"));
+      expect(styles).toMatch(new RegExp(`--swatch-${accent}:\\s*#[0-9a-f]{6};`));
+    }
+    expect(styles).not.toContain('[data-accent="blue"]');
+    expect(styles).toMatch(/--accent-light:\s*#3a83f7;/);
+    expect(styles).toMatch(/--accent:\s*var\(--accent-light\);/);
+    // White text on accent fills, except lime, which is too light for it.
+    expect(styles).toMatch(/--accent-on:\s*#ffffff;/);
+    expect(styles).toMatch(/:root\[data-accent="lime"\]\s*\{[^}]*--accent-on:\s*#0d0d0d;/s);
+  });
+
+  it("turns every glass surface solid for 降低透明度 and the system setting", () => {
+    expect(styles).toMatch(/:root\[data-glass="reduced"\]\s*\{[^}]*--glass-filter:\s*none;[^}]*--glass-bg:\s*var\(--surface-raised\);[^}]*--glass-bg-thick:\s*var\(--surface-raised\);/s);
+    expect(styles).toMatch(/@media \(prefers-reduced-transparency: reduce\)\s*\{[^@]*--glass-filter:\s*none;/s);
+    expect(styles).toMatch(/\.composer\s*\{[^}]*background:\s*var\(--glass-bg\);[^}]*isolation:\s*isolate;/s);
+    // The blur lives on a layer behind each container, so fixed overlays inside still cover the window.
+    for (const container of ["composer", "approval-composer", "clarification-composer", "queued-messages", "modal-dialog"]) {
+      expect(styles).toMatch(new RegExp(`\\.${container}::after\\s*\\{[^}]*z-index:\\s*-1;[^}]*backdrop-filter:\\s*var\\(--glass-filter\\);`, "s"));
+      expect(styles).not.toMatch(new RegExp(`\\.${container}\\s*\\{[^}]*backdrop-filter`, "s"));
+    }
+  });
+
+  it("keeps accent text on the new-session button while hovered and pressed", () => {
+    expect(styles).toMatch(/\.primary-action-btn:hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--primary-action-text\);/s);
+    expect(styles).toMatch(/\.primary-action-btn:active:not\(:disabled\)\s*\{[^}]*color:\s*var\(--primary-action-text\);/s);
+  });
+
+  it("draws secondary and dialog cancel buttons as grey-filled push buttons", () => {
+    for (const selector of ["\\.btn--secondary", "\\.modal-footer \\.btn--ghost"]) {
+      expect(styles).toMatch(new RegExp(`${selector}\\s*\\{[^}]*background:\\s*var\\(--control-fill\\);`, "s"));
+      expect(styles).toMatch(new RegExp(`${selector}:hover:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--control-fill-hover\\);`, "s"));
+      expect(styles).toMatch(new RegExp(`${selector}:active:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--control-fill-press\\);`, "s"));
+    }
+  });
+
+  it("never shrinks a control while it is pressed", () => {
+    const pressedRules = Array.from(styles.matchAll(/([^{}]*:active[^{}]*)\{([^{}]*)\}/g));
+    const shrinking = pressedRules
+      .filter(([, , body]) => Array.from((body ?? "").matchAll(/scale\(\s*([0-9.]+)/g)).some((match) => Number(match[1]) < 1))
+      .map(([, selector]) => selector?.trim());
+    expect(shrinking).toEqual([]);
   });
 });

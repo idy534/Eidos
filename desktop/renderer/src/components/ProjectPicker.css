@@ -43,21 +43,10 @@
 .project-picker-search-row input {
   flex: 1;
   min-width: 0;
-  border: 0;
-  border-radius: 0;
-  outline: 0;
-  box-shadow: none;
   padding: 0;
   color: var(--text);
-  background: transparent;
   font: inherit;
   font-size: 0.95rem;
-}
-.project-picker-search-row input:focus,
-.project-picker-search-row input:focus-visible {
-  border: 0;
-  outline: 0;
-  box-shadow: none;
 }
 .project-picker-search-row input::-webkit-search-decoration,
 .project-picker-search-row input::-webkit-search-cancel-button,

@@ -125,8 +125,11 @@ describe("ProjectEditorDialog", () => {
 
     rerender(<ProjectEditorDialog {...props} error="保存失败，请重试。" />);
     await waitFor(() => {
-      expect(screen.getByRole("alert")).toHaveTextContent("保存失败，请重试。");
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveClass("app-toast", "app-toast--error");
+      expect(alert).toHaveTextContent("保存失败，请重试。");
     });
+    expect(screen.getByRole("dialog", { name: "编辑项目" }).querySelector(".field-error")).toBeNull();
     expect(screen.getByRole("textbox", { name: "项目名称（可选）" })).toHaveValue("Draft name");
     expect(screen.getByText("secondary")).toBeInTheDocument();
   });

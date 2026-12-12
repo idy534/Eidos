@@ -1409,8 +1409,10 @@ describe("ExecutionFeed regenerate confirmation", () => {
     fireEvent.click(retryBtn);
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
 
-    const backdrop = container.querySelector(".modal-backdrop");
+    // The dialog renders at the document level: the feed masks its scroll edge and would clip it.
+    const backdrop = document.querySelector(".modal-backdrop");
     expect(backdrop).not.toBeNull();
+    expect(container.contains(backdrop)).toBe(false);
     fireEvent.click(backdrop!);
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(onRegenerate).not.toHaveBeenCalled();

@@ -125,23 +125,11 @@
 .mcp-detail-search input {
   box-sizing: border-box;
   width: 100%;
-  border: 1px solid var(--line);
-  background: var(--surface-raised);
   color: var(--text);
-  border-radius: var(--radius-pill);
   padding: 8px 16px 8px 38px;
   font: inherit;
   font-size: 13px;
   line-height: 20px;
-  outline: none;
-  box-shadow: none;
-}
-
-.mcp-detail-search input:focus,
-.mcp-detail-search input:focus-visible {
-  outline: none;
-  box-shadow: none;
-  border-color: var(--line);
 }
 
 .mcp-detail-list-heading {

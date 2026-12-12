@@ -112,7 +112,7 @@ describe("Skill settings", () => {
     expect(screen.queryByRole("button", { name: /System Review/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Plugin Review/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "系统" }));
+    await user.click(screen.getByRole("radio", { name: "系统" }));
     expect(screen.getByRole("button", { name: /System Review.*已启用/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Plugin Review/ })).not.toBeInTheDocument();
     await user.type(screen.getByRole("searchbox", { name: "搜索技能" }), "missing");
@@ -257,7 +257,7 @@ describe("Skill settings", () => {
     })} />);
 
     await user.click(screen.getByRole("tab", { name: /技能/ }));
-    await user.click(screen.getByRole("button", { name: "系统" }));
+    await user.click(screen.getByRole("radio", { name: "系统" }));
 
     // Verify ManagedResourceSettings is not in SkillSettings
     expect(screen.queryByText("Word、Excel、PPT 与 PDF 处理所需的运行依赖与本地离线资源")).toBeNull();

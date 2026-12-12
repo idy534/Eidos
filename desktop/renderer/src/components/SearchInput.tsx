@@ -44,7 +44,7 @@ export function SearchInput({
 
   return (
     <div
-      className={`search-input-box ${disabled ? "search-input-box--disabled" : ""} ${className}`.trim()}
+      className={`field-shell search-input-box ${disabled ? "search-input-box--disabled" : ""} ${className}`.trim()}
     >
       <svg
         className="search-input-icon"

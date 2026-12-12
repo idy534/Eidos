@@ -19,6 +19,16 @@ describe("ApprovalModeSelector", () => {
     expect(trigger).toHaveClass("approval-mode-selector__trigger--danger");
   });
 
+  it("grows from its composer chip over the chip, marking the chosen mode without a copy of the chip", () => {
+    render(<div className="composer"><ApprovalModeSelector mode="full_access" onChange={vi.fn()} /></div>);
+    fireEvent.click(screen.getByRole("button", { name: "审批模式：完全访问" }));
+    const dialog = screen.getByRole("dialog", { name: "选择审批模式" });
+    expect(dialog).toHaveClass("approval-mode-selector__panel--grown");
+    expect(dialog.querySelector(".approval-mode-selector__trigger")).toBeNull();
+    expect(within(dialog).getAllByText("完全访问")).toHaveLength(1);
+    expect(within(dialog).getByRole("radio", { name: /完全访问/ })).toBeChecked();
+  });
+
   it("opens the panel on click and renders all mode options with descriptions and badges", () => {
     render(<ApprovalModeSelector mode="manual" onChange={vi.fn()} />);
 

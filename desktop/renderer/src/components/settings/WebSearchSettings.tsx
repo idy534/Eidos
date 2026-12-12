@@ -12,6 +12,7 @@ import type {
 } from "../../../../shared/web-search.generated.js";
 import { runtimeBusinessCode } from "../../session-state.js";
 import { Button } from "../Button.js";
+import { SettingSection } from "./SettingSection.js";
 import { StatusBadge } from "../StatusBadge.js";
 import { ToastContainer } from "../ToastContainer.js";
 import { WebSearchProviderFields } from "./WebSearchProviderFields.js";
@@ -38,6 +39,7 @@ export function WebSearchSettings({
   const [saved, setSaved] = useState<WebSearchResponse>();
   const [draft, setDraft] = useState<WebSearchConfig>();
   const [keys, setKeys] = useState(emptyKeys);
+  const [openRows, setOpenRows] = useState<Partial<Record<Provider, boolean>>>({});
   const [expanded, setExpanded] = useState<Partial<Record<Provider, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -80,6 +82,8 @@ export function WebSearchSettings({
           setDraft(value.config);
           keysRef.current = keysFromResponse(value);
           setKeys(keysRef.current);
+          const initialDefault = value.config.defaultProvider;
+          if (initialDefault) setOpenRows({ [initialDefault]: true });
         }
       })
       .catch(() => {
@@ -239,6 +243,8 @@ export function WebSearchSettings({
       const isAvailable = Boolean(keyVal);
       if (!isAvailable) {
         triggerError("请先为默认搜索服务填写 API Key。");
+        setOpenRows((old) => ({ ...old, [provider]: true }));
+        requestAnimationFrame(() => document.getElementById(`key-input-${provider}`)?.focus());
         return;
       }
       const changes: Credentialchanges = [];
@@ -311,204 +317,162 @@ export function WebSearchSettings({
       )}
 
       {draft && saved && (
-        <div className="web-search-form">
-          <div className="web-search-provider-list">
-            {providers.map((provider) => {
-              const key = keys[provider];
-              const status = saved.credentials[provider] ?? "missing";
-              const selected = draft.defaultProvider === provider;
-              const available = Boolean(key.value.trim());
+        <SettingSection title="">
+          {providers.map((provider) => {
+            const key = keys[provider];
+            const status = saved.credentials[provider] ?? "missing";
+            const selected = draft.defaultProvider === provider;
+            const isOpen = openRows[provider] ?? false;
+            const detailId = `web-search-detail-${provider}`;
 
-              return (
-                <section
-                  key={provider}
-                  className={`web-search-card ${selected ? "web-search-card--selected" : ""}`}
-                >
-                  <div className="web-search-card-header">
-                    <div className="web-search-provider-identity">
-                      <div className={`web-search-provider-icon web-search-provider-icon--${provider}`}>
-                        {provider === "deepseek" ? (
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="11" cy="11" r="8" />
-                            <path d="m21 21-4.3-4.3" />
+            return (
+              <section
+                key={provider}
+                className={`web-search-provider ${isOpen ? "web-search-provider--open" : ""}`}
+              >
+                <div className="web-search-provider-row">
+                  {/* The whole row opens the provider; its visible content lies under this button. */}
+                  <button
+                    type="button"
+                    className="web-search-provider-toggle"
+                    aria-label={names[provider]}
+                    aria-expanded={isOpen}
+                    aria-controls={detailId}
+                    onClick={() => setOpenRows((old) => ({ ...old, [provider]: !old[provider] }))}
+                  />
+                  <span className="web-search-provider-icon" aria-hidden="true">
+                    {provider === "deepseek" ? (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="m20 20-4-4" />
+                      </svg>
+                    ) : (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+                        <path d="M2 12h20" />
+                      </svg>
+                    )}
+                  </span>
+                  <div className="web-search-provider-titles">
+                    <div className="web-search-provider-name-row">
+                      <h2>{names[provider]}</h2>
+                      {status === "stored" ? (
+                        <StatusBadge tone="success">Key 已保存</StatusBadge>
+                      ) : status === "unavailable" ? (
+                        <StatusBadge tone="warning">Key 文件不可用</StatusBadge>
+                      ) : (
+                        <StatusBadge tone="neutral" dot={false}>尚未配置 Key</StatusBadge>
+                      )}
+                    </div>
+                    <p className="web-search-provider-desc">
+                      {provider === "deepseek"
+                        ? "DeepSeek 官方搜索 API"
+                        : provider === "doubao"
+                        ? "火山引擎豆包搜索"
+                        : "LangSearch 官方网页搜索 API"}
+                    </p>
+                  </div>
+                  <svg className="web-search-provider-chevron" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m6 3.5 4.5 4.5L6 12.5" />
+                  </svg>
+                  <label className="web-search-default">
+                    <input
+                      type="checkbox"
+                      aria-label={`${names[provider]} 默认使用`}
+                      checked={selected}
+                      onChange={(event) => void handleToggleDefault(provider, event.target.checked)}
+                    />
+                    默认
+                  </label>
+                </div>
+
+                {isOpen && (
+                  <div className="web-search-provider-detail" id={detailId}>
+                    <div className="web-search-key-row">
+                      <label className="web-search-key-label" htmlFor={`key-input-${provider}`}>
+                        API 密钥
+                      </label>
+                      <input
+                        id={`key-input-${provider}`}
+                        aria-label={`${names[provider]} API Key`}
+                        autoComplete="new-password"
+                        spellCheck={false}
+                        type={key.visible ? "text" : "password"}
+                        maxLength={1024}
+                        value={key.value}
+                        placeholder={status === "unavailable" ? "文件不可用，输入新 Key" : "输入 API Key"}
+                        onChange={(event) => handleKeyChange(provider, event.target.value)}
+                        onBlur={() => void commitKeyInput(provider)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void commitKeyInput(provider);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="icon-button web-search-eye-btn"
+                        aria-pressed={key.visible}
+                        aria-label={`${key.visible ? "隐藏" : "显示"} ${names[provider]} API Key`}
+                        disabled={!key.value}
+                        onClick={() => setKey(provider, { visible: !key.visible })}
+                      >
+                        {key.visible ? (
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                            <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                            <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                            <line x1="2" x2="22" y1="2" y2="22" />
                           </svg>
                         ) : (
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
-                            <path d="M2 12h20" />
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                            <circle cx="12" cy="12" r="3" />
                           </svg>
                         )}
-                      </div>
-                      <div className="web-search-provider-titles">
-                        <div className="web-search-provider-name-row">
-                          <h2>{names[provider]}</h2>
-                          <StatusBadge
-                            tone={selected && available ? "success" : status === "unavailable" ? "warning" : "neutral"}
-                          >
-                            {selected && available
-                              ? "默认使用"
-                              : status === "stored"
-                              ? "Key 已保存"
-                              : status === "unavailable"
-                              ? "Key 文件不可用"
-                              : "尚未配置 Key"}
-                          </StatusBadge>
-                        </div>
-                        <p className="web-search-provider-desc">
-                          {provider === "deepseek"
-                            ? "DeepSeek 官方搜索 API"
-                            : provider === "doubao"
-                            ? "火山引擎豆包搜索"
-                            : "LangSearch 官方网页搜索 API"}
-                        </p>
-                      </div>
+                      </button>
                     </div>
 
-                    <div className="web-search-card-actions">
-                      <label
-                        className={`web-search-default-toggle ${
-                          selected ? "web-search-default-toggle--checked" : ""
-                        }`}
+                    <div className="web-search-links">
+                      <Button size="small" variant="ghost" className="web-search-link-btn" onClick={() => void open(provider, "keys")}>
+                        获取 API Key ↗
+                      </Button>
+                      <Button size="small" variant="ghost" className="web-search-link-btn" onClick={() => void open(provider, "docs")}>
+                        官方文档 ↗
+                      </Button>
+                      <Button size="small" variant="ghost" className="web-search-link-btn" onClick={() => void open(provider, "pricing")}>
+                        费用与额度 ↗
+                      </Button>
+                      <button
+                        type="button"
+                        className="web-search-expand-btn"
+                        aria-expanded={expanded[provider] ?? false}
+                        onClick={() => setExpanded((old) => ({ ...old, [provider]: !old[provider] }))}
                       >
-                        <input
-                          type="checkbox"
-                          aria-label={`${names[provider]} 默认使用`}
-                          checked={selected}
-                          onChange={(event) =>
-                            void handleToggleDefault(provider, event.target.checked)
-                          }
+                        其他设置
+                        <svg className="web-search-chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="m4 6 4 4 4-4" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    {expanded[provider] && (
+                      <div className="web-search-expand-content">
+                        <WebSearchProviderFields
+                          provider={provider}
+                          options={draft[provider] ?? {}}
+                          onChange={(options) => handleOptionsChange(provider, options)}
                         />
-                        <span className="web-search-toggle-label">
-                          {selected ? "默认搜索" : "设为默认"}
-                        </span>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div className="web-search-card-body">
-                    <div className="web-search-key-control">
-                      <div className="web-search-key-header">
-                        <label className="web-search-key-label" htmlFor={`key-input-${provider}`}>
-                          API 密钥
-                        </label>
-                        <div className="web-search-quick-links">
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            className="web-search-link-btn"
-                            onClick={() => void open(provider, "keys")}
-                          >
-                            获取 API Key ↗
-                          </Button>
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            className="web-search-link-btn"
-                            onClick={() => void open(provider, "docs")}
-                          >
-                            官方文档 ↗
-                          </Button>
-                          <Button
-                            size="small"
-                            variant="ghost"
-                            className="web-search-link-btn"
-                            onClick={() => void open(provider, "pricing")}
-                          >
-                            费用与额度 ↗
-                          </Button>
-                        </div>
                       </div>
-
-                      <div className="web-search-key-input-row">
-                        <div className="web-search-input-field">
-                          <input
-                            id={`key-input-${provider}`}
-                            aria-label={`${names[provider]} API Key`}
-                            autoComplete="new-password"
-                            spellCheck={false}
-                            type={key.visible ? "text" : "password"}
-                            maxLength={1024}
-                            value={key.value}
-                            placeholder={status === "unavailable" ? "文件不可用，输入新 Key" : "输入 API Key"}
-                            onChange={(event) => handleKeyChange(provider, event.target.value)}
-                            onBlur={() => void commitKeyInput(provider)}
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") {
-                                event.preventDefault();
-                                void commitKeyInput(provider);
-                              }
-                            }}
-                          />
-                          <button
-                            type="button"
-                            className="web-search-eye-btn"
-                            aria-pressed={key.visible}
-                            aria-label={`${key.visible ? "隐藏" : "显示"} ${names[provider]} API Key`}
-                            disabled={!key.value}
-                            onClick={() => setKey(provider, { visible: !key.visible })}
-                          >
-                            {key.visible ? (
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-                                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
-                                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
-                                <line x1="2" x2="22" y1="2" y2="22" />
-                              </svg>
-                            ) : (
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
-                            )}
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="web-search-expand-btn"
-                          aria-expanded={expanded[provider] ?? false}
-                          onClick={() => setExpanded((old) => ({ ...old, [provider]: !old[provider] }))}
-                        >
-                          <span className="web-search-expand-title">
-                            <svg
-                              className={`web-search-chevron ${
-                                expanded[provider] ? "web-search-chevron--open" : ""
-                              }`}
-                              width="12"
-                              height="12"
-                              viewBox="0 0 12 12"
-                              fill="none"
-                            >
-                              <path
-                                d="M2.5 4.5L6 8L9.5 4.5"
-                                stroke="currentColor"
-                                strokeWidth="1.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                            其他设置
-                          </span>
-                        </button>
-                      </div>
-                    </div>
+                    )}
                   </div>
-
-                  {expanded[provider] && (
-                    <div className="web-search-expand-content">
-                      <WebSearchProviderFields
-                        provider={provider}
-                        options={draft[provider] ?? {}}
-                        onChange={(options) => handleOptionsChange(provider, options)}
-                      />
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        </div>
+                )}
+              </section>
+            );
+          })}
+        </SettingSection>
       )}
     </div>
   );

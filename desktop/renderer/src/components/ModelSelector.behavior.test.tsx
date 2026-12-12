@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import deepseekLogo from "../assets/providers/deepseek.svg";
 import anthropicLogo from "../assets/providers/anthropic.svg";
@@ -6,13 +6,6 @@ import minimaxLogo from "../assets/providers/minimax.svg";
 import qoderLogo from "../assets/providers/qoder.svg";
 import type { ModelOption } from "../contracts.js";
 import { ModelSelector } from "./ModelSelector.js";
-
-// Release velocity comes from performance.now() gaps between pointer events.
-// A frozen clock keeps it at zero, so slow runners cannot shift the snap target.
-function freezeClock(now = 1_000): number {
-  vi.spyOn(performance, "now").mockReturnValue(now);
-  return now;
-}
 
 const models: ModelOption[] = [
   {
@@ -51,7 +44,6 @@ describe("ModelSelector", () => {
     const trigger = screen.getByRole("button", { name: /DeepSeek-Flash，Qoder/ });
     expect(trigger.querySelector(".provider-logo")).toHaveStyle({ maskImage: `url("${qoderLogo}")` });
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: /切换模型，当前为 DeepSeek-Flash/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Kimi-K3.1-Pro，Qoder" }));
     expect(onModelChange).toHaveBeenCalledWith("qoder-two");
     expect(screen.queryByText("dfmodel")).not.toBeInTheDocument();
@@ -81,7 +73,6 @@ describe("ModelSelector", () => {
     expect(trigger.querySelector("img")).toHaveAttribute("src", deepseekLogo);
     expect(trigger).not.toHaveTextContent("深度求索");
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: /切换模型，当前为 DeepSeek Flash/ }));
 
     const minimaxChoice = screen.getByRole("radio", { name: "MiniMax M3，MiniMax" });
     expect(minimaxChoice.closest("label")).toHaveTextContent("MiniMax M3");
@@ -91,25 +82,38 @@ describe("ModelSelector", () => {
     expect(onModelChange).toHaveBeenCalledWith("MiniMax-M3");
   });
 
-  it("maps reasoning slider positions to the supported values", () => {
+  it("shows models above a 思考强度 segmented control in one panel", () => {
     const onChange = vi.fn();
+    const onModelChange = vi.fn();
     render(
       <ModelSelector
         models={models}
         selectedModelId="MiniMax-M3"
         selection="thinking"
         disabled={false}
-        onModelChange={vi.fn()}
+        onModelChange={onModelChange}
         onChange={onChange}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: /MiniMax M3，MiniMax/ }));
-    const slider = screen.getByRole("slider", { name: "MiniMax M3 思考强度" });
-    expect(slider).toHaveAttribute("max", "1");
-    expect(slider).toHaveValue("1");
-    fireEvent.change(slider, { target: { value: "0" } });
+    const panel = screen.getByRole("dialog", { name: "模型与思考强度" });
+    expect(panel).toHaveTextContent(/^模型.*思考强度/);
+    const effort = screen.getByRole("radiogroup", { name: "MiniMax M3 思考强度" });
+    expect(Array.from(effort.querySelectorAll("[role='radio']")).map((option) => option.textContent)).toEqual(["关闭思考", "启用思考"]);
+    expect(screen.getByRole("radio", { name: "启用思考" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: "MiniMax M3，MiniMax" })).toHaveFocus();
+    // Opening moves focus to the chosen model without popping its info card.
+    expect(panel.querySelector(".model-selector__info-card")).toBeNull();
+    fireEvent.mouseEnter(screen.getByRole("radio", { name: "MiniMax M3，MiniMax" }).closest("label")!);
+    expect(panel.querySelector(".model-selector__info-card")).toHaveTextContent("上下文");
+    fireEvent.click(screen.getByRole("radio", { name: "关闭思考" }));
     expect(onChange).toHaveBeenCalledWith("none");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "DeepSeek Flash，深度求索" }));
+    expect(onModelChange).toHaveBeenCalledWith("deepseek-flash");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("renders only declared reasoning stops without auto and preserves 关闭思考 only when configured", () => {
@@ -117,24 +121,34 @@ describe("ModelSelector", () => {
     const onChange = vi.fn();
     const { rerender } = render(<ModelSelector models={[withoutNone]} selectedModelId={withoutNone.id} selection={undefined} disabled={false} onModelChange={vi.fn()} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
-    const slider = screen.getByRole("slider");
-    expect(slider).toHaveAttribute("max", "2");
-    expect(slider).toHaveValue("1");
-    expect(slider).toHaveAttribute("aria-valuetext", "高");
+    const effort = () => Array.from(screen.getByRole("radiogroup", { name: "DeepSeek Flash 思考强度" }).querySelectorAll("[role='radio']"));
+    expect(effort().map((option) => option.textContent)).toEqual(["低", "高", "最高"]);
+    expect(screen.getByRole("radio", { name: "高" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByText("自动")).not.toBeInTheDocument();
     expect(screen.queryByText("关闭思考")).not.toBeInTheDocument();
-    fireEvent.change(slider, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("radio", { name: "低" }));
     expect(onChange).toHaveBeenLastCalledWith("low");
 
     const withNone: ModelOption = { ...models[0]!, reasoning: { defaultSelection: "high", selections: ["none", "low", "high"] } };
     rerender(<ModelSelector models={[withNone]} selectedModelId={withNone.id} selection="high" disabled={false} onModelChange={vi.fn()} onChange={onChange} />);
-    expect(slider).toHaveAttribute("max", "2");
-    expect(screen.getByText("关闭思考")).toBeInTheDocument();
-    fireEvent.change(slider, { target: { value: "0" } });
+    expect(effort().map((option) => option.textContent)).toEqual(["关闭思考", "低", "高"]);
+    fireEvent.click(screen.getByRole("radio", { name: "关闭思考" }));
     expect(onChange).toHaveBeenLastCalledWith("none");
   });
 
-  it("hides the slider and shows 已关闭思考 in the info card for none-only custom models", () => {
+  it("moves between 思考强度 options with the arrow keys", () => {
+    const onChange = vi.fn();
+    render(<ModelSelector models={models} selectedModelId="deepseek-flash" selection="high" disabled={false} onModelChange={vi.fn()} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash.*思考强度/ }));
+    const high = screen.getByRole("radio", { name: "高" });
+    expect(high).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(high, { key: "ArrowRight" });
+    expect(onChange).toHaveBeenLastCalledWith("max");
+    fireEvent.keyDown(high, { key: "ArrowLeft" });
+    expect(onChange).toHaveBeenLastCalledWith("low");
+  });
+
+  it("omits 思考强度 and shows 已关闭思考 in the info card for none-only custom models", () => {
     const noneOnly: ModelOption = {
       ...models[0]!,
       id: "custom-none-only",
@@ -154,159 +168,48 @@ describe("ModelSelector", () => {
     };
     render(<ModelSelector models={[noneOnly]} selectedModelId={noneOnly.id} selection="none" disabled={false} onModelChange={vi.fn()} onChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "仅关闭思考，公司网关，选择模型" }));
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
     fireEvent.mouseEnter(screen.getByRole("radio", { name: "仅关闭思考，公司网关" }).closest("label")!);
     expect(screen.getByRole("tooltip")).toHaveTextContent("已关闭思考");
   });
 
-  it("keeps the slider continuous while dragging and snaps on release", () => {
-    freezeClock();
-    const onChange = vi.fn();
-    render(
-      <ModelSelector
-        models={models}
-        selectedModelId="deepseek-flash"
-        selection="high"
-        disabled={false}
-        onModelChange={vi.fn()}
-        onChange={onChange}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
-    const slider = screen.getByRole("slider", { name: "DeepSeek Flash 思考强度" });
-    fireEvent.pointerDown(slider, { pointerId: 1 });
-    fireEvent.change(slider, { target: { value: "1.4" } });
-
-    expect(slider).toHaveValue("1.4");
-    expect(onChange).not.toHaveBeenCalled();
-
-    fireEvent.pointerUp(slider, { pointerId: 1 });
-    expect(onChange).toHaveBeenCalledWith("low");
+  it("grows from its composer chip over the chip, marking the chosen model without a copy of the chip", () => {
+    render(<div className="composer"><ModelSelector models={models} selectedModelId="deepseek-flash" selection="high"
+      disabled={false} onModelChange={vi.fn()} onChange={vi.fn()} /></div>);
+    const trigger = screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "模型与思考强度" });
+    expect(dialog).toHaveClass("model-selector__panel--morph");
+    expect(dialog.querySelector(".model-selector__trigger")).toBeNull();
+    expect(within(dialog).getAllByText("DeepSeek Flash")).toHaveLength(1);
+    expect(within(dialog).getByRole("radio", { name: /DeepSeek Flash/ })).toBeChecked();
   });
 
-  it("smoothly transitions slider position to the target when released between steps", () => {
-    let rafCallback: FrameRequestCallback | undefined;
-    const now = freezeClock();
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-      rafCallback = cb;
-      return 101;
-    });
-
-    const onChange = vi.fn();
-    render(
-      <ModelSelector
-        models={models}
-        selectedModelId="deepseek-flash"
-        selection="high"
-        disabled={false}
-        onModelChange={vi.fn()}
-        onChange={onChange}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
-    const slider = screen.getByRole("slider", { name: "DeepSeek Flash 思考强度" });
-    fireEvent.pointerDown(slider, { pointerId: 1 });
-    fireEvent.change(slider, { target: { value: "1.4" } });
-
-    fireEvent.pointerUp(slider, { pointerId: 1 });
-    expect(onChange).toHaveBeenCalledWith("low");
-    expect(rafCallback).toBeDefined();
-
-    // Advance animation partially
-    const stepCb1 = rafCallback;
-    act(() => {
-      stepCb1!(now + 100);
-    });
-    const midVal = Number((slider as HTMLInputElement).value);
-    expect(midVal).toBeLessThan(1.4);
-    expect(midVal).toBeGreaterThan(1.0);
-
-    // Complete animation on next frame
-    const stepCb2 = rafCallback;
-    act(() => {
-      stepCb2!(now + 400);
-    });
-    expect(slider).toHaveValue("1");
+  it("lets a quick second click through to the chip while the panel grows over it", () => {
+    vi.useFakeTimers();
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "animate", { value: animate, configurable: true, writable: true });
+    try {
+      render(<div className="composer"><ModelSelector models={models} selectedModelId="deepseek-flash" selection="high"
+        disabled={false} onModelChange={vi.fn()} onChange={vi.fn()} /></div>);
+      fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
+      const dialog = screen.getByRole("dialog", { name: "模型与思考强度" });
+      expect(animate).toHaveBeenCalled();
+      expect(dialog.style.pointerEvents).toBe("none");
+      act(() => { vi.advanceTimersByTime(360); });
+      expect(dialog.style.pointerEvents).toBe("");
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+      vi.useRealTimers();
+    }
   });
 
-  it("cancels transition animation immediately when interrupted by pointerDown", () => {
-    let rafCallback: FrameRequestCallback | undefined;
-    const now = freezeClock();
-    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame");
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
-      rafCallback = cb;
-      return 202;
-    });
-
-    render(
-      <ModelSelector
-        models={models}
-        selectedModelId="deepseek-flash"
-        selection="high"
-        disabled={false}
-        onModelChange={vi.fn()}
-        onChange={vi.fn()}
-      />,
-    );
-
+  it("opens a plain menu above the chip outside the composer", () => {
+    render(<ModelSelector models={models} selectedModelId="deepseek-flash" selection="high" disabled={false}
+      onModelChange={vi.fn()} onChange={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
-    const slider = screen.getByRole("slider", { name: "DeepSeek Flash 思考强度" });
-    fireEvent.pointerDown(slider, { pointerId: 1 });
-    fireEvent.change(slider, { target: { value: "1.4" } });
-    fireEvent.pointerUp(slider, { pointerId: 1 });
-
-    // Step partially
-    act(() => {
-      rafCallback!(now + 100);
-    });
-    const midVal = Number((slider as HTMLInputElement).value);
-    expect(midVal).toBeLessThan(1.4);
-    expect(midVal).toBeGreaterThan(1.0);
-
-    // User interrupts by pressing pointer down again
-    fireEvent.pointerDown(slider, { pointerId: 1 });
-    expect(cancelSpy).toHaveBeenCalledWith(202);
-    expect(Number((slider as HTMLInputElement).value)).toBeCloseTo(midVal, 2);
-  });
-
-  it("snaps immediately without animating when prefers-reduced-motion is true", () => {
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn().mockImplementation((query) => ({
-      matches: query === "(prefers-reduced-motion: reduce)",
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-
-    freezeClock();
-    const rafSpy = vi.spyOn(window, "requestAnimationFrame");
-    render(
-      <ModelSelector
-        models={models}
-        selectedModelId="deepseek-flash"
-        selection="high"
-        disabled={false}
-        onModelChange={vi.fn()}
-        onChange={vi.fn()}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /DeepSeek Flash，深度求索/ }));
-    const slider = screen.getByRole("slider", { name: "DeepSeek Flash 思考强度" });
-    fireEvent.pointerDown(slider, { pointerId: 1 });
-    fireEvent.change(slider, { target: { value: "1.4" } });
-    fireEvent.pointerUp(slider, { pointerId: 1 });
-
-    expect(slider).toHaveValue("1");
-    expect(rafSpy).not.toHaveBeenCalled();
-
-    window.matchMedia = originalMatchMedia;
+    const dialog = screen.getByRole("dialog", { name: "模型与思考强度" });
+    expect(dialog).not.toHaveClass("model-selector__panel--morph");
   });
 
   it("renders its menu outside forms and closes on Escape or disabled state", () => {
@@ -333,12 +236,11 @@ describe("ModelSelector", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     rerender(<ModelSelector {...props} selectedModelId="deepseek-flash" />);
     fireEvent.click(screen.getByRole("button", { name: /思考强度 高/ }));
-    expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "高");
+    expect(screen.getByRole("radio", { name: "高" })).toHaveAttribute("aria-checked", "true");
     expect(onChange).not.toHaveBeenCalled();
     rerender(<ModelSelector {...props} selectedModelId="deepseek-flash" selection="medium" />);
     expect(screen.getByRole("button", { name: /思考配置已变更/ })).toBeInTheDocument();
-    fireEvent.pointerDown(screen.getByRole("slider"), { pointerId: 1 });
-    fireEvent.pointerUp(screen.getByRole("slider"), { pointerId: 1 });
+    fireEvent.click(screen.getByRole("radio", { name: "高" }));
     expect(onChange).toHaveBeenCalledWith("high");
   });
 

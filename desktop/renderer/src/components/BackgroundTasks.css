@@ -162,24 +162,27 @@
 
 .feed-background-tag {
   appearance: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
   margin-left: 6px;
-  padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--muted);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
   font: inherit;
-  font-size: var(--font-size-xs);
-  line-height: 18px;
+  font-size: 11px;
+  line-height: 1;
   cursor: pointer;
-  box-shadow: none;
+  box-shadow: 0 0 0 0.5px var(--line);
 }
 
 .feed-background-tag:hover,
 .feed-background-tag:hover:not(:disabled) {
   color: var(--text);
-  background: var(--surface-hover);
-  box-shadow: none;
+  background: var(--hover-fill);
+  box-shadow: 0 0 0 0.5px var(--line);
 }
 
 .background-wait-line {

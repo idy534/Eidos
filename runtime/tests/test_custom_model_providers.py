@@ -227,6 +227,18 @@ async def test_discovery_failures_empty_list_and_redirects_are_distinct(status, 
 
 
 @pytest.mark.anyio
+async def test_discovery_unexpected_failure_uses_user_friendly_message():
+    def boom(_request):
+        raise RuntimeError("internal boom")
+
+    result = await discover_custom_models(
+        "https://gateway.invalid/v1", "", threading.Event(), transport=httpx.MockTransport(boom),
+    )
+    assert result.state == "error"
+    assert result.message == "连接测试未完成，请稍后重试。"
+
+
+@pytest.mark.anyio
 async def test_discovery_is_bounded_and_cancellation_closes_request():
     too_large = await discover_custom_models("https://gateway.invalid", "", threading.Event(), transport=httpx.MockTransport(lambda _: httpx.Response(200, content=b" " * (1024 * 1024 + 1))))
     assert too_large.state == "error"

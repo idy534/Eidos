@@ -38,6 +38,10 @@ function setup(value = initial()) {
   return api;
 }
 
+async function openService(name: string) {
+  fireEvent.click(await screen.findByRole("button", { name, expanded: false }));
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   if (descriptor) Object.defineProperty(window, "eidosRuntime", descriptor);
@@ -51,6 +55,8 @@ it("requires an explicit default, allows neither selection and auto-saves creden
   const lang = screen.getByRole("checkbox", { name: "LangSearch 默认使用" });
   expect(deep).not.toBeChecked();
   expect(lang).not.toBeChecked();
+  await openService("DeepSeek Search");
+  await openService("LangSearch");
 
   // Type keys and blur to commit
   const deepInput = screen.getByLabelText("DeepSeek Search API Key", { selector: "input" });
@@ -108,10 +114,32 @@ it("requires an explicit default, allows neither selection and auto-saves creden
   expect(api.openWebSearchOfficialPage).not.toHaveBeenCalled();
 });
 
+it("opens a service from its row and keeps 默认 a separate target", async () => {
+  const user = userEvent.setup();
+  setup({ ...initial(), credentials: { deepseek: "stored", langsearch: "missing" }, credentialValues: { deepseek: "deep-key" } });
+  const row = await screen.findByRole("button", { name: "DeepSeek Search" });
+  expect(row).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByLabelText("DeepSeek Search API Key", { selector: "input" })).not.toBeInTheDocument();
+
+  const deep = screen.getByRole("checkbox", { name: "DeepSeek Search 默认使用" });
+  await user.click(deep);
+  await waitFor(() => expect(deep).toBeChecked());
+  expect(row).toHaveAttribute("aria-expanded", "false");
+
+  await user.click(row);
+  expect(row).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByLabelText("DeepSeek Search API Key", { selector: "input" })).toHaveValue("deep-key");
+  expect(screen.getByRole("button", { name: "获取 API Key ↗" })).toBeInTheDocument();
+
+  await user.click(row);
+  expect(row).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByLabelText("DeepSeek Search API Key", { selector: "input" })).not.toBeInTheDocument();
+});
+
 it("shows alert when auto-save fails and allows refreshing revision", async () => {
   const user = userEvent.setup();
   const api = setup();
-  await screen.findByText("LangSearch 官方网页搜索 API");
+  await openService("LangSearch");
   const langInput = screen.getByLabelText("LangSearch API Key", { selector: "input" });
 
   api.saveWebSearch.mockRejectedValueOnce(new Error("conflict"));
@@ -132,7 +160,11 @@ it("restores both saved keys masked, supports viewing, and clears a key through 
     credentials: { deepseek: "stored", langsearch: "stored" },
     credentialValues: { deepseek: "saved-deep-key", langsearch: "saved-lang-key" },
   });
+  // The default service opens with the page; the others stay collapsed until their row is clicked.
   const input = await screen.findByLabelText("DeepSeek Search API Key", { selector: "input" });
+  expect(screen.getByRole("button", { name: "DeepSeek Search" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.queryByLabelText("LangSearch API Key", { selector: "input" })).not.toBeInTheDocument();
+  await openService("LangSearch");
   const lang = screen.getByLabelText("LangSearch API Key", { selector: "input" });
   expect(input).toHaveAttribute("type", "password");
   expect(input).toHaveValue("saved-deep-key");
@@ -160,7 +192,8 @@ it("restores both saved keys masked, supports viewing, and clears a key through 
 it("refreshes the actual key and resets its visibility", async () => {
   const user = userEvent.setup();
   const api = setup({ ...initial(), credentials: { deepseek: "stored", langsearch: "missing" }, credentialValues: { deepseek: "old-key" } });
-  const input = await screen.findByLabelText("DeepSeek Search API Key", { selector: "input" });
+  await openService("DeepSeek Search");
+  const input = screen.getByLabelText("DeepSeek Search API Key", { selector: "input" });
   await user.click(screen.getByRole("button", { name: "显示 DeepSeek Search API Key" }));
   api.readWebSearch.mockResolvedValueOnce({ ...initial(), credentialValues: { deepseek: "new-key" } });
   await user.click(screen.getByRole("button", { name: "刷新配置" }));
@@ -171,7 +204,8 @@ it("refreshes the actual key and resets its visibility", async () => {
 it("preserves a newer edit during a pending save and debounces the latest value", async () => {
   const user = userEvent.setup();
   const api = setup();
-  const input = await screen.findByLabelText("DeepSeek Search API Key", { selector: "input" });
+  await openService("DeepSeek Search");
+  const input = screen.getByLabelText("DeepSeek Search API Key", { selector: "input" });
   let resolveSave!: (value: WebSearchResponse) => void;
   api.saveWebSearch.mockImplementationOnce(() => new Promise<WebSearchResponse>(resolve => { resolveSave = resolve; }));
   await user.type(input, "first-key{Enter}");
@@ -188,7 +222,8 @@ it("preserves a newer edit during a pending save and debounces the latest value"
 it("keeps edited keys after a failed save", async () => {
   const user = userEvent.setup();
   const api = setup();
-  const input = await screen.findByLabelText("LangSearch API Key", { selector: "input" });
+  await openService("LangSearch");
+  const input = screen.getByLabelText("LangSearch API Key", { selector: "input" });
   api.saveWebSearch.mockRejectedValueOnce(new Error("offline"));
   await user.type(input, "retry-key{Enter}");
   expect(await screen.findByRole("alert")).toHaveTextContent("保存失败");
@@ -198,7 +233,8 @@ it("keeps edited keys after a failed save", async () => {
 it("opens official links and auto-saves other settings without extra summaries", async () => {
   const user = userEvent.setup();
   const api = setup();
-  const section = (await screen.findByRole("heading", { name: "LangSearch", exact: true })).closest("section")!;
+  await openService("LangSearch");
+  const section = screen.getByRole("heading", { name: "LangSearch", exact: true }).closest("section")!;
 
   await user.click(within(section).getByRole("button", { name: "获取 API Key ↗" }));
   expect(api.openWebSearchOfficialPage).toHaveBeenCalledWith({ provider: "langsearch", target: "keys" });
@@ -242,12 +278,16 @@ it("explains a missing default credential before auto-saving default", async () 
   await user.click(await screen.findByRole("checkbox", { name: "LangSearch 默认使用" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("请先为默认搜索服务填写 API Key");
   expect(api.saveWebSearch).not.toHaveBeenCalled();
+  // The collapsed row opens on its Key field, ready for typing.
+  expect(screen.getByRole("button", { name: "LangSearch" })).toHaveAttribute("aria-expanded", "true");
+  await waitFor(() => expect(screen.getByLabelText("LangSearch API Key", { selector: "input" })).toHaveFocus());
 });
 
 it("removes localization IP entry from deepseek search settings", async () => {
   const user = userEvent.setup();
   setup();
-  const section = (await screen.findByRole("heading", { name: "DeepSeek Search", exact: true })).closest("section")!;
+  await openService("DeepSeek Search");
+  const section = screen.getByRole("heading", { name: "DeepSeek Search", exact: true }).closest("section")!;
   await user.click(within(section).getByRole("button", { name: /其他设置/ }));
 
   expect(within(section).getByLabelText("默认结果条数")).toBeInTheDocument();
@@ -263,7 +303,8 @@ it("removes localization IP entry from deepseek search settings", async () => {
 it("supports redesigned freshness presets and custom date range in langsearch", async () => {
   const user = userEvent.setup();
   const api = setup();
-  const section = (await screen.findByRole("heading", { name: "LangSearch", exact: true })).closest("section")!;
+  await openService("LangSearch");
+  const section = screen.getByRole("heading", { name: "LangSearch", exact: true }).closest("section")!;
   await user.click(within(section).getByRole("button", { name: /其他设置/ }));
 
   const freshnessSelect = within(section).getByLabelText("时间范围");
@@ -330,7 +371,8 @@ it("correctly restores existing custom freshness range from saved config", async
 it("queues only the latest value per provider and clears a key entered during an unfinished save", async () => {
   const user = userEvent.setup();
   const api = setup();
-  const input = await screen.findByLabelText("DeepSeek Search API Key", { selector: "input" });
+  await openService("DeepSeek Search");
+  const input = screen.getByLabelText("DeepSeek Search API Key", { selector: "input" });
   let resolveSave!: (value: WebSearchResponse) => void;
   api.saveWebSearch.mockImplementationOnce(() => new Promise<WebSearchResponse>(resolve => { resolveSave = resolve; }));
   await user.type(input, "first-key{Enter}");
@@ -351,7 +393,8 @@ it("queues only the latest value per provider and clears a key entered during an
 it("debounces clearing a saved key without requiring blur", async () => {
   const user = userEvent.setup();
   const api = setup({ ...initial(), credentials: { deepseek: "missing", langsearch: "stored" }, credentialValues: { langsearch: "saved-lang-key" } });
-  const input = await screen.findByLabelText("LangSearch API Key", { selector: "input" });
+  await openService("LangSearch");
+  const input = screen.getByLabelText("LangSearch API Key", { selector: "input" });
   await user.clear(input);
   await waitFor(() => expect(api.saveWebSearch).toHaveBeenCalledWith(expect.objectContaining({
     credentialChanges: [{ provider: "langsearch", action: "clear" }],
@@ -361,7 +404,8 @@ it("debounces clearing a saved key without requiring blur", async () => {
 it("saves Doubao credentials, switches default, masks the key and clears the selected service", async () => {
   const user = userEvent.setup();
   const api = setup();
-  const input = await screen.findByLabelText("豆包搜索 API Key", { selector: "input" });
+  await openService("豆包搜索");
+  const input = screen.getByLabelText("豆包搜索 API Key", { selector: "input" });
   expect(input).toHaveAttribute("type", "password");
   await user.type(input, "doubao-key{Enter}");
   await waitFor(() => expect(api.saveWebSearch).toHaveBeenCalledWith(expect.objectContaining({
@@ -387,7 +431,8 @@ it("saves Doubao credentials, switches default, masks the key and clears the sel
 it("loads Doubao options and saves its time and domain filters through the shared controls", async () => {
   const user = userEvent.setup();
   const api = setup({ ...initial(), config: { doubao: { freshness: "oneWeek", includeDomains: ["example.com"] } }, credentialValues: { doubao: "saved-doubao-key" } });
-  const section = (await screen.findByRole("heading", { name: "豆包搜索", exact: true })).closest("section")!;
+  await openService("豆包搜索");
+  const section = screen.getByRole("heading", { name: "豆包搜索", exact: true }).closest("section")!;
   expect(within(section).getByLabelText("豆包搜索 API Key", { selector: "input" })).toHaveValue("saved-doubao-key");
   await user.click(within(section).getByRole("button", { name: /其他设置/ }));
   expect(within(section).getByLabelText("时间范围")).toHaveValue("oneWeek");
@@ -409,7 +454,7 @@ it.each([
 ])("keeps invalid %s input local and saves a corrected integer", async (label, invalid, corrected, field) => {
   const user = userEvent.setup();
   const api = setup();
-  await screen.findByText("LangSearch 官方网页搜索 API");
+  await openService("LangSearch");
   const section = screen.getByRole("heading", { name: "LangSearch" }).closest("section")!;
   await user.click(within(section).getByRole("button", { name: "其他设置" }));
   const input = within(section).getByLabelText(label);
@@ -430,7 +475,8 @@ it.each([
 
 it("keeps an invalid Key draft without submitting it and accepts its correction", async () => {
   const api = setup();
-  const input = await screen.findByLabelText("豆包搜索 API Key", { selector: "input" });
+  await openService("豆包搜索");
+  const input = screen.getByLabelText("豆包搜索 API Key", { selector: "input" });
   fireEvent.change(input, { target: { value: "Bearer sample-key" } });
   fireEvent.blur(input);
   expect(await screen.findByRole("alert")).toHaveTextContent("API Key 不能包含空格");
@@ -444,7 +490,8 @@ it("keeps an invalid Key draft without submitting it and accepts its correction"
 it("reports Runtime parameter rejection without claiming an internal failure", async () => {
   const api = setup();
   api.saveWebSearch.mockRejectedValueOnce(new Error("Error invoking remote method 'web-search:save': Error: EIDOS_RUNTIME_ERROR:INVALID_PARAMS"));
-  const input = await screen.findByLabelText("LangSearch API Key", { selector: "input" });
+  await openService("LangSearch");
+  const input = screen.getByLabelText("LangSearch API Key", { selector: "input" });
   fireEvent.change(input, { target: { value: "draft-key" } });
   fireEvent.blur(input);
   expect(await screen.findByRole("alert")).toHaveTextContent("网页搜索参数无效");

@@ -61,7 +61,8 @@ app.whenReady().then(async () => {
         if (pressed) win.webContents.sendInputEvent({ type: "mouseUp", button: "left", ...firstPoint });
         const secondPoint = await pointer(approvalSelector, pressed);
         assert.deepEqual(await read(approvalSelector, visual), first, "Approval hover/active must match Button");
-        assert.equal(first.color, "rgb(255, 255, 255)", "Action text must remain white");
+        assert.equal(first.color, initial.color, "Action text keeps its colour while hovered and pressed");
+        if (ordinary === "#primary") assert.equal(first.color, "rgb(255, 255, 255)", "Primary text must remain white");
         assert.notEqual(first.backgroundColor, initial.backgroundColor, "Actions must visibly respond to pointer interaction");
         if (pressed) win.webContents.sendInputEvent({ type: "mouseUp", button: "left", ...secondPoint });
       }
@@ -193,6 +194,76 @@ app.whenReady().then(async () => {
       [".composer", ["width", "margin", "borderRadius"]],
       [".composer textarea", ["height", "minHeight", "maxHeight", "fieldSizing", "fontSize", "lineHeight"]],
     ];
+    // Text fields: one well whose fill never changes, one shared focus ring, never clipped by a scroller.
+    await show("fields");
+    await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.trim() === '附带拒绝原因').click()");
+    await settle();
+    win.webContents.debugger.attach("1.3");
+    await win.webContents.debugger.sendCommand("Emulation.setFocusEmulationEnabled", { enabled: true });
+    const focusField = selector => evaluate(`(async () => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      if (!input) throw new Error('Missing field: ' + ${JSON.stringify(selector)});
+      const box = input.closest('.field-shell') ?? input;
+      const rest = getComputedStyle(box).backgroundColor;
+      input.focus();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const styles = getComputedStyle(box);
+      const ring = box.getBoundingClientRect();
+      let room = Infinity;
+      for (let parent = box.parentElement; parent; parent = parent.parentElement) {
+        const clip = getComputedStyle(parent);
+        if (clip.overflowX === 'visible' && clip.overflowY === 'visible') continue;
+        const margin = clip.overflowX === 'clip' && clip.overflowY === 'clip' ? parseFloat(clip.overflowClipMargin) || 0 : 0;
+        const edge = parent.getBoundingClientRect();
+        room = Math.min(room, ring.left - edge.left + margin, edge.right - ring.right + margin, ring.top - edge.top + margin, edge.bottom - ring.bottom + margin);
+      }
+      const result = { rest, focused: styles.backgroundColor, ring: styles.boxShadow, outline: getComputedStyle(input).outlineStyle, room, active: document.activeElement === input };
+      input.blur();
+      return result;
+    })()`);
+    const fieldSelectors = ["#field-input", "#field-textarea", ".clarification-textarea", ".approval-feedback-input", "#field-search"];
+    const fieldRing = (await focusField(fieldSelectors[0])).ring;
+    assert.match(fieldRing, /0px 0px 0px 3px$/, "Focused fields show the 3px accent ring");
+    for (const selector of fieldSelectors) {
+      const field = await focusField(selector);
+      assert.equal(field.active, true, `${selector} takes focus`);
+      assert.equal(field.focused, field.rest, `${selector} keeps its fill when focused`);
+      assert.equal(field.ring, fieldRing, `${selector} uses the shared focus ring`);
+      assert.equal(field.outline, "none", `${selector} draws no second outline`);
+      assert.ok(field.room >= 3, `${selector} leaves its focus ring unclipped (room ${field.room}px)`);
+    }
+    const invalid = await focusField("#field-invalid");
+    assert.notEqual(invalid.ring, fieldRing, "An invalid field shows the danger ring");
+    assert.match(invalid.ring, /0px 0px 0px 3px$/, "The danger ring has the same shape");
+    const bare = await focusField("#field-bare");
+    assert.equal(bare.ring, "none", "A bare input inside a larger surface draws no ring");
+    assert.equal(bare.focused, "rgba(0, 0, 0, 0)", "A bare input has no well");
+    win.webContents.debugger.detach();
+
+    // The dock's tab strip scrolls, so it clips: it must leave the selected tab's shadow room.
+    await show("tabs");
+    const tabRoom = await evaluate(`(() => {
+      const tab = document.querySelector('#dock-tab').getBoundingClientRect();
+      const strip = document.querySelector('#dock-tabs').getBoundingClientRect();
+      return Math.min(tab.left - strip.left, strip.right - tab.right, tab.top - strip.top, strip.bottom - tab.bottom);
+    })()`);
+    assert.ok(tabRoom >= 6, `The dock tab strip leaves the selected tab's shadow room (${tabRoom}px)`);
+
+    // The branch menu shows 10 branches (and 创建分支… when offered); longer lists scroll inside it.
+    await show("menus");
+    for (const [selector, extra] of [["#branch-menu", "创建分支"], ["#branch-menu-plain", ""]]) {
+      const menu = await evaluate(`(() => {
+        const menu = document.querySelector(${JSON.stringify(selector)});
+        const rows = [...menu.querySelectorAll('[role=menuitem]')];
+        const top = menu.getBoundingClientRect().top + menu.clientTop + parseFloat(getComputedStyle(menu).paddingTop);
+        const bottom = top + menu.clientHeight - parseFloat(getComputedStyle(menu).paddingTop) - parseFloat(getComputedStyle(menu).paddingBottom);
+        const visible = rows.filter(row => { const box = row.getBoundingClientRect(); return box.top >= top - 0.5 && box.bottom <= bottom + 0.5; });
+        return { scrolls: menu.scrollHeight > menu.clientHeight, visible: visible.length, last: rows.at(-1).textContent };
+      })()`);
+      assert.equal(menu.scrolls, true, `${selector} scrolls once it holds more than 10 branches`);
+      assert.equal(menu.visible, extra ? 11 : 10, `${selector} shows 10 branches${extra ? " plus 创建分支…" : ""} at a time`);
+    }
+
     const baselineFile = process.env.EIDOS_STYLE_BASELINE_CSS;
     const compareBaseline = async (targets, current) => {
       if (!baselineFile) return;

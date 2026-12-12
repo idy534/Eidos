@@ -261,12 +261,6 @@
   color: var(--status-danger);
 }
 
-.remote-connection-feedback {
-  margin: 0;
-  font-size: 0.8125rem;
-  color: var(--status-success);
-}
-
 /* Modal dialog */
 .remote-connection-dialog.modal-dialog {
   width: min(100%, 33.75rem);

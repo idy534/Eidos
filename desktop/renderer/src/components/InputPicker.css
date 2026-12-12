@@ -5,13 +5,15 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--surface-raised, #ffffff);
   color: var(--text, #20241f);
   font-size: var(--font-size-body, 14px);
   line-height: var(--line-height-body, 22px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg, 14px);
-  box-shadow: var(--apple-shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  border: 0.5px solid var(--glass-edge);
+  border-radius: 16px;
+  background: var(--glass-bg-thick);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow);
   overflow: hidden;
   transform-origin: bottom left;
   animation: inputPickerAppear 150ms var(--apple-spring, ease);
@@ -50,9 +52,6 @@
   align-items: center;
   gap: 6px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--surface-raised, #ffffff);
   color: var(--text);
   box-sizing: border-box;
   transition: border-color 120ms ease, box-shadow 120ms ease;
@@ -61,11 +60,6 @@
 @keyframes inputPickerSearchExpand {
   from { opacity: 0; transform: scaleX(0.96); }
   to { opacity: 1; transform: scaleX(1); }
-}
-.input-picker__search:focus-within {
-  border-color: var(--line);
-  outline: none;
-  box-shadow: none;
 }
 .input-picker__search svg {
   flex: none;
@@ -77,23 +71,12 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
   padding: 0;
   margin: 0;
-  background: transparent;
   color: inherit;
   font-size: var(--font-size-body, 13px);
   line-height: 26px;
-  border-radius: 0 !important;
   box-sizing: border-box;
-}
-.input-picker__search input:focus,
-.input-picker__search input:focus-visible {
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
 }
 .input-picker__search input::placeholder {
   color: var(--text-tertiary);

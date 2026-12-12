@@ -133,7 +133,7 @@ it("keeps loaded records after paging fails and discards a closed dialog's late 
   const view = render(<HookHistoryDialog open runId="run-1" onClose={vi.fn()} />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "加载更早记录" }));
-  expect(await screen.findByText("操作失败，请查看 Runtime 日志。")).toBeInTheDocument();
+  expect(await screen.findByText("操作失败，请稍后重试。")).toBeInTheDocument();
   expect(screen.getByText("SessionStart · 已完成")).toBeInTheDocument();
   view.rerender(<HookHistoryDialog open runId="run-2" onClose={vi.fn()} />);
   await waitFor(() => expect(readHookHistory).toHaveBeenCalledTimes(3));

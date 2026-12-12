@@ -166,7 +166,6 @@ describe("Composer DOM interaction & state behavior", () => {
     render(<Composer {...defaultProps} modelList={modelList} onModelChange={onModelChange} />);
 
     fireEvent.click(screen.getByRole("button", { name: /打开模型和思考强度菜单/ }));
-    fireEvent.click(screen.getByRole("button", { name: /切换模型/ }));
     fireEvent.click(screen.getByRole("radio", { name: /GLM 5\.3 Flash/ }));
 
     expect(onModelChange).toHaveBeenCalledWith("glm-5.3-flash");
@@ -181,8 +180,8 @@ describe("Composer DOM interaction & state behavior", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /DeepSeek-V4 Flash.*选择模型/ }));
 
-    expect(screen.getByRole("dialog", { name: "选择模型" })).toBeInTheDocument();
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "模型与思考强度" })).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: /思考强度/ })).not.toBeInTheDocument();
   });
 
   it("shows provider, estimated, and empty context usage states beside the model", () => {

@@ -32,6 +32,17 @@ describe("DropdownMenu & ContextMenu DOM interaction behavior", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
+  it("grows the menu from the trigger corner it is aligned to", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<DropdownMenu trigger="Left Trigger" items={mockItems} />);
+    await user.click(screen.getByRole("button", { name: "Left Trigger" }));
+    expect(screen.getByRole("menu")).toHaveStyle({ transformOrigin: "left top" });
+    unmount();
+    render(<DropdownMenu trigger="Right Trigger" items={mockItems} align="right" />);
+    await user.click(screen.getByRole("button", { name: "Right Trigger" }));
+    expect(screen.getByRole("menu")).toHaveStyle({ transformOrigin: "right top" });
+  });
+
   it("Keyboard navigation: ArrowDown/ArrowUp/Home/End and skip disabled items", async () => {
     const user = userEvent.setup();
     render(<DropdownMenu trigger="Menu Trigger" items={mockItems} />);
@@ -370,6 +381,64 @@ describe("DropdownMenu & ContextMenu DOM interaction behavior", () => {
       expect(menu).toHaveStyle({ left: "220px" });
     } finally {
       boundsSpy.mockRestore();
+    }
+  });
+
+  it("keeps a menu inside the window by its full size while it is still scaling in", async () => {
+    const user = userEvent.setup();
+    render(<DropdownMenu trigger="Edge Trigger" items={mockItems} />);
+    const trigger = screen.getByRole("button", { name: "Edge Trigger" });
+    const box = (left: number, top: number, width: number, height: number) => ({
+      left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}),
+    });
+    // The grow-in animation starts at 72%, so the menu's box reads 144×72 while it lays out at 200×100.
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this === trigger) return box(900, 40, 60, 30);
+      if (this.getAttribute("role") === "menu") return box(0, 0, 144, 72);
+      return box(0, 0, 0, 0);
+    });
+    const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "menu" ? 200 : 0;
+    });
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "menu" ? 100 : 0;
+    });
+    Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true, writable: true });
+    try {
+      await user.click(trigger);
+      expect(screen.getByRole("menu")).toHaveStyle({ left: "792px" });
+    } finally {
+      bounds.mockRestore(); width.mockRestore(); height.mockRestore();
+    }
+  });
+
+  it("scrolls a long menu to keep the keyboard-focused item in view", async () => {
+    const user = userEvent.setup();
+    const items = Array.from({ length: 20 }, (_, index) => ({ key: `branch-${index}`, label: `branch-${index}`, onClick: vi.fn() }));
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "menu" ? 600 : 0;
+    });
+    const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "menu" ? 300 : 0;
+    });
+    const offsetTop = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      const index = items.findIndex((item) => item.label === this.textContent);
+      return index < 0 ? 0 : index * 30;
+    });
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "menuitem" ? 30 : 0;
+    });
+    try {
+      render(<DropdownMenu trigger="Branches" items={items} />);
+      await user.click(screen.getByRole("button", { name: "Branches" }));
+      const menu = screen.getByRole("menu");
+      await user.keyboard("{End}");
+      expect(screen.getByRole("menuitem", { name: "branch-19" })).toHaveFocus();
+      expect(menu.scrollTop).toBe(300);
+      await user.keyboard("{Home}");
+      expect(menu.scrollTop).toBe(0);
+    } finally {
+      scrollHeight.mockRestore(); clientHeight.mockRestore(); offsetTop.mockRestore(); offsetHeight.mockRestore();
     }
   });
 

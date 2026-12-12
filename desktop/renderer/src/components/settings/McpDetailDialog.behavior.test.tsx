@@ -284,19 +284,12 @@ it("opens and closes the raw schema viewer dialog from 查看原始 Schema", asy
   expect(screen.getByRole("dialog", { name: "playwright" })).toBeInTheDocument();
 });
 
-it("removes accent focus glow, box-shadow and outlines from search inputs", () => {
+it("lets the MCP search fields take the shared field focus ring instead of their own", () => {
   const detailStyles = fs.readFileSync(path.resolve(__dirname, "McpDetailDialog.css"), "utf8");
-  expect(detailStyles).toMatch(
-    /\.mcp-detail-search input:focus,\s*\.mcp-detail-search input:focus-visible\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*none;[^}]*border-color:\s*var\(--line\);/,
-  );
-
   const mcpSettingsStyles = fs.readFileSync(path.resolve(__dirname, "McpSettings.css"), "utf8");
-  expect(mcpSettingsStyles).toMatch(
-    /\.mcp-search-input:focus,\s*\.mcp-search-input:focus-visible\s*\{[^}]*border-color:\s*var\(--line\);[^}]*outline:\s*none;[^}]*box-shadow:\s*none;/,
-  );
-
+  expect(detailStyles).not.toMatch(/\.mcp-detail-search input:focus/);
+  expect(mcpSettingsStyles).not.toMatch(/\.mcp-search-input:focus/);
   const controlsStyles = fs.readFileSync(path.resolve(__dirname, "../../styles/controls.css"), "utf8");
-  expect(controlsStyles).toMatch(
-    /input\[type="search"\]:focus,\s*input\[type="search"\]:focus-visible\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*none;[^}]*border-color:\s*var\(--line\);/,
-  );
+  expect(controlsStyles).toMatch(/textarea\):focus,\s*\.field-shell:focus-within\s*\{[^}]*outline:\s*none;[^}]*box-shadow:\s*var\(--field-focus-ring\);/);
+  expect(controlsStyles).not.toMatch(/input\[type="search"\]:focus/);
 });

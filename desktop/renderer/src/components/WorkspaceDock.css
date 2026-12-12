@@ -10,7 +10,7 @@
 }
 
 .workspace-body--with-dock {
-  --workspace-dock-width: 20rem;
+  --workspace-dock-width: clamp(20rem, 32vw, 28rem);
   grid-template-columns: minmax(16rem, 1fr) 0.5rem var(--workspace-dock-width);
 }
 
@@ -89,23 +89,22 @@
 .workspace-dock-toggle {
   position: static;
   display: grid;
-  flex: 0 0 2.25rem;
-  width: 2.25rem;
-  height: 2.25rem;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 30px;
   place-items: center;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 15px;
   padding: 0;
-  color: var(--muted);
+  color: var(--text-secondary);
   background: transparent;
   box-shadow: none;
   -webkit-app-region: no-drag !important;
 }
 
-.workspace-dock-toggle:hover:not(:disabled),
-.workspace-dock-toggle[aria-expanded="true"] {
+.workspace-dock-toggle:hover:not(:disabled) {
   color: var(--text);
-  background: var(--surface-hover);
+  background: var(--hover-fill);
 }
 
 .workspace-dock-toggle svg {
@@ -128,21 +127,21 @@
 }
 
 .workspace-header-tools {
-  gap: 0.35rem;
+  gap: 2px;
   -webkit-app-region: no-drag !important;
 }
 
 .workspace-header-tools .icon-button {
   display: grid;
-  flex: 0 0 2.25rem;
-  width: 2.25rem;
-  height: 2.25rem;
-  min-height: 2.25rem;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 30px;
+  min-height: 30px;
   place-items: center;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 15px;
   padding: 0;
-  color: var(--muted);
+  color: var(--text-secondary);
   background: transparent;
   box-shadow: none;
   list-style: none;
@@ -152,7 +151,7 @@
 .workspace-header-tools .icon-button:hover,
 .workspace-header-tools details[open] > .icon-button {
   color: var(--text);
-  background: var(--surface-hover);
+  background: var(--hover-fill);
 }
 
 .workspace-header-tools svg,
@@ -204,20 +203,22 @@
 
 .environment-popover__panel {
   position: absolute;
-  top: calc(100% + 0.55rem);
-  right: 0;
+  top: calc(100% + 0.6rem);
+  right: -2px;
   z-index: 30;
   display: flex;
-  width: min(21.5rem, calc(100vw - 2rem));
+  width: min(20rem, calc(100vw - 2rem));
   max-height: min(28rem, calc(100vh - 5rem));
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 0;
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-menu);
+  border: 0.5px solid var(--glass-edge);
+  border-radius: 18px;
+  padding: 6px;
+  background: var(--glass-bg-thick);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), var(--glass-shadow), var(--apple-shadow-lg);
   transform-origin: top right;
-  animation: apple-popover-in 160ms var(--apple-spring);
+  animation: glass-grow-in 300ms var(--glass-spring) both;
   overflow: hidden;
   color: var(--text);
 }
@@ -228,15 +229,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 11px 14px 9px;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  padding: 8px 10px 4px;
 }
 
 .environment-popover__header h2 {
   margin: 0;
   color: var(--text);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.3;
 }
@@ -258,10 +258,10 @@
 .environment-popover__body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
   flex: 1 1 auto;
   min-height: 0;
-  padding: 8px;
+  padding: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -273,28 +273,25 @@
 .environment-popover__section {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .environment-popover__section + .environment-popover__section {
   margin-top: 2px;
-  padding-top: 8px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
 }
 
 .environment-popover__eyebrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 2px 8px 3px;
+  gap: 6px;
+  padding: 8px 10px 4px;
 }
 
 .environment-popover__eyebrow-label {
-  font-size: var(--font-size-xs);
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--text-tertiary);
-  letter-spacing: 0.01em;
   line-height: 1.3;
 }
 
@@ -309,13 +306,14 @@
   align-items: center;
   justify-content: center;
   min-width: 18px;
-  height: 16px;
+  height: 18px;
   padding: 0 5px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  color: var(--muted);
-  font-size: var(--font-size-xs);
-  font-weight: 550;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--hover-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -336,13 +334,13 @@
 .environment-popover__row {
   display: flex;
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 9px;
   border: 0;
-  border-radius: var(--radius-md);
-  padding: 5px 8px;
+  border-radius: 11px;
+  padding: 4px 10px;
   color: var(--text);
   background: transparent;
   box-shadow: none;
@@ -353,17 +351,17 @@
 }
 
 button.environment-popover__row:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--hover-fill);
 }
 
 button.environment-popover__row:active:not(:disabled) {
-  background: var(--surface-selected);
+  background: var(--press-fill);
 }
 
 .environment-popover__row-leading {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -376,8 +374,8 @@ button.environment-popover__row:active:not(:disabled) {
 }
 
 .environment-popover__row-title {
-  font-size: var(--font-size-sidebar);
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -386,14 +384,14 @@ button.environment-popover__row:active:not(:disabled) {
 }
 
 .environment-popover__icon-chip {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-sm);
+  border-radius: 6px;
   background: var(--surface-muted);
-  color: var(--muted);
+  color: var(--text-secondary);
 }
 
 .environment-popover__icon-chip--plan {
@@ -402,11 +400,8 @@ button.environment-popover__row:active:not(:disabled) {
 }
 
 .environment-popover__icon-chip--diff {
-  width: 20px;
-  height: 20px;
-  flex-basis: 20px;
-  background: transparent;
-  color: var(--muted);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
 }
 
 .environment-popover__chevron {
@@ -426,13 +421,13 @@ button.environment-popover__row:active:not(:disabled) {
 .environment-popover__panel .environment-popover__icon-chip--plan svg,
 .environment-popover__panel .environment-popover__icon-chip--diff svg,
 .environment-popover__panel .environment-popover__footer-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .environment-popover__panel .environment-popover__workspace-mode svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 .environment-popover__panel .environment-popover__branch-icon {
@@ -500,11 +495,12 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 }
 
 .environment-popover__workspace-card {
-  margin: 2px 2px 0;
-  padding: 8px 10px;
-  border-radius: var(--radius);
-  background: transparent;
-  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  margin: 6px 4px 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-raised);
+  border: 0;
+  box-shadow: inset 0 0 0 0.5px var(--line);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -522,36 +518,35 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   align-items: center;
   gap: 7px;
   min-width: 0;
-  font-size: var(--font-size-sidebar);
+  font-size: 13px;
   font-weight: 550;
   color: var(--text);
 }
 
 .environment-popover__workspace-mode svg {
-  color: var(--muted);
+  color: var(--text-secondary);
   flex: none;
 }
 
 .environment-popover__switch-btn.btn {
   height: 24px;
-  padding: 0 9px;
-  border-radius: var(--radius-sm);
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  box-shadow: var(--apple-shadow-sm);
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text);
 }
 
 .environment-popover__branch {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-  padding-top: 6px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
-  color: var(--muted);
+  padding-top: 0;
+  border-top: 0;
+  color: var(--text-secondary);
   font-family: var(--font-code);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .environment-popover__branch-source,
@@ -564,7 +559,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 
 .environment-popover__branch-source {
   color: var(--text-secondary);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .environment-popover__branch-detached {
@@ -585,11 +580,11 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .environment-popover__branch-arrow {
   flex: none;
   color: var(--text-tertiary);
-  font-size: var(--font-size-xs);
+  font-size: 12px;
 }
 
 .environment-popover__changes-row {
-  margin-top: 2px;
+  margin-top: 0;
 }
 
 .environment-popover__conflict-pill {
@@ -648,36 +643,35 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 
 .environment-popover__footer {
   flex: none;
-  padding: 8px 10px 10px;
-  border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  padding: 4px 0 0;
 }
 
 .environment-popover__footer-btn {
   width: 100%;
-  height: 34px;
+  min-height: 36px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
+  gap: 9px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--hover-fill);
   color: var(--text);
-  box-shadow: var(--apple-shadow-sm);
+  box-shadow: none;
   font: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  transition: background-color 120ms ease;
 }
 
 .environment-popover__footer-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--press-fill);
 }
 
 .environment-popover__footer-btn:active:not(:disabled) {
-  background: var(--surface-selected);
+  background: linear-gradient(var(--press-fill), var(--press-fill)), var(--press-fill);
   box-shadow: none;
 }
 
@@ -716,12 +710,10 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   flex: none;
   height: 2.75rem;
   min-height: 2.75rem;
-  gap: 0.4rem;
-  padding: 0.25rem 0.65rem;
-  border-bottom: 1px solid var(--line);
+  gap: 4px;
+  padding: 0.25rem 0.5rem 0.25rem 0.65rem;
+  border-bottom: 1px solid transparent;
   background: rgb(var(--dock-bg-rgb) / 0.90);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   -webkit-app-region: drag;
 }
 
@@ -818,6 +810,10 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   min-width: 0;
   flex: 0 1 auto;
   gap: 0.2rem;
+  /* A scroller clips on both axes. 6px of room on every side keeps the selected tab's shadow whole;
+     the negative margin keeps the tabs where they were. */
+  padding: 6px;
+  margin: -6px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -841,28 +837,28 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .workspace-dock__tab {
   position: relative;
   flex: none;
-  height: 1.875rem;
+  height: 30px;
   border: 0.5px solid transparent;
-  border-radius: var(--radius-md);
-  color: var(--muted);
+  border-radius: 15px;
+  color: var(--text-secondary);
   background: transparent;
   transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease,
-    box-shadow 120ms ease;
+  background-color 120ms ease,
+  color 120ms ease,
+  border-color 120ms ease,
+  box-shadow 120ms ease;
 }
 
 .workspace-dock__tab:hover:not(:has([aria-selected="true"])) {
   color: var(--text);
-  background: var(--tab-chrome-hover-bg);
+  background: var(--hover-fill);
 }
 
 .workspace-dock__tab:has([aria-selected="true"]) {
   color: var(--text);
-  background: var(--tab-chrome-active-bg);
-  border-color: var(--tab-chrome-active-border);
-  box-shadow: var(--tab-chrome-active-shadow);
+  background: var(--glass-bg);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 0.5px 0 var(--glass-highlight), 0 4px 12px -6px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .workspace-dock__tab > [role="tab"] {
@@ -871,9 +867,9 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   min-height: 1.75rem;
   height: 100%;
   align-items: center;
-  gap: 0.4rem;
+  gap: 6px;
   border: 0;
-  padding: 0 0.25rem 0 0.55rem;
+  padding: 0 0.25rem 0 0.75rem;
   color: inherit;
   background: transparent;
   box-shadow: none;
@@ -888,7 +884,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 }
 
 .workspace-dock__tab:has([aria-selected="true"]) > [role="tab"] {
-  font-weight: 580;
+  font-weight: 600;
 }
 
 .workspace-dock__tab-label {
@@ -925,12 +921,12 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 
 .workspace-dock__tab-close {
   display: grid;
-  width: 1.15rem;
-  height: 1.15rem;
-  margin-right: 0.25rem;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
   place-items: center;
   border: 0;
-  border-radius: 5px;
+  border-radius: 50%;
   padding: 0;
   color: var(--text-tertiary);
   background: transparent;
@@ -953,7 +949,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 }
 
 .workspace-dock__tab-close:hover:not(:disabled) {
-  background: rgb(var(--ink-rgb) / 0.08);
+  background: var(--hover-fill);
   color: var(--text);
   box-shadow: none;
 }
@@ -965,15 +961,15 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .workspace-dock__add .dropdown-trigger,
 .workspace-dock__actions .icon-button {
   display: grid;
-  flex: 0 0 2.25rem;
-  width: 2.25rem;
-  height: 2.25rem;
-  min-height: 2.25rem;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 30px;
+  min-height: 30px;
   place-items: center;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 15px;
   padding: 0;
-  color: var(--muted);
+  color: var(--text-secondary);
   background: transparent;
   box-shadow: none;
 }
@@ -992,7 +988,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .workspace-dock__actions .icon-button:hover:not(:disabled),
 .workspace-dock__actions .icon-button:hover {
   color: var(--text);
-  background: var(--surface-selected);
+  background: var(--hover-fill);
 }
 
 .workspace-dock__add-menu {
@@ -1002,7 +998,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 
 .workspace-dock__actions {
   flex: none;
-  gap: 0.35rem;
+  gap: 2px;
 }
 
 .workspace-dock__body,
@@ -1115,7 +1111,6 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   color: var(--text);
   background: var(--surface-raised);
   border-color: var(--primary-action-border-hover);
-  box-shadow: var(--primary-action-shadow-hover);
 }
 
 .workspace-dock__empty-option:active {
@@ -1246,6 +1241,14 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
     -webkit-backdrop-filter: none;
   }
 }
+:root[data-glass="reduced"] .environment-popover__panel {
+  background: var(--surface-raised);
+  backdrop-filter: none;
+}
+:root[data-glass="reduced"] .workspace-dock__header {
+  background: var(--dock-bg, #f4f5f8);
+  backdrop-filter: none;
+}
 
 @media (prefers-contrast: more) {
   .environment-popover__panel,
@@ -1255,13 +1258,17 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   }
 }
 
-.session-header .session-header-actions { width: auto; flex: 0 0 auto; gap: 0.35rem; }
+.session-header .session-header-actions {
+  width: auto;
+  flex: 0 0 auto;
+  gap: 2px;
+}
 .workspace-header-tools { flex: 0 0 auto; }
 
 /* Both drawers stay in layout while moving; flex width pushes the session aside. */
 .workspace-body {
   display: flex;
-  --workspace-dock-width: 20rem;
+  --workspace-dock-width: clamp(20rem, 32vw, 28rem);
 }
 .workspace-body .workspace-main-column {
   flex: 1 1 0;
@@ -1333,3 +1340,49 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 :root[data-platform="windows"] .workbench--sidebar-collapsed .workspace-body--expanded .workspace-dock__header::before {
   width: 8.5rem;
 }
+
+/* 环境信息 and the dock toggle float in one glass capsule. The blur sits on a layer behind it, so the
+   popover that opens from it keeps its own frosted backdrop. */
+.session-header .session-header-actions {
+  position: relative;
+  isolation: isolate;
+  padding: 2px;
+  border-radius: 18px;
+  background: var(--glass-bg);
+  box-shadow: 0 0 0 0.5px var(--glass-edge), inset 0 0.5px 0 var(--glass-highlight), 0 6px 16px -10px rgba(0, 0, 0, 0.28);
+}
+.session-header .session-header-actions::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
+}
+.session-header .session-header-actions:empty { display: none; }
+/* The popover hangs from the capsule, not from its own button. */
+.session-header .session-header-actions .environment-popover { position: static; }
+.session-header .session-header-actions .environment-popover__panel { top: calc(100% + 8px); right: 0; }
+
+/* The dock's own tools (expand, close) share a glass capsule like the conversation header's. */
+.workspace-dock__actions {
+  position: relative;
+  isolation: isolate;
+  padding: 2px;
+  border-radius: 18px;
+  background: var(--glass-bg);
+  box-shadow: 0 0 0 0.5px var(--glass-edge), inset 0 0.5px 0 var(--glass-highlight), 0 6px 16px -10px rgba(0, 0, 0, 0.28);
+}
+.workspace-dock__actions::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  pointer-events: none;
+}
+.workspace-dock__add .dropdown-trigger { width: 28px; flex-basis: 28px; height: 28px; min-height: 28px; border-radius: 50%; }

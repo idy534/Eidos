@@ -971,7 +971,7 @@ async function startRuntime(): Promise<void> {
     });
     publishStatus({
       state: "error",
-      message: "Python Runtime 无法启动，请导出诊断包或查看本地数据目录下的 logs/ 日志文件。",
+      message: "Python Runtime 无法启动，请尝试重新启动或导出诊断包排查。",
     });
   }
 }

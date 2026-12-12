@@ -2390,6 +2390,7 @@ export function AppShell({ runtime }: AppShellProps) {
         runtimePresentation={runtimePresentation}
         isSelectingSessionId={sessionState.pending.selectingSessionId}
         gitStatusBySessionId={gitReviewState.statusBySessionId}
+        onEnsureSessionGitStatus={gitReviewActions.ensureSessionStatus}
         onCreate={sidebarHandlers.onCreate}
         onCreateInProject={sidebarHandlers.onCreateInProject}
         onCreateInProjectById={sidebarHandlers.onCreateInProjectById}

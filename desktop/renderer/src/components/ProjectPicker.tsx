@@ -111,6 +111,7 @@ export function ProjectPicker({
           <SearchIcon />
           <input
             type="search"
+            className="field-bare"
             aria-label="搜索项目"
             placeholder="搜索项目"
             value={query}

@@ -62,7 +62,7 @@ it("shows one mode selector and opens a note from the Markdown index", async () 
   const user = userEvent.setup();
   await screen.findByRole("link", { name: note.path });
   expect(screen.getByText("模型先读取这份索引，再按需打开笔记。")).toBeInTheDocument();
-  expect(screen.getByRole("combobox", { name: "模式" })).toHaveValue("read");
+  expect(within(screen.getByRole("radiogroup", { name: "模式" })).getByRole("radio", { name: "只读" })).toHaveAttribute("aria-checked", "true");
   expect(screen.queryByText(/回填|预算|候选|重试任务|完整备份/)).not.toBeInTheDocument();
   await user.click(screen.getByRole("link", { name: note.path }));
   await screen.findByText("用户只在明确要求时运行全量测试。");
@@ -78,12 +78,35 @@ it("changes the selected scope mode and exports through the native save action",
   const { memory, exportMemoryNotes } = mount();
   const user = userEvent.setup();
   await screen.findByRole("link", { name: note.path });
-  await user.selectOptions(screen.getByRole("combobox", { name: "模式" }), "auto");
+  await user.click(within(screen.getByRole("radiogroup", { name: "模式" })).getByRole("radio", { name: "自动" }));
   await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/policy", { projectId: "project", scope: "current", mode: "auto" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "范围" }), "global");
+  await user.click(within(screen.getByRole("radiogroup", { name: "范围" })).getByRole("radio", { name: "全局" }));
   await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/list", expect.objectContaining({ scope: "global" })));
   await user.click(screen.getByRole("button", { name: "导出" }));
   expect(exportMemoryNotes).toHaveBeenCalledWith({ scope: "global", projectId: "project" });
+});
+
+it("keeps keyboard focus on the mode while it saves and ignores keys until the save ends", async () => {
+  let release: (() => void) | undefined;
+  const { memory } = mount(async (method, request) => {
+    if (method === "memory/policy") await new Promise<void>((resolve) => { release = resolve; });
+    if (method === "memory/list" || method === "memory/policy") return structuredClone(state);
+    return read(request);
+  });
+  const user = userEvent.setup();
+  await screen.findByRole("link", { name: note.path });
+  const group = screen.getByRole("radiogroup", { name: "模式" });
+  within(group).getByRole("radio", { name: "只读" }).focus();
+  await user.keyboard("{ArrowRight}");
+  const auto = within(group).getByRole("radio", { name: "自动" });
+  await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/policy", { projectId: "project", scope: "current", mode: "auto" }));
+  expect(auto).toHaveFocus();
+  expect(auto).toBeEnabled();
+  await user.keyboard("{ArrowRight}");
+  expect(memory.mock.calls.filter(([method]) => method === "memory/policy")).toHaveLength(1);
+  await act(async () => { release?.(); });
+  await waitFor(() => expect(within(group).getByRole("radio", { name: "关闭" })).toBeEnabled());
+  expect(group.contains(document.activeElement)).toBe(true);
 });
 
 it("loads every body page at the same revision and preserves the draft after a conflict", async () => {
@@ -100,7 +123,7 @@ it("loads every body page at the same revision and preserves the draft after a c
   expect(editor).toHaveValue("完整正文保留尾部");
   expect(memory).toHaveBeenCalledWith("memory/read", expect.objectContaining({ path: note.path, offset: 4, revision: 3 }));
   await user.type(editor, "补充");
-  expect(screen.getByRole("combobox", { name: "范围" })).toBeDisabled();
+  expect(within(screen.getByRole("radiogroup", { name: "范围" })).getAllByRole("radio").every((option) => (option as HTMLButtonElement).disabled)).toBe(true);
   await user.click(screen.getByRole("button", { name: "保存笔记" }));
   await screen.findByRole("alert");
   expect(editor).toHaveValue("完整正文保留尾部补充");
@@ -278,7 +301,7 @@ it("removes the memory policy banner and places mode and export controls in the 
   expect(screen.queryByText(/自动记录|只读生效|已停用/)).not.toBeInTheDocument();
   const header = document.querySelector(".memory-header");
   expect(header).toBeInTheDocument();
-  expect(within(header as HTMLElement).getByRole("combobox", { name: "模式" })).toBeInTheDocument();
+  expect(within(header as HTMLElement).getByRole("radiogroup", { name: "模式" })).toBeInTheDocument();
   expect(within(header as HTMLElement).getByRole("button", { name: "导出" })).toBeInTheDocument();
 });
 
@@ -349,18 +372,18 @@ it("starts with projectless global memory and remembers an explicit project and 
   const optionTexts = Array.from(locationSelect.querySelectorAll("option")).map((opt) => opt.textContent);
   expect(optionTexts).toContain("Other");
   expect(optionTexts.some((text) => text?.includes("/"))).toBe(false);
-  expect(screen.queryByRole("combobox", { name: "范围" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("radiogroup", { name: "范围" })).not.toBeInTheDocument();
   expect(screen.queryByText("无项目对话使用全局记忆。")).not.toBeInTheDocument();
   expect(document.querySelector(".memory-location-status")).not.toBeInTheDocument();
   expect(memory).toHaveBeenCalledWith("memory/list", expect.objectContaining({ projectId: null, scope: "global" }));
   await user.selectOptions(screen.getByRole("combobox", { name: "位置" }), "other");
   await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/read", expect.objectContaining({ projectId: "other", scope: "current", path: "MEMORY.md" })));
-  await user.selectOptions(screen.getByRole("combobox", { name: "范围" }), "global");
+  await user.click(within(screen.getByRole("radiogroup", { name: "范围" })).getByRole("radio", { name: "全局" }));
   await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/list", expect.objectContaining({ projectId: "other", scope: "global" })));
   unmount();
   render(<MemorySettings />);
   expect(screen.getByRole("combobox", { name: "位置" })).toHaveValue("other");
-  expect(screen.getByRole("combobox", { name: "范围" })).toHaveValue("global");
+  expect(within(screen.getByRole("radiogroup", { name: "范围" })).getByRole("radio", { name: "全局" })).toHaveAttribute("aria-checked", "true");
 });
 
 it("resets search and the open note when changing project and protects unsaved edits", async () => {
@@ -370,7 +393,7 @@ it("resets search and the open note when changing project and protects unsaved e
   await user.click(await screen.findByRole("button", { name: "编辑" }));
   await user.type(screen.getByRole("textbox", { name: "笔记正文" }), "补充");
   expect(screen.getByRole("combobox", { name: "位置" })).toBeDisabled();
-  expect(screen.getByRole("combobox", { name: "范围" })).toBeDisabled();
+  expect(within(screen.getByRole("radiogroup", { name: "范围" })).getAllByRole("radio").every((option) => (option as HTMLButtonElement).disabled)).toBe(true);
   expect(screen.getByText("请先保存或取消编辑，再切换位置或范围。")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "取消编辑" }));
   await user.type(screen.getByRole("searchbox", { name: "搜索记忆" }), "约定");
@@ -386,7 +409,7 @@ it("keeps a missing saved project explicit and never falls back to global", asyn
   const { memory } = mount(undefined, { projectId: "deleted", scope: "current" });
   await screen.findByText("所选项目已不存在，请重新选择位置。");
   expect(memory).not.toHaveBeenCalled();
-  expect(screen.getByRole("combobox", { name: "模式" })).toBeDisabled();
+  expect(within(screen.getByRole("radiogroup", { name: "模式" })).getAllByRole("radio").every((option) => (option as HTMLButtonElement).disabled)).toBe(true);
   expect(screen.getByRole("button", { name: "新建笔记" })).toBeDisabled();
   await userEvent.selectOptions(screen.getByRole("combobox", { name: "位置" }), "");
   await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/list", expect.objectContaining({ projectId: null, scope: "global" })));
@@ -434,7 +457,7 @@ it("starts tidying the selected scope and disables it when memory is off", async
   await screen.findByRole("link", { name: note.path });
   await user.click(within(document.querySelector(".memory-header") as HTMLElement).getByRole("button", { name: "整理" }));
   expect(onTidy).toHaveBeenCalledWith({ projectId: "project", scope: "current" });
-  await user.selectOptions(screen.getByRole("combobox", { name: "模式" }), "off");
+  await user.click(within(screen.getByRole("radiogroup", { name: "模式" })).getByRole("radio", { name: "关闭" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "整理" })).toBeDisabled());
 });
 

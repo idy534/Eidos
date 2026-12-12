@@ -217,7 +217,7 @@ describe("Plugin resources", () => {
     expect(onToggleMcp).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "启用" }));
     await user.click(screen.getByRole("button", { name: "授权并启用" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请查看 Runtime 日志。");
+    expect(await screen.findByRole("alert")).toHaveTextContent("操作失败，请稍后重试。");
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "授权并启用" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

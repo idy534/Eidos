@@ -781,7 +781,6 @@
   background: color-mix(in srgb, var(--status-danger) 20%, transparent);
   border-color: color-mix(in srgb, var(--status-danger) 48%, transparent);
   color: var(--danger);
-  transform: scale(0.97);
 }
 
 .agent-stop-button:focus-visible,

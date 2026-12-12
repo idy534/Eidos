@@ -186,7 +186,7 @@ describe("GitWorkflowControls", () => {
       .toBeLessThan(suggestCommitMessage.mock.invocationCallOrder[0]!);
   });
 
-  it("reports a failed commit and restores the draft and error when reopened", async () => {
+  it("reports a failed commit through the global toast and restores the draft without an inline dialog error", async () => {
     const commit = vi.fn()
       .mockRejectedValueOnce(new Error("EIDOS_RUNTIME_ERROR:GIT_IDENTITY_UNAVAILABLE"))
       .mockResolvedValueOnce({ head: "c".repeat(40) } as SessionGitCommitResult);
@@ -200,12 +200,15 @@ describe("GitWorkflowControls", () => {
 
     expect(screen.queryByRole("dialog", { name: "提交和推送" })).not.toBeInTheDocument();
     const reason = "提交失败：Git commit identity 不可用。请配置 user.name 和 user.email。";
-    expect(await screen.findByText(reason)).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("app-toast", "app-toast--error");
+    expect(alert).toHaveTextContent(reason);
 
     openWorkflow();
     const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
     expect(within(dialog).getByRole("textbox", { name: "提交信息" })).toHaveValue("Keep this draft");
-    expect(within(dialog).getByRole("alert")).toHaveTextContent(reason);
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(dialog.querySelector(".field-error")).toBeNull();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "提交", exact: true }));
     expect(await screen.findByText("已提交到 feature/review")).toBeInTheDocument();
@@ -221,7 +224,7 @@ describe("GitWorkflowControls", () => {
     await screen.findByRole("dialog", { name: "提交和推送" });
 
     fireEvent.click(screen.getByRole("button", { name: "提交", exact: true }));
-    expect(await screen.findByText("提交结果未知：操作失败，请查看 Runtime 日志。")).toBeInTheDocument();
+    expect(await screen.findByText("提交结果未知：操作失败，请稍后重试。")).toBeInTheDocument();
 
     openWorkflow();
     const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
@@ -341,6 +344,26 @@ describe("GitWorkflowControls", () => {
     renderControls({ openRequest: 1 });
 
     expect(await screen.findByRole("dialog", { name: "提交和推送" })).toBeInTheDocument();
+  });
+
+  it("grows the dialog from its button as an undimmed popover", async () => {
+    renderControls({ compact: true, expanded: true });
+    const trigger = screen.getByRole("button", { name: "提交或推送" });
+    vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue(
+      { top: 40, bottom: 68, left: 600, right: 700, width: 100, height: 28, x: 600, y: 40, toJSON: () => ({}) } as DOMRect,
+    );
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(dialog).toHaveClass("git-workflow-dialog--anchored");
+    expect(dialog.style.top).toBe("76px");
+    expect(dialog.style.right).toBe(`${window.innerWidth - 700}px`);
+    expect(dialog.closest(".modal-backdrop")).toHaveClass("git-workflow-modal-backdrop--anchored");
+  });
+
+  it("keeps the dialog centered when opened without a visible button", async () => {
+    renderControls({ openRequest: 1, dialogOnly: true });
+    const dialog = await screen.findByRole("dialog", { name: "提交和推送" });
+    expect(dialog).not.toHaveClass("git-workflow-dialog--anchored");
   });
 
   it("portals the dialog to document body so dock stacking contexts cannot clip it", async () => {

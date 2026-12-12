@@ -119,18 +119,10 @@
 .plugin-marketplace-search input {
   height: 30px;
   padding: 0 0.75rem;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--line);
-  background: var(--surface-raised);
   font-size: 0.8125rem;
   color: var(--text);
-  outline: none;
   width: 14rem;
   transition: border-color 150ms ease;
-}
-
-.plugin-marketplace-search input:focus {
-  border-color: var(--accent);
 }
 
 .plugin-marketplace-body {

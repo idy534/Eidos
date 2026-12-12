@@ -68,10 +68,18 @@ export function projectSidebarGroups(
 
 export type TaskStatusTone = "success" | "progress" | "waiting" | "error";
 
+export type SessionTooltipStatusTone = TaskStatusTone | "neutral";
+
 export interface TaskStatusPresentation {
   label: string;
   tone: TaskStatusTone;
   spinning: boolean;
+}
+
+export interface SessionTooltipStatusPresentation {
+  label: string;
+  tone: SessionTooltipStatusTone;
+  live: boolean;
 }
 
 export function taskStatusPresentation(
@@ -94,6 +102,33 @@ export function taskStatusPresentation(
     case "new":
     case "canceled":
       return undefined;
+  }
+}
+
+export function sessionTooltipStatusPresentation(
+  status: Session["taskStatus"],
+  completedRead = false,
+  activeRunStatus?: Session["activeRunStatus"],
+): SessionTooltipStatusPresentation {
+  if (activeRunStatus === "waiting_approval") return { label: "等待批准", tone: "waiting", live: false };
+  if (activeRunStatus === "waiting_input") return { label: "等待回答", tone: "waiting", live: false };
+  if (activeRunStatus === "waiting_agents") return { label: "等待子任务", tone: "progress", live: false };
+  if (activeRunStatus === "queued") return { label: "已排队", tone: "progress", live: true };
+  if (activeRunStatus === "finalizing") return { label: "正在收尾", tone: "progress", live: true };
+  if (activeRunStatus === "running") return { label: "进行中", tone: "progress", live: true };
+  switch (status) {
+    case "completed":
+      return completedRead
+        ? { label: "已完成", tone: "success", live: false }
+        : { label: "未读完成", tone: "success", live: false };
+    case "in_progress":
+      return { label: "进行中", tone: "progress", live: true };
+    case "failed":
+      return { label: "失败", tone: "error", live: false };
+    case "canceled":
+      return { label: "已取消", tone: "neutral", live: false };
+    case "new":
+      return { label: "未开始", tone: "neutral", live: false };
   }
 }
 
@@ -522,9 +557,9 @@ export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
   GIT_HUNK_UNAVAILABLE: "此修改不能按块操作，请使用整文件操作。",
   GIT_PATCH_UNAVAILABLE: "无法读取文本修改块，请使用整文件审阅。",
   WORKSPACE_FILE_NOT_FOUND: "文件不存在或已被移除。请从当前文件树重新选择。",
-  WORKTREE_CREATE_FAILED: "Managed Worktree 创建失败，请查看 Runtime 日志。",
-  WORKTREE_PERSISTENCE_FAILED: "Managed Worktree 状态写入失败，请查看 Runtime 日志。",
-  WORKTREE_RECOVERY_REQUIRED: "Managed Worktree 需要恢复，请查看 Runtime 日志。",
+  WORKTREE_CREATE_FAILED: "Managed Worktree 创建失败，请稍后重试。",
+  WORKTREE_PERSISTENCE_FAILED: "Managed Worktree 状态写入失败，请稍后重试。",
+  WORKTREE_RECOVERY_REQUIRED: "Managed Worktree 需要恢复，请在设置中恢复后重试。",
   WORKTREE_RESTORE_REQUIRED: "本地工作树需要恢复。请先恢复工作树，再更改工作环境。",
   HANDOFF_NOT_SUPPORTED: "当前任务不支持更改工作环境。",
   HANDOFF_SOURCE_CHANGED: "当前工作环境已经发生变化。请刷新后重试。",
@@ -541,7 +576,7 @@ export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
   BRANCH_ALREADY_EXISTS: "这个分支已经存在。",
   WORKTREE_BRANCH_IN_USE: "这个分支已经在其他 Worktree 中使用。",
   BRANCH_INVALID: "分支名无效，请输入合法的 Git 分支名。",
-  WORKTREE_BRANCH_CREATE_FAILED: "分支创建失败，请查看 Runtime 日志。",
+  WORKTREE_BRANCH_CREATE_FAILED: "分支创建失败，请稍后重试。",
   WORKTREE_BRANCH_STATE_CHANGED: "Worktree 的分支状态发生变化，请恢复后重试。",
   LOCAL_REQUIRED: "只有 Local 任务可以切换或创建本地分支。",
   SESSION_FORK_FAILED: "会话分叉未能保存，请重试。",
@@ -552,14 +587,14 @@ export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
   GIT_WORKTREE_NOT_FOUND: "任务绑定的 Worktree 记录已不存在。",
   GIT_WORKTREE_MISSING: "任务绑定的 Worktree 目录已不存在。",
   GIT_WORKTREE_INVALID: "任务绑定的 Worktree 已失效，请停止在其中执行任务。",
-  GIT_REVIEW_FAILED: "Git 变更读取失败，请查看 Runtime 日志。",
+  GIT_REVIEW_FAILED: "Git 变更读取失败，请刷新后重试。",
   GIT_BRANCH_REQUIRED: "请先把当前 Worktree 绑定到分支，再执行该 Git 操作。",
   GIT_BRANCH_NOT_FOUND: "本地分支不存在，请刷新后重试。",
   GIT_BRANCH_SWITCH_FAILED: "本地分支切换失败，请刷新后重试。",
   GIT_BRANCH_CHANGED: "本地分支或提交已变化。请确认当前状态后再切换。",
   GIT_BRANCH_OCCUPIED: "这个分支已被另一个工作树检出。可以从它新建独立工作树。",
   GIT_CHECKOUT_CONFLICT: "切换会覆盖现有文件。请保留这些文件后再重试。",
-  GIT_BRANCH_CREATE_FAILED: "本地分支创建失败，请查看 Runtime 日志。",
+  GIT_BRANCH_CREATE_FAILED: "本地分支创建失败，请稍后重试。",
   GIT_WORKFLOW_BUSY: "当前任务仍在运行。请等待或取消 Run 后再执行 Git 操作。",
   GIT_NOTHING_STAGED: "当前没有已 Stage 的改动可以提交。",
   GIT_IDENTITY_UNAVAILABLE: "Git commit identity 不可用。请配置 user.name 和 user.email。",
@@ -570,7 +605,7 @@ export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
   GIT_REMOTE_UNSUPPORTED: "当前 Remote transport 不受 Eidos 支持。",
   GIT_REMOTE_TIMEOUT: "Remote Git 操作超时。请检查网络后重试。",
   GIT_REMOTE_CANCELED: "Remote Git 操作已取消。",
-  GIT_REMOTE_FAILED: "Remote Git 操作失败。请检查系统 Git 凭据和 Runtime 日志。",
+  GIT_REMOTE_FAILED: "Remote Git 操作失败。请检查网络和系统 Git 凭据后重试。",
   GIT_REMOTE_OUTCOME_UNCERTAIN: "上一次 Git 操作可能已产生外部变更。请先刷新并检查 Git/远端状态；再次执行将作为新的 Git 操作。",
   GIT_WORKTREE_DIRTY: "当前 Workspace 有未提交改动。该操作要求干净工作区。",
   GIT_REMOTE_BEHIND: "本地分支落后于 Remote。请先 Pull。",
@@ -586,16 +621,16 @@ export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
   REVIEW_COMMENT_NOT_FOUND: "Review Comment 已不存在。请刷新后重试。",
   WORKSPACE_IDENTITY_CHANGED: "任务目录的身份已经变化，Run 未启动。请刷新后重试。",
   WORKTREE_DIRTY: "任务仍有未提交或冲突的变更，不能删除。",
-  WORKTREE_DELETE_FAILED: "任务的 Worktree 删除失败，请查看 Runtime 日志后重试。",
+  WORKTREE_DELETE_FAILED: "任务的 Worktree 删除失败，请稍后重试。",
   SESSION_PERSISTENCE_FAILED: "任务状态写入失败。Worktree 已保留或可安全重试。",
   PROJECT_HAS_SESSIONS: "项目下还有任务，请先删除任务后再删除项目。",
   SIDEBAR_PIN_LIMIT_REACHED: "置顶数量已达到上限，请先取消部分置顶。",
   SIDEBAR_PERSISTENCE_FAILED: "置顶保存失败，请重试。",
   PROJECT_WORKTREE_RECOVERY_REQUIRED: "项目的 Managed Worktree 仍需恢复，暂时不能删除项目。",
-  PROJECT_PERSISTENCE_FAILED: "项目状态写入失败，请查看 Runtime 日志。",
+  PROJECT_PERSISTENCE_FAILED: "项目状态写入失败，请稍后重试。",
   PROJECT_WORKSPACE_INVALID: "项目文件夹不可用。请检查所选文件夹后重试。",
   MODEL_NOT_AVAILABLE: "所选模型当前不可用，请重新选择。",
-  INTERNAL_ERROR: "Runtime 遇到内部错误，请查看诊断日志。",
+  INTERNAL_ERROR: "发生内部错误，请稍后重试。",
 };
 
 export function runtimeBusinessCode(cause: unknown): string | undefined {
@@ -606,11 +641,11 @@ export function runtimeBusinessCode(cause: unknown): string | undefined {
 
 export function userFacingError(cause: unknown): string {
   const code = runtimeBusinessCode(cause);
-  if (code) return RUNTIME_ERROR_MESSAGES[code] ?? "Runtime 遇到内部错误，请查看诊断日志。";
+  if (code) return RUNTIME_ERROR_MESSAGES[code] ?? "发生内部错误，请稍后重试。";
   if (cause instanceof Error && cause.message === "这个审批已经失效。") {
     return cause.message;
   }
-  return "操作失败，请查看 Runtime 日志。";
+  return "操作失败，请稍后重试。";
 }
 
 // ---------------------------------------------------------------------------

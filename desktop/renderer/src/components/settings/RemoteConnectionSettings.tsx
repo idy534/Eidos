@@ -4,6 +4,7 @@ import type { RemoteConnectionTarget } from "../../../../shared/remote-connectio
 import { userFacingError } from "../../session-state.js";
 import { Button } from "../Button.js";
 import { FieldError } from "../FieldError.js";
+import { ToastContainer, type ToastItem, type ToastType } from "../ToastContainer.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { RemoteConnectionDialog, type RemoteConnectionDraft } from "./RemoteConnectionDialog.js";
 import { RemoteConnectionsSettingsIcon } from "./SettingsIcons.js";
@@ -20,7 +21,13 @@ const EMPTY_CONNECTION: RemoteConnectionDraft = {
 type ConnectionTab = "ssh";
 type TestOutcome = "ok" | "error";
 
-export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
+export function RemoteConnectionSettings({
+  ready,
+  onShowToast,
+}: {
+  ready: boolean;
+  onShowToast?: ((message: string, type?: ToastType) => void) | undefined;
+}) {
   const addButton = useRef<HTMLButtonElement>(null);
   const getFallbackFocus = useCallback(() => addButton.current, []);
   const [activeTab, setActiveTab] = useState<ConnectionTab>("ssh");
@@ -31,8 +38,24 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
   const [loadRevision, setLoadRevision] = useState(0);
   const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
-  const [status, setStatus] = useState<string>();
+  const [localToasts, setLocalToasts] = useState<ToastItem[]>([]);
   const [testResults, setTestResults] = useState<Record<string, TestOutcome>>({});
+
+  const dismissToast = useCallback((id: string) => {
+    setLocalToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const notify = useCallback((message: string, type: ToastType = "info") => {
+    if (onShowToast) {
+      onShowToast(message, type);
+      return;
+    }
+    const id = `remote-connection-${type}-${Date.now()}-${Math.random()}`;
+    setLocalToasts((prev) => [
+      ...prev.slice(-2),
+      { id, message, type, duration: type === "error" ? 4000 : 3500 },
+    ]);
+  }, [onShowToast]);
 
   useEffect(() => {
     if (!ready) return;
@@ -49,7 +72,6 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
     event.preventDefault();
     if (!draft || busy || !ready) return;
     setError(undefined);
-    setStatus(undefined);
     setBusy("save");
     try {
       const result = await window.eidosRuntime.addRemoteConnection({
@@ -73,15 +95,14 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
 
   async function test(target: RemoteConnectionTarget) {
     setError(undefined);
-    setStatus(undefined);
     setBusy(target.id);
     try {
       await window.eidosRuntime.testRemoteConnection({ id: target.id });
       setTestResults((prev) => ({ ...prev, [target.id]: "ok" }));
-      setStatus(`已连接「${target.name}」并进入起始目录。`);
+      notify(`已连接「${target.name}」并进入起始目录。`, "success");
     } catch (cause) {
       setTestResults((prev) => ({ ...prev, [target.id]: "error" }));
-      setError(`${target.name} · ${userFacingError(cause)}`);
+      notify(`${target.name} · ${userFacingError(cause)}`, "error");
     } finally {
       setBusy(undefined);
     }
@@ -89,7 +110,6 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
 
   async function remove(target: RemoteConnectionTarget) {
     setError(undefined);
-    setStatus(undefined);
     setBusy("remove");
     try {
       const result = await window.eidosRuntime.removeRemoteConnection({ id: target.id });
@@ -245,12 +265,7 @@ export function RemoteConnectionSettings({ ready }: { ready: boolean }) {
         )}
       </div>
 
-      {status && (
-        <p className="remote-connection-feedback" role="status">
-          {status}
-        </p>
-      )}
-      {!removing && !draft && <FieldError error={error} />}
+      {!onShowToast && <ToastContainer toasts={localToasts} onDismiss={dismissToast} />}
 
       <RemoteConnectionDialog
         open={Boolean(draft)}

@@ -47,14 +47,14 @@ describe("智能体设置与编辑", () => {
     await waitFor(() => expect(screen.queryByText("正在读取模型配置…")).not.toBeInTheDocument());
     fill(); fireEvent.click(screen.getByLabelText("指定"));
     fireEvent.click(screen.getByRole("button", { name: /deepseek-config，深度求索/ }));
-    fireEvent.change(screen.getByRole("slider", { name: "deepseek-config 思考强度" }), { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: /切换模型，当前为 deepseek-config/ }));
+    fireEvent.click(screen.getByRole("radio", { name: "最高" }));
     fireEvent.click(screen.getByRole("radio", { name: "volc-config，火山引擎" }));
-    const slider = screen.getByRole("slider", { name: "volc-config 思考强度" });
-    expect(slider).toHaveValue("0");
+    expect(screen.getByRole("radiogroup", { name: "volc-config 思考强度" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "低" })).toHaveAttribute("aria-checked", "true");
     expect(screen.queryByText("最高")).not.toBeInTheDocument();
-    fireEvent.change(slider, { target: { value: "1" } });
-    fireEvent.keyDown(slider, { key: "Escape" });
+    const high = screen.getByRole("radio", { name: "高" });
+    fireEvent.click(high);
+    fireEvent.keyDown(high, { key: "Escape" });
     expect(close).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog", { name: "创建智能体" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "创建智能体" }));
@@ -67,10 +67,29 @@ describe("智能体设置与编辑", () => {
     await waitFor(() => expect(screen.queryByText("正在读取模型配置…")).not.toBeInTheDocument());
     fireEvent.click(screen.getByLabelText("指定"));
     fireEvent.click(screen.getByRole("button", { name: /deepseek-config，深度求索/ }));
-    const slider = screen.getByRole("slider", { name: "deepseek-config 思考强度" });
-    slider.focus(); fireEvent.keyDown(slider, { key: "Tab" });
+    const effort = screen.getByRole("radio", { name: "高" });
+    effort.focus(); fireEvent.keyDown(effort, { key: "Tab" });
     expect(screen.getByLabelText(/Agent\.md|指令/)).toHaveFocus();
-    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: /思考强度/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps Tab inside the editor when the saved model no longer exists", async () => {
+    setup();
+    const missing = { ...document, definition: { ...definition, model: { providerId: "gone", configId: "gone-config" } } };
+    render(<AgentEditorDialog document={missing} onSaved={vi.fn()} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByText("正在读取模型配置…")).not.toBeInTheDocument());
+    expect(screen.getByText("已保存的模型配置不可用或提供商不匹配，请重新选择。")).toBeInTheDocument();
+    const trigger = screen.getByRole("button", { name: /^选择模型/ });
+    fireEvent.click(trigger);
+    const first = screen.getByRole("radio", { name: "deepseek-config，深度求索" });
+    expect(first).not.toBeChecked();
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(first, { key: "Tab" });
+    expect(screen.getByLabelText(/Agent\.md|指令/)).toHaveFocus();
+    fireEvent.click(trigger);
+    const reopened = screen.getByRole("radio", { name: "deepseek-config，深度求索" });
+    fireEvent.keyDown(reopened, { key: "Tab", shiftKey: true });
+    expect(trigger).toHaveFocus();
   });
 
   it("edits manual files with a version and shows conflicts in Chinese", async () => {

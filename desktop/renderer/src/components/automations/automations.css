@@ -123,19 +123,8 @@
   font-family: var(--font-ui);
   font-size: 12.5px;
   padding: 0.4rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
   color: var(--text);
-  outline: none;
   box-sizing: border-box;
-}
-
-.automation-search-input:focus,
-.automation-search-input:focus-visible {
-  border-color: var(--line);
-  outline: none;
-  box-shadow: none;
 }
 
 .automation-create-btn {
@@ -163,11 +152,6 @@
   background: var(--surface-hover);
   border-color: rgb(var(--ink-rgb) / 0.12);
 }
-
-.automation-create-btn:active {
-  transform: scale(0.99);
-}
-
 .automation-create-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
@@ -624,9 +608,6 @@
   font-family: var(--font-ui);
   font-size: 13px;
   color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 0.5rem 0.75rem;
   width: 100%;
   box-sizing: border-box;
@@ -643,21 +624,12 @@
 }
 
 .automation-form select:hover:not(:disabled) {
-  border-color: rgb(var(--ink-rgb) / 0.18);
   background-color: var(--surface-raised);
 }
 
 .automation-form select:disabled {
   background-color: var(--surface-muted);
   opacity: var(--control-disabled-opacity);
-}
-
-.automation-form input:focus,
-.automation-form select:focus,
-.automation-form textarea:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-glow);
 }
 
 .automation-form textarea {
@@ -875,4 +847,10 @@
 :root[data-platform="windows"] .workbench.workbench--settings .automation-page-header,
 :root[data-platform="windows"] .workbench.workbench--automations .automation-page-header {
   padding-left: 1.5rem;
+}
+
+/* automation selects */
+.automation-form select {
+  background-color: var(--surface-raised);
+  box-shadow: 0 0 0 0.5px var(--control-edge), var(--control-shadow);
 }

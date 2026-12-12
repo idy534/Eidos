@@ -1469,3 +1469,174 @@ describe("SessionSidebar drag-to-reference and context menu action", () => {
     expect(screen.getByRole("menuitem", { name: "引用到当前输入框" })).toBeDisabled();
   });
 });
+
+describe("SessionSidebar hover tooltip status and lazy Git loading", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const localGitSession: Session = {
+    id: "local-git-session",
+    workspaceRoot: "/workspace/af-x",
+    executionMode: "local",
+    project: {
+      id: "proj-afx",
+      name: "AF-X",
+      workspaceRoot: "/workspace/af-x",
+      gitAvailable: true,
+    },
+    title: "检查代码库状态",
+    taskStatus: "completed",
+    createdAt: 100,
+    updatedAt: 200,
+  };
+
+  const baseProps = {
+    projects: [],
+    selectedId: undefined,
+    disabled: false,
+    readCompletedSessions: new Set([localGitSession.id]),
+    runtimePresentation: { tone: "success" as const, label: "Ready" },
+    onCreate: vi.fn(),
+    onCreateInProject: vi.fn(),
+    onSelect: vi.fn(),
+    onRename: vi.fn(),
+    onDelete: vi.fn(),
+    onDeleteProject: vi.fn(),
+    onOpenSettings: vi.fn(),
+  };
+
+  it("opens the tooltip immediately with read-completed status and non-blocking Git loading, then fills in live Git details", async () => {
+    let resolveGit: ((status: SessionGitStatus | undefined) => void) | undefined;
+    const onEnsureSessionGitStatus = vi.fn(
+      () => new Promise<SessionGitStatus | undefined>((resolve) => { resolveGit = resolve; }),
+    );
+
+    const { container, rerender } = render(
+      <SessionSidebar
+        {...baseProps}
+        sessions={[localGitSession]}
+        gitStatusBySessionId={new Map()}
+        onEnsureSessionGitStatus={onEnsureSessionGitStatus}
+      />,
+    );
+
+    const trigger = container.querySelector<HTMLElement>(`[data-session-id="${localGitSession.id}"] button`)!;
+    fireEvent.mouseEnter(trigger);
+    await act(async () => vi.advanceTimersByTimeAsync(220));
+
+    // Tooltip appears immediately without waiting for Git RPC, showing explicit completed status + loading state
+    const tooltip = screen.getByRole("tooltip");
+    expect(within(tooltip).getByText("任务状态")).toBeInTheDocument();
+    expect(within(tooltip).getByText("已完成")).toBeInTheDocument();
+    expect(within(tooltip).getByText("Git 状态")).toBeInTheDocument();
+    expect(within(tooltip).getByText("读取中…")).toBeInTheDocument();
+    expect(onEnsureSessionGitStatus).toHaveBeenCalledExactlyOnceWith(localGitSession.id);
+
+    const loadedStatus: SessionGitStatus = {
+      worktreeId: null,
+      branch: "main",
+      head: "da7ef8ad99",
+      baseRef: null,
+      baseCommit: null,
+      dirty: true,
+      stagedCount: 1,
+      unstagedCount: 2,
+      untrackedCount: 0,
+      conflictCount: 0,
+      stagedFiles: ["a.ts"],
+      unstagedFiles: ["b.ts", "c.ts"],
+      untrackedFiles: [],
+      conflictFiles: [],
+      observedAt: 300,
+    };
+
+    await act(async () => {
+      resolveGit?.(loadedStatus);
+      await Promise.resolve();
+    });
+    rerender(
+      <SessionSidebar
+        {...baseProps}
+        sessions={[localGitSession]}
+        gitStatusBySessionId={new Map([[localGitSession.id, loadedStatus]])}
+        onEnsureSessionGitStatus={onEnsureSessionGitStatus}
+      />,
+    );
+
+    expect(within(tooltip).queryByText("读取中…")).not.toBeInTheDocument();
+    expect(within(tooltip).getByText("main")).toBeInTheDocument();
+    expect(within(tooltip).getByText("未提交改动")).toBeInTheDocument();
+    expect(within(tooltip).getByText("暂存 1")).toBeInTheDocument();
+    expect(within(tooltip).getByText("修改 2")).toBeInTheDocument();
+    expect(within(tooltip).getByText("da7ef8a")).toBeInTheDocument();
+  });
+
+  it("does not trigger Git loading on quick pointer pass-through before tooltip opens", async () => {
+    const onEnsureSessionGitStatus = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(
+      <SessionSidebar
+        {...baseProps}
+        sessions={[localGitSession]}
+        gitStatusBySessionId={new Map()}
+        onEnsureSessionGitStatus={onEnsureSessionGitStatus}
+      />,
+    );
+
+    const trigger = container.querySelector<HTMLElement>(`[data-session-id="${localGitSession.id}"] button`)!;
+    fireEvent.mouseEnter(trigger);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    fireEvent.mouseLeave(trigger);
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(onEnsureSessionGitStatus).not.toHaveBeenCalled();
+  });
+
+  it("falls back gracefully on Git load failure and skips RPC for removed worktrees", async () => {
+    const onEnsureSessionGitStatus = vi.fn().mockRejectedValue(new Error("git failed"));
+    const deletedWorktreeSession: Session = {
+      ...managedSession,
+      id: "deleted-wt-session",
+      title: "构建 Windows 安装包",
+      taskStatus: "failed",
+      worktree: {
+        ...managedSession.worktree!,
+        branch: "chore/win-installer",
+        state: "deleted",
+      },
+    };
+
+    const { container } = render(
+      <SessionSidebar
+        {...baseProps}
+        sessions={[localGitSession, deletedWorktreeSession]}
+        gitStatusBySessionId={new Map()}
+        onEnsureSessionGitStatus={onEnsureSessionGitStatus}
+      />,
+    );
+
+    // Local Git error -> graceful fallback text
+    const localTrigger = container.querySelector<HTMLElement>(`[data-session-id="${localGitSession.id}"] button`)!;
+    fireEvent.mouseEnter(localTrigger);
+    await act(async () => vi.advanceTimersByTimeAsync(220));
+    await act(async () => { await Promise.resolve(); });
+    expect(within(screen.getByRole("tooltip")).getByText("暂不可读取")).toBeInTheDocument();
+    expect(onEnsureSessionGitStatus).toHaveBeenCalledTimes(1);
+
+    // Move to deleted worktree -> shows removed badge without triggering RPC
+    const deletedTrigger = container.querySelector<HTMLElement>(`[data-session-id="${deletedWorktreeSession.id}"] button`)!;
+    fireEvent.mouseEnter(deletedTrigger);
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    const tooltip = screen.getByRole("tooltip");
+    expect(within(tooltip).getByText("失败")).toBeInTheDocument();
+    expect(within(tooltip).getByText("chore/win-installer")).toBeInTheDocument();
+    expect(within(tooltip).getByText("工作树已移除")).toBeInTheDocument();
+    expect(onEnsureSessionGitStatus).toHaveBeenCalledTimes(1);
+  });
+});

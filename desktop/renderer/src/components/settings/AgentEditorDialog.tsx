@@ -145,7 +145,13 @@ export function AgentEditorDialog({ document: original, initialDefinition, refer
             .filter((element) => element.parentElement?.tagName !== "SELECT");
           const panel = (event.target as HTMLElement).closest?.(".model-selector__panel");
           if (panel) {
-            const items = Array.from(panel.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])"));
+            // Tab stops only: the model radio Tab lands on (the checked one, or the first when the saved model is
+            // gone and none is checked) and the chosen 思考强度 segment.
+            const radios = Array.from(panel.querySelectorAll<HTMLInputElement>("input[type='radio']:not([disabled])"));
+            const modelStop = radios.find((radio) => radio.checked) ?? radios[0];
+            const items = Array.from(panel.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])"))
+              .filter((element) => element.getAttribute("tabindex") !== "-1"
+                && !(element instanceof HTMLInputElement && element.type === "radio" && element !== modelStop));
             const trigger = dialogRef.current?.querySelector<HTMLButtonElement>(".model-selector__trigger");
             if (event.shiftKey && (document.activeElement === items[0] || document.activeElement?.getAttribute("tabindex") === "-1")) {
               event.preventDefault(); trigger?.focus();

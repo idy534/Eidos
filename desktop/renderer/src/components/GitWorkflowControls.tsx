@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type {
@@ -18,7 +18,6 @@ import type {
 import { GitCommitJobsContext, useGitCommitJobs } from "../app/useGitCommitJobs.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
 import { Button, Spinner } from "./Button.js";
-import { FieldError } from "./FieldError.js";
 import { Toggle } from "./Toggle.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
 import { DropdownMenu } from "./DropdownMenu.js";
@@ -151,7 +150,6 @@ export function GitWorkflowControls({
   const [includeUnstaged, setIncludeUnstaged] = useState(true);
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<string>();
-  const [jobError, setJobError] = useState<string>();
   const [notice, setNotice] = useState<ToastItem>();
   const [operation, setOperation] = useState<GitMergeResult>();
   const [observedDiff, setObservedDiff] = useState<SessionGitDiff>();
@@ -159,6 +157,9 @@ export function GitWorkflowControls({
   const [moreOpen, setMoreOpen] = useState(false);
   const operationIdsRef = useRef(new Map<string, string>());
   const dialogRef = useRef<HTMLDivElement>(null);
+  // The dialog grows from the button that opened it; without one it stays centered.
+  const anchorRef = useRef<HTMLButtonElement>(null);
+  const [anchor, setAnchor] = useState<{ top: number; right: number }>();
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const handledOpenRequestRef = useRef<number | undefined>(undefined);
   const isBusy = busy !== undefined;
@@ -176,7 +177,6 @@ export function GitWorkflowControls({
   const closeWorkflow = useCallback(() => {
     setMoreOpen(false);
     setWorkflowOpen(false);
-    setJobError(undefined);
     onClose?.();
   }, [onClose]);
 
@@ -192,6 +192,24 @@ export function GitWorkflowControls({
   }, [openRequest]);
 
   useDialogFocusLifecycle({ open: workflowOpen, initialFocusRef: messageRef });
+
+  useLayoutEffect(() => {
+    if (!workflowOpen || !anchorRef.current?.isConnected) {
+      setAnchor(undefined);
+      return;
+    }
+    const place = () => {
+      const rect = anchorRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0) {
+        setAnchor(undefined);
+        return;
+      }
+      setAnchor({ top: Math.round(rect.bottom + 8), right: Math.max(8, Math.round(window.innerWidth - rect.right)) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [workflowOpen]);
 
   useEffect(() => {
     if (!workflowOpen) return;
@@ -260,17 +278,15 @@ export function GitWorkflowControls({
     setObservedDiff(undefined);
     setMoreOpen(false);
     setError(undefined);
-    setJobError(undefined);
     void loadObservations();
   }, [loadObservations]);
 
-  // A failed job hands its draft and error back the next time the dialog opens.
+  // A failed job hands its draft back the next time the dialog opens.
   useEffect(() => {
     if (!workflowOpen || !jobFailure) return;
     const draft = jobFailure.message;
     if (draft !== undefined) setMessage((current) => (current.trim() ? current : draft));
     setIncludeUnstaged(jobFailure.includeUnstaged);
-    setJobError(jobFailure.error);
     jobs.clearFailure(sessionId);
   }, [jobFailure, jobs, sessionId, workflowOpen]);
 
@@ -459,12 +475,13 @@ export function GitWorkflowControls({
 
   const dialogNode = workflowOpen && (
     <div
-      className="modal-backdrop git-workflow-modal-backdrop"
+      className={`modal-backdrop git-workflow-modal-backdrop${anchor ? " git-workflow-modal-backdrop--anchored" : ""}`}
       onClick={!isBusy ? closeWorkflow : undefined}
     >
       <div
         ref={dialogRef}
-        className="modal-dialog git-workflow-dialog"
+        className={`modal-dialog git-workflow-dialog${anchor ? " git-workflow-dialog--anchored" : ""}`}
+        style={anchor ? { top: anchor.top, right: anchor.right, maxHeight: `calc(100vh - ${anchor.top + 12}px)` } : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="git-workflow-dialog-title"
@@ -486,6 +503,12 @@ export function GitWorkflowControls({
             </button>
           </div>
           <div className="git-workflow-branch-row">
+            <svg className="git-workflow-branch-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="4.5" cy="3.5" r="1.5" />
+              <circle cx="4.5" cy="12.5" r="1.5" />
+              <circle cx="11.5" cy="6" r="1.5" />
+              <path d="M4.5 5v6M11.5 7.5c0 2-2 2.5-7 2.5" />
+            </svg>
             <span className="git-workflow-branch-name">{status.branch ?? "分离头指针"}</span>
             {effectiveDiffStats && (effectiveDiffStats.additions > 0 || effectiveDiffStats.deletions > 0) && (
               <span className="git-review-stats git-workflow-diff-stats" aria-label="变更行数">
@@ -562,10 +585,12 @@ export function GitWorkflowControls({
                 onClick={() => setMoreOpen((open) => !open)}
               >
                 更多
+                <svg className="git-workflow-more-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m4 6 4 4 4-4" />
+                </svg>
               </Button>
             </div>
           </form>
-          <FieldError error={jobError} />
 
           <div
             id="git-workflow-more-panel"
@@ -693,6 +718,7 @@ export function GitWorkflowControls({
       <div className="git-workflow-controls git-workflow-controls--compact" aria-label="Git workflow">
         <div className="git-workflow-pill-group" aria-label="提交推送与分支管理">
           <button
+            ref={anchorRef}
             type="button"
             className={`git-workflow-pill-action${expanded ? " git-workflow-pill-action--expanded" : ""}`}
             aria-label="提交或推送"
@@ -710,6 +736,7 @@ export function GitWorkflowControls({
           </button>
           <DropdownMenu
             className="git-workflow-branch-dropdown"
+            menuClassName="git-workflow-branch-menu"
             label="切换分支"
             triggerAriaLabel="切换分支"
             trigger={(
@@ -779,6 +806,7 @@ export function GitWorkflowControls({
       )}
 
       <button
+        ref={anchorRef}
         type="button"
         className="git-workflow-trigger"
         aria-haspopup="dialog"

@@ -260,7 +260,7 @@ describe("AppShell memory settings Session identity", () => {
         projectId, scope, path: "MEMORY.md",
       })));
       expect(screen.queryByText("记忆无法读取，请重试。")).not.toBeInTheDocument();
-      fireEvent.change(screen.getByRole("combobox", { name: "模式" }), { target: { value: "read" } });
+      fireEvent.click(within(screen.getByRole("radiogroup", { name: "模式" })).getByRole("radio", { name: "只读" }));
       await waitFor(() => expect(memory).toHaveBeenCalledWith("memory/policy", { projectId, scope, mode: "read" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "导出" })).toBeEnabled());
       fireEvent.click(screen.getByRole("button", { name: "导出" }));
@@ -380,7 +380,7 @@ describe("SSH Session full access", () => {
     fireEvent.click(screen.getByRole("button", { name: "管理 SSH 连接" }));
     expect(screen.getByRole("tab", { name: "连接" })).toHaveAttribute("aria-selected", "true");
 
-    fireEvent.click(screen.getByRole("button", { name: "返回 Eidos" }));
+    fireEvent.click(screen.getByRole("button", { name: "返回" }));
     fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
     expect(screen.getByRole("tab", { name: "模型" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "连接" })).toHaveAttribute("aria-selected", "false");

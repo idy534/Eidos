@@ -211,7 +211,7 @@ def _failure(error: BaseException) -> CustomProviderResult:
     elif isinstance(error, ValueError):
         message = "接口返回的内容无法识别为模型列表，你可以手动填写模型 ID。"
     else:
-        message = "连接测试未完成，请查看 Runtime 诊断。"
+        message = "连接测试未完成，请稍后重试。"
     return CustomProviderResult(state="error", message=message)
 
 

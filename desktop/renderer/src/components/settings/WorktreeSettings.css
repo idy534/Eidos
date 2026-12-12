@@ -3,9 +3,6 @@
 .worktree-stepper {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
   overflow: hidden;
 }
 
@@ -40,7 +37,8 @@
   cursor: not-allowed;
 }
 
-.worktree-stepper-input {
+/* Divider lines stay between the − / + buttons and the number inside the shared field well. */
+.worktree-stepper .worktree-stepper-input {
   width: 2.75rem;
   height: 30px;
   margin: 0;
@@ -49,19 +47,12 @@
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
   border-radius: 0;
-  background: var(--surface-raised);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 0.86rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
-  box-shadow: none;
-  outline: none;
-}
-
-.worktree-stepper-input:focus {
-  border-color: var(--line);
 }
 
 .worktree-stepper:focus-within {

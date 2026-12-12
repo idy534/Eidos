@@ -21,6 +21,13 @@ function renderPortal(children: ReactNode): ReactNode {
   return createPortal(children, document.body);
 }
 
+// Menus open with a scale-in animation, so their box is still scaled down when they are placed. Place them
+// by their layout size, which ignores transforms; the box is the fallback where layout reports none.
+function menuSize(element: HTMLElement): { width: number; height: number } {
+  const box = element.getBoundingClientRect();
+  return { width: element.offsetWidth || box.width, height: element.offsetHeight || box.height };
+}
+
 export interface DropdownMenuItem {
   key: string;
   label: string;
@@ -93,16 +100,18 @@ export function DropdownMenu({
     if (!open || !triggerRef.current || !menuRef.current) return;
 
     const triggerRect = triggerRef.current.getBoundingClientRect();
-    const menuRect = menuRef.current.getBoundingClientRect();
+    const menuRect = menuSize(menuRef.current);
 
     let top = triggerRect.bottom + 4;
     let left = align === "right"
       ? triggerRect.right - menuRect.width
       : triggerRect.left;
+    let opensUp = false;
 
     // Collision check bottom edge
     if (top + menuRect.height > window.innerHeight - 8) {
       top = Math.max(8, triggerRect.top - menuRect.height - 4);
+      opensUp = true;
     }
     // Collision check right edge
     if (left + menuRect.width > window.innerWidth - 8) {
@@ -118,6 +127,8 @@ export function DropdownMenu({
       top: `${top}px`,
       left: `${left}px`,
       zIndex: 9999,
+      // The menu grows out of its trigger's corner.
+      transformOrigin: `${align === "right" ? "right" : "left"} ${opensUp ? "bottom" : "top"}`,
     });
   }, [align, open]);
 
@@ -166,9 +177,17 @@ export function DropdownMenu({
   // Sync focus to focusedIndex item when opened or index changes
   useEffect(() => {
     if (!open) return;
-    const buttons = menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]");
-    if (buttons && buttons[focusedIndex]) {
-      buttons[focusedIndex].focus({ preventScroll: true });
+    const menu = menuRef.current;
+    const button = menu?.querySelectorAll<HTMLElement>("[role=menuitem]")[focusedIndex];
+    if (!menu || !button) return;
+    button.focus({ preventScroll: true });
+    // A long menu scrolls: keep the focused item in view without scrolling anything outside the menu.
+    if (menu.scrollHeight > menu.clientHeight) {
+      const padding = parseFloat(getComputedStyle(menu).paddingTop) || 0;
+      const top = button.offsetTop - padding;
+      const bottom = button.offsetTop + button.offsetHeight + padding;
+      if (top < menu.scrollTop) menu.scrollTop = top;
+      else if (bottom > menu.scrollTop + menu.clientHeight) menu.scrollTop = bottom - menu.clientHeight;
     }
   }, [focusedIndex, open]);
 
@@ -420,7 +439,7 @@ function Submenu({
   useLayoutEffect(() => {
     if (!menuRef.current || !parentAnchor) return;
     const parentRect = parentAnchor.getBoundingClientRect();
-    const menuRect = menuRef.current.getBoundingClientRect();
+    const menuRect = menuSize(menuRef.current);
 
     let left = parentRect.right - 2;
     let top = parentRect.top - 4;
@@ -603,7 +622,7 @@ export function ContextMenu({
   // Collision handling for right and bottom viewport bounds
   useLayoutEffect(() => {
     if (!menuRef.current) return;
-    const rect = menuRef.current.getBoundingClientRect();
+    const rect = menuSize(menuRef.current);
 
     let finalLeft = x;
     let finalTop = y;

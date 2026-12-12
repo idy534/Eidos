@@ -67,8 +67,32 @@ it("shows waiting and host-key failure without interrupting settings", async () 
   expect(button).toBeDisabled();
   expect(button).toHaveAttribute("aria-busy", "true");
   rejectTest!(new Error("EIDOS_RUNTIME_ERROR:SSH_HOST_KEY_MISMATCH"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("主机密钥与已保存的公钥不匹配");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveClass("app-toast", "app-toast--error");
+  expect(alert).toHaveTextContent("主机密钥与已保存的公钥不匹配");
   await waitFor(() => expect(button).toBeEnabled());
+});
+
+it("surfaces add-connection dialog errors via global toast instead of inline field errors", async () => {
+  vi.stubGlobal("eidosRuntime", {
+    listRemoteConnections: vi.fn().mockResolvedValue({ connections: [] }),
+    addRemoteConnection: vi.fn().mockRejectedValue(new Error("EIDOS_RUNTIME_ERROR:SSH_HOST_KEY_INVALID")),
+  });
+  const user = userEvent.setup();
+  render(<RemoteConnectionSettings ready />);
+  expect(await screen.findByText("暂无 SSH 连接。")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "新增连接" }));
+  const dialog = screen.getByRole("dialog", { name: "新增 SSH 连接" });
+  await user.type(screen.getByLabelText("名称"), entry.name);
+  await user.type(screen.getByLabelText("主机"), entry.host);
+  await user.type(screen.getByLabelText("SSH 用户名"), entry.username);
+  await user.type(screen.getByLabelText("远端起始目录"), entry.directory);
+  await user.type(screen.getByLabelText("主机公钥"), "invalid-key");
+  await user.click(screen.getByRole("button", { name: "保存" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveClass("app-toast", "app-toast--error");
+  expect(alert).toHaveTextContent("请输入有效的主机公钥。");
+  expect(dialog.querySelector(".field-error")).toBeNull();
 });
 
 it("keeps draft open when clicking the dialog backdrop", async () => {
