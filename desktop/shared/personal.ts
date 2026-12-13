@@ -10,6 +10,7 @@ export interface PersonalMethods {
   "personal/resolve": Call<PersonalContract["resolve"], PersonalChanged>;
   "personal/cancel": Call<PersonalContract["cancel"], PersonalChanged>;
   "personal/setCompleted": Call<PersonalContract["setCompleted"], PersonalChanged>;
+  "personal/reset": Call<PersonalContract["reset"], PersonalChanged>;
 }
 type Check = (value: unknown) => boolean;
 const checks: Record<keyof PersonalMethods, [Check, Check]> = {
@@ -18,6 +19,7 @@ const checks: Record<keyof PersonalMethods, [Check, Check]> = {
   "personal/resolve": [validators.isPersonalResolve, validators.isPersonalChanged],
   "personal/cancel": [validators.isPersonalCancel, validators.isPersonalChanged],
   "personal/setCompleted": [validators.isPersonalSetCompleted, validators.isPersonalChanged],
+  "personal/reset": [validators.isPersonalReset, validators.isPersonalChanged],
 };
 export function isPersonalMethod(value: unknown): value is keyof PersonalMethods {
   return typeof value === "string" && Object.hasOwn(checks, value);

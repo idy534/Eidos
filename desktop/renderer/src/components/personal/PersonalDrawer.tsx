@@ -8,7 +8,7 @@ import { pathBasename } from "../../platform.js";
 import { Button } from "../Button.js";
 import { EmptyState } from "../EmptyState.js";
 import { ImageLightbox } from "../ImageLightbox.js";
-import { CheckmarkIcon, CloseIcon, EditIcon } from "../MenuIcons.js";
+import { CheckmarkIcon, CloseIcon, EditIcon, TrashIcon } from "../MenuIcons.js";
 import { StatusBadge } from "../StatusBadge.js";
 import { WorkspaceFileIcon } from "../WorkspaceFileIcon.js";
 import {
@@ -209,6 +209,9 @@ export function PersonalDrawer({
   onStopRun,
   onToggleCompleted,
   onOpenAutomation,
+  canReset = false,
+  resetting = false,
+  onRequestReset,
 }: {
   open: boolean;
   activeTab: PersonalDrawerTab;
@@ -229,6 +232,9 @@ export function PersonalDrawer({
   onStopRun: (work: PersonalWork) => void;
   onToggleCompleted: (work: PersonalWork) => void;
   onOpenAutomation?: ((id: string) => void) | undefined;
+  canReset?: boolean;
+  resetting?: boolean;
+  onRequestReset?: (() => void) | undefined;
 }) {
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(displayName);
@@ -894,6 +900,20 @@ export function PersonalDrawer({
             </div>
           )}
         </div>
+
+        {onRequestReset && (
+          <div className="personal-drawer-footer">
+            <button
+              type="button"
+              className="personal-drawer-reset-btn"
+              disabled={!ready || resetting || !canReset}
+              onClick={onRequestReset}
+            >
+              <TrashIcon width={14} height={14} />
+              <span>清空记录并重置</span>
+            </button>
+          </div>
+        )}
       </aside>
     </>
   );

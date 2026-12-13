@@ -8,6 +8,7 @@ import json
 import logging
 import threading
 import time
+from uuid import NAMESPACE_URL, uuid5
 
 from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.context.budget import estimate_model_request_budget
@@ -15,6 +16,7 @@ from eidos_runtime.db.errors import OperationConflictError
 from eidos_runtime.domain.personal import (
     PersonalCancel,
     PersonalRead,
+    PersonalReset,
     PersonalSend,
     PersonalResolve,
     PersonalSetCompleted,
@@ -26,7 +28,7 @@ from eidos_runtime.persistence.input_context import InputContextRepository
 from eidos_runtime.persistence.personal import ACTIVE, WAITING, PersonalRepository
 from eidos_runtime.persistence.personalization import PersonalizationRepository
 from eidos_runtime.protocol.input_context import InputPrepareRequest
-from eidos_runtime.protocol.methods import RunStartRequestDto, SessionCreateRequestDto
+from eidos_runtime.protocol.methods import RunStartRequestDto, SessionCreateRequestDto, SessionDeleteRequestDto
 from eidos_runtime.runtime.cancellation import DeadlineCancellation
 from eidos_runtime.sandbox.sensitive import SensitiveScanError, SensitiveContentDenied
 from eidos_runtime.workspace.reader import WorkspaceReader, WorkspacePathError, file_version
@@ -42,6 +44,10 @@ Use follow_up for clear changes to an existing work, even after an unrelated que
 focus and explicit reply. Notifications never change focus. Use new_work for a distinct deliverable or
 a request requiring tools, with a brief title. Set needsProject for work on an unspecified project.
 Use stop only to suggest stopping one existing work. Prefer clarify with a concise question when ambiguous.
+Ask about the user's goal, never which session or work to route to. A clarification is a normal reply:
+put the question in text and leave options empty for open questions, even when the question lists examples.
+Only for a concrete choice, provide short, distinct possible user replies in options. Never offer routing,
+session creation or permission controls. Use recent questions and answers to interpret short replies.
 For multiple independent actions use clarify with parts copied verbatim from message, one exact span per action.
 Do not split one task into its steps. Do not guess the destination of a correction or cross-project content.
 Respond in the user's language. Never include secrets, ids or routing internals in prose."""
@@ -80,20 +86,16 @@ class _Canceled(ValueError):
     pass
 
 
-def _target(work, action="follow", label=None):
+def _target(work, action, label):
     return {
         "id": action + ":" + work.id,
         "workId": work.id,
-        "label": label or work.title,
+        "label": label,
         "revision": work.revision,
         "runId": work.run_id,
         "location": work.location,
         "approval": work.approval_mode,
     }
-
-
-def _choices(works):
-    return [*[_target(w) for w in works[:5]], {"id": "new", "label": "新活动"}]
 
 
 class PersonalApplication:
@@ -129,6 +131,30 @@ class PersonalApplication:
                     if request.excerpt not in source[1] or self.scan(request.excerpt) != request.excerpt:
                         raise ValueError("摘录已失效")
                 result = self.repo.receive(request)
+            elif isinstance(request, PersonalReset):
+                replay = self.store.operation_result(
+                    request.operation_id, "personal/PersonalReset", request.to_wire_dict()
+                )
+                if replay is not None:
+                    return replay
+                session_ids = self.repo.prepare_reset()
+                with self._lock:
+                    for stop in self._stops.values():
+                        stop.set()
+                for session_id in session_ids:
+                    try:
+                        self.sessions.delete(
+                            SessionDeleteRequestDto(
+                                sessionId=session_id,
+                                operationId=str(
+                                    uuid5(NAMESPACE_URL, f"personal-reset:{request.operation_id}:{session_id}")
+                                ),
+                            )
+                        )
+                    except ApplicationError as error:
+                        if error.code != "RESOURCE_NOT_FOUND":
+                            raise
+                result = self.repo.finalize_reset(request)
             elif isinstance(request, (PersonalCancel, PersonalResolve, PersonalSetCompleted)):
                 with self._lock:
                     partial = self._partial.get(request.attempt_id) if isinstance(request, PersonalCancel) else None
@@ -187,7 +213,7 @@ class PersonalApplication:
 
     def _failed(self, mid, attempt, error):
         _LOG.warning("Personal request did not finish: %s", type(error).__name__)
-        reason = "未能处理，请重试或指定一项工作。"
+        reason = "未能处理，请重试。"
         if type(error) is ValueError and str(error) and len(str(error)) < 100 and not str(error).isascii():
             reason = str(error)
         if isinstance(error, ApplicationError):
@@ -214,7 +240,7 @@ class PersonalApplication:
         try:
             profile = getattr(lease.client, "profile_snapshot", None) or default_profile_snapshot(model)
             if not stream and not profile.supports_tools:
-                raise ValueError("当前模型无法自动选择工作，请直接指定。")
+                raise ValueError("当前模型不支持此功能，请切换模型。")
             messages = ({"type": "user", "content": json.dumps(context, ensure_ascii=False)},)
             limit = min(4096 if stream else 1200, profile.max_output_tokens)
             tools, required = ((), None) if stream else ((_TOOL,), _TOOL.name)
@@ -228,7 +254,7 @@ class PersonalApplication:
                 request_max_output_tokens=limit,
             )
             if not budget.fits:
-                raise ValueError("上下文过长，请直接指定工作。")
+                raise ValueError("上下文过长，请缩短消息后重试。")
             response = lease.client.complete(
                 messages,
                 deadline,
@@ -360,18 +386,18 @@ class PersonalApplication:
             or result.tool_calls[0].name != _TOOL.name
             or result.tool_calls[0].payload_kind != "function"
         ):
-            raise ValueError("未能判断消息去向，请直接选择。")
+            raise ValueError("未能处理这条消息，请重试。")
         proposal = RouteProposal.model_validate(result.tool_calls[0].arguments)
         if proposal.target and proposal.target not in targets:
-            raise ValueError("请重新选择工作。")
+            raise ValueError("未能处理这条消息，请重试。")
         if proposal.parts and proposal.action != "clarify":
             raise ValueError("请分别确认这些要求。")
         if proposal.target and proposal.action in {"new_work", "answer", "explain"}:
-            raise ValueError("请确认消息的去向。")
+            raise ValueError("未能处理这条消息，请重试。")
         if proposal.action == "answer" and not (proposal.text or "").strip():
             raise ValueError("回复为空，请重试。")
         if proposal.action in {"answer", "explain"} and req.reference_ids:
-            return RouteProposal(action="clarify"), None, context
+            return RouteProposal(action="clarify", text="你希望我怎么处理这些附件？"), None, context
         return proposal, targets.get(proposal.target), context
 
     def _process(self, row, shutdown, stop):
@@ -401,7 +427,7 @@ class PersonalApplication:
         if choice == "stop":
             raise ValueError("请点击对应工作上的停止按钮。")
         confirmed = choice == "confirm"
-        explicit = req.intent == "follow" or choice in {"follow", "continue", "redirect", "confirm"}
+        explicit = req.intent == "follow" or choice in {"continue", "confirm"}
         if choice in {"new", "project", "create"} or (req.intent == "new" and not work):
             action = "new_work"
         elif req.intent == "lookup":
@@ -431,7 +457,7 @@ class PersonalApplication:
                     mid,
                     attempt,
                     "choice",
-                    "选择要处理的原话。",
+                    self.scan(proposal.text or "你想先处理哪一项？"),
                     [
                         {"id": f"part{i}", "label": part, "part": part}
                         for i, part in enumerate(dict.fromkeys(proposal.parts))
@@ -442,12 +468,14 @@ class PersonalApplication:
             if action == "explain":
                 return self._explain(mid, attempt, req, context, stop)
             if action == "clarify" or not work and action != "new_work":
-                return self.repo.update(
-                    mid, attempt, "choice", self.scan(proposal.text or "想继续哪件事？"), _choices(auto)
-                )
+                question = self.scan((proposal.text or "").strip() or "能再说说你想做什么吗？")
+                suggestions = list(dict.fromkeys(
+                    self.scan(option.strip()) for option in proposal.options if option.strip()
+                )) if action == "clarify" else []
+                return self.repo.answer(mid, attempt, question, suggestions=suggestions)
             if action == "new_work":
                 if selected or source:
-                    return self.repo.update(mid, attempt, "choice", "要继续原工作还是另开一件事？", _choices(auto))
+                    return self.repo.answer(mid, attempt, "你希望我对刚才的内容做什么？")
                 if proposal.needs_project and not project_id:
                     return self.repo.update(
                         mid,
@@ -564,7 +592,7 @@ class PersonalApplication:
             risk = (
                 cross_project
                 or work.approval_mode != "manual"
-                and (not explicit or choice == "follow" or not choice and not req.expected_revision)
+                and (not explicit or not choice and not req.expected_revision)
                 or req.excerpt
                 or attached
                 or project_id

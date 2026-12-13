@@ -61,7 +61,6 @@ class PersonalResolve(Model):
     message_id: Id
     expected_revision: int
     choice_id: Id
-    work_id: Id | None = None
     project_id: str | None = Field(default=None, max_length=256)
 
 
@@ -76,6 +75,10 @@ class PersonalSetCompleted(Model):
     work_id: Id
     expected_revision: int
     completed: bool
+
+
+class PersonalReset(Model):
+    operation_id: Id
 
 
 class PersonalReceipt(Model):
@@ -169,6 +172,7 @@ class PersonalEntry(Model):
     revision: int | None = None
     prompt: str | None = None
     choices: list[PersonalChoice] | None = None
+    suggestions: list[str] | None = None
     delivery: str | None = None
     excerpt: str | None = None
     attachments: list[str] | None = None
@@ -189,5 +193,6 @@ class RouteProposal(Model):
     title: str | None = Field(default=None, max_length=80)
     text: str | None = Field(default=None, max_length=1600)
     needs_project: bool = False
+    options: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(default_factory=list, max_length=5)
     # Optional exact source spans for a compound request. Never synthesized instructions.
     parts: list[str] = Field(default_factory=list, max_length=5)

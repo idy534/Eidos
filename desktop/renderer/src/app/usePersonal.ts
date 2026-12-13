@@ -20,7 +20,6 @@ export interface PersonalDraft {
   excerpt?: { entry: PersonalEntry; text: string };
   mode?: PersonalSend["approvalMode"];
   worktree?: boolean;
-  newWork?: boolean;
 }
 
 const empty: PersonalSnapshot = { entries: [], works: [], approvals: [] };
@@ -156,29 +155,33 @@ export function usePersonal(ready: boolean, open: boolean) {
     modelId: string,
     reasoning: PersonalSend["reasoningSelection"],
     git: () => Promise<{ baseRef?: string; includeLocalChanges?: boolean }>,
+    suggestion?: { text: string; replyToEntryId: string },
   ) {
-    const draft = drafts.values.current[PERSONAL];
+    const draft = suggestion ? { text: suggestion.text, references: [] } : drafts.values.current[PERSONAL];
+    // A suggested reply is plain chat input. Never borrow permissions, files or a target from a separate draft.
+    const context: PersonalDraft = suggestion ? {} : selection;
     if (!draft || sendingLock.current || !ready) return;
     sendingLock.current = true;
     setSending(true);
     try {
       await act(async () => {
-        const work = selection.target;
-        const projectId = selection.projectId;
+        const work = context.target;
+        const projectId = context.projectId;
+        const replyToEntryId = suggestion?.replyToEntryId ?? context.reply?.id;
         const envelope: PersonalSend = {
           operationId: retry.current?.operationId ?? crypto.randomUUID(),
           text: draft.text,
           referenceIds: draft.references.map((ref) => ref.id),
           modelId,
           ...(reasoning ? { reasoningSelection: reasoning } : {}),
-          intent: work ? "follow" : selection.newWork ? "new" : "auto",
-          approvalMode: selection.mode ?? "manual",
-          ...(selection.mode === "full_access" ? { fullAccessConfirmation: "full-access-v1" } : {}),
+          intent: work ? "follow" : context.worktree ? "new" : "auto",
+          approvalMode: context.mode ?? "manual",
+          ...(context.mode === "full_access" ? { fullAccessConfirmation: "full-access-v1" } : {}),
           ...(work ? { targetWorkId: work.id, expectedRevision: work.revision } : {}),
-          ...(selection.reply ? { replyToEntryId: selection.reply.id } : {}),
-          ...(selection.excerpt ? { sourceEntryId: selection.excerpt.entry.id, excerpt: selection.excerpt.text } : {}),
+          ...(replyToEntryId ? { replyToEntryId } : {}),
+          ...(context.excerpt ? { sourceEntryId: context.excerpt.entry.id, excerpt: context.excerpt.text } : {}),
           ...(projectId ? { projectId } : {}),
-          ...(selection.worktree ? { executionMode: "worktree", ...(await git()) } : {}),
+          ...(context.worktree ? { executionMode: "worktree", ...(await git()) } : {}),
         };
         if (retry.current && JSON.stringify(retry.current) !== JSON.stringify(envelope))
           envelope.operationId = crypto.randomUUID();
@@ -216,12 +219,26 @@ export function usePersonal(ready: boolean, open: boolean) {
     setLoadingMore(false);
   };
 
+  const reset = useCallback(async (operationId: string) => {
+    setError("");
+    await window.eidosRuntime.personal("personal/reset", { operationId });
+    pages.current = 1;
+    retry.current = undefined;
+    scroll.current = null;
+    setSnapshot(empty);
+    select({});
+    drafts.update(PERSONAL, () => ({ text: "", references: [] }));
+    setListOpen(false);
+    refresh.current();
+  }, [drafts]);
+
   return {
     snapshot,
     error,
     setError,
     sending,
     send,
+    reset,
     scroll,
     selection,
     select,

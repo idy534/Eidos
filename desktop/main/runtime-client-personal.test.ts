@@ -10,10 +10,16 @@ import { isPersonalMethod, isPersonalRequest, isPersonalResponse, isPersonalRepl
 
 test("personal IPC admits only known requests and validated notices", () => {
   assert.ok(!isPersonalMethod("personal/approve"));
+  assert.ok(isPersonalMethod("personal/reset"));
+  assert.ok(!isPersonalRequest("personal/reset", {}));
+  assert.ok(isPersonalRequest("personal/reset", { operationId: randomUUID() }));
   assert.ok(
     !isPersonalRequest("personal/send", { operationId: randomUUID(), text: "hello", modelId: "m", permissions: {} }),
   );
   assert.ok(!isPersonalRequest("personal/cancel", { messageId: "message" }));
+  assert.ok(!isPersonalRequest("personal/resolve", {
+    operationId: randomUUID(), messageId: "message", expectedRevision: 1, choiceId: "redirect", workId: "other",
+  }));
   assert.ok(!isPersonalResponse("personal/read", { works: [] }));
   assert.ok(!isPersonalReplyDelta({ messageId: "m", attemptId: "t", offset: -1, text: "hi" }));
 });

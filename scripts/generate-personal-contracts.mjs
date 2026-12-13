@@ -11,7 +11,7 @@ const schema = JSON.parse(execFileSync(path.join(root, ".venv/bin/python"), ["-c
 import json
 from eidos_runtime.models.base import EidosFrozenStrictModel
 from eidos_runtime.domain.personal import (
-    PersonalRead, PersonalSend, PersonalCancel, PersonalResolve, PersonalSetCompleted,
+    PersonalRead, PersonalSend, PersonalCancel, PersonalResolve, PersonalSetCompleted, PersonalReset,
     PersonalReceipt, PersonalSnapshot, PersonalChanged, PersonalReplyDelta,
 )
 class PersonalContract(EidosFrozenStrictModel):
@@ -20,6 +20,7 @@ class PersonalContract(EidosFrozenStrictModel):
     cancel: PersonalCancel
     resolve: PersonalResolve
     set_completed: PersonalSetCompleted
+    reset: PersonalReset
     receipt: PersonalReceipt
     snapshot: PersonalSnapshot
     changed: PersonalChanged
@@ -35,6 +36,7 @@ ajv.addSchema(schema, "eidos:personal");
 const definitions = {
   isPersonalRead: "PersonalRead", isPersonalSend: "PersonalSend", isPersonalResolve: "PersonalResolve",
   isPersonalCancel: "PersonalCancel", isPersonalSetCompleted: "PersonalSetCompleted",
+  isPersonalReset: "PersonalReset",
   isPersonalSnapshot: "PersonalSnapshot",
   isPersonalReceipt: "PersonalReceipt",
   isPersonalChanged: "PersonalChanged",

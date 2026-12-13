@@ -43,7 +43,7 @@ from eidos_runtime import __version__
 from eidos_runtime.application.channels import ChannelApplication
 from eidos_runtime.application.personal import PersonalApplication
 from eidos_runtime.domain.personal import (
-    PersonalCancel, PersonalChanged, PersonalRead, PersonalReceipt, PersonalResolve, PersonalSend,
+    PersonalCancel, PersonalChanged, PersonalRead, PersonalReceipt, PersonalReset, PersonalResolve, PersonalSend,
     PersonalSetCompleted, PersonalSnapshot,
 )
 from eidos_runtime.domain.channels import ChannelError
@@ -1177,6 +1177,7 @@ class RuntimeServer:
             ("personal/resolve", PersonalResolve, PersonalChanged, self._personal_request),
             ("personal/cancel", PersonalCancel, PersonalChanged, self._personal_request),
             ("personal/setCompleted", PersonalSetCompleted, PersonalChanged, self._personal_request),
+            ("personal/reset", PersonalReset, PersonalChanged, self._personal_request),
             ("goal/get", GoalGetRequest, GoalView, lambda _id, request: self._goal_request(request)),
             ("goal/update", GoalUpdateRequest, GoalView, lambda _id, request: self._goal_request(request)),
             ("goal/clear", GoalClearRequest, GoalView, lambda _id, request: self._goal_request(request)),
@@ -1918,7 +1919,7 @@ class RuntimeServer:
             "mcp/remove",
         }
         draining_blocked.update(method for method, _request, _response in MEMORY_METHODS if method not in {"memory/list", "memory/read", "memory/export"})
-        personal_writes = {"personal/send", "personal/resolve", "personal/setCompleted"}
+        personal_writes = {"personal/send", "personal/resolve", "personal/setCompleted", "personal/reset"}
         draining_blocked.update(personal_writes)
         reconfiguration_blocked = personal_writes | {"webSearch/save", "channel/save", "run/start", "schedule/execute", "schedule/runNow"}
         for name, request_type, response_type, handler in handlers:

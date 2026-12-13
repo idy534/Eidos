@@ -156,7 +156,7 @@ EXCLUSIVE_WRITES = frozenset({
     "agent/definitionRemove",
     "agent/definitionSave",
     "channel/save",
-    "personal/send", "personal/resolve", "personal/cancel", "personal/setCompleted",
+    "personal/send", "personal/resolve", "personal/cancel", "personal/setCompleted", "personal/reset",
     "data/backup",
     "guardrails/save",
     "mcp/connection",

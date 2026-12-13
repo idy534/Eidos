@@ -335,6 +335,8 @@ def restore(archive_path: Path, destination: Path) -> None:
             if connection.execute("PRAGMA user_version").fetchone()[0] == V60_SCHEMA_VERSION:
                 from eidos_runtime.db.personal_migration import migrate_personal
                 migrate_personal(connection)
+            from eidos_runtime.persistence.personal import cancel_restored_dispatches
+            cancel_restored_dispatches(connection)
             connection.execute("UPDATE memory_scopes SET mode='read',privacy_epoch=privacy_epoch+1")
             connection.execute(
                 "UPDATE memory_metadata SET value='0' WHERE key='legacy_cleanup_pending'"

@@ -31,12 +31,12 @@ export type Operationid2 = string;
 export type Messageid1 = string;
 export type Expectedrevision1 = number;
 export type Choiceid = string;
-export type Workid1 = string | null;
 export type Projectid1 = string | null;
 export type Operationid3 = string;
-export type Workid2 = string;
+export type Workid1 = string;
 export type Expectedrevision2 = number;
 export type Completed = boolean;
+export type Operationid4 = string;
 export type Messageid2 = string;
 export type Seq = number;
 export type Receivedat = number;
@@ -46,7 +46,7 @@ export type Kind = "user" | "reply" | "result";
 export type Text1 = string;
 export type Createdat = number;
 export type Sourceid = string | null;
-export type Workid3 = string | null;
+export type Workid2 = string | null;
 export type Runid = string | null;
 export type Attemptid1 = string | null;
 export type State =
@@ -56,8 +56,9 @@ export type Prompt = string | null;
 export type Choices = PersonalChoice[] | null;
 export type Id1 = string;
 export type Label = string;
-export type Workid4 = string | null;
+export type Workid3 = string | null;
 export type Runid1 = string | null;
+export type Suggestions = string[] | null;
 export type Delivery = string | null;
 export type Excerpt1 = string | null;
 export type Attachments = string[] | null;
@@ -95,7 +96,7 @@ export type Summary = string | null;
 export type Files1 = PersonalFile[];
 export type Works = PersonalWork[];
 export type Id4 = string;
-export type Workid5 = string;
+export type Workid4 = string;
 export type Worktitle = string;
 export type Sessionid1 = string;
 export type Runid4 = string;
@@ -120,6 +121,7 @@ export interface PersonalContract {
   cancel: PersonalCancel;
   resolve: PersonalResolve;
   setCompleted: PersonalSetCompleted;
+  reset: PersonalReset;
   receipt: PersonalReceipt;
   snapshot: PersonalSnapshot;
   changed: PersonalChanged;
@@ -160,14 +162,16 @@ export interface PersonalResolve {
   messageId: Messageid1;
   expectedRevision: Expectedrevision1;
   choiceId: Choiceid;
-  workId?: Workid1;
   projectId?: Projectid1;
 }
 export interface PersonalSetCompleted {
   operationId: Operationid3;
-  workId: Workid2;
+  workId: Workid1;
   expectedRevision: Expectedrevision2;
   completed: Completed;
+}
+export interface PersonalReset {
+  operationId: Operationid4;
 }
 export interface PersonalReceipt {
   messageId: Messageid2;
@@ -187,13 +191,14 @@ export interface PersonalEntry {
   text: Text1;
   createdAt: Createdat;
   sourceId?: Sourceid;
-  workId?: Workid3;
+  workId?: Workid2;
   runId?: Runid;
   attemptId?: Attemptid1;
   state?: State;
   revision?: Revision;
   prompt?: Prompt;
   choices?: Choices;
+  suggestions?: Suggestions;
   delivery?: Delivery;
   excerpt?: Excerpt1;
   attachments?: Attachments;
@@ -203,7 +208,7 @@ export interface PersonalEntry {
 export interface PersonalChoice {
   id: Id1;
   label: Label;
-  workId?: Workid4;
+  workId?: Workid3;
   runId?: Runid1;
 }
 export interface PersonalAttachment {
@@ -243,7 +248,7 @@ export interface PersonalWork {
 }
 export interface PersonalApproval {
   id: Id4;
-  workId: Workid5;
+  workId: Workid4;
   workTitle: Worktitle;
   sessionId: Sessionid1;
   runId: Runid4;

@@ -16,6 +16,7 @@ from eidos_runtime.domain.personal import (
     PersonalEntry,
     PersonalFile,
     PersonalRead,
+    PersonalReset,
     PersonalResolve,
     PersonalSend,
     PersonalSetCompleted,
@@ -328,6 +329,16 @@ def _save_reply(db, mid, text):
     )
 
 
+def cancel_restored_dispatches(db):
+    # A backup predates any work the original Runtime accepted after the copy.
+    # Preserve the transcript, but never deliver an old instruction or confirmation.
+    rows = db.execute(
+        "SELECT id FROM personal_dispatches WHERE state IN ('pending','preparing','replying','held','choice')"
+    ).fetchall()
+    for (mid,) in rows:
+        _move(db, mid, "canceled", "此消息不会再次执行")
+
+
 class PersonalRepository(Repository):
     def receive(self, request: PersonalSend):
         def write(db):
@@ -404,7 +415,8 @@ class PersonalRepository(Repository):
                 rows = db.execute(
                     """SELECT e.*,d.state,d.attempt,d.revision,d.request_json,d.prompt,d.options_json,
                         COALESCE(d.work_id,w.id,source.work_id) work_id,COALESCE(d.run_id,e.result_run_id,source.run_id) run_id,
-                        m.status delivery,r.status AS result_status
+                        m.status delivery,r.status AS result_status,
+                        CASE WHEN source.state='answered' THEN source.options_json END suggestions
                         FROM personal_entries e LEFT JOIN personal_dispatches d ON d.id=e.id
                         LEFT JOIN personal_dispatches source ON e.kind='reply' AND source.id=e.source_id
                         LEFT JOIN input_mailbox m ON m.id=d.input_id
@@ -442,6 +454,7 @@ class PersonalRepository(Repository):
                         revision=r["revision"],
                         attempt_id=r["attempt"],
                         prompt=r["prompt"] or None,
+                        suggestions=json.loads(r["suggestions"] or "[]") or None,
                         choices=[
                             PersonalChoice.model_validate(
                                 {k: opt[k] for k in ("id", "label", "workId", "runId") if k in opt}
@@ -476,13 +489,14 @@ class PersonalRepository(Repository):
                 _save_reply(db, mid, partial + "\n\n（回复中断）")
             _move(db, mid, state, prompt, options, **fields)
 
-    def answer(self, mid, attempt, text, work_id=None, run_id=None):
+    def answer(self, mid, attempt, text, work_id=None, run_id=None, *, suggestions=()):
         with self.database.transaction() as db:
             _guard(db, mid, attempt)
             _save_reply(db, mid, text)
             if work_id and not db.execute("SELECT 1 FROM personal_work WHERE id=?", (work_id,)).fetchone():
                 raise ValueError("工作已被删除")
-            _move(db, mid, "answered", work_id=work_id, run_id=run_id)
+            # Suggestions belong to the reply. They never authorize a dispatch via resolve().
+            _move(db, mid, "answered", options=suggestions, work_id=work_id, run_id=run_id)
 
     def bind(self, mid, attempt, session_id, title):
         with self.database.transaction() as db:
@@ -572,25 +586,13 @@ class PersonalRepository(Repository):
                     _save_reply(db, mid, partial + "\n\n（已停止）")
                 _move(db, mid, "canceled", "已停止")
                 return {"id": mid}
-            if row["revision"] != request.expected_revision or row["state"] not in {
-                "failed",
-                "choice",
-                "held",
-                "pending",
-            }:
+            if row["revision"] != request.expected_revision or row["state"] not in {"failed", "choice"}:
                 raise ValueError("选择已过期")
             decision = next(
                 (item for item in json.loads(row["options_json"]) if item.get("id") == request.choice_id), None
             )
             if request.choice_id == "retry" and row["state"] == "failed":
                 decision = {}
-            elif request.choice_id == "redirect" and request.work_id:
-                work = _works(db, request.work_id, files=False)
-                if not work:
-                    raise ValueError("找不到工作")
-                decision = {"id": "redirect", "workId": request.work_id, "revision": work[0].revision}
-            elif request.choice_id == "new" and row["state"] == "failed" and not row["work_id"]:
-                decision = {"id": "new"}
             if decision is None:
                 raise ValueError("目标不在选项内")
             if request.project_id:
@@ -639,8 +641,53 @@ class PersonalRepository(Repository):
             operation_request=request.to_wire_dict(),
         )
 
+    def prepare_reset(self) -> list[str]:
+        with self.database.transaction() as db:
+            works = _works(db, files=False, include_summary=False)
+            if any(w.status in ACTIVE for w in works):
+                raise ValueError("还有活动正在进行中，请先停止后再清理。")
+            if db.execute("SELECT 1 FROM personal_dispatches WHERE state='preparing' LIMIT 1").fetchone():
+                raise ValueError("正在准备工作区，请稍候后再清理。")
+            for row in db.execute(
+                "SELECT id FROM personal_dispatches WHERE state IN ('pending','replying')"
+            ).fetchall():
+                _move(db, row["id"], "canceled", "已停止")
+            return [w.session_id for w in works]
+
+    def finalize_reset(self, request: PersonalReset):
+        def write(db):
+            works = _works(db, files=False, include_summary=False)
+            if any(w.status in ACTIVE for w in works):
+                raise ValueError("还有活动正在进行中，请先停止后再清理。")
+            if db.execute("SELECT 1 FROM personal_dispatches WHERE state='preparing' LIMIT 1").fetchone():
+                raise ValueError("正在准备工作区，请稍候后再清理。")
+            db.execute("DELETE FROM personal_dispatches")
+            db.execute("DELETE FROM personal_entries")
+            db.execute("DELETE FROM personal_work")
+            db.execute("DELETE FROM input_drafts WHERE key='personal'")
+            changed(db, "reset")
+            return {"id": "reset"}
+
+        return self._write(
+            write,
+            operation_id=request.operation_id,
+            operation_scope="personal/PersonalReset",
+            operation_request=request.to_wire_dict(),
+        )
+
     def recover(self):
         with self.database.transaction() as db:
+            # Older inboxes stored conversational questions as route pickers. Keep
+            # the question in chat history without reopening the removed actions.
+            for row in db.execute(
+                "SELECT id,state,prompt,options_json FROM personal_dispatches WHERE state IN ('choice','pending')"
+            ).fetchall():
+                ids = [opt.get("id", "") for opt in json.loads(row["options_json"])]
+                if row["state"] == "pending" and "redirect" in ids:
+                    _move(db, row["id"], "canceled", "已停止")
+                elif row["state"] == "choice" and "new" in ids and "project" not in ids:
+                    _save_reply(db, row["id"], row["prompt"] or "能再说说你想做什么吗？")
+                    _move(db, row["id"], "answered")
             for row in db.execute(
                 "SELECT id,options_json FROM personal_dispatches WHERE state IN ('replying','preparing')"
             ).fetchall():

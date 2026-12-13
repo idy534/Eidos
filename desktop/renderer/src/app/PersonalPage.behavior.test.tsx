@@ -91,7 +91,13 @@ const baseSnapshot = {
 };
 
 let currentSnapshot: Record<string, unknown> = baseSnapshot;
-const personal = vi.fn(async (method: string) => (method === "personal/read" ? currentSnapshot : { id: "w" }));
+const personal = vi.fn(async (method: string) => {
+  if (method === "personal/reset") {
+    currentSnapshot = { works: [], entries: [], approvals: [] };
+    return { id: "reset" };
+  }
+  return method === "personal/read" ? currentSnapshot : { id: "w" };
+});
 const cancelRun = vi.fn();
 const automation = vi.fn(async () => ({
   items: [
@@ -148,6 +154,10 @@ beforeEach(() => {
     cancelRun,
     automation,
     onNotification: () => vi.fn(),
+    listSkills: async () => ({ skills: [] }),
+    listPlugins: async () => ({ plugins: [] }),
+    listMcpServers: async () => ({ servers: [] }),
+    listSessions: async () => ({ items: [] }),
     readSession: async () => ({
       runs: [{ id: "r", status: "waiting_approval", allowedActions: ["approve", "reject"] }],
     }),
@@ -166,6 +176,157 @@ beforeEach(() => {
 });
 
 describe("Personal desktop", () => {
+  it.each(["pending", "preparing", "replying"])("shows a separate assistant bubble below a %s message", async (state) => {
+    currentSnapshot = {
+      works: [], approvals: [],
+      entries: [{
+        id: "q", kind: "user", seq: 1, text: "你觉得日本好玩吗？", state,
+        prompt: state === "preparing" ? "正在准备工作区" : "",
+      }],
+    };
+    render(<Harness pendingApprovals={[]} />);
+    const row = (await screen.findByText("你觉得日本好玩吗？")).closest("[data-entry]")!;
+    const dots = screen.getByRole("status", { name: "思考中" });
+    expect(row).not.toContainElement(dots);
+    const reply = row.closest("article")?.nextElementSibling;
+    expect(reply).toHaveClass("personal-turn-group--agent");
+    expect(reply?.querySelector(".personal-bubble--agent")).toContainElement(dots);
+    expect(dots.querySelectorAll("i")).toHaveLength(3);
+    expect(screen.queryByText(/正在判断|正在准备工作区|正在回复|取消|改投/)).toBeNull();
+  });
+
+  it("keeps one thinking bubble at the end of a burst and brings it back after a streamed reply", async () => {
+    const first = { id: "a", kind: "user", seq: 1, text: "你看着办", state: "pending" };
+    const second = { id: "b", kind: "user", seq: 2, text: "帮我做一份旅游攻略", state: "pending" };
+    currentSnapshot = { works: [], approvals: [], entries: [first, second] };
+    const { container } = render(<Harness pendingApprovals={[]} />);
+    const expectOneAtEnd = () => {
+      const dots = screen.getByRole("status", { name: "思考中" });
+      expect(container.querySelectorAll(".live-activity-triad")).toHaveLength(1);
+      expect(container.querySelector(".personal-feed .personal-column")?.lastElementChild).toContainElement(dots);
+    };
+    await screen.findByText(second.text);
+    expectOneAtEnd();
+    currentSnapshot = { works: [], entries: [{ ...first, state: "replying", prompt: "好的" }, second] };
+    fireEvent.focus(window);
+    await screen.findByText("停止回复");
+    expect(screen.queryByRole("status", { name: "思考中" })).toBeNull();
+
+    const answered = { ...first, state: "answered" };
+    const reply = { id: "c", kind: "reply", seq: 3, text: "好的，我来安排。" };
+    currentSnapshot = { works: [], entries: [answered, second, reply] };
+    fireEvent.focus(window);
+    await screen.findByText(reply.text);
+    expectOneAtEnd();
+
+    currentSnapshot = { works: [], entries: [answered, { ...second, state: "canceled" }, reply] };
+    fireEvent.focus(window);
+    await screen.findByText("已停止");
+    expect(screen.queryByRole("status", { name: "思考中" })).toBeNull();
+  });
+
+  it("shares the indicator across running tasks and pending messages and stops when only approval remains", async () => {
+    const entries = [
+      { id: "a", kind: "user", seq: 1, text: "旧请求", state: "failed" },
+      { id: "b", kind: "user", seq: 2, text: "新请求", state: "preparing" },
+    ];
+    const running = { ...doneWork, status: "running", completed: false };
+    currentSnapshot = { works: [running, { ...work, status: "queued" }], entries };
+    const { container } = render(<Harness />);
+    await screen.findByText("重试");
+    expect(container.querySelectorAll(".live-activity-triad")).toHaveLength(1);
+    const sent = { ...entries[1], state: "sent", workId: running.id, runId: running.runId };
+    currentSnapshot = { works: [running], entries: [entries[0], sent] };
+    fireEvent.focus(window);
+    await screen.findByText("停止本轮");
+    expect(screen.getByRole("status", { name: "思考中" })).toBeInTheDocument();
+    currentSnapshot = { works: [doneWork, work], entries: [entries[0], sent] };
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "批准" });
+    expect(screen.queryByRole("status", { name: "思考中" })).toBeNull();
+  });
+
+  it("replaces the dots in the same assistant bubble when the first reply text arrives", async () => {
+    const entry = { id: "q", kind: "user", seq: 1, text: "你觉得日本好玩吗？", attemptId: "t" };
+    currentSnapshot = { works: [], approvals: [], entries: [{ ...entry, state: "pending" }] };
+    render(<Harness pendingApprovals={[]} />);
+    const bubble = (await screen.findByRole("status", { name: "思考中" })).closest(".personal-bubble--agent");
+    currentSnapshot = { works: [], approvals: [], entries: [{ ...entry, state: "replying", prompt: "如果你喜欢" }] };
+    fireEvent.focus(window);
+    await waitFor(() => expect(bubble).toHaveTextContent("如果你喜欢"));
+    expect(screen.queryByRole("status", { name: "思考中" })).toBeNull();
+    expect(screen.getByRole("button", { name: "停止回复" })).toBeEnabled();
+  });
+
+  it("keeps an open clarification as plain conversation even with existing works", async () => {
+    const text = "你想找哪种好玩的事？比如：电影或剧集、游戏、线上活动、周末去哪玩，或者别的内容？";
+    currentSnapshot = {
+      works: [doneWork], approvals: [],
+      entries: [
+        { id: "q", kind: "user", seq: 1, text: "我想看看有什么好玩的", state: "answered" },
+        { id: "a", kind: "reply", seq: 2, text },
+      ],
+    };
+    render(<Harness pendingApprovals={[]} />);
+    expect((await screen.findByText(text)).closest(".personal-bubble")?.querySelector("button")).toBeNull();
+    expect(screen.queryByText(/新活动|改投|重新交办|点选上方|取消/)).toBeNull();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "周末去哪玩" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(personal).toHaveBeenCalledWith(
+      "personal/send", expect.objectContaining({ text: "周末去哪玩", intent: "auto" }),
+    ));
+  });
+
+  it("sends only a model suggestion as a chat reply and preserves the draft", async () => {
+    currentSnapshot = {
+      works: [], approvals: [],
+      entries: [{ id: "a", kind: "reply", seq: 1, text: "下一步呢？", suggestions: ["继续生成", "先调整风格"] }],
+    };
+    render(<Harness pendingApprovals={[]} />);
+    const option = await screen.findByRole("button", { name: "先调整风格" });
+    expect(screen.getByRole("button", { name: "继续生成" })).toBeEnabled();
+    expect(screen.queryByText(/点选上方|取消|新活动/)).toBeNull();
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "另一份草稿" } });
+    fireEvent.click(option);
+    await waitFor(() => expect(personal).toHaveBeenCalledWith(
+      "personal/send", expect.objectContaining({
+        text: "先调整风格", intent: "auto", replyToEntryId: "a", referenceIds: [], approvalMode: "manual",
+      }),
+    ));
+    expect(input).toHaveValue("另一份草稿");
+    expect(approve).not.toHaveBeenCalled();
+    expect(personal).not.toHaveBeenCalledWith("personal/resolve", expect.anything());
+  });
+
+  it("keeps execution confirmation without the routing menu or footer", async () => {
+    currentSnapshot = {
+      works: [doneWork], approvals: [],
+      entries: [{
+        id: "q", kind: "user", seq: 1, text: "继续", state: "choice", revision: 2, prompt: "确认发送？",
+        choices: [{ id: "confirm:w2", label: "确认发送", workId: "w2" }],
+      }],
+    };
+    render(<Harness pendingApprovals={[]} />);
+    const confirm = await screen.findByRole("button", { name: "确认发送" });
+    expect(screen.queryByText(/点选上方|取消|改投/)).toBeNull();
+    fireEvent.click(confirm);
+    expect(personal).toHaveBeenCalledWith(
+      "personal/resolve", expect.objectContaining({ messageId: "q", expectedRevision: 2, choiceId: "confirm:w2" }),
+    );
+  });
+
+  it("offers project selection without a manual session route in the add menu", async () => {
+    currentSnapshot = { works: [], entries: [], approvals: [] };
+    render(<Harness pendingApprovals={[]} />);
+    const add = await screen.findByRole("button", { name: "添加引用" });
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    expect(await screen.findByRole("button", { name: "选择项目" })).toBeEnabled();
+    expect(screen.queryByText(/新活动|改投|重新交办/)).toBeNull();
+  });
+
   it("keeps the real composer mounted while a work waits for approval", async () => {
     render(<Harness />);
     const button = await screen.findByRole("button", { name: "批准" });
@@ -309,5 +470,39 @@ describe("Personal desktop", () => {
     await waitFor(() => expect(imgBtn.querySelector("img")).not.toBeNull());
     fireEvent.click(imgBtn);
     expect(screen.getByRole("dialog", { name: "封面预览 图片预览" })).toBeInTheDocument();
+  });
+
+  it("resets personal agent data and clears saved assistant name after confirmation", async () => {
+    window.localStorage.setItem(PERSONAL_NAME_KEY, "小耀");
+    currentSnapshot = {
+      works: [doneWork],
+      approvals: [],
+      entries: [
+        { id: "u1", seq: 1, kind: "user", text: "旧消息", state: "sent", workId: "w2", runId: "r2", createdAt: 1 },
+      ],
+    };
+    render(<Harness pendingApprovals={[]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "活动" }));
+    fireEvent.click(screen.getByRole("button", { name: "清空记录并重置" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "清空并重置" }));
+
+    await waitFor(() =>
+      expect(personal).toHaveBeenCalledWith("personal/reset", expect.objectContaining({ operationId: expect.any(String) })),
+    );
+    await waitFor(() => expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBeNull());
+    expect(screen.queryByLabelText("活动列表")).toBeNull();
+    expect(await screen.findByRole("button", { name: /叫你「小耀」/ })).toBeInTheDocument();
+  });
+
+  it("blocks reset inside confirm dialog while a work is active", async () => {
+    window.localStorage.setItem(PERSONAL_NAME_KEY, "小耀");
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "活动 · 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "清空记录并重置" }));
+    expect(screen.getByText(/当前有进行中或待处理的活动/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "清空并重置" }));
+    expect(personal).not.toHaveBeenCalledWith("personal/reset", expect.anything());
+    expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBe("小耀");
   });
 });

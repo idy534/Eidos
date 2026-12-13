@@ -6,8 +6,10 @@ import { AlertBanner } from "../components/AlertBanner.js";
 import { ArtifactProvider } from "../components/ArtifactContext.js";
 import { Button } from "../components/Button.js";
 import { Composer } from "../components/Composer.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { DropdownMenu, type DropdownMenuItem } from "../components/DropdownMenu.js";
 import { InputContextProvider } from "../components/InputContext.js";
+import { ThinkingTriadIcon } from "../components/LiveActivityLine.js";
 import { MarkdownContent } from "../components/MarkdownContent.js";
 import { CloseIcon, MoreHorizontalIcon } from "../components/MenuIcons.js";
 import { ProjectPicker } from "../components/ProjectPicker.js";
@@ -29,7 +31,6 @@ import {
   formatChatTimestamp,
   isImageAttachment,
   PERSONAL_ACCESS_LABELS,
-  personalWorkStatusLabel,
   personalWorkTitle,
   shouldShowTimeDivider,
 } from "../components/personal/personal-helpers.js";
@@ -38,6 +39,7 @@ import type { ApprovalControllerActions, ApprovalControllerState } from "./useAp
 import type { ModelControllerActions, ModelControllerState } from "./useModelController.js";
 import { useDraftGit } from "./useDraftGit.js";
 import { active, needsDecision, PERSONAL, type usePersonal } from "./usePersonal.js";
+import { userFacingError } from "../session-state.js";
 import "./PersonalPage.css";
 
 type Controller = ReturnType<typeof usePersonal>;
@@ -66,19 +68,14 @@ interface TurnGroup {
   entries: PersonalEntry[];
 }
 
-function receiptLabel(entry: PersonalEntry): string {
-  return (
-    entry.prompt ||
-    (
-      {
-        pending: "正在判断…",
-        preparing: "准备中…",
-        replying: "正在回复…",
-        canceled: "已停止",
-      } as Record<string, string>
-    )[entry.state ?? ""] ||
-    ""
-  );
+function liveReplies(entries: readonly PersonalEntry[], hasRunningWork: boolean): (PersonalEntry | undefined)[] {
+  const replies = entries.filter((entry) => entry.state === "replying");
+  const streaming = replies.filter((entry) => entry.prompt?.trim());
+  if (streaming.length) return streaming;
+
+  // Keep one placeholder at the end, even when a previous turn finishes out of order.
+  const waiting = replies[0] ?? entries.find((entry) => entry.state === "pending" || entry.state === "preparing");
+  return waiting || hasRunningWork ? [waiting] : [];
 }
 
 function groupEntries(entries: readonly PersonalEntry[]): TurnGroup[] {
@@ -91,9 +88,7 @@ function groupEntries(entries: readonly PersonalEntry[]): TurnGroup[] {
     const showDivider = shouldShowTimeDivider(prev, entry);
     const timeLabel = showDivider ? formatChatTimestamp(entry.createdAt) : "";
     const lastGroup = groups.at(-1);
-    const prevHadCompanionBlock = Boolean(
-      prev && prev.kind === "user" && ((prev.choices && prev.choices.length > 0) || prev.state === "replying"),
-    );
+    const prevHadCompanionBlock = prev?.kind === "user" && prev.choices?.length;
     const canJoin =
       Boolean(lastGroup) &&
       !timeLabel &&
@@ -128,6 +123,10 @@ export function PersonalPage(page: Props) {
 
   const { customName, displayName, setName } = usePersonalAssistantName();
   const [picker, setPicker] = useState<PersonalEntry | "draft">();
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState<string>();
+  const resetOperationIdRef = useRef<string | undefined>(undefined);
   const [stopping, setStopping] = useState(new Set<string>());
   const [unread, setUnread] = useState(false);
   const [scrolledUp, setScrolledUp] = useState(false);
@@ -136,6 +135,7 @@ export function PersonalPage(page: Props) {
   const activityButtonRef = useRef<HTMLButtonElement>(null);
   const prepend = useRef<number | undefined>(undefined);
   const last = entries.at(-1);
+  const latestChat = entries.findLast((entry) => entry.kind !== "result");
   const draft = drafts.drafts[PERSONAL] ?? { text: "", references: [] };
   const target = selection.target;
   const project = projects.find((p) => p.id === selection.projectId);
@@ -163,11 +163,16 @@ export function PersonalPage(page: Props) {
   );
   const byId = useMemo(() => new Map(works.map((w) => [w.id, w])), [works]);
   const decisions = useMemo(() => works.filter(needsDecision), [works]);
-  const runningBackgroundWorks = useMemo(
-    () => works.filter((w) => active(w) && !needsDecision(w)),
-    [works],
+  const hasRunningWork = works.some((work) => active(work) && !needsDecision(work));
+  const replies = liveReplies(entries, hasRunningWork);
+  const hasAnyActiveWork = useMemo(() => works.some(active), [works]);
+  const canResetPersonal = Boolean(
+    entries.length > 0 ||
+      works.length > 0 ||
+      customName ||
+      draft.text.trim() ||
+      draft.references.length > 0,
   );
-  const hasRunningWork = runningBackgroundWorks.length > 0;
   const personalSessionIds = useMemo(() => new Set(works.map((w) => w.sessionId)), [works]);
   const personalRunIds = useMemo(() => new Set(works.map((w) => w.runId).filter(Boolean)), [works]);
   const pendingApprovalCount = useMemo(
@@ -218,12 +223,12 @@ export function PersonalPage(page: Props) {
   }, [last?.id]);
 
   useEffect(() => {
-    if (!c.listOpen || picker) return;
+    if (!c.listOpen || picker || confirmResetOpen) return;
     const close = (e: KeyboardEvent) => {
       if (
         e.key === "Escape" &&
         !e.defaultPrevented &&
-        !document.querySelector("[role=dialog], [role=menu], [role=listbox]")
+        !document.querySelector("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")
       ) {
         c.setListOpen(false);
         activityButtonRef.current?.focus();
@@ -231,7 +236,7 @@ export function PersonalPage(page: Props) {
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
-  }, [c.listOpen, picker]);
+  }, [c.listOpen, picker, confirmResetOpen]);
 
   const focusEditor = () => {
     if (window.innerWidth <= 1180) c.setListOpen(false);
@@ -263,7 +268,7 @@ export function PersonalPage(page: Props) {
   const resolveEntry = (
     entry: PersonalEntry,
     choiceId: string,
-    extra: { workId?: string; projectId?: string } = {},
+    extra: { projectId?: string } = {},
   ) =>
     act(() =>
       window.eidosRuntime.personal("personal/resolve", {
@@ -291,32 +296,34 @@ export function PersonalPage(page: Props) {
     );
   };
 
+  const handleConfirmReset = async () => {
+    if (resetting) return;
+    if (hasAnyActiveWork) {
+      setResetError("还有活动正在进行中，请先停止后再清理。");
+      return;
+    }
+    setResetting(true);
+    setResetError(undefined);
+    const operationId = resetOperationIdRef.current ?? crypto.randomUUID();
+    resetOperationIdRef.current = operationId;
+    try {
+      await c.reset(operationId);
+      resetOperationIdRef.current = undefined;
+      setName("");
+      setUnread(false);
+      setScrolledUp(false);
+      setConfirmResetOpen(false);
+    } catch (cause) {
+      setResetError(userFacingError(cause));
+    } finally {
+      setResetting(false);
+    }
+  };
+
   const handleExcerptFromEntry = (entry: PersonalEntry) => {
     if (!entry.text) return;
     select({ excerpt: { entry, text: entry.text.slice(0, 8000) } });
     c.openDrawerTab("activities");
-  };
-
-  const buildRedirectItems = (entry: PersonalEntry): DropdownMenuItem[] => {
-    if (!works.length) {
-      return [{ key: "none", label: "暂无其他活动", disabled: true }];
-    }
-    return works.map((x) => ({
-      key: `redirect-${x.id}`,
-      label: `${personalWorkTitle(x)} · ${PERSONAL_ACCESS_LABELS[x.approvalMode]}`,
-      onClick: () => {
-        if (entry.state === "sent") {
-          if (draft.text || draft.references.length) {
-            c.setError("输入框里还有草稿，请先处理后再重新交办。");
-            return;
-          }
-          supplementWork(x);
-          drafts.update(PERSONAL, (d) => ({ ...d, text: entry.text }));
-        } else {
-          void resolveEntry(entry, "redirect", { workId: x.id });
-        }
-      },
-    }));
   };
 
   const handleQuickPrompt = (text: string) => {
@@ -326,8 +333,6 @@ export function PersonalPage(page: Props) {
 
   const renderUserEntry = (entry: PersonalEntry) => {
     const work = entry.workId ? byId.get(entry.workId) : undefined;
-    const isPending = ["choice", "pending", "held", "failed", "replying", "preparing"].includes(entry.state ?? "");
-    const stateText = receiptLabel(entry);
     const imageAttachments = (entry.attachmentItems ?? []).filter(isImageAttachment);
     const fileAttachments = (entry.attachmentItems ?? []).filter((item) => !isImageAttachment(item));
     const fallbackAttachmentLabels = !entry.attachmentItems?.length ? (entry.attachments ?? []) : [];
@@ -335,15 +340,7 @@ export function PersonalPage(page: Props) {
       work && entry.state === "sent" && work.runId === entry.runId && lastForRun.get(work.id) === entry.id,
     );
 
-    const moreMenuItems: DropdownMenuItem[] = [];
-    if (entry.state === "sent" && work) {
-      moreMenuItems.push(
-        { key: "detail", label: "查看过程", onClick: () => openSession(work.sessionId) },
-        { key: "forward", label: "重新交办（不撤销原执行）", children: buildRedirectItems(entry) },
-      );
-    } else if (["choice", "pending", "held", "failed"].includes(entry.state ?? "")) {
-      moreMenuItems.push({ key: "redirect", label: "改投到其他活动", children: buildRedirectItems(entry) });
-    }
+    const hasBubble = Boolean(entry.text || fileAttachments.length || fallbackAttachmentLabels.length);
 
     return (
       <Fragment key={entry.id}>
@@ -355,7 +352,7 @@ export function PersonalPage(page: Props) {
           </div>
         ))}
 
-        {(entry.text || fileAttachments.length > 0 || fallbackAttachmentLabels.length > 0) && (
+        {hasBubble && (
           <div className="personal-bubble-row" data-entry={entry.id}>
             <div className="personal-bubble personal-bubble--user">
               {entry.text && <div className="personal-bubble-text">{entry.text}</div>}
@@ -373,45 +370,36 @@ export function PersonalPage(page: Props) {
               )}
             </div>
 
-            <div className="personal-whisper-actions">
-              {isLastSentForActiveWork && work && active(work) && (
-                <button
-                  type="button"
-                  className="personal-whisper-chip"
-                  onClick={() => supplementWork(work)}
-                >
-                  补充
+            {entry.state === "sent" && work && (
+              <div className="personal-whisper-actions">
+                {isLastSentForActiveWork && active(work) && (
+                  <button type="button" className="personal-whisper-chip" onClick={() => supplementWork(work)}>
+                    补充
+                  </button>
+                )}
+                {isLastSentForActiveWork && active(work) && work.runId && (
+                  <button
+                    type="button"
+                    className="personal-whisper-chip"
+                    disabled={!ready || stopping.has(work.runId)}
+                    onClick={() => void stopRun(work)}
+                  >
+                    {stopping.has(work.runId) ? "正在停止" : "停止本轮"}
+                  </button>
+                )}
+                <button type="button" className="personal-whisper-chip" onClick={() => openSession(work.sessionId)}>
+                  查看过程
                 </button>
-              )}
-              {isLastSentForActiveWork && work && active(work) && work.runId && (
-                <button
-                  type="button"
-                  className="personal-whisper-chip"
-                  disabled={!ready || stopping.has(work.runId)}
-                  onClick={() => void stopRun(work)}
-                >
-                  {stopping.has(work.runId) ? "正在停止" : "停止本轮"}
-                </button>
-              )}
-              {moreMenuItems.length > 0 && (
-                <DropdownMenu
-                  trigger={<MoreHorizontalIcon />}
-                  triggerClassName="personal-whisper-btn"
-                  triggerAriaLabel={work ? `消息操作 · ${work.title}` : "消息操作"}
-                  align="right"
-                  items={moreMenuItems}
-                />
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
-        {/* Quiet routing receipt / held pill / failure recovery */}
         {entry.state === "held" && (
           <div className="personal-receipt-held" role="status">
             <span>
               {work ? `${work.title} · ` : ""}
-              {stateText || "已暂存，当前步骤结束后自动送入"}
+              {entry.prompt || "已暂存，当前步骤结束后自动送入"}
             </span>
             <button type="button" onClick={() => void cancelEntry(entry)}>
               撤回补充
@@ -439,53 +427,26 @@ export function PersonalPage(page: Props) {
           </div>
         )}
 
-        {(entry.state === "pending" || entry.state === "preparing") && (
-          <div className="personal-receipt personal-receipt--live">
-            <span className="live-activity-triad personal-mini-triad" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span>{stateText}</span>
-            {entry.state === "pending" && (
-              <button type="button" className="personal-receipt-action" onClick={() => void cancelEntry(entry)}>
-                取消
-              </button>
-            )}
-          </div>
-        )}
-
         {entry.state === "canceled" && (
           <div className="personal-receipt">
-            <span>{stateText || "已停止"}</span>
+            <span>{entry.prompt || "已停止"}</span>
           </div>
         )}
 
         {entry.state === "failed" && (
           <div className="personal-receipt personal-receipt--error">
-            <span>{stateText || "处理失败"}</span>
-            {!work && (
-              <button type="button" className="personal-receipt-action" onClick={() => void resolveEntry(entry, "new")}>
-                新活动
-              </button>
-            )}
+            <span>{entry.prompt || "处理失败"}</span>
             <button type="button" className="personal-receipt-action" onClick={() => void resolveEntry(entry, "retry")}>
               重试
             </button>
-            {isPending && (
-              <button type="button" className="personal-receipt-action" onClick={() => void cancelEntry(entry)}>
-                取消
-              </button>
-            )}
           </div>
         )}
 
-        {/* In-bubble disambiguation / route confirmation choices rendered naturally on the agent side */}
         {entry.choices && entry.choices.length > 0 && (
           <div className="personal-turn-group personal-turn-group--agent personal-turn-group--inline-reply">
             <div className="personal-bubble-row">
               <div className="personal-bubble personal-bubble--agent personal-bubble--wide">
-                <p>{entry.prompt || "你想把这条消息交给哪项活动处理？"}</p>
+                {entry.prompt && <p>{entry.prompt}</p>}
                 <PersonalBubbleSlips
                   options={entry.choices.map((opt) => ({
                     id: opt.id,
@@ -510,38 +471,10 @@ export function PersonalPage(page: Props) {
                     },
                   }))}
                 />
-                <div className="personal-slip-hint">
-                  <span>点选上方任意一项继续</span>
-                  <span className="personal-slip-links">
-                    {works.length > 0 && (
-                      <DropdownMenu
-                        trigger={<span className="personal-slip-link">改投</span>}
-                        triggerClassName="personal-slip-dropdown-trigger"
-                        triggerAriaLabel="改投到其他活动"
-                        align="right"
-                        items={buildRedirectItems(entry)}
-                      />
-                    )}
-                    <button type="button" className="personal-slip-link" onClick={() => void cancelEntry(entry)}>
-                      取消
-                    </button>
-                  </span>
-                </div>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Live streaming assistant reply directly under the user bubble */}
-        {entry.state === "replying" && (
-          <div className="personal-turn-group personal-turn-group--agent personal-turn-group--inline-reply">
-            <div className="personal-bubble-row">
-              <div className="personal-bubble personal-bubble--agent">
-                <MarkdownContent content={entry.prompt || "正在回复…"} isStreaming />
-              </div>
-              <div className="personal-whisper-actions personal-whisper-actions--visible">
-                <button type="button" className="personal-whisper-chip" onClick={() => void cancelEntry(entry)}>
-                  停止回复
+              <div className="personal-whisper-actions">
+                <button type="button" className="personal-whisper-btn" aria-label="关闭请求" onClick={() => void cancelEntry(entry)}>
+                  <CloseIcon />
                 </button>
               </div>
             </div>
@@ -574,6 +507,22 @@ export function PersonalPage(page: Props) {
           <div className="personal-bubble-row" data-entry={entry.id}>
             <div className="personal-bubble personal-bubble--agent">
               <MarkdownContent content={entry.text} />
+              {entry.id === latestChat?.id && entry.suggestions?.length ? (
+                <PersonalBubbleSlips
+                  options={entry.suggestions.map((text) => ({
+                    id: text,
+                    title: text,
+                    disabled: !ready || !model.selectedModelId || c.sending,
+                    onClick: () => {
+                      if (!model.selectedModelId) return;
+                      c.scroll.current = null;
+                      void c.send(model.selectedModelId, model.reasoningSelection, git.prepareSubmission, {
+                        text, replyToEntryId: entry.id,
+                      }).then(focusEditor);
+                    },
+                  }))}
+                />
+              ) : null}
             </div>
             {work && (
               <div className="personal-whisper-actions">
@@ -624,8 +573,8 @@ export function PersonalPage(page: Props) {
     );
   };
 
-  const hasComposerContext = Boolean(selection.excerpt || selection.reply || target || selection.newWork || (shared && !selection.worktree));
-  const showEmptyOnboarding = !entries.length && !decisions.length && !runningBackgroundWorks.length;
+  const hasComposerContext = Boolean(selection.excerpt || selection.reply || target || (shared && !selection.worktree));
+  const showEmptyOnboarding = !entries.length && !decisions.length && !hasRunningWork;
 
   return (
     <ArtifactProvider value={undefined}>
@@ -734,45 +683,6 @@ export function PersonalPage(page: Props) {
                   </Fragment>
                 ))}
 
-                {/* Compact live running activity pills (reusing Eidos Orbital Triad animation) */}
-                {runningBackgroundWorks.length > 0 && (
-                  <div className="personal-live-stack" aria-label="进行中的活动">
-                    {runningBackgroundWorks.map((w) => (
-                      <div className="personal-live-pill" key={w.id}>
-                        <button
-                          type="button"
-                          className="personal-live-main"
-                          title={w.location}
-                          onClick={() => openSession(w.sessionId)}
-                        >
-                          <span className="live-activity-triad personal-mini-triad" aria-hidden="true">
-                            <i />
-                            <i />
-                            <i />
-                          </span>
-                          <span className="personal-live-name">{w.title}</span>
-                          <span className="personal-live-status">{personalWorkStatusLabel(w)}…</span>
-                        </button>
-                        <div className="personal-live-controls">
-                          <Button size="small" variant="ghost" onClick={() => supplementWork(w)}>
-                            补充
-                          </Button>
-                          {w.runId && (
-                            <Button
-                              size="small"
-                              variant="ghost"
-                              disabled={!ready || stopping.has(w.runId)}
-                              onClick={() => void stopRun(w)}
-                            >
-                              {stopping.has(w.runId) ? "正在停止" : "停止本轮"}
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 {decisions.map((w) => (
                   <PersonalPendingDecision
                     key={w.id}
@@ -785,6 +695,32 @@ export function PersonalPage(page: Props) {
                     onRefresh={c.refresh}
                   />
                 ))}
+
+                {replies.map((entry) => {
+                  const text = entry?.state === "replying" && entry.prompt?.trim() ? entry.prompt : undefined;
+                  return (
+                    <article key={entry?.id ?? "work"} className="personal-turn-group personal-turn-group--agent">
+                      <div className="personal-bubble-row">
+                        <div className="personal-bubble personal-bubble--agent">
+                          {text ? (
+                            <MarkdownContent content={text} isStreaming />
+                          ) : (
+                            <span className="personal-mini-triad" role="status" aria-label="思考中">
+                              <ThinkingTriadIcon />
+                            </span>
+                          )}
+                        </div>
+                        {entry?.state === "replying" && (
+                          <div className={text ? "personal-whisper-actions personal-whisper-actions--visible" : "personal-whisper-actions"}>
+                            <button type="button" className="personal-whisper-chip" onClick={() => void cancelEntry(entry)}>
+                              停止回复
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             </div>
 
@@ -857,15 +793,13 @@ export function PersonalPage(page: Props) {
                       </div>
                     )}
 
-                    {(selection.reply || target || selection.newWork) && (
+                    {(selection.reply || target) && (
                       <div className="personal-context-chips">
                         <span className="personal-ctx-chip" title={target?.location}>
                           <span>
                             {target
                               ? `补充到 ${personalWorkTitle(target)} · ${PERSONAL_ACCESS_LABELS[target.approvalMode]}`
-                              : selection.reply
-                                ? `引用 ${selection.reply.title}`
-                                : "新活动"}
+                              : `引用 ${selection.reply?.title}`}
                           </span>
                           <button
                             type="button"
@@ -885,7 +819,7 @@ export function PersonalPage(page: Props) {
                           <button
                             type="button"
                             className="personal-slip-link"
-                            onClick={() => select({ ...selection, worktree: true, newWork: true })}
+                            onClick={() => select({ ...selection, worktree: true })}
                           >
                             切到独立工作树
                           </button>
@@ -959,7 +893,7 @@ export function PersonalPage(page: Props) {
                     }
                   }}
                   onCancel={() => {}}
-                  onNewPersonalWork={() => select({ newWork: true })}
+                  personal
                   approvalMode={selection.mode ?? "manual"}
                   onApprovalModeChange={target ? undefined : (mode) => select({ ...selection, mode })}
                   showSessionContext={Boolean(project) && !target && !selection.reply}
@@ -969,7 +903,7 @@ export function PersonalPage(page: Props) {
                   onLeaveProject={() => select({})}
                   executionMode={tree}
                   draftGit={selection.worktree ? git.view : undefined}
-                  onExecutionModeChange={(mode) => select({ ...selection, worktree: mode === "worktree", newWork: true })}
+                  onExecutionModeChange={(mode) => select({ ...selection, worktree: mode === "worktree" })}
                 />
               </InputContextProvider>
             </div>
@@ -995,8 +929,44 @@ export function PersonalPage(page: Props) {
             onStopRun={(w) => void stopRun(w)}
             onToggleCompleted={toggleCompleted}
             onOpenAutomation={onOpenAutomation}
+            canReset={canResetPersonal}
+            resetting={resetting}
+            onRequestReset={() => {
+              setResetError(undefined);
+              resetOperationIdRef.current = undefined;
+              setConfirmResetOpen(true);
+            }}
           />
         </div>
+
+        <ConfirmDialog
+          open={confirmResetOpen}
+          title="清空个人助理数据？"
+          description={
+            <>
+              <p>
+                将清空所有个人助理对话记录、活动与审批记录，并重置助理名称，回到首次使用状态。不会影响其他普通会话、项目或磁盘上的文件。
+              </p>
+              {hasAnyActiveWork && (
+                <AlertBanner tone="warning" className="personal-reset-warning">
+                  当前有进行中或待处理的活动，请先停止后再清理。
+                </AlertBanner>
+              )}
+            </>
+          }
+          confirmLabel="清空并重置"
+          cancelLabel="取消"
+          isDestructive
+          busy={resetting}
+          error={resetError}
+          onConfirm={() => void handleConfirmReset()}
+          onCancel={() => {
+            if (!resetting) {
+              setConfirmResetOpen(false);
+              setResetError(undefined);
+            }
+          }}
+        />
 
         <ProjectPicker
           open={Boolean(picker)}
@@ -1004,7 +974,7 @@ export function PersonalPage(page: Props) {
           selectedProjectId={project?.id}
           onSelect={(p) => {
             if (picker && picker !== "draft") void resolveEntry(picker, "project", { projectId: p.id });
-            else select({ projectId: p.id, ...(selection.newWork ? { newWork: true } : {}) });
+            else select({ projectId: p.id });
             setPicker(undefined);
           }}
           onCreate={() => {
