@@ -112,6 +112,29 @@ class PersonalFile(Model):
     run_id: str
 
 
+class PersonalAttachment(Model):
+    id: str
+    kind: str
+    label: str
+    path: str | None = None
+    mime_type: str | None = None
+
+
+class PersonalApproval(Model):
+    id: str
+    work_id: str
+    work_title: str
+    session_id: str
+    run_id: str
+    status: str
+    kind: str
+    title: str
+    detail: str | None = None
+    command: str | None = None
+    created_at: int
+    decided_at: int | None = None
+
+
 class PersonalWork(Model):
     id: str
     session_id: str
@@ -128,6 +151,7 @@ class PersonalWork(Model):
     completed: bool
     needs_check: bool
     worktree: bool
+    summary: str | None = None
     files: list[PersonalFile]
 
 
@@ -148,12 +172,14 @@ class PersonalEntry(Model):
     delivery: str | None = None
     excerpt: str | None = None
     attachments: list[str] | None = None
+    attachment_items: list[PersonalAttachment] | None = None
     files: list[PersonalFile] | None = None
 
 
 class PersonalSnapshot(Model):
     entries: list[PersonalEntry]
     works: list[PersonalWork]
+    approvals: list[PersonalApproval] = Field(default_factory=list)
     before: int | None = None
 
 

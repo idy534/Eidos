@@ -500,3 +500,41 @@ def test_confirm_exact_parts_never_sends_whole_request(server):
     snap = wait(server, lambda s: s.entries[-1].text == "新报告")
     assert server.store.approval_user_evidence(snap.works[0].run_id) == ("整理新的报告",)
     assert snap.entries[0].choices[0].label == "问今天的进度"
+
+
+def test_snapshot_includes_work_summary_approvals_and_attachment_items(server):
+    from eidos_runtime.domain.input_reference import InputReference, InputSnapshot
+    from eidos_runtime.persistence.input_context import InputContextRepository
+
+    ref = InputReference(
+        id="a" * 64,
+        kind="image",
+        label="preview.png",
+        source="/tmp/preview.png",
+        sha256="b" * 64,
+        status="content",
+        size=128,
+    )
+    InputContextRepository(server.store.database).save(InputSnapshot(reference=ref, mime="image/png"))
+    server.model.responses = [
+        ModelResponse(
+            tool_calls=(ModelToolCall("ask", "request_permissions", {"permissions": {"network": {"enabled": True}}}),)
+        ),
+        ModelResponse(text="已经整理好了初稿并附带了关键要点。"),
+    ]
+    send(server, "看看这张图", intent="new", referenceIds=[ref.id])
+    pending = wait(server, lambda s: s.works and s.works[0].status == "waiting_approval")
+    assert len(pending.approvals) == 1
+    assert pending.approvals[0].status == "pending"
+    assert pending.approvals[0].work_id == pending.works[0].id
+    assert pending.entries[0].attachment_items
+    assert pending.entries[0].attachment_items[0].kind == "image"
+    assert pending.entries[0].attachment_items[0].path == "/tmp/preview.png"
+
+    (req,) = server.supervisor.pending_approvals
+    server.dispatch({"jsonrpc": "2.0", "id": req, "result": {"decision": "reject"}})
+    done = wait(server, lambda s: any(e.kind == "result" for e in s.entries))
+    assert done.works[0].summary == "已经整理好了初稿并附带了关键要点。"
+    assert len(done.approvals) == 1
+    assert done.approvals[0].status == "rejected"
+    assert done.approvals[0].decided_at is not None

@@ -9,6 +9,8 @@ from eidos_runtime.db.database import Repository, now_ms
 from eidos_runtime.db.events import append_event
 from eidos_runtime.db.repositories.sessions import _collect_declared_batch, _read_declared_outputs
 from eidos_runtime.domain.personal import (
+    PersonalApproval,
+    PersonalAttachment,
     PersonalCancel,
     PersonalChoice,
     PersonalEntry,
@@ -56,7 +58,132 @@ def _files(db, run_id):
     return [PersonalFile.model_validate(v) for v in list(batch.values())[-20:]]
 
 
-def _works(db, work_id=None, *, files=True):
+def _summarize_text(raw: str | None, limit: int = 160) -> str | None:
+    if not raw:
+        return None
+    compact = " ".join(raw.split())
+    if not compact:
+        return None
+    return compact if len(compact) <= limit else compact[: limit - 1] + "…"
+
+
+def _work_summary(db, session_id: str) -> str | None:
+    row = db.execute(
+        "SELECT substr(content,1,400) FROM items WHERE session_id=? AND kind='assistant_message' "
+        "AND status='completed' AND content<>'' ORDER BY creation_seq DESC LIMIT 1",
+        (session_id,),
+    ).fetchone()
+    return _summarize_text(row[0] if row else None)
+
+
+def _approval_fields(request_raw: str) -> tuple[str, str, str | None, str | None]:
+    try:
+        payload = json.loads(request_raw or "{}")
+    except json.JSONDecodeError:
+        payload = {}
+    kind = str(payload.get("kind") or "tool")
+    command = payload.get("command")
+    if isinstance(command, list):
+        command = " ".join(str(part) for part in command)
+    elif not isinstance(command, str):
+        command = None
+    summary = payload.get("summary")
+    summary_text = str(summary).strip() if isinstance(summary, str) and summary.strip() else None
+    tool_name = payload.get("toolName") or payload.get("tool_name")
+    path = payload.get("path")
+    if kind == "command_execution":
+        title = summary_text or "执行终端命令"
+        remote = payload.get("remoteTarget")
+        if isinstance(remote, dict):
+            detail = remote.get("name") or remote.get("host") or payload.get("cwd")
+        else:
+            detail = payload.get("cwd") or remote
+    elif kind == "file_change":
+        title = summary_text or (f"修改文件 {path}" if path else "修改工作区文件")
+        detail = path if isinstance(path, str) else None
+    elif kind == "browser_access":
+        title = summary_text or "访问浏览器页面"
+        detail = payload.get("url") if isinstance(payload.get("url"), str) else payload.get("toolName")
+    elif kind == "network_access":
+        title = summary_text or "发起网络访问"
+        hosts = payload.get("hosts")
+        detail = payload.get("target") or payload.get("host") or payload.get("url") or (
+            ", ".join(str(h) for h in hosts) if isinstance(hosts, list) and hosts else None
+        )
+    elif kind == "permission_request":
+        title = summary_text or "申请权限"
+        detail = payload.get("reason") or payload.get("cwd")
+    elif kind == "external_tool":
+        title = summary_text or (f"调用工具 {tool_name}" if tool_name else "调用外部工具")
+        detail = str(tool_name) if tool_name else None
+    else:
+        title = summary_text or "请求执行授权"
+        detail = str(tool_name) if tool_name else None
+    return kind, _summarize_text(title, 120) or "请求执行授权", _summarize_text(str(detail) if detail else None, 180), command
+
+
+def _approvals(db, work_id=None) -> list[PersonalApproval]:
+    rows = db.execute(
+        """SELECT a.id,w.id AS work_id,w.title AS work_title,w.session_id,a.run_id,a.status,
+                  a.request_json,a.created_at,a.decided_at
+           FROM approvals a
+           JOIN runs r ON a.run_id=r.id
+           JOIN personal_work w ON w.session_id=r.session_id
+           WHERE (? IS NULL OR w.id=?)
+           ORDER BY CASE WHEN a.status='pending' THEN 0 ELSE 1 END, a.creation_seq DESC
+           LIMIT 40""",
+        (work_id, work_id),
+    )
+    items: list[PersonalApproval] = []
+    for r in rows:
+        kind, title, detail, command = _approval_fields(r["request_json"])
+        items.append(
+            PersonalApproval(
+                id=r["id"],
+                work_id=r["work_id"],
+                work_title=r["work_title"],
+                session_id=r["session_id"],
+                run_id=r["run_id"],
+                status=r["status"],
+                kind=kind,
+                title=title,
+                detail=detail,
+                command=command,
+                created_at=r["created_at"],
+                decided_at=r["decided_at"],
+            )
+        )
+    return items
+
+
+def _attachment_items(db, ref_ids: list[str]) -> list[PersonalAttachment]:
+    items: list[PersonalAttachment] = []
+    for ref_id in ref_ids:
+        row = db.execute("SELECT reference_json FROM input_references WHERE id=?", (ref_id,)).fetchone()
+        if not row:
+            continue
+        try:
+            ref = json.loads(row[0] or "{}")
+        except json.JSONDecodeError:
+            continue
+        label = str(ref.get("label") or "").strip()
+        if not label:
+            continue
+        source = ref.get("source") if isinstance(ref.get("source"), str) else None
+        path = ref.get("path") if isinstance(ref.get("path"), str) else source
+        items.append(
+            PersonalAttachment(
+                id=str(ref.get("id") or ref_id),
+                kind=str(ref.get("kind") or "file"),
+                label=label,
+                path=path,
+                mime_type=ref.get("mimeType") if isinstance(ref.get("mimeType"), str) else None,
+            )
+        )
+    return items
+
+
+def _works(db, work_id=None, *, files=True, include_summary=True):
     rows = db.execute(
         """SELECT w.*,COALESCE(t.worktree_root,s.workspace_root) AS workspace_root,s.worktree_id,COALESCE(s.project_id,t.project_id) project_id,
                   p.name AS project,s.updated_at,r.id run_id,r.status,r.approval_mode,r.model_id,
@@ -87,6 +214,7 @@ def _works(db, work_id=None, *, files=True):
             completed=r["completed_at"] is not None,
             needs_check=bool(r["needs_check"]),
             worktree=bool(r["worktree_id"]),
+            summary=_work_summary(db, r["session_id"]) if include_summary else None,
             files=[PersonalFile.model_validate(f) for f in _read_declared_outputs(db, r["session_id"])]
             if files
             else [],
@@ -267,7 +395,8 @@ class PersonalRepository(Repository):
 
     def read(self, request: PersonalRead) -> PersonalSnapshot:
         with self.database.read_transaction() as db:
-            works = _works(db, request.work_id, files=False)
+            works = _works(db, request.work_id, files=True, include_summary=True)
+            approvals = _approvals(db, request.work_id)
             entries = []
             before = None
             size = 0
@@ -297,6 +426,8 @@ class PersonalRepository(Repository):
                             text = {"canceled": "本轮已停止", "interrupted": "执行已中断"}.get(
                                 r["result_status"], "本轮未完成，请查看过程。"
                             )
+                    ref_ids = original.get("referenceIds", [])
+                    att_items = _attachment_items(db, ref_ids) if ref_ids else []
                     entry = PersonalEntry(
                         seq=r["seq"],
                         id=r["id"],
@@ -320,21 +451,15 @@ class PersonalRepository(Repository):
                         or None,
                         excerpt=original.get("excerpt"),
                         files=_files(db, r["run_id"]) if r["run_id"] and r["kind"] != "user" else None,
-                        attachments=[
-                            item[0]
-                            for ref in original.get("referenceIds", [])
-                            for item in db.execute(
-                                "SELECT json_extract(reference_json,'$.label') FROM input_references WHERE id=?", (ref,)
-                            )
-                        ]
-                        or None,
+                        attachments=[item.label for item in att_items] or None,
+                        attachment_items=att_items or None,
                     )
                     size += len(entry.model_dump_json().encode())
                     if size > 440_000 and entries:
                         before = entries[-1].seq
                         break
                     entries.append(entry)
-            return PersonalSnapshot(entries=entries[::-1], works=works, before=before)
+            return PersonalSnapshot(entries=entries[::-1], works=works, approvals=approvals, before=before)
 
     def save_usage(self, mid, attempt, data):
         with self.database.transaction() as db:
@@ -368,8 +493,10 @@ class PersonalRepository(Repository):
 
     def _check(self, db, mid, attempt, work):
         _guard(db, mid, attempt)
-        current = _works(db, work.id, files=False)
-        if not current or current[0] != work.model_copy(update={"files": [], "updated_at": current[0].updated_at}):
+        current = _works(db, work.id, files=False, include_summary=False)
+        if not current or current[0] != work.model_copy(
+            update={"files": [], "summary": None, "updated_at": current[0].updated_at}
+        ):
             raise ValueError("工作状态已变化，请重新选择")
         if work.needs_check:
             raise ValueError("请先核对上次操作的结果")

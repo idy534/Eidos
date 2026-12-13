@@ -2569,6 +2569,7 @@ export function AppShell({ runtime }: AppShellProps) {
               navHistoryActions.navigateTo(id);
               handleNavigateToSession(id);
             }}
+            onOpenAutomation={sidebarHandlers.onOpenAutomation}
             settings={handleInputSettings} modelSettings={handleOpenModelSettings} createProject={handleOpenCreateProject} />
         ) : currentSnapshot ? (
           <>

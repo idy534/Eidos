@@ -93,7 +93,7 @@ def _target(work, action="follow", label=None):
 
 
 def _choices(works):
-    return [*[_target(w) for w in works[:5]], {"id": "new", "label": "新工作"}]
+    return [*[_target(w) for w in works[:5]], {"id": "new", "label": "新活动"}]
 
 
 class PersonalApplication:

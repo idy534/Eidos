@@ -61,8 +61,14 @@ export type Runid1 = string | null;
 export type Delivery = string | null;
 export type Excerpt1 = string | null;
 export type Attachments = string[] | null;
+export type Attachmentitems = PersonalAttachment[] | null;
+export type Id2 = string;
+export type Kind1 = string;
+export type Label1 = string;
+export type Path = string | null;
+export type Mimetype = string | null;
 export type Files = PersonalFile[] | null;
-export type Path = string;
+export type Path1 = string;
 export type Title = string | null;
 export type Executionroot = string;
 export type Version = string;
@@ -70,7 +76,7 @@ export type Sizebytes = number;
 export type Itemid = string;
 export type Runid2 = string;
 export type Entries = PersonalEntry[];
-export type Id2 = string;
+export type Id3 = string;
 export type Sessionid = string;
 export type Title1 = string;
 export type Projectid2 = string | null;
@@ -85,10 +91,24 @@ export type Modelid1 = string | null;
 export type Completed1 = boolean;
 export type Needscheck = boolean;
 export type Worktree = boolean;
+export type Summary = string | null;
 export type Files1 = PersonalFile[];
 export type Works = PersonalWork[];
+export type Id4 = string;
+export type Workid5 = string;
+export type Worktitle = string;
+export type Sessionid1 = string;
+export type Runid4 = string;
+export type Status1 = string;
+export type Kind2 = string;
+export type Title2 = string;
+export type Detail = string | null;
+export type Command = string | null;
+export type Createdat1 = number;
+export type Decidedat = number | null;
+export type Approvals = PersonalApproval[];
 export type Before1 = number | null;
-export type Id3 = string;
+export type Id5 = string;
 export type Messageid3 = string;
 export type Attemptid2 = string;
 export type Offset = number;
@@ -157,6 +177,7 @@ export interface PersonalReceipt {
 export interface PersonalSnapshot {
   entries: Entries;
   works: Works;
+  approvals?: Approvals;
   before?: Before1;
 }
 export interface PersonalEntry {
@@ -176,6 +197,7 @@ export interface PersonalEntry {
   delivery?: Delivery;
   excerpt?: Excerpt1;
   attachments?: Attachments;
+  attachmentItems?: Attachmentitems;
   files?: Files;
 }
 export interface PersonalChoice {
@@ -184,8 +206,15 @@ export interface PersonalChoice {
   workId?: Workid4;
   runId?: Runid1;
 }
+export interface PersonalAttachment {
+  id: Id2;
+  kind: Kind1;
+  label: Label1;
+  path?: Path;
+  mimeType?: Mimetype;
+}
 export interface PersonalFile {
-  path: Path;
+  path: Path1;
   title?: Title;
   executionRoot: Executionroot;
   version: Version;
@@ -194,7 +223,7 @@ export interface PersonalFile {
   runId: Runid2;
 }
 export interface PersonalWork {
-  id: Id2;
+  id: Id3;
   sessionId: Sessionid;
   title: Title1;
   projectId?: Projectid2;
@@ -209,10 +238,25 @@ export interface PersonalWork {
   completed: Completed1;
   needsCheck: Needscheck;
   worktree: Worktree;
+  summary?: Summary;
   files: Files1;
 }
+export interface PersonalApproval {
+  id: Id4;
+  workId: Workid5;
+  workTitle: Worktitle;
+  sessionId: Sessionid1;
+  runId: Runid4;
+  status: Status1;
+  kind: Kind2;
+  title: Title2;
+  detail?: Detail;
+  command?: Command;
+  createdAt: Createdat1;
+  decidedAt?: Decidedat;
+}
 export interface PersonalChanged {
-  id: Id3;
+  id: Id5;
 }
 export interface PersonalReplyDelta {
   messageId: Messageid3;

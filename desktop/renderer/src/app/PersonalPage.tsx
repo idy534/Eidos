@@ -1,28 +1,47 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { PersonalEntry, PersonalWork, PersonalFile } from "../../../shared/personal.js";
-import type { Project, Run, Session } from "../contracts.js";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { PersonalEntry, PersonalFile, PersonalWork } from "../../../shared/personal.js";
+import type { Project, Session } from "../contracts.js";
 import { removeInlineReferenceTokenById } from "../../../shared/inline-references.js";
-import { ApprovalComposer } from "../components/ApprovalComposer.js";
-import { ClarificationComposer } from "../components/ClarificationComposer.js";
-import { Composer } from "../components/Composer.js";
-import { InputContextProvider } from "../components/InputContext.js";
+import { AlertBanner } from "../components/AlertBanner.js";
 import { ArtifactProvider } from "../components/ArtifactContext.js";
-import { ProjectPicker } from "../components/ProjectPicker.js";
 import { Button } from "../components/Button.js";
-import { Select } from "../components/Select.js";
+import { Composer } from "../components/Composer.js";
+import { DropdownMenu, type DropdownMenuItem } from "../components/DropdownMenu.js";
+import { InputContextProvider } from "../components/InputContext.js";
 import { MarkdownContent } from "../components/MarkdownContent.js";
-import { DropdownMenu } from "../components/DropdownMenu.js";
-import { MoreHorizontalIcon } from "../components/MenuIcons.js";
-import { EidosMark } from "../components/EidosMark.js";
-import { pathBasename } from "../platform.js";
+import { CloseIcon, MoreHorizontalIcon } from "../components/MenuIcons.js";
+import { ProjectPicker } from "../components/ProjectPicker.js";
+import { Tooltip } from "../components/Tooltip.js";
+import { PersonalAttachmentBubble, PersonalFileBubble } from "../components/personal/PersonalArtifactCard.js";
+import { PersonalBubbleSlips, PersonalPendingDecision } from "../components/personal/PersonalDecisionBubble.js";
+import { PersonalDrawer } from "../components/personal/PersonalDrawer.js";
+import {
+  ActivityIcon,
+  ArrowDownIcon,
+  ChevronRightTinyIcon,
+  CompanionOrb,
+  ExcerptIcon,
+  ReplyIcon,
+  ShieldIcon,
+} from "../components/personal/PersonalIcons.js";
+import { PersonalOnboarding } from "../components/personal/PersonalOnboarding.js";
+import {
+  formatChatTimestamp,
+  isImageAttachment,
+  PERSONAL_ACCESS_LABELS,
+  personalWorkStatusLabel,
+  personalWorkTitle,
+  shouldShowTimeDivider,
+} from "../components/personal/personal-helpers.js";
+import { usePersonalAssistantName } from "../components/personal/personal-name.js";
 import type { ApprovalControllerActions, ApprovalControllerState } from "./useApprovalController.js";
 import type { ModelControllerActions, ModelControllerState } from "./useModelController.js";
-import { usePlanningState } from "./usePlanningState.js";
 import { useDraftGit } from "./useDraftGit.js";
-import { active, needsDecision, PERSONAL, workGroup, type usePersonal } from "./usePersonal.js";
+import { active, needsDecision, PERSONAL, type usePersonal } from "./usePersonal.js";
 import "./PersonalPage.css";
 
 type Controller = ReturnType<typeof usePersonal>;
+
 interface Props {
   controller: Controller;
   ready: boolean;
@@ -33,139 +52,88 @@ interface Props {
   approval: ApprovalControllerState;
   approvals: ApprovalControllerActions;
   openSession: (id: string, file?: PersonalFile) => void;
+  onOpenAutomation?: ((id: string) => void) | undefined;
   settings: (section?: string) => void;
   modelSettings: () => void;
   createProject: () => void;
 }
 
-const statuses: Record<string, string> = {
-  running: "进行中",
-  queued: "排队中",
-  waiting_input: "需要回答",
-  waiting_approval: "需要审批",
-  finalizing: "收尾中",
-  succeeded: "已有结果",
-  interrupted: "已中断",
-  canceled: "已停止",
-  stopped: "已停止",
-  failed: "失败",
-  waiting_agents: "等待协作",
-  new: "准备中",
-};
-const access = { manual: "请求审批", auto_review: "替我审批", full_access: "完全访问" };
-const status = (w: PersonalWork) => (w.needsCheck ? "需要核对" : w.completed ? "已完成" : statuses[w.status]);
-const title = (w: PersonalWork) => [w.title, w.project, w.worktree ? "工作树" : null].filter(Boolean).join(" · ");
-
-function PendingDecision({ work, page }: { work: PersonalWork; page: Props }) {
-  const { approval, approvals, ready } = page;
-  const request = approval.approvals.find((item) => item.runId === work.runId);
-  const [run, setRun] = useState<Run>();
-  const question = usePlanningState(work.status === "waiting_input" ? work.sessionId : undefined, ready);
-  useEffect(() => {
-    if (!ready || !request) return;
-    let live = true;
-    void window.eidosRuntime.readSession(work.sessionId, { itemLimit: 1 }).then(
-      (s) => {
-        if (live) setRun(s.runs.find((r) => r.id === request.runId));
-      },
-      () => {
-        if (live) setRun(undefined);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [request, ready, work.sessionId]);
-  return (
-    <section className="personal-decision">
-      <button className="personal-link" onClick={() => page.openSession(work.sessionId)}>
-        {title(work)} · {status(work)}
-      </button>
-      {ready && run?.id === work.runId && run && request && work.status === "waiting_approval" ? (
-        <ApprovalComposer
-          key={request.id}
-          run={run}
-          approval={request}
-          respondingApprovalIds={approval.respondingApprovalIds}
-          respondingKindByApprovalId={approval.respondingKindByApprovalId}
-          expiredApprovalIds={approval.expiredApprovalIds}
-          errorsByApprovalId={approval.errorsByApprovalId}
-          onApprove={(r) => void approvals.approve(r)}
-          onReject={(r, feedback) => void approvals.reject(r, feedback)}
-        />
-      ) : question.pendingQuestion ? (
-        <ClarificationComposer
-          key={question.pendingQuestion.id}
-          request={question.pendingQuestion}
-          ready={ready}
-          onSaved={() => {
-            question.refresh();
-            page.controller.refresh();
-          }}
-        />
-      ) : (
-        <Button size="small" variant="secondary" onClick={() => page.openSession(work.sessionId)}>
-          查看过程
-        </Button>
-      )}
-    </section>
-  );
+interface TurnGroup {
+  key: string;
+  speaker: "user" | "agent";
+  workId: string | null;
+  timeLabel: string;
+  entries: PersonalEntry[];
 }
 
-function receipt(e: PersonalEntry, w?: PersonalWork) {
-  if (e.state === "sent") {
-    if (e.delivery === "canceled") return "本轮结束前未生效";
-    if (e.delivery === "injected") return "已纳入本轮";
-    if (e.delivery === "pending") return "已投递";
-    if (w?.status === "queued") return "已排队";
-    return w?.runId === e.runId && w ? status(w) : "已投递";
-  }
+function receiptLabel(entry: PersonalEntry): string {
   return (
-    e.prompt ||
+    entry.prompt ||
     (
-      { pending: "正在判断…", preparing: "准备中…", replying: "正在回复…", canceled: "已停止" } as Record<
-        string,
-        string
-      >
-    )[e.state ?? ""]
+      {
+        pending: "正在判断…",
+        preparing: "准备中…",
+        replying: "正在回复…",
+        canceled: "已停止",
+      } as Record<string, string>
+    )[entry.state ?? ""] ||
+    ""
   );
 }
 
-function FileLink({ file, work, open }: { file: PersonalFile; work: PersonalWork; open: Props["openSession"] }) {
-  return (
-    <button className="personal-file" title={file.path} onClick={() => open(work.sessionId, file)}>
-      <svg
-        aria-hidden="true"
-        width="17"
-        height="18"
-        viewBox="0 0 18 20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-      >
-        <path d="M3 2h7l5 5v11H3zM10 2v5h5M6 11h6M6 14h5" />
-      </svg>
-      {file.title || pathBasename(file.path)}
-    </button>
-  );
+function groupEntries(entries: readonly PersonalEntry[]): TurnGroup[] {
+  const groups: TurnGroup[] = [];
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index]!;
+    const prev = entries[index - 1];
+    const speaker: "user" | "agent" = entry.kind === "user" ? "user" : "agent";
+    const workId = entry.workId ?? null;
+    const showDivider = shouldShowTimeDivider(prev, entry);
+    const timeLabel = showDivider ? formatChatTimestamp(entry.createdAt) : "";
+    const lastGroup = groups.at(-1);
+    const prevHadCompanionBlock = Boolean(
+      prev && prev.kind === "user" && ((prev.choices && prev.choices.length > 0) || prev.state === "replying"),
+    );
+    const canJoin =
+      Boolean(lastGroup) &&
+      !timeLabel &&
+      !prevHadCompanionBlock &&
+      lastGroup!.speaker === speaker &&
+      (speaker === "user" || lastGroup!.workId === workId);
+
+    if (canJoin && lastGroup) {
+      lastGroup.entries.push(entry);
+    } else {
+      groups.push({
+        key: entry.id,
+        speaker,
+        workId,
+        timeLabel,
+        entries: [entry],
+      });
+    }
+  }
+  return groups;
 }
 
 export function PersonalPage(page: Props) {
-  const { controller: c, projects, openSession, model, models, ready } = page;
+  const { controller: c, projects, openSession, onOpenAutomation, model, models, ready } = page;
   const {
-    snapshot: { works, entries, before },
+    snapshot: { works, entries, approvals: approvalHistory = [], before },
     drafts,
     selection,
     select,
     act,
   } = c;
+
+  const { customName, displayName, setName } = usePersonalAssistantName();
   const [picker, setPicker] = useState<PersonalEntry | "draft">();
-  const [redirect, setRedirect] = useState<string>();
   const [stopping, setStopping] = useState(new Set<string>());
   const [unread, setUnread] = useState(false);
+  const [scrolledUp, setScrolledUp] = useState(false);
   const editor = useRef<HTMLTextAreaElement>(null);
   const feed = useRef<HTMLDivElement>(null);
-  const listButton = useRef<HTMLButtonElement>(null);
+  const activityButtonRef = useRef<HTMLButtonElement>(null);
   const prepend = useRef<number | undefined>(undefined);
   const last = entries.at(-1);
   const draft = drafts.drafts[PERSONAL] ?? { text: "", references: [] };
@@ -173,6 +141,7 @@ export function PersonalPage(page: Props) {
   const project = projects.find((p) => p.id === selection.projectId);
   const [owner] = useState(() => "draft-" + crypto.randomUUID());
   const tree = selection.worktree ? "worktree" : "local";
+
   const git = useDraftGit(
     project
       ? {
@@ -188,9 +157,31 @@ export function PersonalPage(page: Props) {
       : undefined,
     ready,
   );
-  const shared = project && page.sessions.some((s) => s.project?.id === project.id && !s.worktree && s.activeRunStatus);
-  const byId = new Map(works.map((w) => [w.id, w]));
-  const decisions = works.filter(needsDecision);
+
+  const shared = Boolean(
+    project && page.sessions.some((s) => s.project?.id === project.id && !s.worktree && s.activeRunStatus),
+  );
+  const byId = useMemo(() => new Map(works.map((w) => [w.id, w])), [works]);
+  const decisions = useMemo(() => works.filter(needsDecision), [works]);
+  const runningBackgroundWorks = useMemo(
+    () => works.filter((w) => active(w) && !needsDecision(w)),
+    [works],
+  );
+  const hasRunningWork = runningBackgroundWorks.length > 0;
+  const personalSessionIds = useMemo(() => new Set(works.map((w) => w.sessionId)), [works]);
+  const personalRunIds = useMemo(() => new Set(works.map((w) => w.runId).filter(Boolean)), [works]);
+  const pendingApprovalCount = useMemo(
+    () =>
+      page.approval.approvals.filter(
+        (req) => personalSessionIds.has(req.sessionId) || personalRunIds.has(req.runId),
+      ).length,
+    [page.approval.approvals, personalSessionIds, personalRunIds],
+  );
+  const lastForRun = useMemo(
+    () => new Map(entries.filter((e) => e.workId && e.state === "sent").map((e) => [e.workId!, e.id])),
+    [entries],
+  );
+  const turnGroups = useMemo(() => groupEntries(entries), [entries]);
 
   useLayoutEffect(() => {
     const el = feed.current;
@@ -210,17 +201,22 @@ export function PersonalPage(page: Props) {
       if (c.scroll.current !== null) c.scroll.current = el.scrollTop;
     };
   }, []);
+
   useLayoutEffect(() => {
     const el = feed.current;
     if (!el) return;
     if (prepend.current !== undefined && !c.loadingMore) {
       el.scrollTop += el.scrollHeight - prepend.current;
       prepend.current = undefined;
-    } else if (c.scroll.current === null) el.scrollTop = el.scrollHeight;
+    } else if (c.scroll.current === null) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [entries, works, c.loadingMore]);
+
   useEffect(() => {
     if (c.scroll.current !== null && last) setUnread(true);
   }, [last?.id]);
+
   useEffect(() => {
     if (!c.listOpen || picker) return;
     const close = (e: KeyboardEvent) => {
@@ -230,19 +226,21 @@ export function PersonalPage(page: Props) {
         !document.querySelector("[role=dialog], [role=menu], [role=listbox]")
       ) {
         c.setListOpen(false);
-        listButton.current?.focus();
+        activityButtonRef.current?.focus();
       }
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [c.listOpen, picker]);
-  const focus = () => {
+
+  const focusEditor = () => {
     if (window.innerWidth <= 1180) c.setListOpen(false);
     requestAnimationFrame(() => editor.current?.focus());
   };
-  const stopRun = async (w: PersonalWork) => {
-    const runId = w.runId;
-    if (!runId || stopping.has(runId)) return;
+
+  const stopRun = async (work: PersonalWork) => {
+    const runId = work.runId;
+    if (!runId || stopping.has(runId)) return false;
     setStopping((prev) => new Set(prev).add(runId));
     const done = await act(() => window.eidosRuntime.cancelRun(runId));
     setStopping((prev) => {
@@ -252,270 +250,437 @@ export function PersonalPage(page: Props) {
     });
     return done;
   };
-  const cancel = (e: PersonalEntry) =>
+
+  const cancelEntry = (entry: PersonalEntry) =>
     act(() =>
       window.eidosRuntime.personal("personal/cancel", {
         operationId: crypto.randomUUID(),
-        messageId: e.id,
-        attemptId: e.attemptId!,
+        messageId: entry.id,
+        attemptId: entry.attemptId!,
       }),
     );
-  const resolve = (e: PersonalEntry, choiceId: string, extra: { workId?: string; projectId?: string } = {}) =>
+
+  const resolveEntry = (
+    entry: PersonalEntry,
+    choiceId: string,
+    extra: { workId?: string; projectId?: string } = {},
+  ) =>
     act(() =>
       window.eidosRuntime.personal("personal/resolve", {
         operationId: crypto.randomUUID(),
-        messageId: e.id,
-        expectedRevision: e.revision!,
+        messageId: entry.id,
+        expectedRevision: entry.revision!,
         choiceId,
         ...extra,
       }),
     );
-  const supplement = (w: PersonalWork) => {
-    select((s) => ({ target: w, ...(s.excerpt ? { excerpt: s.excerpt } : {}) }));
-    focus();
+
+  const supplementWork = (work: PersonalWork) => {
+    select((s) => ({ target: work, ...(s.excerpt ? { excerpt: s.excerpt } : {}) }));
+    focusEditor();
   };
-  const control = (w: PersonalWork) =>
-    active(w) &&
-    w.runId && (
-      <Button size="small" variant="ghost" disabled={!ready || stopping.has(w.runId)} onClick={() => void stopRun(w)}>
-        {stopping.has(w.runId) ? "正在停止" : "停止本轮"}
-      </Button>
+
+  const toggleCompleted = (work: PersonalWork) => {
+    void act(() =>
+      window.eidosRuntime.personal("personal/setCompleted", {
+        operationId: crypto.randomUUID(),
+        workId: work.id,
+        expectedRevision: work.revision,
+        completed: !work.completed,
+      }),
+    );
+  };
+
+  const handleExcerptFromEntry = (entry: PersonalEntry) => {
+    if (!entry.text) return;
+    select({ excerpt: { entry, text: entry.text.slice(0, 8000) } });
+    c.openDrawerTab("activities");
+  };
+
+  const buildRedirectItems = (entry: PersonalEntry): DropdownMenuItem[] => {
+    if (!works.length) {
+      return [{ key: "none", label: "暂无其他活动", disabled: true }];
+    }
+    return works.map((x) => ({
+      key: `redirect-${x.id}`,
+      label: `${personalWorkTitle(x)} · ${PERSONAL_ACCESS_LABELS[x.approvalMode]}`,
+      onClick: () => {
+        if (entry.state === "sent") {
+          if (draft.text || draft.references.length) {
+            c.setError("输入框里还有草稿，请先处理后再重新交办。");
+            return;
+          }
+          supplementWork(x);
+          drafts.update(PERSONAL, (d) => ({ ...d, text: entry.text }));
+        } else {
+          void resolveEntry(entry, "redirect", { workId: x.id });
+        }
+      },
+    }));
+  };
+
+  const handleQuickPrompt = (text: string) => {
+    drafts.update(PERSONAL, (d) => ({ ...d, text }));
+    focusEditor();
+  };
+
+  const renderUserEntry = (entry: PersonalEntry) => {
+    const work = entry.workId ? byId.get(entry.workId) : undefined;
+    const isPending = ["choice", "pending", "held", "failed", "replying", "preparing"].includes(entry.state ?? "");
+    const stateText = receiptLabel(entry);
+    const imageAttachments = (entry.attachmentItems ?? []).filter(isImageAttachment);
+    const fileAttachments = (entry.attachmentItems ?? []).filter((item) => !isImageAttachment(item));
+    const fallbackAttachmentLabels = !entry.attachmentItems?.length ? (entry.attachments ?? []) : [];
+    const isLastSentForActiveWork = Boolean(
+      work && entry.state === "sent" && work.runId === entry.runId && lastForRun.get(work.id) === entry.id,
     );
 
-  function renderEntry(e: PersonalEntry) {
-    const w = e.workId ? byId.get(e.workId) : undefined;
-    const isUser = e.kind === "user";
-    const pending = ["choice", "pending", "held", "failed", "replying", "preparing"].includes(e.state ?? "");
-    const stateText = receipt(e, w);
-    const excerpt = (text: string) => {
-      select({ excerpt: { entry: e, text: text.slice(0, 8000) } });
-      c.setListOpen(true);
-      setRedirect(undefined);
-    };
+    const moreMenuItems: DropdownMenuItem[] = [];
+    if (entry.state === "sent" && work) {
+      moreMenuItems.push(
+        { key: "detail", label: "查看过程", onClick: () => openSession(work.sessionId) },
+        { key: "forward", label: "重新交办（不撤销原执行）", children: buildRedirectItems(entry) },
+      );
+    } else if (["choice", "pending", "held", "failed"].includes(entry.state ?? "")) {
+      moreMenuItems.push({ key: "redirect", label: "改投到其他活动", children: buildRedirectItems(entry) });
+    }
+
     return (
-      <article className={"personal-entry personal-" + e.kind} key={e.id} data-entry={e.id}>
-        {isUser ? (
-          <>
-            {e.excerpt && <blockquote>{e.excerpt}</blockquote>}
-            <div className="personal-bubble">
-              {e.text}
-              {e.attachments?.map((a) => (
-                <small key={a}>{a}</small>
-              ))}
+      <Fragment key={entry.id}>
+        {entry.excerpt && <blockquote className="personal-bubble-quote">{entry.excerpt}</blockquote>}
+
+        {imageAttachments.map((att) => (
+          <div className="personal-bubble-row" key={att.id}>
+            <PersonalAttachmentBubble attachment={att} />
+          </div>
+        ))}
+
+        {(entry.text || fileAttachments.length > 0 || fallbackAttachmentLabels.length > 0) && (
+          <div className="personal-bubble-row" data-entry={entry.id}>
+            <div className="personal-bubble personal-bubble--user">
+              {entry.text && <div className="personal-bubble-text">{entry.text}</div>}
+              {(fileAttachments.length > 0 || fallbackAttachmentLabels.length > 0) && (
+                <div className="personal-user-attachments">
+                  {fileAttachments.map((att) => (
+                    <PersonalAttachmentBubble key={att.id} attachment={att} />
+                  ))}
+                  {fallbackAttachmentLabels.map((label) => (
+                    <span className="personal-attachment-pill" key={label}>
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-          </>
-        ) : (
-          <>
-            {w && (
-              <button className="personal-link" onClick={() => openSession(w.sessionId)}>
-                {title(w)}
-              </button>
-            )}
-            {e.text && <MarkdownContent content={e.text} />}
-            {w && e.files?.map((f) => <FileLink key={f.itemId + f.path} file={f} work={w} open={openSession} />)}
-            {w && (
-              <div className="personal-actions">
-                <Button
-                  size="small"
-                  variant="ghost"
-                  onClick={() => {
-                    select({ reply: { id: e.id, title: w.title } });
-                    focus();
-                  }}
+
+            <div className="personal-whisper-actions">
+              {isLastSentForActiveWork && work && active(work) && (
+                <button
+                  type="button"
+                  className="personal-whisper-chip"
+                  onClick={() => supplementWork(work)}
                 >
-                  继续
-                </Button>
-                <Button size="small" variant="ghost" onClick={() => openSession(w.sessionId)}>
-                  查看过程
-                </Button>
-                {e.text && (
-                  <Button size="small" variant="ghost" onClick={() => excerpt(e.text)}>
-                    摘录到其他工作
-                  </Button>
-                )}
-              </div>
-            )}
-          </>
-        )}
-        {isUser && (
-          <div className="personal-actions">
-            {w && e.state !== "answered" && (
-              <button className="personal-link" title={w.location} onClick={() => openSession(w.sessionId)}>
-                {title(w)}
-              </button>
-            )}
-            {e.state !== "replying" && <span>{stateText}</span>}
-            {e.state === "failed" && !w && (
-              <Button size="small" variant="secondary" onClick={() => void resolve(e, "new")}>
-                新工作
-              </Button>
-            )}
-            {e.state === "failed" && (
-              <Button size="small" variant="secondary" onClick={() => void resolve(e, "retry")}>
-                重试
-              </Button>
-            )}
-            {e.choices?.map((opt) => (
-              <Button
-                key={opt.id}
-                size="small"
-                variant="secondary"
-                onClick={async () => {
-                  if (opt.id === "project") return setPicker(e);
-                  if (opt.id.startsWith("stop:")) {
-                    const work = byId.get(opt.workId ?? "");
-                    if (work && work.runId === opt.runId && active(work)) {
-                      if (await stopRun(work)) await cancel(e);
-                    } else c.setError("该轮执行已结束");
-                    return;
-                  }
-                  await resolve(e, opt.id);
-                }}
-              >
-                {opt.label}
-              </Button>
-            ))}
-            {pending && (
-              <Button size="small" variant="ghost" onClick={() => void cancel(e)}>
-                {e.state === "replying" ? "停止回复" : e.state === "held" ? "撤回补充" : "取消"}
-              </Button>
-            )}
-            {e.state === "sent" && w && (
-              <DropdownMenu
-                trigger={<MoreHorizontalIcon />}
-                triggerAriaLabel={"消息操作 · " + w.title}
-                align="right"
-                items={[
-                  { key: "forward", label: "重新交办", onClick: () => setRedirect(e.id) },
-                  { key: "detail", label: "查看过程", onClick: () => openSession(w.sessionId) },
-                ]}
-              />
-            )}
-            {["choice", "pending", "held", "failed"].includes(e.state ?? "") && (
-              <Button size="small" variant="ghost" onClick={() => setRedirect(redirect === e.id ? undefined : e.id)}>
-                改投
-              </Button>
-            )}
-            {w && e.state === "sent" && w.runId === e.runId && lastForRun.get(w.id) === e.id && (
-              <>
-                {active(w) && (
-                  <Button size="small" variant="ghost" onClick={() => supplement(w)}>
-                    补充
-                  </Button>
-                )}
-                {control(w)}
-              </>
-            )}
-            {e.delivery === "canceled" && (
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  if (draft.text || draft.references.length) {
-                    c.setError("输入框里还有草稿，请先处理后再继续。");
-                    return;
-                  }
-                  if (w) supplement(w);
-                  drafts.update(PERSONAL, (d) => ({ ...d, text: e.text }));
-                }}
-              >
-                继续一轮
-              </Button>
-            )}
+                  补充
+                </button>
+              )}
+              {isLastSentForActiveWork && work && active(work) && work.runId && (
+                <button
+                  type="button"
+                  className="personal-whisper-chip"
+                  disabled={!ready || stopping.has(work.runId)}
+                  onClick={() => void stopRun(work)}
+                >
+                  {stopping.has(work.runId) ? "正在停止" : "停止本轮"}
+                </button>
+              )}
+              {moreMenuItems.length > 0 && (
+                <DropdownMenu
+                  trigger={<MoreHorizontalIcon />}
+                  triggerClassName="personal-whisper-btn"
+                  triggerAriaLabel={work ? `消息操作 · ${work.title}` : "消息操作"}
+                  align="right"
+                  items={moreMenuItems}
+                />
+              )}
+            </div>
           </div>
         )}
-        {e.state === "replying" && (
-          <div className="personal-stream">
-            <MarkdownContent content={stateText || ""} isStreaming />
+
+        {/* Quiet routing receipt / held pill / failure recovery */}
+        {entry.state === "held" && (
+          <div className="personal-receipt-held" role="status">
+            <span>
+              {work ? `${work.title} · ` : ""}
+              {stateText || "已暂存，当前步骤结束后自动送入"}
+            </span>
+            <button type="button" onClick={() => void cancelEntry(entry)}>
+              撤回补充
+            </button>
           </div>
         )}
-        {isUser && redirect === e.id && (
-          <div className="personal-actions">
-            {e.state === "sent" && <span>原执行不会自动撤销。</span>}
-            <Select
-              aria-label="选择工作"
-              value=""
-              onChange={(event) => {
-                const work = byId.get(event.target.value);
-                if (!work) return;
-                if (e.state === "sent") {
-                  if (draft.text || draft.references.length) {
-                    c.setError("输入框里还有草稿，请先处理后再重新交办。");
-                    return;
-                  }
-                  supplement(work);
-                  drafts.update(PERSONAL, (d) => ({ ...d, text: e.text }));
-                } else void resolve(e, "redirect", { workId: work.id });
-                setRedirect(undefined);
+
+        {entry.state === "sent" && entry.delivery === "canceled" && (
+          <div className="personal-receipt">
+            <span>本轮结束前未生效</span>
+            <button
+              type="button"
+              className="personal-receipt-action"
+              onClick={() => {
+                if (draft.text || draft.references.length) {
+                  c.setError("输入框里还有草稿，请先处理后再继续。");
+                  return;
+                }
+                if (work) supplementWork(work);
+                drafts.update(PERSONAL, (d) => ({ ...d, text: entry.text }));
               }}
             >
-              <option value="">选择工作</option>
-              {works.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {title(x)} · {access[x.approvalMode]}
-                </option>
-              ))}
-            </Select>
+              继续一轮
+            </button>
           </div>
         )}
-      </article>
-    );
-  }
-  const lastForRun = new Map(entries.filter((e) => e.workId && e.state === "sent").map((e) => [e.workId, e.id]));
 
-  const row = (w: PersonalWork) => (
-    <div className="personal-work" key={w.id}>
-      <button
-        className="personal-work-open"
-        aria-label={title(w) + " " + status(w)}
-        onClick={() => openSession(w.sessionId)}
-        title={w.location}
-      >
-        <strong>{w.title}</strong>
-        <small>{[status(w), w.project, w.worktree ? "工作树" : undefined].filter(Boolean).join(" · ")}</small>
-      </button>
-      <div className="personal-actions">
-        <Button size="small" variant="ghost" onClick={() => supplement(w)}>
-          {selection.excerpt ? "带到这里" : "补充"}
-        </Button>
-        {control(w)}
-        {!active(w) && !needsDecision(w) && (
-          <Button
-            size="small"
-            variant="ghost"
-            onClick={() =>
-              void act(() =>
-                window.eidosRuntime.personal("personal/setCompleted", {
-                  operationId: crypto.randomUUID(),
-                  workId: w.id,
-                  expectedRevision: w.revision,
-                  completed: !w.completed,
-                }),
-              )
-            }
-          >
-            {w.completed ? "重新打开" : "标记完成"}
-          </Button>
+        {(entry.state === "pending" || entry.state === "preparing") && (
+          <div className="personal-receipt personal-receipt--live">
+            <span className="live-activity-triad personal-mini-triad" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span>{stateText}</span>
+            <button type="button" className="personal-receipt-action" onClick={() => void cancelEntry(entry)}>
+              取消
+            </button>
+          </div>
         )}
-      </div>
-    </div>
-  );
+
+        {entry.state === "canceled" && (
+          <div className="personal-receipt">
+            <span>{stateText || "已停止"}</span>
+          </div>
+        )}
+
+        {entry.state === "failed" && (
+          <div className="personal-receipt personal-receipt--error">
+            <span>{stateText || "处理失败"}</span>
+            {!work && (
+              <button type="button" className="personal-receipt-action" onClick={() => void resolveEntry(entry, "new")}>
+                新活动
+              </button>
+            )}
+            <button type="button" className="personal-receipt-action" onClick={() => void resolveEntry(entry, "retry")}>
+              重试
+            </button>
+            {isPending && (
+              <button type="button" className="personal-receipt-action" onClick={() => void cancelEntry(entry)}>
+                取消
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* In-bubble disambiguation / route confirmation choices rendered naturally on the agent side */}
+        {entry.choices && entry.choices.length > 0 && (
+          <div className="personal-turn-group personal-turn-group--agent personal-turn-group--inline-reply">
+            <div className="personal-bubble-row">
+              <div className="personal-bubble personal-bubble--agent personal-bubble--wide">
+                <p>{entry.prompt || "你想把这条消息交给哪项活动处理？"}</p>
+                <PersonalBubbleSlips
+                  options={entry.choices.map((opt) => ({
+                    id: opt.id,
+                    title: opt.label,
+                    onClick: () => {
+                      if (opt.id === "project") {
+                        setPicker(entry);
+                        return;
+                      }
+                      if (opt.id.startsWith("stop:")) {
+                        const targetWork = byId.get(opt.workId ?? "");
+                        if (targetWork && targetWork.runId === opt.runId && active(targetWork)) {
+                          void stopRun(targetWork).then((done) => {
+                            if (done) void cancelEntry(entry);
+                          });
+                        } else {
+                          c.setError("该轮执行已结束");
+                        }
+                        return;
+                      }
+                      void resolveEntry(entry, opt.id);
+                    },
+                  }))}
+                />
+                <div className="personal-slip-hint">
+                  <span>点选上方任意一项继续</span>
+                  <span className="personal-slip-links">
+                    {works.length > 0 && (
+                      <DropdownMenu
+                        trigger={<span className="personal-slip-link">改投</span>}
+                        triggerClassName="personal-slip-dropdown-trigger"
+                        triggerAriaLabel="改投到其他活动"
+                        align="right"
+                        items={buildRedirectItems(entry)}
+                      />
+                    )}
+                    <button type="button" className="personal-slip-link" onClick={() => void cancelEntry(entry)}>
+                      取消
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Live streaming assistant reply directly under the user bubble */}
+        {entry.state === "replying" && (
+          <div className="personal-turn-group personal-turn-group--agent personal-turn-group--inline-reply">
+            <div className="personal-bubble-row">
+              <div className="personal-bubble personal-bubble--agent">
+                <MarkdownContent content={entry.prompt || "正在回复…"} isStreaming />
+              </div>
+              <div className="personal-whisper-actions personal-whisper-actions--visible">
+                <button type="button" className="personal-whisper-chip" onClick={() => void cancelEntry(entry)}>
+                  停止回复
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Fragment>
+    );
+  };
+
+  const renderAgentEntry = (entry: PersonalEntry) => {
+    const work = entry.workId ? byId.get(entry.workId) : undefined;
+    const moreItems: DropdownMenuItem[] = [];
+    if (work) {
+      moreItems.push(
+        { key: "detail", label: "查看过程", onClick: () => openSession(work.sessionId) },
+        { key: "supplement", label: "补充到这项活动", onClick: () => supplementWork(work) },
+      );
+      if (entry.text) {
+        moreItems.push({
+          key: "excerpt",
+          label: "摘录到其他活动",
+          onClick: () => handleExcerptFromEntry(entry),
+        });
+      }
+    }
+
+    return (
+      <Fragment key={entry.id}>
+        {entry.text && (
+          <div className="personal-bubble-row" data-entry={entry.id}>
+            <div className="personal-bubble personal-bubble--agent">
+              <MarkdownContent content={entry.text} />
+            </div>
+            {work && (
+              <div className="personal-whisper-actions">
+                <Tooltip content="继续这项活动">
+                  <button
+                    type="button"
+                    className="personal-whisper-btn"
+                    aria-label="继续"
+                    onClick={() => {
+                      select({ reply: { id: entry.id, title: work.title } });
+                      focusEditor();
+                    }}
+                  >
+                    <ReplyIcon width={14} height={14} />
+                  </button>
+                </Tooltip>
+                {entry.text && (
+                  <Tooltip content="摘录到其他活动">
+                    <button
+                      type="button"
+                      className="personal-whisper-btn"
+                      aria-label="摘录到其他活动"
+                      onClick={() => handleExcerptFromEntry(entry)}
+                    >
+                      <ExcerptIcon width={14} height={14} />
+                    </button>
+                  </Tooltip>
+                )}
+                <DropdownMenu
+                  trigger={<MoreHorizontalIcon />}
+                  triggerClassName="personal-whisper-btn"
+                  triggerAriaLabel={`回复操作 · ${work.title}`}
+                  align="left"
+                  items={moreItems}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {work &&
+          entry.files?.map((file) => (
+            <div className="personal-bubble-row" key={file.itemId + file.path}>
+              <PersonalFileBubble file={file} work={work} onOpenFile={openSession} />
+            </div>
+          ))}
+      </Fragment>
+    );
+  };
+
+  const hasComposerContext = Boolean(selection.excerpt || selection.reply || target || selection.newWork || (shared && !selection.worktree));
+  const showEmptyOnboarding = !entries.length && !decisions.length && !runningBackgroundWorks.length;
 
   return (
     <ArtifactProvider value={undefined}>
       <div className="personal-page">
         <header className="workspace-header personal-header">
-          <strong>个人助理</strong>
-          <Button
-            ref={listButton}
-            variant="ghost"
-            size="small"
-            aria-expanded={c.listOpen}
-            onClick={() => c.setListOpen(!c.listOpen)}
+          <div className="personal-header-left" />
+
+          <button
+            type="button"
+            className="personal-header-companion"
+            aria-label={`${displayName} · 打开资料与活动`}
+            onClick={() => c.toggleDrawerTab("activities")}
           >
-            工作{c.attention ? " · " + c.attention : ""}
-          </Button>
+            <CompanionOrb size="md" busy={hasRunningWork} />
+            <span className="personal-header-pill">
+              <span>{displayName}</span>
+              <ChevronRightTinyIcon width={11} height={11} />
+            </span>
+          </button>
+
+          <div className="personal-header-right">
+            <div className="personal-header-capsule" role="group" aria-label="活动与审批">
+              <Tooltip content={pendingApprovalCount > 0 ? `待你批准 (${pendingApprovalCount})` : "审批记录"}>
+                <button
+                  type="button"
+                  className="personal-capsule-btn"
+                  aria-label={pendingApprovalCount > 0 ? `审批 · ${pendingApprovalCount}` : "审批"}
+                  aria-pressed={c.listOpen && c.drawerTab === "approvals"}
+                  onClick={() => c.toggleDrawerTab("approvals")}
+                >
+                  <ShieldIcon width={16} height={16} />
+                  {pendingApprovalCount > 0 && (
+                    <span className="personal-capsule-badge" aria-hidden="true">
+                      {pendingApprovalCount}
+                    </span>
+                  )}
+                </button>
+              </Tooltip>
+
+              <Tooltip content="活动">
+                <button
+                  ref={activityButtonRef}
+                  type="button"
+                  className="personal-capsule-btn"
+                  aria-label={c.attention ? `活动 · ${c.attention}` : "活动"}
+                  aria-expanded={c.listOpen}
+                  aria-pressed={c.listOpen && c.drawerTab === "activities"}
+                  onClick={() => c.toggleDrawerTab("activities")}
+                >
+                  <ActivityIcon width={16} height={16} />
+                  {hasRunningWork && <span className="personal-capsule-live-dot" aria-hidden="true" />}
+                </button>
+              </Tooltip>
+            </div>
+          </div>
         </header>
+
         <div className="personal-body">
           <div className="workspace-main personal-chat">
             <div
@@ -523,210 +688,320 @@ export function PersonalPage(page: Props) {
               ref={feed}
               onScroll={(event) => {
                 const el = event.currentTarget;
-                const end = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-                c.scroll.current = end ? null : el.scrollTop;
-                if (end) setUnread(false);
+                const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+                const atBottom = distanceFromBottom < 48;
+                c.scroll.current = atBottom ? null : el.scrollTop;
+                setScrolledUp(distanceFromBottom > 180);
+                if (atBottom) setUnread(false);
               }}
             >
               <div className="personal-column">
                 {before && (
-                  <Button
-                    size="small"
-                    variant="ghost"
-                    loading={c.loadingMore}
-                    onClick={() => {
-                      prepend.current = feed.current?.scrollHeight;
-                      void c.loadMore();
-                    }}
-                  >
-                    查看更早消息
-                  </Button>
-                )}
-                {!entries.length && !decisions.length && (
-                  <div className="personal-empty">
-                    <EidosMark variant="glyph" />
-                    <h2>今天想做什么？</h2>
+                  <div className="personal-load-more">
+                    <Button
+                      size="small"
+                      variant="ghost"
+                      loading={c.loadingMore}
+                      onClick={() => {
+                        prepend.current = feed.current?.scrollHeight;
+                        void c.loadMore();
+                      }}
+                    >
+                      查看更早消息
+                    </Button>
                   </div>
                 )}
-                {entries.map(renderEntry)}
+
+                {showEmptyOnboarding && (
+                  <PersonalOnboarding
+                    customName={customName}
+                    displayName={displayName}
+                    onSaveName={setName}
+                    onQuickPrompt={handleQuickPrompt}
+                  />
+                )}
+
+                {turnGroups.map((group) => (
+                  <Fragment key={group.key}>
+                    {group.timeLabel && <div className="personal-time-divider">{group.timeLabel}</div>}
+                    <article className={`personal-turn-group personal-turn-group--${group.speaker}`}>
+                      {group.entries.map((entry) =>
+                        group.speaker === "user" ? renderUserEntry(entry) : renderAgentEntry(entry),
+                      )}
+                    </article>
+                  </Fragment>
+                ))}
+
+                {/* Compact live running activity pills (reusing Eidos Orbital Triad animation) */}
+                {runningBackgroundWorks.length > 0 && (
+                  <div className="personal-live-stack" aria-label="进行中的活动">
+                    {runningBackgroundWorks.map((w) => (
+                      <div className="personal-live-pill" key={w.id}>
+                        <button
+                          type="button"
+                          className="personal-live-main"
+                          title={w.location}
+                          onClick={() => openSession(w.sessionId)}
+                        >
+                          <span className="live-activity-triad personal-mini-triad" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                          <span className="personal-live-name">{w.title}</span>
+                          <span className="personal-live-status">{personalWorkStatusLabel(w)}…</span>
+                        </button>
+                        <div className="personal-live-controls">
+                          <Button size="small" variant="ghost" onClick={() => supplementWork(w)}>
+                            补充
+                          </Button>
+                          {w.runId && (
+                            <Button
+                              size="small"
+                              variant="ghost"
+                              disabled={!ready || stopping.has(w.runId)}
+                              onClick={() => void stopRun(w)}
+                            >
+                              {stopping.has(w.runId) ? "正在停止" : "停止本轮"}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {decisions.map((w) => (
-                  <PendingDecision key={w.id} work={w} page={page} />
+                  <PersonalPendingDecision
+                    key={w.id}
+                    work={w}
+                    ready={ready}
+                    approval={page.approval}
+                    approvals={page.approvals}
+                    onOpenSession={openSession}
+                    onOpenApprovalsTab={() => c.openDrawerTab("approvals")}
+                    onRefresh={c.refresh}
+                  />
                 ))}
               </div>
             </div>
-            <div className="personal-column personal-controls">
-              {unread && (
-                <Button
-                  variant="secondary"
-                  size="small"
+
+            <div className="personal-composer-stage">
+              {(unread || scrolledUp) && (
+                <button
+                  type="button"
+                  className="personal-jump-pill"
                   onClick={() => {
-                    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+                    if (feed.current) {
+                      feed.current.scrollTo({ top: feed.current.scrollHeight, behavior: "smooth" });
+                    }
                     c.scroll.current = null;
                     setUnread(false);
+                    setScrolledUp(false);
                   }}
                 >
-                  ↓ 新消息
-                </Button>
+                  <ArrowDownIcon width={13} height={13} />
+                  <span>{unread ? "新消息" : "回到最新"}</span>
+                </button>
               )}
-              {(c.error || drafts.error) && (
-                <div role="alert">
-                  {c.error || drafts.error}
-                  <Button
-                    size="small"
-                    variant="ghost"
-                    onClick={() => {
-                      c.setError("");
-                      c.refresh();
-                    }}
+
+              <div className="personal-column personal-controls">
+                {(c.error || drafts.error) && (
+                  <AlertBanner
+                    tone="error"
+                    onClose={() => c.setError("")}
+                    action={
+                      <Button
+                        size="small"
+                        variant="ghost"
+                        onClick={() => {
+                          c.setError("");
+                          c.refresh();
+                        }}
+                      >
+                        刷新
+                      </Button>
+                    }
                   >
-                    刷新
-                  </Button>
-                </div>
-              )}
-              {selection.excerpt && (
-                <div className="personal-excerpt">
-                  <span>摘录 · {byId.get(selection.excerpt.entry.workId ?? "")?.title}</span>
-                  <textarea
-                    aria-label="将要发送的摘录"
-                    value={selection.excerpt.text}
-                    onChange={(evt) => {
-                      const text = evt.target.value;
-                      select({ ...selection, excerpt: { entry: selection.excerpt!.entry, text } });
-                    }}
-                  />
-                  <Button variant="ghost" size="small" onClick={() => select({})}>
-                    移除
-                  </Button>
-                </div>
-              )}
-              {(selection.reply || target || selection.newWork) && (
-                <div className="personal-actions">
-                  <Button size="small" variant="secondary" onClick={() => select({})} title={target?.location}>
-                    {target
-                      ? "补充到 " + title(target) + " · " + access[target.approvalMode]
-                      : selection.reply
-                        ? "引用 " + selection.reply.title
-                        : "新工作"}{" "}
-                    ×
-                  </Button>
-                </div>
-              )}
-              {shared && !selection.worktree && (
-                <small>这个项目还有工作正在本地运行。{project?.gitAvailable && "并行修改时可选独立工作树。"}</small>
-              )}
+                    {c.error || drafts.error}
+                  </AlertBanner>
+                )}
+
+                {hasComposerContext && (
+                  <div className="personal-composer-context">
+                    {selection.excerpt && (
+                      <div className="personal-excerpt">
+                        <div className="personal-excerpt-body">
+                          <div className="personal-excerpt-label">
+                            摘录 · {byId.get(selection.excerpt.entry.workId ?? "")?.title || "对话内容"}
+                          </div>
+                          <textarea
+                            aria-label="将要发送的摘录"
+                            value={selection.excerpt.text}
+                            onChange={(evt) => {
+                              const text = evt.target.value;
+                              select({ ...selection, excerpt: { entry: selection.excerpt!.entry, text } });
+                            }}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="icon-button personal-excerpt-close"
+                          aria-label="移除摘录"
+                          onClick={() => select({})}
+                        >
+                          <CloseIcon />
+                        </button>
+                      </div>
+                    )}
+
+                    {(selection.reply || target || selection.newWork) && (
+                      <div className="personal-context-chips">
+                        <span className="personal-ctx-chip" title={target?.location}>
+                          <span>
+                            {target
+                              ? `补充到 ${personalWorkTitle(target)} · ${PERSONAL_ACCESS_LABELS[target.approvalMode]}`
+                              : selection.reply
+                                ? `引用 ${selection.reply.title}`
+                                : "新活动"}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="取消当前上下文"
+                            onClick={() => select({})}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      </div>
+                    )}
+
+                    {shared && !selection.worktree && (
+                      <div className="personal-shared-hint">
+                        <span>这个项目还有活动正在本地运行。</span>
+                        {project?.gitAvailable && (
+                          <button
+                            type="button"
+                            className="personal-slip-link"
+                            onClick={() => select({ ...selection, worktree: true, newWork: true })}
+                          >
+                            切到独立工作树
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <InputContextProvider
+                sessionId={owner}
+                workspaceRoot={project?.workspaceRoot}
+                projectId={project?.id}
+                ready={drafts.ready && ready}
+                currentText={draft.text}
+                currentReferences={draft.references}
+                onAdd={(_, r) => drafts.add(PERSONAL, r)}
+                onInsert={(_, r, range) => drafts.insert(PERSONAL, r, range)}
+                onReplace={(_, id, r) => drafts.replace(PERSONAL, id, r)}
+                onPasteQuery={(_, p, range) => drafts.paste(PERSONAL, p, range)}
+                onSettings={page.settings}
+                onNavigateToSession={openSession}
+              >
+                <Composer
+                  ref={editor}
+                  composerMode={ready ? "idle" : "read_only"}
+                  activeRun={undefined}
+                  input={draft.text}
+                  draftReady={drafts.ready}
+                  references={draft.references}
+                  teamAvailable={false}
+                  placeholder={customName ? `给 ${displayName} 发消息…` : "发消息，或直接交代想推进的事…"}
+                  onRemoveReference={(id) =>
+                    drafts.update(PERSONAL, (d) => ({
+                      text: removeInlineReferenceTokenById(d.text, id),
+                      references: d.references.filter((r) => r.id !== id),
+                    }))
+                  }
+                  onReplaceReference={(id, r) => drafts.replace(PERSONAL, id, r)}
+                  modelList={model.list}
+                  modelConfigured={Boolean(model.list?.models.length)}
+                  modelLoading={model.loading}
+                  selectedModelId={model.selectedModelId}
+                  onModelChange={models.selectModel}
+                  reasoningSelection={model.reasoningSelection}
+                  onReasoningSelectionChange={(level) => {
+                    if (model.selectedModelId) models.setReasoningSelection(model.selectedModelId, level);
+                  }}
+                  onOpenModelSettings={page.modelSettings}
+                  contextUsage={undefined}
+                  showContextIndicator={false}
+                  submitKind={undefined}
+                  cancelingRunId={undefined}
+                  isSubmitting={c.sending}
+                  onInputChange={(text) => drafts.update(PERSONAL, (d) => ({ ...d, text }))}
+                  onSubmit={() => {
+                    if (
+                      selection.excerpt &&
+                      (!target ||
+                        !selection.excerpt.text.trim() ||
+                        !selection.excerpt.entry.text.includes(selection.excerpt.text))
+                    ) {
+                      c.setError("请选择目标活动，摘录请保留连续的原文。");
+                      c.openDrawerTab("activities");
+                      return;
+                    }
+                    if (model.selectedModelId) {
+                      c.scroll.current = null;
+                      void c.send(model.selectedModelId, model.reasoningSelection, git.prepareSubmission).then(focusEditor);
+                    }
+                  }}
+                  onCancel={() => {}}
+                  onNewPersonalWork={() => select({ newWork: true })}
+                  approvalMode={selection.mode ?? "manual"}
+                  onApprovalModeChange={target ? undefined : (mode) => select({ ...selection, mode })}
+                  showSessionContext={Boolean(project) && !target && !selection.reply}
+                  project={project ?? null}
+                  projectless={!project}
+                  onSelectProject={() => setPicker("draft")}
+                  onLeaveProject={() => select({})}
+                  executionMode={tree}
+                  draftGit={selection.worktree ? git.view : undefined}
+                  onExecutionModeChange={(mode) => select({ ...selection, worktree: mode === "worktree", newWork: true })}
+                />
+              </InputContextProvider>
             </div>
-            <InputContextProvider
-              sessionId={owner}
-              workspaceRoot={project?.workspaceRoot}
-              projectId={project?.id}
-              ready={drafts.ready && ready}
-              currentText={draft.text}
-              currentReferences={draft.references}
-              onAdd={(_, r) => drafts.add(PERSONAL, r)}
-              onInsert={(_, r, range) => drafts.insert(PERSONAL, r, range)}
-              onReplace={(_, id, r) => drafts.replace(PERSONAL, id, r)}
-              onPasteQuery={(_, p, range) => drafts.paste(PERSONAL, p, range)}
-              onSettings={page.settings}
-              onNavigateToSession={openSession}
-            >
-              <Composer
-                ref={editor}
-                composerMode={ready ? "idle" : "read_only"}
-                activeRun={undefined}
-                input={draft.text}
-                draftReady={drafts.ready}
-                references={draft.references}
-                teamAvailable={false}
-                onRemoveReference={(id) =>
-                  drafts.update(PERSONAL, (d) => ({
-                    text: removeInlineReferenceTokenById(d.text, id),
-                    references: d.references.filter((r) => r.id !== id),
-                  }))
-                }
-                onReplaceReference={(id, r) => drafts.replace(PERSONAL, id, r)}
-                modelList={model.list}
-                modelConfigured={Boolean(model.list?.models.length)}
-                modelLoading={model.loading}
-                selectedModelId={model.selectedModelId}
-                onModelChange={models.selectModel}
-                reasoningSelection={model.reasoningSelection}
-                onReasoningSelectionChange={(level) => {
-                  if (model.selectedModelId) models.setReasoningSelection(model.selectedModelId, level);
-                }}
-                onOpenModelSettings={page.modelSettings}
-                contextUsage={undefined}
-                showContextIndicator={false}
-                submitKind={undefined}
-                cancelingRunId={undefined}
-                isSubmitting={c.sending}
-                onInputChange={(text) => drafts.update(PERSONAL, (d) => ({ ...d, text }))}
-                onSubmit={() => {
-                  if (
-                    selection.excerpt &&
-                    (!target ||
-                      !selection.excerpt.text.trim() ||
-                      !selection.excerpt.entry.text.includes(selection.excerpt.text))
-                  ) {
-                    c.setError("请选择目标工作，摘录请保留连续的原文。");
-                    c.setListOpen(true);
-                    return;
-                  }
-                  if (model.selectedModelId) {
-                    c.scroll.current = null;
-                    void c.send(model.selectedModelId, model.reasoningSelection, git.prepareSubmission).then(focus);
-                  }
-                }}
-                onCancel={() => {}}
-                onNewPersonalWork={() => select({ newWork: true })}
-                approvalMode={selection.mode ?? "manual"}
-                onApprovalModeChange={target ? undefined : (mode) => select({ ...selection, mode })}
-                showSessionContext={!target && !selection.reply}
-                project={project ?? null}
-                projectless={!project}
-                onSelectProject={() => setPicker("draft")}
-                onLeaveProject={() => select({})}
-                executionMode={tree}
-                draftGit={selection.worktree ? git.view : undefined}
-                onExecutionModeChange={(mode) => select({ ...selection, worktree: mode === "worktree", newWork: true })}
-              />
-            </InputContextProvider>
           </div>
-          {c.listOpen && (
-            <>
-              <button aria-label="关闭工作列表" className="personal-scrim" onClick={() => c.setListOpen(false)} />
-              <aside className="personal-list" aria-label="工作列表">
-                <div className="personal-actions">
-                  <strong>工作</strong>
-                  <Button variant="ghost" size="small" aria-label="收起工作" onClick={() => c.setListOpen(false)}>
-                    ×
-                  </Button>
-                </div>
-                {!works.length && <p>还没有工作</p>}
-                {["需要你处理", "进行中", "最近结果", "已完成"].map((group) => {
-                  const items = works.filter((w) => workGroup(w) === group);
-                  if (!items.length) return null;
-                  return group === "已完成" ? (
-                    <details key={group}>
-                      <summary>{group}</summary>
-                      {items.map(row)}
-                    </details>
-                  ) : (
-                    <section key={group}>
-                      <h3>{group}</h3>
-                      {items.map(row)}
-                    </section>
-                  );
-                })}
-              </aside>
-            </>
-          )}
+
+          <PersonalDrawer
+            open={c.listOpen}
+            activeTab={c.drawerTab}
+            onTabChange={c.setDrawerTab}
+            onClose={() => c.setListOpen(false)}
+            displayName={displayName}
+            onSaveName={setName}
+            works={works}
+            entries={entries}
+            approvalHistory={approvalHistory}
+            approval={page.approval}
+            approvals={page.approvals}
+            ready={ready}
+            hasExcerpt={Boolean(selection.excerpt)}
+            stoppingRunIds={stopping}
+            onOpenSession={openSession}
+            onSupplement={supplementWork}
+            onStopRun={(w) => void stopRun(w)}
+            onToggleCompleted={toggleCompleted}
+            onOpenAutomation={onOpenAutomation}
+          />
         </div>
+
         <ProjectPicker
           open={Boolean(picker)}
           projects={projects}
           selectedProjectId={project?.id}
           onSelect={(p) => {
-            if (picker && picker !== "draft") void resolve(picker, "project", { projectId: p.id });
+            if (picker && picker !== "draft") void resolveEntry(picker, "project", { projectId: p.id });
             else select({ projectId: p.id, ...(selection.newWork ? { newWork: true } : {}) });
             setPicker(undefined);
           }}

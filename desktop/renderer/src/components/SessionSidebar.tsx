@@ -35,6 +35,8 @@ import {
   type SidebarTooltipTarget,
 } from "./SidebarTooltip.js";
 import { Tooltip } from "./Tooltip.js";
+import { CompanionOrb } from "./personal/PersonalIcons.js";
+import { usePersonalAssistantName } from "./personal/personal-name.js";
 import settingsIcon from "./settings.svg";
 
 export const COLLAPSED_PROJECTS_KEY = "eidos.sidebarCollapsedProjects";
@@ -130,6 +132,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   canReferenceSession = false, onReferenceSession,
   navigationSlot, footerAccessory, onOpenPersonal, personalSelected, personalAttention, onOpenAutomations, onOpenAutomation, onSearch,
 }: Props) {
+  const { displayName: personalDisplayName } = usePersonalAssistantName();
   const visibleSessions = useMemo(
     () => sessions.filter(
       (session) => session.taskStatus !== "new" || Boolean(session.title?.trim()) || Boolean(session.forkedFrom),
@@ -771,8 +774,8 @@ export const SessionSidebar = memo(function SessionSidebar({
           <div className="sidebar-automation-section">
             <button type="button" className="sidebar-automation-entry personal-nav" disabled={disabled}
               aria-current={personalSelected ? "page" : undefined} onClick={onOpenPersonal}>
-              <EidosMark variant="glyph" className="sidebar-automation-icon" />
-              <span className="sidebar-automation-label">个人助理</span>
+              <CompanionOrb size="xs" className="sidebar-automation-icon" />
+              <span className="sidebar-automation-label">{personalDisplayName}</span>
               {Boolean(personalAttention) && <span className="personal-count">{personalAttention}</span>}
             </button>
           </div>

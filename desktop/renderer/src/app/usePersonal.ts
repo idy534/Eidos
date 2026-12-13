@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PersonalEntry, PersonalSend, PersonalSnapshot, PersonalWork } from "../../../shared/personal.js";
+import type { PersonalDrawerTab } from "../components/personal/PersonalDrawer.js";
 import { useInputDrafts } from "./useInputDrafts.js";
 import { userFacingError } from "../session-state.js";
 
@@ -22,7 +23,7 @@ export interface PersonalDraft {
   newWork?: boolean;
 }
 
-const empty: PersonalSnapshot = { entries: [], works: [] };
+const empty: PersonalSnapshot = { entries: [], works: [], approvals: [] };
 
 export function usePersonal(ready: boolean, open: boolean) {
   const [snapshot, setSnapshot] = useState(empty);
@@ -35,11 +36,25 @@ export function usePersonal(ready: boolean, open: boolean) {
   const retry = useRef<PersonalSend | undefined>(undefined);
   const refresh = useRef<() => void>(() => {});
   const [listOpen, setListOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<PersonalDrawerTab>("activities");
   const [loadingMore, setLoadingMore] = useState(false);
   const sessionIds = useMemo(() => new Set(snapshot.works.map((w) => w.sessionId)), [snapshot.works]);
   const known = useRef(sessionIds);
   const pages = useRef(1);
   known.current = sessionIds;
+
+  const toggleDrawerTab = useCallback((tab: PersonalDrawerTab) => {
+    setListOpen((wasOpen) => {
+      if (wasOpen && drawerTab === tab) return false;
+      return true;
+    });
+    setDrawerTab(tab);
+  }, [drawerTab]);
+
+  const openDrawerTab = useCallback((tab: PersonalDrawerTab) => {
+    setDrawerTab(tab);
+    setListOpen(true);
+  }, []);
 
   useEffect(() => {
     if (!ready || !window.eidosRuntime?.personal) return;
@@ -62,14 +77,15 @@ export function usePersonal(ready: boolean, open: boolean) {
           }
           if (!disposed) {
             setSnapshot((prev) => {
-              if (!open) return { ...prev, works: next.works };
+              const approvals = next.approvals ?? prev.approvals ?? [];
+              if (!open) return { ...prev, works: next.works, approvals };
               // Keep any deltas received while this snapshot was in flight.
               const entries = next.entries.map((e) => {
                 if (e.state !== "replying") return e;
                 const prior = prev.entries.find((p) => p.attemptId === e.attemptId && p.state === "replying");
                 return prior && (prior.prompt?.length ?? 0) > (e.prompt?.length ?? 0) ? prior : e;
               });
-              return { ...next, entries };
+              return { ...next, entries, approvals };
             });
           }
         } catch (cause) {
@@ -214,6 +230,10 @@ export function usePersonal(ready: boolean, open: boolean) {
     sessionIds,
     listOpen,
     setListOpen,
+    drawerTab,
+    setDrawerTab,
+    toggleDrawerTab,
+    openDrawerTab,
     loadMore,
     loadingMore,
     refresh: () => refresh.current(),
