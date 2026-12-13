@@ -538,3 +538,92 @@ def test_snapshot_includes_work_summary_approvals_and_attachment_items(server):
     assert len(done.approvals) == 1
     assert done.approvals[0].status == "rejected"
     assert done.approvals[0].decided_at is not None
+
+
+def test_recovered_create_confirmation_reuses_bound_work(server):
+    server.model.responses = [ModelResponse(text="done")]
+    start = server.personal.runs.start
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("crash before run acceptance")
+
+    server.personal.runs.start = crash
+    receipt = send(server, "write report", intent="new")
+    mid = receipt["messageId"]
+    wait(server, lambda s: s.entries[-1].state == "failed" and s.works)
+    # Recreate the state a crash between bind() and run acceptance leaves behind.
+    with server.store.database.transaction() as db:
+        db.execute(
+            "UPDATE personal_dispatches SET state='preparing',options_json=? WHERE id=?",
+            (json.dumps([{"id": "create", "label": "核对并继续", "projectId": None, "title": "write report"}]), mid),
+        )
+    server.personal.runs.start = start
+    server.personal.recover()
+    choice = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
+    rpc(
+        server,
+        "personal/resolve",
+        operationId=str(uuid4()),
+        messageId=mid,
+        expectedRevision=choice.revision,
+        choiceId="create",
+    )
+    snap = wait(server, lambda s: s.entries[-1].kind == "result")
+    assert snap.entries[-1].text == "done"
+    assert len(snap.works) == 1 and snap.works[0].id == mid
+    assert server.store.connection.execute("SELECT count(*) FROM personal_work").fetchone()[0] == 1
+
+
+def test_cancel_is_refused_while_workspace_is_preparing(server):
+    import threading
+
+    from eidos_runtime.application.errors import ApplicationError
+    from eidos_runtime.domain.personal import PersonalCancel
+
+    entered, release = threading.Event(), threading.Event()
+    sessions = server.personal.sessions
+
+    class SlowSessions:
+        def create(self, request):
+            entered.set()
+            release.wait(3)
+            return sessions.create(request)
+
+    server.model.responses = [ModelResponse(text="done")]
+    server.personal.sessions = SlowSessions()
+    try:
+        mid = send(server, "make it", intent="new")["messageId"]
+        assert entered.wait(3)
+        entry = server.personal.dispatch(PersonalRead()).entries[-1]
+        assert entry.state == "preparing"
+        with pytest.raises(ApplicationError):
+            server.personal.dispatch(
+                PersonalCancel.model_validate(
+                    {"operationId": str(uuid4()), "messageId": mid, "attemptId": entry.attempt_id}
+                )
+            )
+    finally:
+        release.set()
+    snap = wait(server, lambda s: s.entries[-1].kind == "result")
+    assert len(snap.works) == 1
+    sessions_without_work = server.store.connection.execute(
+        "SELECT count(*) FROM sessions s WHERE NOT EXISTS (SELECT 1 FROM personal_work w WHERE w.session_id=s.id)"
+    ).fetchone()[0]
+    assert sessions_without_work == 0
+
+
+def test_moved_output_root_reads_as_missing(server, tmp_path):
+    from eidos_runtime.domain.personal import PersonalFile
+
+    server.model.responses = [ModelResponse(text="done")]
+    send(server, "write", intent="new")
+    work = wait(server, lambda s: s.entries[-1].kind == "result").works[0]
+    gone = PersonalFile(
+        path="report.md",
+        execution_root=str(tmp_path / "removed-root"),
+        version="v1",
+        size_bytes=1,
+        item_id="item",
+        run_id=work.run_id,
+    )
+    assert server.personal._versions(work, [gone]) == {"item:report.md": "missing"}

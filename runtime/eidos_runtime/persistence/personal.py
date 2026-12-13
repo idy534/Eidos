@@ -487,7 +487,12 @@ class PersonalRepository(Repository):
     def bind(self, mid, attempt, session_id, title):
         with self.database.transaction() as db:
             _guard(db, mid, attempt)
-            db.execute("INSERT INTO personal_work(id,session_id,title) VALUES(?,?,?)", (mid, session_id, title))
+            # A confirmation after an interrupted preparation replays the same Session create.
+            bound = db.execute("SELECT session_id FROM personal_work WHERE id=?", (mid,)).fetchone()
+            if bound is None:
+                db.execute("INSERT INTO personal_work(id,session_id,title) VALUES(?,?,?)", (mid, session_id, title))
+            elif bound["session_id"] != session_id:
+                raise ValueError("工作状态已变化，请重新选择")
             _move(db, mid, "preparing", work_id=mid)
             return _works(db, mid, files=False)[0]
 
@@ -560,6 +565,9 @@ class PersonalRepository(Repository):
             if isinstance(request, PersonalCancel):
                 if row["attempt"] != request.attempt_id:
                     raise ValueError("这条消息已经变化")
+                if row["state"] == "preparing":
+                    # The Session may already exist. Canceling now would leave it unbound.
+                    raise ValueError("正在准备工作区，请稍候")
                 if partial and row["state"] == "replying":
                     _save_reply(db, mid, partial + "\n\n（已停止）")
                 _move(db, mid, "canceled", "已停止")

@@ -447,9 +447,11 @@ export function PersonalPage(page: Props) {
               <i />
             </span>
             <span>{stateText}</span>
-            <button type="button" className="personal-receipt-action" onClick={() => void cancelEntry(entry)}>
-              取消
-            </button>
+            {entry.state === "pending" && (
+              <button type="button" className="personal-receipt-action" onClick={() => void cancelEntry(entry)}>
+                取消
+              </button>
+            )}
           </div>
         )}
 

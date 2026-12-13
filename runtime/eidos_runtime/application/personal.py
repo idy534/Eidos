@@ -628,13 +628,14 @@ class PersonalApplication:
         changed = {}
         for f in files:
             root = next((v for v in (ws, *ws.additional_roots) if str(v.path) == f.execution_root), None)
-            if not root:
-                raise ValueError("无法定位原成果，请先查看工作。")
-            try:
-                with WorkspaceReader(root) as reader:
-                    current = file_version(reader.stat_file(f.path))
-            except (OSError, WorkspacePathError):
-                current = "missing"
+            current = "missing"
+            if root:
+                # A moved or removed root reads as a missing file, which asks the user to confirm.
+                try:
+                    with WorkspaceReader(root) as reader:
+                        current = file_version(reader.stat_file(f.path))
+                except (OSError, WorkspacePathError):
+                    pass
             if current != f.version:
                 changed[f.item_id + ":" + f.path] = current
         return changed
