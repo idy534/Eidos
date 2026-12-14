@@ -503,3 +503,58 @@ def test_public_model_config_includes_api_key_for_local_display(tmp_path: Path) 
     assert public_models[0].api_key == "sk-local-secret"
     wire_dict = public_models[0].to_wire_dict(exclude_none=True)
     assert wire_dict["apiKey"] == "sk-local-secret"
+
+
+def test_reorder_persists_new_order_and_fails_closed_on_invalid_input(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.create(provider_id="deepseek", model_id="deepseek-flash", api_key="sk-1")
+    store.create(provider_id="kimi", model_id="kimi-k3", api_key="sk-2")
+    store.create(provider_id="zhipu", model_id="glm-5.4", api_key="sk-3")
+
+    reordered = store.reorder(["glm-5.4", "deepseek-flash", "kimi-k3"])
+    assert [model.id for model in reordered] == ["glm-5.4", "deepseek-flash", "kimi-k3"]
+
+    reloaded = ModelConfigStore(store.data_directory)
+    reloaded.initialize()
+    assert [model.id for model in reloaded.list()] == ["glm-5.4", "deepseek-flash", "kimi-k3"]
+    assert store.path is not None
+    assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
+
+    before = store.path.read_bytes()
+    # Duplicate IDs fail closed
+    with pytest.raises(ModelConfigError, match="duplicate"):
+        store.reorder(["glm-5.4", "glm-5.4", "kimi-k3"])
+    # Missing saved model fails closed
+    with pytest.raises(ModelConfigError, match="exactly once"):
+        store.reorder(["glm-5.4", "deepseek-flash"])
+    # Unknown model ID fails closed
+    with pytest.raises(ModelConfigError, match="exactly once"):
+        store.reorder(["glm-5.4", "deepseek-flash", "kimi-k3", "MiniMax-M3"])
+    assert store.path.read_bytes() == before
+
+    # Read-only store fails closed
+    store.read_only = True
+    with pytest.raises(ModelConfigError, match="read-only"):
+        store.reorder(["kimi-k3", "glm-5.4", "deepseek-flash"])
+
+
+def test_reorder_accepts_memory_only_models_and_writes_only_persisted_order(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.create(provider_id="deepseek", model_id="deepseek-flash", api_key="sk-1")
+    store.create(provider_id="kimi", model_id="kimi-k3", api_key="sk-2")
+    store.create(provider_id="zhipu", model_id="glm-5.4", api_key="sk-memory", persist=False)
+    assert [model.id for model in store.list()] == ["deepseek-flash", "kimi-k3", "glm-5.4"]
+
+    reordered = store.reorder(["glm-5.4", "kimi-k3", "deepseek-flash"])
+
+    # Memory-only models stay after persisted ones; the persisted order is saved.
+    assert [model.id for model in reordered] == ["kimi-k3", "deepseek-flash", "glm-5.4"]
+    assert store.path is not None
+    assert "sk-memory" not in store.path.read_text(encoding="utf-8")
+    reloaded = ModelConfigStore(store.data_directory)
+    reloaded.initialize()
+    assert [model.id for model in reloaded.list()] == ["kimi-k3", "deepseek-flash"]
+
+    # The memory-only model still has to be listed exactly once.
+    with pytest.raises(ModelConfigError, match="exactly once"):
+        store.reorder(["kimi-k3", "deepseek-flash"])

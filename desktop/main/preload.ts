@@ -505,6 +505,7 @@ const api: EidosRuntimeAPI = {
   updateModel: (input: ModelUpdateInput): Promise<ModelOption> =>
     ipcRenderer.invoke(IPC.MODEL_UPDATE, input),
   deleteModel: (id: ModelId): Promise<void> => ipcRenderer.invoke(IPC.MODEL_DELETE, id),
+  reorderModels: (modelIds: ModelId[]): Promise<ModelListResult> => ipcRenderer.invoke(IPC.MODEL_REORDER, modelIds),
 
   // Plugins
   hookConfiguration: (request) => ipcRenderer.invoke(IPC.HOOK_CONFIGURATION, request),

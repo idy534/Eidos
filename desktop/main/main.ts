@@ -2412,6 +2412,12 @@ handleIpc(IPC.MODEL_DELETE, (_event, id: unknown) => {
   if (typeof id !== "string") throw new Error("模型参数无效。");
   return clientOrThrow().deleteModel(id);
 });
+handleIpc(IPC.MODEL_REORDER, (_event, modelIds: unknown) => {
+  if (!Array.isArray(modelIds) || !modelIds.every((id) => typeof id === "string" && id.length > 0)) {
+    throw new Error("模型顺序参数无效。");
+  }
+  return clientOrThrow().reorderModels(modelIds);
+});
 handleIpc(IPC.HOOK_CONFIGURATION, (_event, request: unknown) => {
   if (!isHookConfigurationRequest(request)) throw new Error("Hook 配置参数无效。");
   return clientOrThrow().hookConfiguration(request);

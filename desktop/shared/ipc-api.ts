@@ -426,6 +426,7 @@ export interface EidosRuntimeAPI {
   createModel(input: ModelCreateInput): Promise<ModelOption>;
   updateModel(input: ModelUpdateInput): Promise<ModelOption>;
   deleteModel(id: ModelId): Promise<void>;
+  reorderModels(modelIds: ModelId[]): Promise<ModelListResult>;
 
   // Approvals
   listPendingApprovals(): Promise<ApprovalRequest[]>;

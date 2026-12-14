@@ -1,7 +1,8 @@
 import { QODER_TOKEN_LIMITS } from "../../../../shared/qoder.js";
 import { customModelAddressError } from "./custom-model-address.js";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type {
+  ModelId,
   ModelListResult,
   ModelOption,
   ModelPresetsResult,
@@ -18,6 +19,7 @@ import {
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { SettingSection } from "../SettingSection.js";
 import { SettingRow } from "../SettingRow.js";
+import { useModelListReorder } from "./useModelListReorder.js";
 
 interface ModelSettingsProps {
   modelList?: ModelListResult | undefined;
@@ -27,6 +29,8 @@ interface ModelSettingsProps {
   onModelsChanged: () => Promise<void>;
   onShowToast: (message: string, type: "success" | "info" | "error") => void;
 }
+
+const EMPTY_MODELS: ModelOption[] = [];
 
 
 export function ModelSettings({
@@ -200,6 +204,40 @@ export function ModelSettings({
     }
   }
 
+  const commitReorder = useCallback(async (nextOrder: ModelId[]) => {
+    setBusy(true);
+    setLocalError(undefined);
+    try {
+      await window.eidosRuntime.reorderModels(nextOrder);
+      await onModelsChanged();
+      onShowToast("模型顺序已保存", "success");
+    } catch {
+      onShowToast("模型顺序保存失败，请稍后重试。", "error");
+    } finally {
+      setBusy(false);
+    }
+  }, [onModelsChanged, onShowToast]);
+
+  const savedModels = modelList?.models ?? EMPTY_MODELS;
+  const reorderAvailable = storageHealthReady && savedModels.length > 1;
+  const canReorder = reorderAvailable && !busy;
+  const {
+    listRef,
+    orderedModels,
+    grabbedModelId,
+    liveAnnouncement,
+    setRowRef,
+    handleRowPointerDown,
+    handleRowLostPointerCapture,
+    handleRowKeyDown,
+    handleRowBlur,
+    handleRowFocus,
+  } = useModelListReorder({
+    models: savedModels,
+    enabled: canReorder,
+    onCommitOrder: commitReorder,
+  });
+
   return (
     <div className="settings-panel model-settings-panel">
       <div className="settings-panel-header">
@@ -218,54 +256,89 @@ export function ModelSettings({
         />
       </SettingSection>
 
-      <SettingSection title="已保存模型">
-        {modelLoading ? (
+      <SettingSection title="已保存模型" className="saved-models-section">
+        {modelLoading && !orderedModels.length ? (
           <SettingRow title="正在加载模型…" />
-        ) : modelList?.models.length ? (
-          modelList.models.map((model) => (
-            <SettingRow
-              key={model.id}
-              title={
-                <div className="saved-model">
-                  <ProviderLogo provider={model.provider} icon={model.custom?.icon} className="model-vendor-icon" />
-                  <span className="saved-model-copy">
-                    <strong>{model.name}</strong>
-                    <span>{model.custom ? model.vendor : getProviderName(model.provider)}</span>
-                  </span>
-                </div>
-              }
-              action={
-                <div className="saved-model-actions">
-                  {model.custom && (
-                    <Button
-                      size="small"
-                      variant="secondary"
-                      aria-label={`复制 ${model.name}`}
-                      disabled={busy}
-                      onClick={() => openCopy(model)}
-                    >复制</Button>
-                  )}
-                  <Button
-                    size="small"
-                    variant="secondary"
-                    aria-label={`编辑 ${model.name}`}
-                    disabled={busy}
-                    onClick={() => openEdit(model)}
-                  >编辑</Button>
-                  <Button
-                    size="small"
-                    variant="ghost"
-                    aria-label={`删除 ${model.name}`}
-                    disabled={busy}
-                    onClick={() => {
-                      setLocalError(undefined);
-                      setModelToDelete(model);
-                    }}
-                  >删除</Button>
-                </div>
-              }
-            />
-          ))
+        ) : orderedModels.length ? (
+          <>
+            <ul
+              ref={listRef}
+              className="saved-model-list"
+              aria-label="已保存模型"
+            >
+              {orderedModels.map((model, index) => {
+                const isGrabbed = grabbedModelId === model.id;
+                return (
+                  <li
+                    key={model.id}
+                    ref={setRowRef(model.id)}
+                    className="setting-row saved-model-row"
+                    data-reorderable={canReorder ? "true" : undefined}
+                    data-grabbed={isGrabbed ? "true" : undefined}
+                    tabIndex={reorderAvailable ? 0 : undefined}
+                    aria-label={reorderAvailable ? `调整 ${model.name} 的顺序，当前第 ${index + 1} 项，共 ${orderedModels.length} 项` : undefined}
+                    onPointerDown={handleRowPointerDown(model, index)}
+                    onLostPointerCapture={handleRowLostPointerCapture}
+                    onKeyDown={handleRowKeyDown(model, index)}
+                    onBlur={handleRowBlur(model)}
+                    onFocus={handleRowFocus}
+                  >
+                    <div className="setting-row-main">
+                      <div className="setting-row-info">
+                        <div className="setting-row-title">
+                          <div className="saved-model">
+                            <ProviderLogo provider={model.provider} icon={model.custom?.icon} className="model-vendor-icon" />
+                            <span className="saved-model-copy">
+                              <strong>{model.name}</strong>
+                              <span>{model.custom ? model.vendor : getProviderName(model.provider)}</span>
+                            </span>
+                            {canReorder && (
+                              <span className="saved-model-kbd-hint" aria-hidden="true">
+                                {isGrabbed ? "↑↓ 移动 · 空格放下 · Esc 取消" : "空格排序"}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="setting-row-action">
+                        <div className="saved-model-actions">
+                          {model.custom && (
+                            <Button
+                              size="small"
+                              variant="secondary"
+                              aria-label={`复制 ${model.name}`}
+                              disabled={busy}
+                              onClick={() => openCopy(model)}
+                            >复制</Button>
+                          )}
+                          <Button
+                            size="small"
+                            variant="secondary"
+                            aria-label={`编辑 ${model.name}`}
+                            disabled={busy}
+                            onClick={() => openEdit(model)}
+                          >编辑</Button>
+                          <Button
+                            size="small"
+                            variant="ghost"
+                            aria-label={`删除 ${model.name}`}
+                            disabled={busy}
+                            onClick={() => {
+                              setLocalError(undefined);
+                              setModelToDelete(model);
+                            }}
+                          >删除</Button>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="saved-model-sr-live" aria-live="polite" aria-atomic="true">
+              {liveAnnouncement}
+            </div>
+          </>
         ) : (
           <SettingRow title="尚未添加模型" description="添加后即可在 Session 的模型选择器中使用。" />
         )}

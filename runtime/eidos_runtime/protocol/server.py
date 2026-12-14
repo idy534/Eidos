@@ -1715,6 +1715,14 @@ class RuntimeServer:
                 ),
             ),
             (
+                "model/reorder",
+                method_dtos.ModelReorderRequestDto,
+                method_dtos.ModelReorderResponseDto,
+                lambda _id, request: self._applications_or_error().models.reorder(
+                    request.model_ids
+                ),
+            ),
+            (
                 "plugin/list",
                 method_dtos.PluginListRequestDto,
                 method_dtos.PluginListResponseDto,
@@ -1914,6 +1922,7 @@ class RuntimeServer:
             "model/discoverCustom",
             "model/update",
             "model/delete",
+            "model/reorder",
             "plugin/import",
             "plugin/setEnabled",
             "plugin/setHookTrust",

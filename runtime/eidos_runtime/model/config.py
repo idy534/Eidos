@@ -1244,6 +1244,28 @@ class ModelConfigStore:
             self._write([value for value in values if value.id != model_id])
             return deleted
 
+    def reorder(self, model_ids: Sequence[str]) -> list[ModelConfig]:
+        with self._mutation_lock:
+            self._require_writable()
+            values = self._persisted()
+            # Validate against every listed model, ephemeral ones included, so the
+            # order the client saw is accepted. Only persisted models are written;
+            # ephemeral entries keep their in-memory position after them.
+            listed_ids = {value.id for value in self.list()}
+            normalized = [
+                model_id if model_id in listed_ids else MODEL_CATALOG.canonical_id(model_id)
+                for model_id in model_ids
+            ]
+            if len(normalized) != len(set(normalized)):
+                raise ModelConfigError("model order contains duplicate IDs")
+            if set(normalized) != listed_ids:
+                raise ModelConfigError("model order must include every saved model exactly once")
+            by_id = {value.id: value for value in values}
+            reordered = [by_id[model_id] for model_id in normalized if model_id in by_id]
+            if [value.id for value in reordered] != [value.id for value in values]:
+                self._write(reordered)
+            return self.list()
+
     def refresh_qoder_names(self, names: Mapping[str, str]) -> None:
         """Persist catalog labels without changing model IDs or capabilities."""
         if self.read_only:

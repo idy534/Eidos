@@ -170,6 +170,7 @@ EXCLUSIVE_WRITES = frozenset({
     "model/create",
     "model/delete",
     "model/qoder",
+    "model/reorder",
     "model/update",
     "personalization/save",
     "plugin/activate",

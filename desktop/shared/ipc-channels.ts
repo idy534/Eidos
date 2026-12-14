@@ -187,6 +187,7 @@ export const IPC = {
   MODEL_CREATE: "model:create",
   MODEL_UPDATE: "model:update",
   MODEL_DELETE: "model:delete",
+  MODEL_REORDER: "model:reorder",
 
   // Plugin
   HOOK_CONFIGURATION: "hook:configuration",

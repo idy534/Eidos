@@ -1467,6 +1467,10 @@ export class RuntimeClient {
     ).then(() => undefined);
   }
 
+  reorderModels(modelIds: ModelId[]): Promise<ModelListResult> {
+    return this.validatedRequest("model/reorder", { modelIds }, isModelListResult);
+  }
+
   builtinPlugins(request: BuiltinPluginRequest): Promise<BuiltinPluginsResponse> {
     return this.validatedRequest("plugin/builtin", { ...request }, isBuiltinPluginsResponse);
   }
