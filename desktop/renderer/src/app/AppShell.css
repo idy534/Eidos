@@ -197,7 +197,7 @@
   gap: 0.5rem;
   align-items: center;
   min-height: 2.75rem;
-  padding: 0.65rem 1.5rem;
+  padding: 0.65rem 0.75rem 0.65rem 1.5rem;
 }
 .session-title-group {
   display: flex;

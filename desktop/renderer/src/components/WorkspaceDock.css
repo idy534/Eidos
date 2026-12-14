@@ -66,7 +66,7 @@
 }
 
 .workspace-body--session-centered .workspace-main-column > .session-header {
-  padding-right: 1.5rem;
+  padding-right: 0.75rem;
 }
 
 .workspace-dock-resize-handle {
@@ -89,12 +89,12 @@
 .workspace-dock-toggle {
   position: static;
   display: grid;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 30px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 28px;
   place-items: center;
   border: 0;
-  border-radius: 15px;
+  border-radius: 14px;
   padding: 0;
   color: var(--text-secondary);
   background: transparent;
@@ -108,11 +108,11 @@
 }
 
 .workspace-dock-toggle svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.125rem;
+  height: 1.125rem;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -133,13 +133,13 @@
 
 .workspace-header-tools .icon-button {
   display: grid;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 30px;
-  min-height: 30px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 28px;
+  min-height: 28px;
   place-items: center;
   border: 0;
-  border-radius: 15px;
+  border-radius: 14px;
   padding: 0;
   color: var(--text-secondary);
   background: transparent;
@@ -167,8 +167,13 @@
 .workspace-header-tools svg,
 .workspace-dock__actions svg,
 .workspace-dock__add svg {
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.workspace-header-tools svg,
+.workspace-dock__actions svg {
+  stroke-width: 1.6;
 }
 
 .workspace-dock__actions svg[data-icon="fullscreen"],
@@ -711,7 +716,7 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
   height: 2.75rem;
   min-height: 2.75rem;
   gap: 4px;
-  padding: 0.25rem 0.5rem 0.25rem 0.65rem;
+  padding: 0.25rem 0.75rem 0.25rem 0.65rem;
   border-bottom: 1px solid transparent;
   background: rgb(var(--dock-bg-rgb) / 0.90);
   -webkit-app-region: drag;
@@ -961,13 +966,13 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .workspace-dock__add .dropdown-trigger,
 .workspace-dock__actions .icon-button {
   display: grid;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 30px;
-  min-height: 30px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 28px;
+  min-height: 28px;
   place-items: center;
   border: 0;
-  border-radius: 15px;
+  border-radius: 14px;
   padding: 0;
   color: var(--text-secondary);
   background: transparent;
@@ -1346,8 +1351,9 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .session-header .session-header-actions {
   position: relative;
   isolation: isolate;
+  margin-top: 4px;
   padding: 2px;
-  border-radius: 18px;
+  border-radius: 17px;
   background: var(--glass-bg);
   box-shadow: 0 0 0 0.5px var(--glass-edge), inset 0 0.5px 0 var(--glass-highlight), 0 6px 16px -10px rgba(0, 0, 0, 0.28);
 }
@@ -1370,8 +1376,9 @@ button.environment-popover__row:hover:not(:disabled) .environment-popover__chevr
 .workspace-dock__actions {
   position: relative;
   isolation: isolate;
+  margin-top: 4px;
   padding: 2px;
-  border-radius: 18px;
+  border-radius: 17px;
   background: var(--glass-bg);
   box-shadow: 0 0 0 0.5px var(--glass-edge), inset 0 0.5px 0 var(--glass-highlight), 0 6px 16px -10px rgba(0, 0, 0, 0.28);
 }
