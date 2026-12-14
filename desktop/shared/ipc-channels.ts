@@ -20,6 +20,8 @@ export const IPC = {
   PERSONALIZATION_SAVE: "personalization:save",
   SHELL_ENVIRONMENT_SAVE: "shell-environment:save",
   SHELL_ENVIRONMENT_REFRESH: "shell-environment:refresh",
+  WEB_ACCESS_READ: "web-access:read",
+  WEB_ACCESS_SAVE: "web-access:save",
   WEB_SEARCH_READ: "web-search:read",
   WEB_SEARCH_SAVE: "web-search:save",
   WEB_SEARCH_OFFICIAL_PAGE: "web-search:official-page",

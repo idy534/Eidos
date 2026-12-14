@@ -6,9 +6,10 @@ import type {
   Run,
   Session,
   SessionGitMutationResult,
+  SessionListResult,
   SessionSnapshot,
 } from "../contracts.js";
-import { SnapshotReadCoordinator, taskStatusFromRun, upsertRun, userFacingError } from "../session-state.js";
+import { runtimeBusinessCode, SnapshotReadCoordinator, taskStatusFromRun, upsertRun, userFacingError } from "../session-state.js";
 import { mergeContextCompactions } from "../context-compaction.js";
 import { mergeModelRetries } from "../model-retry.js";
 
@@ -201,18 +202,30 @@ export function useSessionController(): [SessionControllerState, SessionControll
       const loaded: Session[] = [];
       const seenCursors = new Set<string>();
       let cursor: string | undefined;
-      do {
-        const page = cursor === undefined
-          ? await window.eidosRuntime.listSessions()
-          : await window.eidosRuntime.listSessions(cursor);
+      let restarted = false;
+      while (true) {
+        let page: SessionListResult;
+        try {
+          page = cursor === undefined
+            ? await window.eidosRuntime.listSessions()
+            : await window.eidosRuntime.listSessions(cursor);
+        } catch (cause) {
+          if (loadId !== sessionListLoadRef.current) return;
+          if (!cursor || restarted || runtimeBusinessCode(cause) !== "INVALID_CURSOR") throw cause;
+          // A Runtime restart can invalidate the old activity order.
+          restarted = true;
+          loaded.length = 0;
+          seenCursors.clear();
+          cursor = undefined;
+          continue;
+        }
         if (loadId !== sessionListLoadRef.current) return;
         loaded.push(...page.items);
         cursor = page.nextCursor;
-        if (cursor !== undefined) {
-          if (!cursor || seenCursors.has(cursor)) throw new Error("Invalid Session list cursor");
-          seenCursors.add(cursor);
-        }
-      } while (cursor !== undefined);
+        if (cursor === undefined) break;
+        if (!cursor || seenCursors.has(cursor)) throw new Error("Invalid Session list cursor");
+        seenCursors.add(cursor);
+      }
       sessionsRef.current = loaded;
       for (const item of loaded) {
         unknownRunSessionsRef.current.delete(item.id);
@@ -769,13 +782,22 @@ export function useSessionController(): [SessionControllerState, SessionControll
   const projectRun = useCallback((sessionId: string, run: Run): void => {
     const taskStatus = taskStatusFromRun(run);
     setSessions((prev) => prev.map((s) => s.id === sessionId
-      ? { ...s, taskStatus, activeRunStatus: activeStatus(run.status), updatedAt: run.updatedAt }
+      ? {
+          ...s,
+          taskStatus,
+          activeRunStatus: activeStatus(run.status),
+          updatedAt: Math.max(s.updatedAt, run.updatedAt),
+        }
       : s));
     setSnapshot((prev) => {
       if (!prev || prev.session.id !== sessionId) return prev;
       return {
         ...prev,
-        session: { ...prev.session, taskStatus },
+        session: {
+          ...prev.session,
+          taskStatus,
+          updatedAt: Math.max(prev.session.updatedAt, run.updatedAt),
+        },
         runs: upsertRun(prev.runs, run),
       };
     });
@@ -797,11 +819,23 @@ export function useSessionController(): [SessionControllerState, SessionControll
       void loadSessions();
     }
     setSessions((prev) => prev.map((s) => s.id === run.sessionId
-      ? { ...s, taskStatus, activeRunStatus: activeStatus(run.status), updatedAt: run.updatedAt }
+      ? {
+          ...s,
+          taskStatus,
+          activeRunStatus: activeStatus(run.status),
+          updatedAt: Math.max(s.updatedAt, run.updatedAt),
+        }
       : s));
     setSnapshot((prev) => {
       if (!prev || prev.session.id !== run.sessionId) return prev;
-      return { ...prev, session: { ...prev.session, taskStatus } };
+      return {
+        ...prev,
+        session: {
+          ...prev.session,
+          taskStatus,
+          updatedAt: Math.max(prev.session.updatedAt, run.updatedAt),
+        },
+      };
     });
     updateReadCompleted((prev) => {
       const next = new Set(prev);

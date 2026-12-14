@@ -139,6 +139,7 @@ class RunRepository(Repository):
         model_id: str = DEFAULT_MODEL_ID,
         model_profile: ModelProfileSnapshot | None = None,
         approval_mode: ApprovalMode = "manual",
+        interactive_web: bool = False,
         work_mode: str = "execute",
         plan_id: str | None = None,
         plan_revision: int | None = None,
@@ -181,7 +182,7 @@ class RunRepository(Repository):
         ) -> dict[str, object]:
             session = connection.execute(
                 """
-                SELECT id, workspace_root, title,
+                SELECT id, workspace_root, title, remote_connection_id,
                        NOT EXISTS (
                            SELECT 1 FROM projects p
                            WHERE p.id = sessions.project_id OR (sessions.project_id IS NULL AND p.workspace_root = sessions.workspace_root)
@@ -214,8 +215,8 @@ class RunRepository(Repository):
                     raise WorkspaceIdentityChangedError(error.code) from error
             if session["title"] is None and session_title is not None:
                 connection.execute(
-                    "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
-                    (session_title, now, session_id),
+                    "UPDATE sessions SET title = ? WHERE id = ?",
+                    (session_title, session_id),
                 )
                 append_event(
                     connection,
@@ -281,7 +282,13 @@ class RunRepository(Repository):
             ).fetchone() is not None
             if channel_context or channel_bound:
                 personal_settings = personal_settings.for_channel()
+            # Only direct user runs get the public-page preference. Do not widen
+            # scheduled, channel, remote or agent-initiated work by inheritance.
+            web_access = None
+            if interactive_web and not (channel_context or channel_bound or internal_input or session["remote_connection_id"]):
+                web_access = WebSearchRepository.read_in(connection).web_access.to_wire_dict()
             run_resolution = create_run_resolution_snapshot(
+                web_access=web_access,
                 run_id=run_id,
                 model_profile=profile,
                 approval_mode=approval_mode,
@@ -341,7 +348,7 @@ class RunRepository(Repository):
                 (item_id, session_id, run_id, user_input, now, now, references_json),
             )
             connection.execute(
-                "UPDATE sessions SET updated_at = ? WHERE id = ?",
+                "UPDATE sessions SET updated_at = MAX(updated_at, ?) WHERE id = ?",
                 (now, session_id),
             )
             run = _run_from_row(connection.execute(
@@ -409,6 +416,7 @@ class RunRepository(Repository):
         model_id: str = DEFAULT_MODEL_ID,
         model_profile: ModelProfileSnapshot | None = None,
         approval_mode: ApprovalMode = "manual",
+        interactive_web: bool = False,
         work_mode: str = "execute",
         plan_id: str | None = None,
         plan_revision: int | None = None,
@@ -428,6 +436,7 @@ class RunRepository(Repository):
             model_id=model_id,
             model_profile=model_profile,
             approval_mode=approval_mode,
+            interactive_web=interactive_web,
             work_mode=work_mode,
             plan_id=plan_id,
             plan_revision=plan_revision,

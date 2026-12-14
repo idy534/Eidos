@@ -276,6 +276,48 @@ export const webSearchSchema = {
       "title": "SetSearchCredential",
       "type": "object"
     },
+    "WebAccessSaveRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "expectedRevision": {
+          "exclusiveMaximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Expectedrevision",
+          "type": "integer"
+        },
+        "automatic": {
+          "title": "Automatic",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "expectedRevision",
+        "automatic"
+      ],
+      "title": "WebAccessSaveRequest",
+      "type": "object"
+    },
+    "WebAccessSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "maximum": 9007199254740991,
+          "minimum": 0,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "automatic": {
+          "title": "Automatic",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "revision",
+        "automatic"
+      ],
+      "title": "WebAccessSettings",
+      "type": "object"
+    },
     "WebSearchConfig": {
       "additionalProperties": false,
       "properties": {
@@ -427,13 +469,21 @@ export const webSearchSchema = {
     },
     "officialPage": {
       "$ref": "#/$defs/WebSearchOfficialPageRequest"
+    },
+    "webAccess": {
+      "$ref": "#/$defs/WebAccessSettings"
+    },
+    "saveWebAccess": {
+      "$ref": "#/$defs/WebAccessSaveRequest"
     }
   },
   "required": [
     "read",
     "save",
     "response",
-    "officialPage"
+    "officialPage",
+    "webAccess",
+    "saveWebAccess"
   ],
   "title": "WebSearchContract",
   "type": "object"

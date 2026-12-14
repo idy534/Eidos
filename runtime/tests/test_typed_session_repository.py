@@ -208,3 +208,150 @@ def test_read_tool_text_paging_and_verification(
 
     with pytest.raises(InvalidCursorError):
         sessions.read_tool_text(session.id, "tc-1", "diff", "0" * 64, 0)
+
+
+def test_list_sessions_orders_by_run_activity_and_ignores_metadata_edits(
+    tmp_path: Path,
+) -> None:
+    import base64
+    import json
+
+    from eidos_runtime.db.errors import InvalidCursorError
+    from eidos_runtime.db.transitions import transition_run
+    from eidos_runtime.runtime.state_machine import RunStatus
+
+    data = tmp_path / "activity-data"
+    ws_a = tmp_path / "ws-a"
+    ws_b = tmp_path / "ws-b"
+    ws_a.mkdir()
+    ws_b.mkdir()
+    store = SessionStore(data)
+    store.initialize()
+    try:
+        clock = iter([1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000])
+
+        def next_time() -> int:
+            return next(clock)
+
+        with (
+            patch("eidos_runtime.db.repositories.sessions._now_ms", side_effect=next_time),
+            patch("eidos_runtime.db.repositories.runs._now_ms", side_effect=next_time),
+            patch("eidos_runtime.db.transitions._now_ms", side_effect=next_time),
+        ):
+            session_a = store.create_session(str(ws_a))  # 1000
+            session_b = store.create_session(str(ws_b))  # 2000
+
+            assert [item["id"] for item in store.list_sessions()["items"]] == [
+                session_b["id"],
+                session_a["id"],
+            ]
+
+            # Metadata edits (manual rename and async title generation) must not
+            # move session_a ahead of session_b or alter its activity timestamp.
+            renamed_a = store.rename_session(session_a["id"], "手动改名")  # 3000
+            assert renamed_a["updatedAt"] == 1000
+            store.finish_title_generation_committed(session_b["id"], "自动标题")  # 4000
+            assert store.read_session(session_b["id"])["updatedAt"] == 2000
+            assert [item["id"] for item in store.list_sessions()["items"]] == [
+                session_b["id"],
+                session_a["id"],
+            ]
+
+            # Starting a new Run on the older session moves it to the top and
+            # updates pagination order consistently.
+            run_a, _ = store.create_run(session_a["id"], "继续历史会话")  # 5000
+            assert store.read_session(session_a["id"])["updatedAt"] == 5000
+            page1 = store.list_sessions(limit=1)
+            assert [item["id"] for item in page1["items"]] == [session_a["id"]]
+            page2 = store.list_sessions(limit=1, cursor=page1["nextCursor"])
+            assert [item["id"] for item in page2["items"]] == [session_b["id"]]
+            assert "nextCursor" not in page2
+
+            # A Run transition on session_b (create at 6000, finish at 7000) advances
+            # session_b's persisted updated_at and moves it back to the top.
+            run_b, _ = store.create_run(session_b["id"], "执行新任务")  # 6000
+            with store.database.transaction() as connection:
+                transition_run(
+                    connection,
+                    run_b["id"],
+                    frozenset({RunStatus.RUNNING}),
+                    RunStatus.SUCCEEDED,
+                    None,
+                )  # 7000
+            assert store.read_session(session_b["id"])["updatedAt"] == 7000
+            assert [item["id"] for item in store.list_sessions()["items"]] == [
+                session_b["id"],
+                session_a["id"],
+            ]
+
+            # Legacy DB self-healing: even if sessions.updated_at was stale (older
+            # than latest run) or polluted by an older build's rename (newer than
+            # latest run), reads and list ordering follow real run activity.
+            with store.database.transaction() as connection:
+                connection.execute(
+                    "UPDATE sessions SET updated_at = 999999 WHERE id = ?",
+                    (session_a["id"],),
+                )
+                connection.execute(
+                    "UPDATE sessions SET updated_at = 2000 WHERE id = ?",
+                    (session_b["id"],),
+                )
+            assert store.read_session(session_a["id"])["updatedAt"] == 5000
+            assert store.read_session(session_b["id"])["updatedAt"] == 7000
+            assert [item["id"] for item in store.list_sessions()["items"]] == [
+                session_b["id"],
+                session_a["id"],
+            ]
+            assert run_a["sessionId"] == session_a["id"]
+
+            # Legacy v2 cursor format is rejected fail-closed.
+            legacy_cursor = base64.urlsafe_b64encode(
+                (
+                    "session-v2:"
+                    + json.dumps(
+                        {
+                            "scope": "sessions",
+                            "order": "creation_seq_desc",
+                            "highWater": 2,
+                            "before": 2,
+                        },
+                        separators=(",", ":"),
+                        sort_keys=True,
+                    )
+                ).encode("ascii")
+            ).decode("ascii").rstrip("=")
+            with pytest.raises(InvalidCursorError):
+                store.list_sessions(limit=1, cursor=legacy_cursor)
+    finally:
+        store.close()
+
+
+def test_session_pages_keep_order_while_activity_changes_and_rows_disappear(tmp_path: Path):
+    from eidos_runtime.db.errors import InvalidCursorError
+
+    store = SessionStore(tmp_path / "data")
+    store.initialize()
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    try:
+        with patch("eidos_runtime.db.repositories.sessions._now_ms", return_value=1000):
+            a, b, c, d = [store.create_session(str(workspace))["id"] for _ in range(4)]
+        first = store.list_sessions(limit=1)
+        assert [row["id"] for row in first["items"]] == [d]
+        cursor = first["nextCursor"]
+        # A new repository can recover the cursor while the order is unchanged.
+        fresh = SessionRepository(store.database)
+        assert fresh.list_sessions(limit=1, cursor=cursor).items[0].id == c
+        store.create_run(a, "continue")
+        store.delete_session(c)
+        store.create_session(str(workspace))
+        second = store.list_sessions(limit=1, cursor=cursor)
+        assert [row["id"] for row in second["items"]] == [b]
+        last = store.list_sessions(limit=1, cursor=second["nextCursor"])
+        assert [row["id"] for row in last["items"]] == [a]
+        assert last["items"][0]["taskStatus"] == "in_progress"
+        assert "nextCursor" not in last
+        with pytest.raises(InvalidCursorError):
+            SessionRepository(store.database).list_sessions(limit=1, cursor=cursor)
+    finally:
+        store.close()

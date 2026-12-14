@@ -80,7 +80,12 @@ export function PersonalBubbleSlips({
   );
 }
 
-function ApprovalDetailSnippet({ approval }: { approval: ApprovalRequest }) {
+export function approvalScopeText(request: ApprovalRequest) {
+  if (request.grantScope === "session") return "允许当前会话后续沿用该权限";
+  return request.grantScope === "run" ? "允许本次并在当前活动内沿用该权限" : "仅允许这一次操作继续执行";
+}
+
+export function ApprovalDetailSnippet({ approval }: { approval: ApprovalRequest }) {
   if (approval.kind === "file_change") {
     return (
       <div className="personal-bubble-cmd-wrap">
@@ -196,7 +201,7 @@ export function PersonalPendingDecision({
   const [run, setRun] = useState<Run>();
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const question = usePlanningState(work.status === "waiting_input" ? work.sessionId : undefined, ready);
+  const question = usePlanningState(work.pendingInput || work.status === "waiting_input" ? work.sessionId : undefined, ready);
 
   useEffect(() => {
     setFeedback("");
@@ -316,10 +321,7 @@ export function PersonalPendingDecision({
                   id: "approve",
                   title: isDangerous ? "允许并执行" : "批准",
                   ariaLabel: isDangerous ? "允许并执行" : "批准",
-                  description:
-                    request.grantScope === "run"
-                      ? "允许本次并在当前活动内沿用该权限"
-                      : "仅允许这一次操作继续执行",
+                  description: approvalScopeText(request),
                   disabled: !canApprove,
                   loading: isApproving,
                   danger: isDangerous,
@@ -361,7 +363,7 @@ export function PersonalPendingDecision({
     );
   }
 
-  if (question.pendingQuestion) {
+  if (question.pendingQuestion?.runId === work.runId && question.pendingQuestion) {
     return (
       <section className="personal-turn-group personal-turn-group--agent" aria-label={`待回答 · ${work.title}`}>
         <div className="personal-bubble-row">

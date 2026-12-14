@@ -8,6 +8,11 @@ from eidos_runtime.domain.web_search import SearchProvider, WebSearchConfig
 from eidos_runtime.models import EidosFrozenStrictModel
 
 
+class WebAccessSaveRequest(EidosFrozenStrictModel):
+    expected_revision: int = Field(ge=0, lt=9_007_199_254_740_991)
+    automatic: bool
+
+
 class WebSearchReadRequest(EidosFrozenStrictModel):
     pass
 

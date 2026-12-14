@@ -26,6 +26,7 @@ export const PERSONAL_ACCESS_LABELS = {
 
 export function personalWorkStatusLabel(work: PersonalWork): string {
   if (work.needsCheck) return "需要核对";
+  if (work.pendingInput) return "需要回答";
   if (work.completed) return "已完成";
   return PERSONAL_STATUS_LABELS[work.status] ?? work.status;
 }

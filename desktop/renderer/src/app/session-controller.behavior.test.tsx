@@ -186,6 +186,19 @@ describe("useSessionController real Hook behavior", () => {
     expect(result.current[0].sessions.at(-1)?.project?.id).toBe("project-7");
   });
 
+  it("discards partial pages and reloads once when a session order expires", async () => {
+    const listSessions = vi.fn()
+      .mockResolvedValueOnce({ items: [mockSession1], nextCursor: "old" })
+      .mockRejectedValueOnce(new Error("EIDOS_RUNTIME_ERROR:INVALID_CURSOR"))
+      .mockResolvedValueOnce({ items: [mockSession2], nextCursor: "new" })
+      .mockResolvedValueOnce({ items: [mockSession1] });
+    setupMockRuntime({ listSessions });
+    const { result } = renderHook(() => useSessionController());
+    await act(async () => { await result.current[1].loadSessions(); });
+    expect(listSessions.mock.calls).toEqual([[], ["old"], [], ["new"]]);
+    expect(result.current[0].sessions).toEqual([mockSession2, mockSession1]);
+  });
+
   it("preserves the previous complete list if a later page fails", async () => {
     const listSessions = vi.fn()
       .mockResolvedValueOnce({ items: [mockSession1, mockSession2] })
@@ -766,6 +779,27 @@ describe("useSessionController real Hook behavior", () => {
     });
     expect(listSessions).toHaveBeenCalledTimes(1);
     expect(result.current[0].sessions.find((s) => s.id === mockSession1.id)?.taskStatus).toBe("completed");
+    // Notification updatedAt (60) is older than mockSession1.updatedAt (1000), so it must not regress.
+    expect(result.current[0].sessions.find((s) => s.id === mockSession1.id)?.updatedAt).toBe(mockSession1.updatedAt);
+
+    // Newer Run notifications advance updatedAt monotonically, while stale ones cannot regress it.
+    act(() => {
+      result.current[1].handleRunNotification({
+        id: "run-newer",
+        sessionId: mockSession1.id,
+        status: "running",
+        updatedAt: 2500,
+        reconciliationRequired: false,
+      });
+      result.current[1].handleRunNotification({
+        id: "run-stale",
+        sessionId: mockSession1.id,
+        status: "succeeded",
+        updatedAt: 1500,
+        reconciliationRequired: false,
+      });
+    });
+    expect(result.current[0].sessions.find((s) => s.id === mockSession1.id)?.updatedAt).toBe(2500);
 
     await act(async () => {
       result.current[1].handleRunNotification({

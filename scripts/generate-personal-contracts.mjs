@@ -13,9 +13,14 @@ from eidos_runtime.models.base import EidosFrozenStrictModel
 from eidos_runtime.domain.personal import (
     PersonalRead, PersonalSend, PersonalCancel, PersonalResolve, PersonalSetCompleted, PersonalReset,
     PersonalReceipt, PersonalSnapshot, PersonalChanged, PersonalReplyDelta,
+    PersonalListActivities, PersonalReadActivity, PersonalActivities, PersonalActivityDetail,
 )
 class PersonalContract(EidosFrozenStrictModel):
     read: PersonalRead
+    list_activities: PersonalListActivities
+    read_activity: PersonalReadActivity
+    activities: PersonalActivities
+    activity_detail: PersonalActivityDetail
     send: PersonalSend
     cancel: PersonalCancel
     resolve: PersonalResolve
@@ -37,6 +42,8 @@ const definitions = {
   isPersonalRead: "PersonalRead", isPersonalSend: "PersonalSend", isPersonalResolve: "PersonalResolve",
   isPersonalCancel: "PersonalCancel", isPersonalSetCompleted: "PersonalSetCompleted",
   isPersonalReset: "PersonalReset",
+  isPersonalListActivities: "PersonalListActivities", isPersonalReadActivity: "PersonalReadActivity",
+  isPersonalActivities: "PersonalActivities", isPersonalActivityDetail: "PersonalActivityDetail",
   isPersonalSnapshot: "PersonalSnapshot",
   isPersonalReceipt: "PersonalReceipt",
   isPersonalChanged: "PersonalChanged",

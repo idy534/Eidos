@@ -488,6 +488,70 @@ describe("SessionSidebar Project and managed Thread behavior", () => {
     expect(screen.getByRole("button", { name: "展开全部" })).toBeInTheDocument();
   });
 
+  it("moves a historical session to the top of its project and recent groups when its updatedAt advances", () => {
+    const projectSessions: Session[] = Array.from({ length: 7 }, (_, index) => ({
+      ...managedSession,
+      id: `session-${index + 1}`,
+      title: `项目任务 ${index + 1}`,
+      createdAt: 1000 + index,
+      updatedAt: index === 0 ? 5000 : 1000 + index,
+    }));
+    const recentSessions: Session[] = [
+      {
+        ...managedSession,
+        id: "recent-old-active",
+        project: undefined,
+        worktree: undefined,
+        executionMode: "local",
+        projectless: true,
+        workspaceRoot: "/chat/1",
+        title: "历史闲聊重启",
+        createdAt: 100,
+        updatedAt: 9000,
+      },
+      {
+        ...managedSession,
+        id: "recent-newer",
+        project: undefined,
+        worktree: undefined,
+        executionMode: "local",
+        projectless: true,
+        workspaceRoot: "/chat/2",
+        title: "较新闲聊",
+        createdAt: 500,
+        updatedAt: 500,
+      },
+    ];
+
+    const { container } = render(
+      <SessionSidebar
+        sessions={[...projectSessions, ...recentSessions]}
+        projects={[]}
+        selectedId={projectSessions[0].id}
+        disabled={false}
+        readCompletedSessions={new Set()}
+        runtimePresentation={{ tone: "success", label: "Ready" }}
+        onCreate={vi.fn()}
+        onCreateInProject={vi.fn()}
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onDeleteProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />,
+    );
+
+    // session-1 was oldest by createdAt but has the latest updatedAt, so it rises to the top
+    // and stays inside the default 6 visible sessions instead of being hidden behind "展开全部".
+    const projectGroup = container.querySelector('section[aria-label="repository"]');
+    const projectItems = [...(projectGroup?.querySelectorAll(".session-title") ?? [])].map((el) => el.textContent);
+    expect(projectItems).toEqual(["项目任务 1", "项目任务 7", "项目任务 6", "项目任务 5", "项目任务 4", "项目任务 3"]);
+
+    const recentGroup = container.querySelector('section[aria-label="最近"]');
+    const recentItems = [...(recentGroup?.querySelectorAll(".session-title") ?? [])].map((el) => el.textContent);
+    expect(recentItems).toEqual(["历史闲聊重启", "较新闲聊"]);
+  });
+
   it("does not show '展开全部' button when project has 6 or fewer sessions", () => {
     const sessions: Session[] = Array.from({ length: 6 }, (_, index) => ({
       ...managedSession,
@@ -1638,5 +1702,46 @@ describe("SessionSidebar hover tooltip status and lazy Git loading", () => {
     expect(within(tooltip).getByText("chore/win-installer")).toBeInTheDocument();
     expect(within(tooltip).getByText("工作树已移除")).toBeInTheDocument();
     expect(onEnsureSessionGitStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("triggers Eido poke squish and smile on clicking the sidebar companion entry", async () => {
+    vi.useFakeTimers();
+    try {
+      const onOpenPersonal = vi.fn();
+      render(
+        <SessionSidebar
+          sessions={[]}
+          projects={[]}
+          selectedId={undefined}
+          disabled={false}
+          readCompletedSessions={new Set()}
+          runtimePresentation={{ tone: "success", label: "Ready" }}
+          onCreate={vi.fn()}
+          onCreateInProject={vi.fn()}
+          onSelect={vi.fn()}
+          onRename={vi.fn()}
+          onDelete={vi.fn()}
+          onDeleteProject={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onOpenPersonal={onOpenPersonal}
+        />,
+      );
+
+      const personalBtn = screen.getByRole("button", { name: "个人助理" });
+      const orb = personalBtn.querySelector(".personal-orb");
+      expect(orb).not.toHaveClass("is-poked");
+      expect(orb).toHaveAttribute("data-mood", "idle");
+
+      fireEvent.click(personalBtn);
+      expect(onOpenPersonal).toHaveBeenCalledTimes(1);
+      expect(orb).toHaveClass("is-poked");
+      expect(orb).toHaveAttribute("data-mood", "success");
+
+      await act(async () => vi.advanceTimersByTimeAsync(950));
+      expect(orb).not.toHaveClass("is-poked");
+      expect(orb).toHaveAttribute("data-mood", "idle");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

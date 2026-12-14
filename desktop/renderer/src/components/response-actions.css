@@ -198,6 +198,11 @@
   margin-right: 4px;
 }
 
+.user-message-bubble:has(.user-message-editor) {
+  background: var(--surface-raised);
+  box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.34), var(--apple-shadow-sm);
+}
+
 .user-message-editor {
   min-width: min(560px, 68vw);
 }

@@ -33,6 +33,10 @@ void test(`${provider} settings return local keys, remain revision guarded and p
   try {
     await client.initialize();
     assert.equal((await client.readWebSearch()).config.defaultProvider ?? null, null);
+    assert.deepEqual(await client.readWebAccess(), { revision: 0, automatic: true });
+    assert.deepEqual(await client.saveWebAccess({ expectedRevision: 0, automatic: false }), { revision: 1, automatic: false });
+    await assert.rejects(client.saveWebAccess({ expectedRevision: 0, automatic: true }),
+      (error: unknown) => error instanceof RuntimeRequestError && error.businessCode === "WEB_SEARCH_CONFIG_CONFLICT");
     const request = { expectedRevision: 0, config: { defaultProvider: provider },
       credentialChanges: [{ provider, action: "set" as const, value: "sample-search-secret" }] };
     // JSON Schema cannot express every Python semantic validator. Exercise the
@@ -48,6 +52,8 @@ void test(`${provider} settings return local keys, remain revision guarded and p
     await assert.rejects(client.saveWebSearch(request), (error: unknown) => error instanceof RuntimeRequestError && error.businessCode === "WEB_SEARCH_CONFIG_CONFLICT");
     await client.shutdown(); assert.equal(await client.waitForExit(), 0);
     client = new RuntimeClient(options); await client.initialize();
+    assert.deepEqual(await client.readWebAccess(), { revision: 1, automatic: false });
+    await client.saveWebAccess({ expectedRevision: 1, automatic: true });
     const restored = await client.readWebSearch();
     assert.equal(restored.config.defaultProvider, provider); assert.equal(restored.credentials[provider], "stored");
     assert.equal(restored.credentialValues?.[provider], "sample-search-secret");

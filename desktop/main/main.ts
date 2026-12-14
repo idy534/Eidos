@@ -7,7 +7,7 @@ import { isGuardrailsReadRequest, isGuardrailsSaveRequest } from "../shared/guar
 import { isPersonalizationReadRequest, isPersonalizationSaveRequest } from "../shared/personalization.js";
 import { isHookConfigurationRequest, isHookHistoryRequest } from "../shared/hooks.js";
 import { webSearchOfficialUrl } from "./web-search-links.js";
-import { isWebSearchReadRequest, isWebSearchSaveRequest } from "../shared/web-search.js";
+import { isWebAccessSaveRequest, isWebSearchReadRequest, isWebSearchSaveRequest } from "../shared/web-search.js";
 import type { CustomProviderRequest } from "../shared/custom-models.js";
 import { isChannelSaveRequest, isChannelReadRequest } from "../shared/channels.js";
 import { isSessionForkRequest } from "../shared/session-fork.js";
@@ -572,7 +572,11 @@ function handleTrayUpdateAction(): void {
 
 function updateTrayRecentSessionsFromList(items: readonly Session[]): void {
   trayRecentSessions = [...items]
-    .sort((a, b) => (b.updatedAt - a.updatedAt) || (b.createdAt - a.createdAt))
+    .sort((a, b) => (
+      Math.max(b.createdAt, b.updatedAt) - Math.max(a.createdAt, a.updatedAt)
+      || (b.createdAt - a.createdAt)
+      || a.id.localeCompare(b.id)
+    ))
     .slice(0, MAX_TRAY_RECENT_SESSIONS);
   refreshSystemTrayMenu();
 }
@@ -1205,6 +1209,11 @@ handleIpc(IPC.GUARDRAILS_SAVE, (_event, request: unknown) => {
   return clientOrThrow().saveGuardrails(request);
 });
 
+handleIpc(IPC.WEB_ACCESS_READ, () => clientOrThrow().readWebAccess());
+handleIpc(IPC.WEB_ACCESS_SAVE, (_event, request: unknown) => {
+  if (!isWebAccessSaveRequest(request)) throw new Error("联网权限设置无效。");
+  return clientOrThrow().saveWebAccess(request);
+});
 handleIpc(IPC.WEB_SEARCH_READ, (_event, request: unknown) => {
   const value = request ?? {};
   if (!isWebSearchReadRequest(value)) throw new Error("网页搜索读取参数无效。");
@@ -1236,8 +1245,9 @@ handleIpc(IPC.PERSONAL_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);
   if (!isPersonalMethod(method) || !isPersonalRequest(method, request)) throw new Error("个人助理请求无效。");
   return clientOrThrow().personal(method, request).then(result => {
-    if ("works" in result && !("workId" in request && request.workId)) {
-      personalSessions = new Set(result.works.map(work => work.sessionId));
+    if ("works" in result && !("workId" in request && request.workId) && !("before" in request && request.before)) {
+      if (!("workBefore" in request && request.workBefore)) personalSessions = new Set();
+      for (const work of result.works) personalSessions.add(work.sessionId);
     }
     return result;
   });

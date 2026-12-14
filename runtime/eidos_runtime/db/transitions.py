@@ -84,6 +84,10 @@ def transition_run(
     )
     if changed.rowcount != 1:
         raise InvalidRunStateError("run status changed")
+    connection.execute(
+        "UPDATE sessions SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+        (now, str(row["session_id"])),
+    )
     run = _run_from_row(
         connection.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
     )

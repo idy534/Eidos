@@ -18,19 +18,17 @@ import { PersonalAttachmentBubble, PersonalFileBubble } from "../components/pers
 import { PersonalBubbleSlips, PersonalPendingDecision } from "../components/personal/PersonalDecisionBubble.js";
 import { PersonalDrawer } from "../components/personal/PersonalDrawer.js";
 import {
-  ActivityIcon,
   ArrowDownIcon,
   ChevronRightTinyIcon,
   CompanionOrb,
   ExcerptIcon,
+  ListChecksIcon,
   ReplyIcon,
-  ShieldIcon,
 } from "../components/personal/PersonalIcons.js";
 import { PersonalOnboarding } from "../components/personal/PersonalOnboarding.js";
 import {
   formatChatTimestamp,
   isImageAttachment,
-  PERSONAL_ACCESS_LABELS,
   personalWorkTitle,
   shouldShowTimeDivider,
 } from "../components/personal/personal-helpers.js";
@@ -40,7 +38,6 @@ import type { ModelControllerActions, ModelControllerState } from "./useModelCon
 import { useDraftGit } from "./useDraftGit.js";
 import { active, needsDecision, PERSONAL, type usePersonal } from "./usePersonal.js";
 import { userFacingError } from "../session-state.js";
-import "./PersonalPage.css";
 
 type Controller = ReturnType<typeof usePersonal>;
 
@@ -135,6 +132,10 @@ export function PersonalPage(page: Props) {
   const activityButtonRef = useRef<HTMLButtonElement>(null);
   const prepend = useRef<number | undefined>(undefined);
   const last = entries.at(-1);
+  const [activityId, setActivityId] = useState<string>();
+  useEffect(() => {
+    if (!c.listOpen || c.drawerTab !== "activities") setActivityId(undefined);
+  }, [c.listOpen, c.drawerTab]);
   const latestChat = entries.findLast((entry) => entry.kind !== "result");
   const draft = drafts.drafts[PERSONAL] ?? { text: "", references: [] };
   const target = selection.target;
@@ -162,8 +163,11 @@ export function PersonalPage(page: Props) {
     project && page.sessions.some((s) => s.project?.id === project.id && !s.worktree && s.activeRunStatus),
   );
   const byId = useMemo(() => new Map(works.map((w) => [w.id, w])), [works]);
-  const decisions = useMemo(() => works.filter(needsDecision), [works]);
-  const hasRunningWork = works.some((work) => active(work) && !needsDecision(work));
+  const decisions = useMemo(() => works.filter((work) => needsDecision(work) &&
+    (work.status !== "waiting_approval" || work.approvalMode !== "auto_review" ||
+      page.approval.approvals.some((request) => request.runId === work.runId))),
+    [works, page.approval.approvals]);
+  const hasRunningWork = works.some((work) => active(work) && !decisions.includes(work));
   const replies = liveReplies(entries, hasRunningWork);
   const hasAnyActiveWork = useMemo(() => works.some(active), [works]);
   const canResetPersonal = Boolean(
@@ -231,7 +235,7 @@ export function PersonalPage(page: Props) {
         !document.querySelector("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")
       ) {
         c.setListOpen(false);
-        activityButtonRef.current?.focus();
+        requestAnimationFrame(() => activityButtonRef.current?.focus());
       }
     };
     window.addEventListener("keydown", close);
@@ -239,7 +243,7 @@ export function PersonalPage(page: Props) {
   }, [c.listOpen, picker, confirmResetOpen]);
 
   const focusEditor = () => {
-    if (window.innerWidth <= 1180) c.setListOpen(false);
+    if (window.innerWidth <= 900) c.setListOpen(false);
     requestAnimationFrame(() => editor.current?.focus());
   };
 
@@ -486,10 +490,18 @@ export function PersonalPage(page: Props) {
 
   const renderAgentEntry = (entry: PersonalEntry) => {
     const work = entry.workId ? byId.get(entry.workId) : undefined;
+    const question = entry.question;
+    const projectId = work?.projectId ?? entry.projectId;
+    const options = question?.options ?? (entry.id === latestChat?.id
+      ? entry.suggestions?.map((label) => ({ id: label, label })) : undefined);
     const moreItems: DropdownMenuItem[] = [];
     if (work) {
       moreItems.push(
-        { key: "detail", label: "查看过程", onClick: () => openSession(work.sessionId) },
+        { key: "detail", label: "查看过程", onClick: () => {
+          if (entry.kind !== "result" || !entry.runId) return openSession(work.sessionId);
+          setActivityId(entry.runId);
+          c.openDrawerTab("activities");
+        } },
         { key: "supplement", label: "补充到这项活动", onClick: () => supplementWork(work) },
       );
       if (entry.text) {
@@ -507,39 +519,44 @@ export function PersonalPage(page: Props) {
           <div className="personal-bubble-row" data-entry={entry.id}>
             <div className="personal-bubble personal-bubble--agent">
               <MarkdownContent content={entry.text} />
-              {entry.id === latestChat?.id && entry.suggestions?.length ? (
+              {question?.text && !entry.text.includes(question.text) && (
+                <p className="personal-followup-question">{question.text}</p>
+              )}
+              {options?.length ? (
                 <PersonalBubbleSlips
-                  options={entry.suggestions.map((text) => ({
-                    id: text,
-                    title: text,
-                    disabled: !ready || !model.selectedModelId || c.sending,
+                  options={options.map(({ id, label }) => ({
+                    id,
+                    title: label,
+                    selected: question?.selectedId === id,
+                    disabled: question?.closed || !ready || !model.selectedModelId || c.sending,
                     onClick: () => {
                       if (!model.selectedModelId) return;
                       c.scroll.current = null;
                       void c.send(model.selectedModelId, model.reasoningSelection, git.prepareSubmission, {
-                        text, replyToEntryId: entry.id,
+                        text: label, replyToEntryId: entry.id,
+                        ...(projectId ? { projectId } : {}),
+                        ...(question ? { questionId: question.id, expectedQuestionRevision: question.revision, optionId: id } : {}),
                       }).then(focusEditor);
                     },
                   }))}
                 />
               ) : null}
             </div>
-            {work && (
-              <div className="personal-whisper-actions">
-                <Tooltip content="继续这项活动">
+            <div className="personal-whisper-actions">
+                <Tooltip content="回复这条消息">
                   <button
                     type="button"
                     className="personal-whisper-btn"
                     aria-label="继续"
                     onClick={() => {
-                      select({ reply: { id: entry.id, title: work.title } });
+                      select({ reply: { id: entry.id, title: work?.title ?? entry.text.slice(0, 24) }, ...(projectId ? { projectId } : {}) });
                       focusEditor();
                     }}
                   >
                     <ReplyIcon width={14} height={14} />
                   </button>
                 </Tooltip>
-                {entry.text && (
+                {work && entry.text && (
                   <Tooltip content="摘录到其他活动">
                     <button
                       type="button"
@@ -551,15 +568,14 @@ export function PersonalPage(page: Props) {
                     </button>
                   </Tooltip>
                 )}
-                <DropdownMenu
+                {work && <DropdownMenu
                   trigger={<MoreHorizontalIcon />}
                   triggerClassName="personal-whisper-btn"
                   triggerAriaLabel={`回复操作 · ${work.title}`}
                   align="left"
                   items={moreItems}
-                />
-              </div>
-            )}
+                />}
+            </div>
           </div>
         )}
 
@@ -578,64 +594,63 @@ export function PersonalPage(page: Props) {
 
   return (
     <ArtifactProvider value={undefined}>
-      <div className="personal-page">
-        <header className="workspace-header personal-header">
-          <div className="personal-header-left" />
+      <div className={c.listOpen ? "personal-page is-drawer-open" : "personal-page"}>
+        <div className="workspace-main personal-chat">
+          <div className="personal-top-veil" aria-hidden="true" />
+          <div className="personal-drag-strip" aria-hidden="true" />
 
           <button
             type="button"
             className="personal-header-companion"
             aria-label={`${displayName} · 打开资料与活动`}
-            onClick={() => c.toggleDrawerTab("activities")}
+            aria-hidden={c.listOpen || undefined}
+            tabIndex={c.listOpen ? -1 : undefined}
+            onClick={() => c.openDrawerTab("activities")}
           >
-            <CompanionOrb size="md" busy={hasRunningWork} />
+            <span className="personal-companion-avatar-ring">
+              <CompanionOrb
+                size="md"
+                busy={hasRunningWork}
+                mood={pendingApprovalCount > 0 ? "approval" : hasRunningWork ? "working" : "idle"}
+              />
+            </span>
             <span className="personal-header-pill">
-              <span>{displayName}</span>
-              <ChevronRightTinyIcon width={11} height={11} />
+              <span className="personal-header-name">
+                <span>{displayName}</span>
+                <ChevronRightTinyIcon width={11} height={11} />
+              </span>
             </span>
           </button>
 
-          <div className="personal-header-right">
-            <div className="personal-header-capsule" role="group" aria-label="活动与审批">
-              <Tooltip content={pendingApprovalCount > 0 ? `待你批准 (${pendingApprovalCount})` : "审批记录"}>
-                <button
-                  type="button"
-                  className="personal-capsule-btn"
-                  aria-label={pendingApprovalCount > 0 ? `审批 · ${pendingApprovalCount}` : "审批"}
-                  aria-pressed={c.listOpen && c.drawerTab === "approvals"}
-                  onClick={() => c.toggleDrawerTab("approvals")}
-                >
-                  <ShieldIcon width={16} height={16} />
-                  {pendingApprovalCount > 0 && (
-                    <span className="personal-capsule-badge" aria-hidden="true">
-                      {pendingApprovalCount}
-                    </span>
-                  )}
-                </button>
-              </Tooltip>
-
-              <Tooltip content="活动">
-                <button
-                  ref={activityButtonRef}
-                  type="button"
-                  className="personal-capsule-btn"
-                  aria-label={c.attention ? `活动 · ${c.attention}` : "活动"}
-                  aria-expanded={c.listOpen}
-                  aria-pressed={c.listOpen && c.drawerTab === "activities"}
-                  onClick={() => c.toggleDrawerTab("activities")}
-                >
-                  <ActivityIcon width={16} height={16} />
-                  {hasRunningWork && <span className="personal-capsule-live-dot" aria-hidden="true" />}
-                </button>
-              </Tooltip>
-            </div>
+          <div className="personal-header-right" aria-hidden={c.listOpen || undefined}>
+            <Tooltip content={pendingApprovalCount > 0 ? `活动 · ${pendingApprovalCount} 项待批准` : "活动"}>
+              <button
+                ref={activityButtonRef}
+                type="button"
+                className="personal-capsule-btn"
+                aria-label={c.attention ? `活动 · ${c.attention}` : "活动"}
+                aria-expanded={c.listOpen}
+                aria-pressed={c.listOpen}
+                tabIndex={c.listOpen ? -1 : undefined}
+                onClick={() => {
+                  if (c.listOpen) c.setListOpen(false);
+                  else c.openDrawerTab("activities");
+                }}
+              >
+                <ListChecksIcon width={17} height={17} />
+                {pendingApprovalCount > 0 ? (
+                  <span className="personal-capsule-badge" aria-hidden="true">
+                    {pendingApprovalCount}
+                  </span>
+                ) : hasRunningWork ? (
+                  <span className="personal-capsule-live-dot" aria-hidden="true" />
+                ) : null}
+              </button>
+            </Tooltip>
           </div>
-        </header>
 
-        <div className="personal-body">
-          <div className="workspace-main personal-chat">
-            <div
-              className="personal-feed"
+          <div
+            className="personal-feed"
               ref={feed}
               onScroll={(event) => {
                 const el = event.currentTarget;
@@ -798,7 +813,7 @@ export function PersonalPage(page: Props) {
                         <span className="personal-ctx-chip" title={target?.location}>
                           <span>
                             {target
-                              ? `补充到 ${personalWorkTitle(target)} · ${PERSONAL_ACCESS_LABELS[target.approvalMode]}`
+                              ? `补充到 ${personalWorkTitle(target)}`
                               : `引用 ${selection.reply?.title}`}
                           </span>
                           <button
@@ -894,8 +909,6 @@ export function PersonalPage(page: Props) {
                   }}
                   onCancel={() => {}}
                   personal
-                  approvalMode={selection.mode ?? "manual"}
-                  onApprovalModeChange={target ? undefined : (mode) => select({ ...selection, mode })}
                   showSessionContext={Boolean(project) && !target && !selection.reply}
                   project={project ?? null}
                   projectless={!project}
@@ -912,6 +925,8 @@ export function PersonalPage(page: Props) {
           <PersonalDrawer
             open={c.listOpen}
             activeTab={c.drawerTab}
+            activityId={activityId}
+            onActivityChange={setActivityId}
             onTabChange={c.setDrawerTab}
             onClose={() => c.setListOpen(false)}
             displayName={displayName}
@@ -937,7 +952,6 @@ export function PersonalPage(page: Props) {
               setConfirmResetOpen(true);
             }}
           />
-        </div>
 
         <ConfirmDialog
           open={confirmResetOpen}

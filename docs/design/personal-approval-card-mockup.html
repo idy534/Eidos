@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eidos Personal — 审批卡片重构设计稿</title>
+  <style>
+    :root {
+      --bg-canvas: #ffffff;
+      --bg-page: #f5f6f8;
+      --surface-raised: #ffffff;
+      --surface-subtle: #f4f5f7;
+      --surface-hover: #ebedf0;
+      --bubble-agent: #f1f2f5;
+      --bubble-user: #e7f0fb;
+      --bubble-user-border: rgba(56, 114, 196, 0.16);
+      --text: #1c1d21;
+      --text-secondary: #535862;
+      --muted: #767c87;
+      --text-tertiary: #949aa5;
+      --line: rgba(15, 23, 42, 0.09);
+      --line-strong: rgba(15, 23, 42, 0.14);
+      --accent: #3b7be5;
+      --accent-hover: #2d6cd4;
+      --accent-soft: rgba(59, 123, 229, 0.1);
+      --accent-text: #2a63c4;
+      --accent-on: #ffffff;
+      --warning: #a16207;
+      --warning-dot: #d97706;
+      --warning-bg: rgba(245, 158, 11, 0.13);
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --danger-text: #b91c1c;
+      --danger-bg: rgba(220, 38, 38, 0.1);
+      --success: #15803d;
+      --success-bg: rgba(22, 163, 74, 0.11);
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    }
+
+    :root[data-theme="dark"] {
+      --bg-canvas: #16171a;
+      --bg-page: #111214;
+      --surface-raised: #1e2025;
+      --surface-subtle: #181a1f;
+      --surface-hover: #282b32;
+      --bubble-agent: #22242a;
+      --bubble-user: #1f3352;
+      --bubble-user-border: rgba(96, 165, 250, 0.24);
+      --text: #f1f3f7;
+      --text-secondary: #b2b8c4;
+      --muted: #8a919e;
+      --text-tertiary: #686f7c;
+      --line: rgba(255, 255, 255, 0.09);
+      --line-strong: rgba(255, 255, 255, 0.15);
+      --accent: #5290f5;
+      --accent-hover: #679ff7;
+      --accent-soft: rgba(82, 144, 245, 0.16);
+      --accent-text: #8ab6fa;
+      --accent-on: #ffffff;
+      --warning: #fbbf24;
+      --warning-dot: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.16);
+      --danger: #ef4444;
+      --danger-hover: #f87171;
+      --danger-text: #fca5a5;
+      --danger-bg: rgba(239, 68, 68, 0.16);
+      --success: #4ade80;
+      --success-bg: rgba(34, 197, 94, 0.16);
+      --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28), 0 12px 30px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-page);
+      color: var(--text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      padding: 28px 24px 64px;
+    }
+
+    .shell {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+
+    /* Top Control Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 24px;
+      padding: 14px 18px;
+      border-radius: 16px;
+      background: var(--surface-raised);
+      border: 0.5px solid var(--line);
+      box-shadow: var(--shadow-card);
+    }
+    .topbar-title h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .topbar-title p {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface-subtle);
+      border: 0.5px solid var(--line);
+      gap: 2px;
+    }
+    .seg-btn {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 520;
+      padding: 5px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.is-active {
+      background: var(--surface-raised);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .theme-btn {
+      border: 0.5px solid var(--line-strong);
+      background: var(--surface-raised);
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 520;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+    .theme-btn:hover { background: var(--surface-subtle); color: var(--text); }
+
+    /* Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .stage {
+      background: var(--bg-canvas);
+      border: 0.5px solid var(--line);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+    }
+    .stage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 0.5px solid var(--line);
+    }
+    .stage-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 620;
+    }
+    .tag-rec {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+    }
+    .tag-alt {
+      font-size: 11px;
+      font-weight: 560;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--muted);
+    }
+    .stage-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* Chat stream context */
+    .chat-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bubble-agent-context {
+      align-self: flex-start;
+      max-width: 82%;
+      background: var(--bubble-agent);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.58;
+      padding: 9px 14px;
+      border-radius: 17px;
+    }
+
+    /* ======================================================================
+       SHARED STATUS PILL (FIXED: white-space: nowrap + flex-shrink: 0)
+       ====================================================================== */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 560;
+      line-height: 1.25;
+      white-space: nowrap;
+      flex-shrink: 0;
+      user-select: none;
+    }
+    .badge-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .badge--warning {
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+    .badge--danger {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+    }
+    .badge--success {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+    .badge--neutral {
+      background: var(--surface-subtle);
+      color: var(--muted);
+    }
+
+    /* ======================================================================
+       OPTION A (RECOMMENDED): Crisp Elevated Permission Card
+       ====================================================================== */
+    .card-a {
+      width: 100%;
+      background: var(--surface-raised);
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      padding: 15px 16px 13px;
+      box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-a.is-danger {
+      border-color: rgba(220, 38, 38, 0.34);
+      box-shadow: 0 2px 12px -4px rgba(220, 38, 38, 0.14);
+    }
+
+    .card-a-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .card-a-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .card-a-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+    .card-a.is-danger .card-a-icon {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+    }
+    .card-a-title {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 620;
+      line-height: 1.35;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .card-a-note {
+      margin: -2px 0 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .card-a-alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .card-a-alert svg {
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    /* Unified Inset Payload Well */
+    .payload-well {
+      border-radius: 11px;
+      background: var(--surface-subtle);
+      border: 0.5px solid var(--line);
+      overflow: hidden;
+    }
+    .payload-code {
+      margin: 0;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.52;
+      color: var(--text);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 132px;
+      overflow-y: auto;
+    }
+    .payload-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 12px;
+      border-top: 0.5px solid var(--line);
+      font-size: 11.5px;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.015);
+    }
+    :root[data-theme="dark"] .payload-meta {
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .payload-meta-left {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
+    }
+    .meta-sep { opacity: 0.45; }
+    .meta-tool {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-tertiary);
+      flex-shrink: 0;
+    }
+
+    /* Optional Reject Feedback Drawer */
+    .feedback-row {
+      display: none;
+    }
+    .feedback-row.is-open {
+      display: block;
+    }
+    .feedback-input {
+      width: 100%;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface-raised);
+      color: var(--text);
+      font: inherit;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
+    }
+    .feedback-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2.5px var(--accent-soft);
+    }
+
+    /* Footer: Quiet Links Left + Clear Decision Buttons Right */
+    .card-a-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 2px;
+    }
+    .footer-links {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .link-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      padding: 5px 7px;
+      border-radius: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 110ms ease, color 110ms ease;
+    }
+    .link-btn:hover {
+      background: var(--surface-subtle);
+      color: var(--text);
+    }
+    .link-btn.is-active {
+      color: var(--accent-text);
+      background: var(--accent-soft);
+    }
+    .action-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-left: auto;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 14px;
+      border-radius: 9px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 560;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+    .btn-secondary {
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 0.5px solid var(--line-strong);
+    }
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-on);
+      border: 0.5px solid transparent;
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+    .btn-danger {
+      background: var(--danger);
+      color: var(--accent-on);
+      border: 0.5px solid transparent;
+    }
+    .btn-danger:hover {
+      background: var(--danger-hover);
+    }
+
+    /* ======================================================================
+       OPTION B: Soft Chat-Bubble Card + Side-by-Side Equal-Height Action Row
+       ====================================================================== */
+    .card-b {
+      width: 100%;
+      background: var(--bubble-agent);
+      border: 0.5px solid var(--line);
+      border-radius: 18px;
+      padding: 14px 16px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-b.is-danger {
+      border: 1px solid rgba(220, 38, 38, 0.34);
+    }
+    .card-b .payload-well {
+      background: var(--surface-raised);
+    }
+    .card-b-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .card-b-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 11px;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 580;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+    .card-b-btn--reject {
+      background: var(--surface-raised);
+      color: var(--text-secondary);
+      border: 0.5px solid var(--line-strong);
+    }
+    .card-b-btn--reject:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+    }
+    .card-b-btn--approve {
+      background: var(--accent);
+      color: var(--accent-on);
+      border: 0.5px solid transparent;
+    }
+    .card-b-btn--approve:hover {
+      background: var(--accent-hover);
+    }
+    .card-b-btn--danger {
+      background: var(--danger);
+      color: var(--accent-on);
+      border: 0.5px solid transparent;
+    }
+    .card-b-btn--danger:hover {
+      background: var(--danger-hover);
+    }
+    .card-b-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* Resolved Demo Banner */
+    .resolved-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 540;
+    }
+    .resolved-strip--approved {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+    .resolved-strip--rejected {
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+    }
+    .reset-demo-btn {
+      border: 0;
+      background: transparent;
+      color: inherit;
+      opacity: 0.78;
+      font: inherit;
+      font-size: 11.5px;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .reset-demo-btn:hover { opacity: 1; }
+
+    /* Diagnostic Summary Section below */
+    .notes-panel {
+      margin-top: 22px;
+      background: var(--surface-raised);
+      border: 0.5px solid var(--line);
+      border-radius: 16px;
+      padding: 16px 20px;
+    }
+    .notes-panel h2 {
+      margin: 0 0 10px;
+      font-size: 13.5px;
+      font-weight: 620;
+    }
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 900px) {
+      .notes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .note-item {
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--surface-subtle);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+    .note-item strong {
+      display: block;
+      color: var(--text);
+      font-size: 12.5px;
+      margin-bottom: 3px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1>Personal Agent 审批卡片重构设计稿</h1>
+        <p>切换审批类型可预览不同数据形态；卡片内「附带原因 / 批准 / 拒绝」均可点击交互</p>
+      </div>
+      <div class="controls">
+        <div class="segmented" role="tablist" aria-label="审批场景切换">
+          <button class="seg-btn is-active" data-scenario="network">网络访问（截图同款）</button>
+          <button class="seg-btn" data-scenario="command">Shell 命令</button>
+          <button class="seg-btn" data-scenario="danger">高危操作（沙盒外）</button>
+          <button class="seg-btn" data-scenario="file">文件变更</button>
+        </div>
+        <button class="theme-btn" id="themeToggle" type="button">深色模式</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <!-- OPTION A -->
+      <section class="stage">
+        <div class="stage-head">
+          <div class="stage-label">
+            <span>方案 A · 独立轻浮层审批卡</span>
+            <span class="tag-rec">推荐</span>
+          </div>
+          <span class="stage-sub">白底细描边 · 信息层次最清晰</span>
+        </div>
+        <div class="chat-stream">
+          <div class="bubble-agent-context" id="ctxA"></div>
+          <div id="mountA"></div>
+        </div>
+      </section>
+
+      <!-- OPTION B -->
+      <section class="stage">
+        <div class="stage-head">
+          <div class="stage-label">
+            <span>方案 B · 气泡融合审批卡</span>
+            <span class="tag-alt">备选</span>
+          </div>
+          <span class="stage-sub">灰底气泡感 · 底部并排宽按钮</span>
+        </div>
+        <div class="chat-stream">
+          <div class="bubble-agent-context" id="ctxB"></div>
+          <div id="mountB"></div>
+        </div>
+      </section>
+    </main>
+
+    <section class="notes-panel">
+      <h2>相比当前截图的核心改动</h2>
+      <div class="notes-grid">
+        <div class="note-item">
+          <strong>1. 修复徽章竖排挤压</strong>
+          给 <code>.status-badge</code> 增加 <code>white-space: nowrap; flex-shrink: 0</code>，任何长度标题都不会把「网络访问」压成 4 行圆球。
+        </div>
+        <div class="note-item">
+          <strong>2. 拆分短标题与安全说明</strong>
+          长安全提示（如「读取此公开网页。目标网站会收到…」）拆成短主标题「读取公开网页」+ 弱化说明行，不再用 48 字粗体塞满顶部。
+        </div>
+        <div class="note-item">
+          <strong>3. 权限范围并入目标区块</strong>
+          将「本次及当前活动内沿用」「域名 / 沙盒 / 工具」收进目标代码框底部细栏，减少重复域名与冗余行。
+        </div>
+        <div class="note-item">
+          <strong>4. 替换大虚线框 + 去掉冗余提示</strong>
+          用明确的「拒绝 / 批准」主次按钮取代两块等权大虚线框，高度压缩约 35%，移除「请直接点击上方选项…」等冗余解释文案。
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const ICONS = {
+      globe: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
+      terminal: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
+      alert: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>`,
+      file: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 13h4"/><path d="M10 17h4"/></svg>`
+    };
+
+    const SCENARIOS = {
+      network: {
+        context: "我先去查一下这家箱根温泉旅馆的官网房型和入住说明，需要你放行一下网页读取：",
+        title: "读取公开网页",
+        badge: "网络访问",
+        icon: "globe",
+        danger: false,
+        note: "目标网站会收到完整请求地址；仅跟随同源跳转及同一主机的 HTTP → HTTPS 跳转。",
+        payload: "https://hakone-goraonsen.com/hotel/",
+        metaItems: ["当前活动内沿用 · hakone-goraonsen.com"],
+        tool: "web_fetch",
+        approveLabel: "批准"
+      },
+      command: {
+        context: "改动写好了，下一步跑一下契约检查脚本确认没有破坏协议：",
+        title: "批准命令执行",
+        badge: "Shell 命令",
+        icon: "terminal",
+        danger: false,
+        note: null,
+        payload: "node scripts/check-desktop-contracts.mjs",
+        metaItems: ["当前工作区", "默认沙盒", "仅本次执行"],
+        tool: "shell",
+        approveLabel: "批准"
+      },
+      danger: {
+        context: "需要清理本机缓存目录以重新验证安装流程，这项操作会脱离沙盒：",
+        title: "高危操作，需要你的确认",
+        badge: "沙盒外执行",
+        icon: "alert",
+        danger: true,
+        warning: "命令将在沙盒外执行，可访问外部文件与网络，请仔细核对路径与参数。",
+        note: null,
+        payload: "rm -rf ~/Library/Caches/Eidos-dev && pnpm build",
+        metaItems: ["当前工作区", "仅本次执行"],
+        tool: "shell",
+        approveLabel: "允许并执行"
+      },
+      file: {
+        context: "我已经把箱根与河口湖行程注意事项整理好了，准备写入行程草稿文件：",
+        title: "批准文件写入",
+        badge: "文件变更",
+        icon: "file",
+        danger: false,
+        note: null,
+        payload: "--- a/日本7天城市与自然行程草稿.md\n+++ b/日本7天城市与自然行程草稿.md\n@@ -12,2 +12,5 @@\n- Day 3: 箱根一日游\n+ Day 3: 箱根强罗温泉（入住 1 晚，含怀石晚餐）\n+ Day 4: 河口湖观富士山 + 缆车",
+        metaItems: ["当前活动内写入该文件不再询问"],
+        tool: "apply_patch",
+        approveLabel: "批准"
+      }
+    };
+
+    const state = {
+      scenario: "network",
+      A: { showFeedback: false, feedback: "", decided: null },
+      B: { showFeedback: false, feedback: "", decided: null }
+    };
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[s]));
+    }
+
+    function renderPayload(s) {
+      const leftHtml = s.metaItems.map(escapeHtml).join('<span class="meta-sep">·</span>');
+      return `
+        <div class="payload-well">
+          <pre class="payload-code">${escapeHtml(s.payload)}</pre>
+          <div class="payload-meta">
+            <span class="payload-meta-left">${leftHtml}</span>
+            <span class="meta-tool">${escapeHtml(s.tool)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOptionA(s, st) {
+      const badgeTone = st.decided === "approved" ? "badge--success" : st.decided === "rejected" ? "badge--neutral" : s.danger ? "badge--danger" : "badge--warning";
+      const badgeText = st.decided === "approved" ? "已批准" : st.decided === "rejected" ? "已拒绝" : s.badge;
+
+      return `
+        <article class="card-a ${s.danger && !st.decided ? "is-danger" : ""}">
+          <div class="card-a-head">
+            <div class="card-a-title-wrap">
+              <span class="card-a-icon" aria-hidden="true">${ICONS[s.icon]}</span>
+              <h3 class="card-a-title">${escapeHtml(s.title)}</h3>
+            </div>
+            <span class="badge ${badgeTone}">
+              <span class="badge-dot"></span>
+              <span>${escapeHtml(badgeText)}</span>
+            </span>
+          </div>
+
+          ${s.warning ? `<div class="card-a-alert">${ICONS.alert}<span>${escapeHtml(s.warning)}</span></div>` : ""}
+          ${s.note ? `<p class="card-a-note">${escapeHtml(s.note)}</p>` : ""}
+
+          ${renderPayload(s)}
+
+          ${st.decided ? `
+            <div class="resolved-strip ${st.decided === "approved" ? "resolved-strip--approved" : "resolved-strip--rejected"}">
+              <span>${st.decided === "approved" ? "已允许继续执行" : (st.feedback ? "已拒绝 · 说明：" + escapeHtml(st.feedback) : "已拒绝，助理将改用其他方案")}</span>
+              <button type="button" class="reset-demo-btn" data-act="reset" data-variant="A">重置预览</button>
+            </div>
+          ` : `
+            <div class="feedback-row ${st.showFeedback ? "is-open" : ""}">
+              <input type="text" class="feedback-input" data-input="A" value="${escapeHtml(st.feedback)}" placeholder="输入拒绝原因或替代要求，按 Enter 提交拒绝…" />
+            </div>
+            <div class="card-a-footer">
+              <div class="footer-links">
+                <button type="button" class="link-btn ${st.showFeedback ? "is-active" : ""}" data-act="toggle-fb" data-variant="A">${st.showFeedback ? "收起原因" : "附带原因"}</button>
+                <button type="button" class="link-btn" data-act="noop">全部审批</button>
+                <button type="button" class="link-btn" data-act="noop">查看过程</button>
+              </div>
+              <div class="action-pair">
+                <button type="button" class="btn btn-secondary" data-act="reject" data-variant="A">拒绝</button>
+                <button type="button" class="btn ${s.danger ? "btn-danger" : "btn-primary"}" data-act="approve" data-variant="A">${escapeHtml(s.approveLabel)}</button>
+              </div>
+            </div>
+          `}
+        </article>
+      `;
+    }
+
+    function renderOptionB(s, st) {
+      const badgeTone = st.decided === "approved" ? "badge--success" : st.decided === "rejected" ? "badge--neutral" : s.danger ? "badge--danger" : "badge--warning";
+      const badgeText = st.decided === "approved" ? "已批准" : st.decided === "rejected" ? "已拒绝" : s.badge;
+
+      return `
+        <article class="card-b ${s.danger && !st.decided ? "is-danger" : ""}">
+          <div class="card-a-head">
+            <h3 class="card-a-title">${escapeHtml(s.title)}</h3>
+            <span class="badge ${badgeTone}">
+              <span class="badge-dot"></span>
+              <span>${escapeHtml(badgeText)}</span>
+            </span>
+          </div>
+
+          ${s.warning ? `<div class="card-a-alert">${ICONS.alert}<span>${escapeHtml(s.warning)}</span></div>` : ""}
+          ${s.note ? `<p class="card-a-note">${escapeHtml(s.note)}</p>` : ""}
+
+          ${renderPayload(s)}
+
+          ${st.decided ? `
+            <div class="resolved-strip ${st.decided === "approved" ? "resolved-strip--approved" : "resolved-strip--rejected"}">
+              <span>${st.decided === "approved" ? "已允许继续执行" : (st.feedback ? "已拒绝 · 说明：" + escapeHtml(st.feedback) : "已拒绝，助理将改用其他方案")}</span>
+              <button type="button" class="reset-demo-btn" data-act="reset" data-variant="B">重置预览</button>
+            </div>
+          ` : `
+            <div class="feedback-row ${st.showFeedback ? "is-open" : ""}">
+              <input type="text" class="feedback-input" data-input="B" value="${escapeHtml(st.feedback)}" placeholder="输入拒绝原因或替代要求，按 Enter 提交拒绝…" />
+            </div>
+            <div class="card-b-actions">
+              <button type="button" class="card-b-btn card-b-btn--reject" data-act="reject" data-variant="B">拒绝</button>
+              <button type="button" class="card-b-btn ${s.danger ? "card-b-btn--danger" : "card-b-btn--approve"}" data-act="approve" data-variant="B">${escapeHtml(s.approveLabel)}</button>
+            </div>
+            <div class="card-b-foot">
+              <button type="button" class="link-btn ${st.showFeedback ? "is-active" : ""}" data-act="toggle-fb" data-variant="B">${st.showFeedback ? "收起原因" : "附带原因"}</button>
+              <div class="footer-links">
+                <button type="button" class="link-btn" data-act="noop">全部审批</button>
+                <button type="button" class="link-btn" data-act="noop">查看过程</button>
+              </div>
+            </div>
+          `}
+        </article>
+      `;
+    }
+
+    function render() {
+      const s = SCENARIOS[state.scenario];
+      document.getElementById("ctxA").textContent = s.context;
+      document.getElementById("ctxB").textContent = s.context;
+      document.getElementById("mountA").innerHTML = renderOptionA(s, state.A);
+      document.getElementById("mountB").innerHTML = renderOptionB(s, state.B);
+    }
+
+    document.querySelectorAll(".seg-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("is-active"));
+        btn.classList.add("is-active");
+        state.scenario = btn.dataset.scenario;
+        state.A = { showFeedback: false, feedback: "", decided: null };
+        state.B = { showFeedback: false, feedback: "", decided: null };
+        render();
+      });
+    });
+
+    document.getElementById("themeToggle").addEventListener("click", (e) => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+      e.target.textContent = isDark ? "深色模式" : "浅色模式";
+    });
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-act]");
+      if (!btn) return;
+      const act = btn.dataset.act;
+      const v = btn.dataset.variant;
+      if (!v) return;
+      if (act === "toggle-fb") {
+        state[v].showFeedback = !state[v].showFeedback;
+        render();
+        if (state[v].showFeedback) {
+          const inp = document.querySelector(`[data-input="${v}"]`);
+          if (inp) inp.focus();
+        }
+      } else if (act === "approve") {
+        state[v].decided = "approved";
+        render();
+      } else if (act === "reject") {
+        state[v].decided = "rejected";
+        render();
+      } else if (act === "reset") {
+        state[v] = { showFeedback: false, feedback: "", decided: null };
+        render();
+      }
+    });
+
+    document.addEventListener("input", (e) => {
+      const inp = e.target.closest("[data-input]");
+      if (!inp) return;
+      state[inp.dataset.input].feedback = inp.value;
+    });
+
+    document.addEventListener("keydown", (e) => {
+      const inp = e.target.closest("[data-input]");
+      if (!inp) return;
+      if (e.key === "Enter") {
+        state[inp.dataset.input].decided = "rejected";
+        render();
+      } else if (e.key === "Escape") {
+        state[inp.dataset.input].showFeedback = false;
+        render();
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

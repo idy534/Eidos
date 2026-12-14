@@ -6,6 +6,7 @@ from eidos_runtime.domain.web_search import (
     SearchCredentialRefs,
     StoredWebSearchSettings,
     WebSearchError,
+    WebAccessSettings,
 )
 from eidos_runtime.infrastructure.secret_files import SecretFiles
 from eidos_runtime.persistence.web_search import WebSearchRepository
@@ -13,6 +14,7 @@ from eidos_runtime.protocol.web_search import (
     SearchCredentialState,
     SearchCredentialValues,
     WebSearchResponse,
+    WebAccessSaveRequest,
     WebSearchSaveRequest,
 )
 
@@ -21,6 +23,15 @@ class WebSearchApplication:
     def __init__(self, repository: WebSearchRepository, secrets: SecretFiles) -> None:
         self.repository = repository
         self.secrets = secrets
+
+    def read_access(self) -> WebAccessSettings:
+        return self.repository.read().web_access
+
+    def save_access(self, request: WebAccessSaveRequest) -> WebAccessSettings:
+        try:
+            return self.repository.save_access(request.automatic, request.expected_revision)
+        except WebSearchError as error:
+            raise ApplicationError(error.code, str(error)) from None
 
     def read(self) -> WebSearchResponse:
         settings = self.repository.read()
@@ -83,7 +94,7 @@ class WebSearchApplication:
                     else:
                         self.secrets.read(reference)
                 value = StoredWebSearchSettings(
-                    revision=old.revision + 1, config=config, credentials=credentials
+                    revision=old.revision + 1, config=config, credentials=credentials, web_access=old.web_access
                 )
                 self.repository.save(value, old.revision)
             except WebSearchError as error:

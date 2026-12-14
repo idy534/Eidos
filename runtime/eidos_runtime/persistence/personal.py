@@ -24,6 +24,9 @@ from eidos_runtime.domain.personal import (
     PersonalWork,
 )
 from eidos_runtime.persistence.queued_runs import insert_steering_input
+from eidos_runtime.persistence.personal_turns import (
+    PersonalTurnRepository, publish_question, publish_run_result, read_question, receive_link,
+)
 from eidos_runtime.runtime.state_machine import EventType
 
 ACTIVE = {"running", "queued", "waiting_approval", "waiting_input", "waiting_agents", "finalizing"}
@@ -136,24 +139,29 @@ def _approvals(db, work_id=None) -> list[PersonalApproval]:
         (work_id, work_id),
     )
     items: list[PersonalApproval] = []
+    size = 0
     for r in rows:
         kind, title, detail, command = _approval_fields(r["request_json"])
-        items.append(
-            PersonalApproval(
-                id=r["id"],
-                work_id=r["work_id"],
-                work_title=r["work_title"],
-                session_id=r["session_id"],
-                run_id=r["run_id"],
-                status=r["status"],
-                kind=kind,
-                title=title,
-                detail=detail,
-                command=command,
-                created_at=r["created_at"],
-                decided_at=r["decided_at"],
-            )
+        item = PersonalApproval(
+            id=r["id"],
+            work_id=r["work_id"],
+            work_title=r["work_title"],
+            session_id=r["session_id"],
+            run_id=r["run_id"],
+            status=r["status"],
+            kind=kind,
+            title=title,
+            detail=detail,
+            command=command,
+            created_at=r["created_at"],
+            decided_at=r["decided_at"],
         )
+        if len(item.model_dump_json().encode()) > 24_000:
+            item = item.model_copy(update={"command": None})
+        size += len(item.model_dump_json().encode())
+        if size > 160_000:
+            break
+        items.append(item)
     return items
 
 
@@ -184,10 +192,12 @@ def _attachment_items(db, ref_ids: list[str]) -> list[PersonalAttachment]:
     return items
 
 
-def _works(db, work_id=None, *, files=True, include_summary=True):
+def _works(db, work_id=None, *, files=True, include_summary=True, page=None):
     rows = db.execute(
-        """SELECT w.*,COALESCE(t.worktree_root,s.workspace_root) AS workspace_root,s.worktree_id,COALESCE(s.project_id,t.project_id) project_id,
+        """SELECT w.*,w.rowid AS cursor,COALESCE(t.worktree_root,s.workspace_root) AS workspace_root,s.worktree_id,COALESCE(s.project_id,t.project_id) project_id,
                   p.name AS project,s.updated_at,r.id run_id,r.status,r.approval_mode,r.model_id,
+                  EXISTS(SELECT 1 FROM user_input_requests q WHERE q.run_id=r.id AND q.status='pending'
+                         AND r.status IN ('running','waiting_input')) pending_input,
                   EXISTS(SELECT 1 FROM runs x WHERE x.session_id=s.id AND x.reconciliation_required=1) needs_check
            FROM personal_work w JOIN sessions s ON w.session_id=s.id
            LEFT JOIN worktrees t ON t.id=s.worktree_id
@@ -195,11 +205,16 @@ def _works(db, work_id=None, *, files=True, include_summary=True):
            LEFT JOIN runs r ON r.id=(SELECT id FROM runs WHERE session_id=s.id ORDER BY
              CASE WHEN status IN ('running','waiting_approval','waiting_input','waiting_agents','finalizing') THEN 0
                   WHEN status='queued' THEN 1 ELSE 2 END,creation_seq DESC LIMIT 1)
-           WHERE (? IS NULL OR w.id=?) ORDER BY w.completed_at IS NOT NULL,s.updated_at DESC,w.rowid DESC""",
-        (work_id, work_id),
+           WHERE (? IS NULL OR w.id=?)""" +
+        (" AND w.rowid<? ORDER BY w.rowid DESC LIMIT 65" if page is not None else
+         " ORDER BY w.completed_at IS NOT NULL,s.updated_at DESC,w.rowid DESC"),
+        (work_id, work_id, page["before"] or 2**63-1) if page is not None else (work_id, work_id),
     )
-    return [
-        PersonalWork(
+    works = []
+    size = 0
+    last_cursor = None
+    for r in rows:
+        item = PersonalWork(
             id=r["id"],
             session_id=r["session_id"],
             title=r["title"],
@@ -215,13 +230,20 @@ def _works(db, work_id=None, *, files=True, include_summary=True):
             completed=r["completed_at"] is not None,
             needs_check=bool(r["needs_check"]),
             worktree=bool(r["worktree_id"]),
+            pending_input=bool(r["pending_input"]),
             summary=_work_summary(db, r["session_id"]) if include_summary else None,
             files=[PersonalFile.model_validate(f) for f in _read_declared_outputs(db, r["session_id"])]
             if files
             else [],
         )
-        for r in rows
-    ]
+        if page is not None:
+            size += len(item.model_dump_json().encode())
+            if works and (size > 320_000 or len(works) == 64):
+                page["next"] = last_cursor
+                break
+            last_cursor = r["cursor"]
+        works.append(item)
+    return works
 
 
 def _guard(db, message_id, attempt):
@@ -243,10 +265,13 @@ def _move(db, mid, state, prompt="", options=(), **fields):
 
 
 def _record_result(db, run_id, stamp):
-    db.execute(
+    eid = str(uuid4())
+    inserted = db.execute(
         "INSERT OR IGNORE INTO personal_entries(id,kind,result_run_id,created_at) VALUES(?,'result',?,?)",
-        (str(uuid4()), run_id, stamp),
+        (eid, run_id, stamp),
     )
+    if inserted.rowcount:
+        publish_run_result(db, run_id, eid)
 
 
 def work_transition(db, session_id, run_id, status, stamp):
@@ -257,6 +282,8 @@ def work_transition(db, session_id, run_id, status, stamp):
     if status in FINISHED:
         _record_result(db, run_id, stamp)
     if status == "created":
+        db.execute("UPDATE personal_questions SET superseded=1,revision=revision+1 "
+                   "WHERE work_id=? AND answered_by IS NULL AND superseded=0", (work_id,))
         db.execute("UPDATE personal_work SET completed_at=NULL,revision=revision+1 WHERE id=?", (work_id,))
     if status in FINISHED or status == "running":
         for held in db.execute(
@@ -303,15 +330,23 @@ def work_transition(db, session_id, run_id, status, stamp):
 
 
 def change_queued(db, run_id, text, target, input_id):
-    row = db.execute("SELECT id FROM personal_dispatches WHERE run_id=? AND input_id IS NULL", (run_id,)).fetchone()
-    if row:
+    rows = db.execute(
+        "SELECT d.id, a.message_id FROM personal_dispatches d "
+        "JOIN personal_run_details a ON a.run_id=d.run_id "
+        "WHERE d.run_id=? AND d.state='sent' AND d.input_id IS NULL", (run_id,),
+    ).fetchall()
+    for mid, root in rows:
         if target:
-            _move(db, row[0], "sent", run_id=target, input_id=input_id)
+            _move(db, mid, "sent", run_id=target, input_id=input_id)
         elif text is None:
-            _move(db, row[0], "canceled", "排队消息已删除")
+            _move(db, mid, "canceled", "排队消息已删除")
+        elif mid == root:
+            db.execute("UPDATE personal_entries SET text=? WHERE id=?", (text, mid))
+            changed(db, mid)
         else:
-            db.execute("UPDATE personal_entries SET text=? WHERE id=?", (text, row[0]))
-            changed(db, row[0])
+            # Editing the combined input replaces it as a whole. Preserve the
+            # original bubbles without treating their text as live instructions.
+            _move(db, mid, "canceled", "排队消息已编辑，补充内容以编辑后的消息为准", run_id=None)
 
 
 def remove_personal_session(db, session_id):
@@ -323,10 +358,12 @@ def remove_personal_session(db, session_id):
 
 
 def _save_reply(db, mid, text):
+    eid = str(uuid4())
     db.execute(
         "INSERT INTO personal_entries(id,kind,text,created_at,source_id) VALUES(?,'reply',?,?,?)",
-        (str(uuid4()), text, now_ms(), mid),
+        (eid, text, now_ms(), mid),
     )
+    return eid
 
 
 def cancel_restored_dispatches(db):
@@ -351,14 +388,19 @@ class PersonalRepository(Repository):
                 "INSERT INTO personal_dispatches(id,attempt,request_json,state) VALUES(?,?,?,'pending')",
                 (mid, str(uuid4()), request.model_dump_json(by_alias=True)),
             )
-            changed(db, mid)
+            if receive_link(db, mid, request):
+                _save_reply(db, mid, "已取消这次修改。")
+                _move(db, mid, "answered")
+            else:
+                changed(db, mid)
             return {"messageId": mid, "seq": cursor.lastrowid, "receivedAt": stamp}
 
         return self._write(
             write,
             operation_id=request.operation_id,
             operation_scope="personal/send",
-            operation_request=request.to_wire_dict(),
+            operation_request={k: v for k, v in request.to_wire_dict().items() if v is not None or
+                               k not in {"questionId", "optionId", "expectedQuestionRevision", "visibleThroughSeq"}},
         )
 
     def next(self):
@@ -371,7 +413,7 @@ class PersonalRepository(Repository):
 
     def works(self):
         with self.database.read_transaction() as db:
-            return _works(db, files=False)
+            return _works(db, files=False, include_summary=False)
 
     def files(self, work):
         with self.database.read_transaction() as db:
@@ -406,8 +448,9 @@ class PersonalRepository(Repository):
 
     def read(self, request: PersonalRead) -> PersonalSnapshot:
         with self.database.read_transaction() as db:
-            works = _works(db, request.work_id, files=True, include_summary=True)
-            approvals = _approvals(db, request.work_id)
+            page = {"before": request.work_before}
+            works = _works(db, request.work_id, files=request.include_files, include_summary=request.include_files, page=page)
+            approvals = _approvals(db, request.work_id) if not request.work_before and not request.before else []
             entries = []
             before = None
             size = 0
@@ -416,6 +459,7 @@ class PersonalRepository(Repository):
                     """SELECT e.*,d.state,d.attempt,d.revision,d.request_json,d.prompt,d.options_json,
                         COALESCE(d.work_id,w.id,source.work_id) work_id,COALESCE(d.run_id,e.result_run_id,source.run_id) run_id,
                         m.status delivery,r.status AS result_status,
+                        json_extract(source.request_json,'$.projectId') source_project,
                         CASE WHEN source.state='answered' THEN source.options_json END suggestions
                         FROM personal_entries e LEFT JOIN personal_dispatches d ON d.id=e.id
                         LEFT JOIN personal_dispatches source ON e.kind='reply' AND source.id=e.source_id
@@ -440,6 +484,7 @@ class PersonalRepository(Repository):
                             )
                     ref_ids = original.get("referenceIds", [])
                     att_items = _attachment_items(db, ref_ids) if ref_ids else []
+                    question = read_question(db, r["id"]) if r["kind"] != "user" else None
                     entry = PersonalEntry(
                         seq=r["seq"],
                         id=r["id"],
@@ -447,6 +492,7 @@ class PersonalRepository(Repository):
                         created_at=r["created_at"],
                         text=text,
                         source_id=r["source_id"],
+                        project_id=r["source_project"] or original.get("projectId"),
                         work_id=r["work_id"],
                         run_id=r["run_id"],
                         state=r["state"],
@@ -454,7 +500,9 @@ class PersonalRepository(Repository):
                         revision=r["revision"],
                         attempt_id=r["attempt"],
                         prompt=r["prompt"] or None,
-                        suggestions=json.loads(r["suggestions"] or "[]") or None,
+                        question=question,
+                        suggestions=([opt.label for opt in question.options] if question else
+                                     json.loads(r["suggestions"] or "[]")) or None,
                         choices=[
                             PersonalChoice.model_validate(
                                 {k: opt[k] for k in ("id", "label", "workId", "runId") if k in opt}
@@ -472,7 +520,8 @@ class PersonalRepository(Repository):
                         before = entries[-1].seq
                         break
                     entries.append(entry)
-            return PersonalSnapshot(entries=entries[::-1], works=works, approvals=approvals, before=before)
+            return PersonalSnapshot(entries=entries[::-1], works=works, approvals=approvals, before=before,
+                                    work_before=page.get("next"))
 
     def save_usage(self, mid, attempt, data):
         with self.database.transaction() as db:
@@ -489,14 +538,15 @@ class PersonalRepository(Repository):
                 _save_reply(db, mid, partial + "\n\n（回复中断）")
             _move(db, mid, state, prompt, options, **fields)
 
-    def answer(self, mid, attempt, text, work_id=None, run_id=None, *, suggestions=()):
+    def answer(self, mid, attempt, text, work_id=None, run_id=None, *, question=None, suggestions=(), targets=()):
         with self.database.transaction() as db:
             _guard(db, mid, attempt)
-            _save_reply(db, mid, text)
+            eid = _save_reply(db, mid, text)
             if work_id and not db.execute("SELECT 1 FROM personal_work WHERE id=?", (work_id,)).fetchone():
                 raise ValueError("工作已被删除")
             # Suggestions belong to the reply. They never authorize a dispatch via resolve().
-            _move(db, mid, "answered", options=suggestions, work_id=work_id, run_id=run_id)
+            publish_question(db, eid, work_id, question, suggestions, targets)
+            _move(db, mid, "answered", work_id=work_id, run_id=run_id)
 
     def bind(self, mid, attempt, session_id, title):
         with self.database.transaction() as db:
@@ -520,16 +570,29 @@ class PersonalRepository(Repository):
         if work.needs_check:
             raise ValueError("请先核对上次操作的结果")
 
-    def accept(self, mid, attempt, work, create):
+    def accept(self, mid, attempt, work, extra, create):
         with self.database.transaction() as db:
             self._check(db, mid, attempt, work)
+            for message in extra:
+                pending = _guard(db, message["id"], message["attempt"])
+                if pending["state"] != "pending" or pending["revision"] != message["revision"]:
+                    raise ValueError("补充内容有变化，请核对后再发送。")
             created, item = create(db)
+            db.execute(
+                "INSERT INTO personal_run_details(run_id,work_id,message_id,title) "
+                "VALUES(?,?,?,coalesce((SELECT nullif(activity_title,'') FROM personal_turn_links WHERE message_id=?),?))",
+                (created["id"], work.id, mid, mid, work.title if not work.run_id else (item.get("content") or "")[:60] or work.title),
+            )
             _move(db, mid, "sent", work_id=work.id, run_id=created["id"])
+            for message in extra:
+                _move(db, message["id"], "sent", work_id=work.id, run_id=created["id"])
             return created, item
 
     def supplement(self, mid, attempt, work, text, references, independent):
         with self.database.transaction() as db:
             self._check(db, mid, attempt, work)
+            if work.pending_input and work.status == "running":
+                raise ValueError("请先回答助理提出的必要问题，再发送补充。")
             if work.status in WAITING:
                 _move(
                     db,
@@ -621,6 +684,10 @@ class PersonalRepository(Repository):
                     "INSERT INTO personal_dispatches(id,attempt,request_json,state) VALUES(?,?,?,'pending')",
                     (child, str(uuid4()), req.model_dump_json(by_alias=True)),
                 )
+                db.execute(
+                    "INSERT INTO personal_turn_links(message_id,visible_through) "
+                    "SELECT ?,visible_through FROM personal_turn_links WHERE message_id=?", (child, mid)
+                )
                 rest = [v for v in json.loads(row["options_json"]) if v != decision]
                 _move(db, mid, "choice" if rest else "answered", "选择下一项" if rest else "已分项处理", rest)
             else:
@@ -710,19 +777,4 @@ class PersonalRepository(Repository):
                 changed(db, row[0])
 
     def recent(self, mid, model_id, project_id=None):
-        with self.database.read_transaction() as db:
-            return [
-                dict(row)
-                for row in db.execute(
-                    """SELECT e.kind,e.text,CASE WHEN d.state='sent' THEN d.work_id END work
-                   FROM personal_entries e JOIN personal_dispatches d
-                     ON d.id=CASE WHEN e.kind='user' THEN e.id ELSE e.source_id END
-                   WHERE e.seq < (SELECT seq FROM personal_entries WHERE id=?) AND e.kind IN ('user','reply')
-                   AND d.state IN ('sent','answered','held')
-                   AND json_extract(d.request_json,'$.modelId')=?
-                   AND (? IS NULL OR COALESCE((SELECT s.project_id FROM personal_work w JOIN sessions s
-                         ON s.id=w.session_id WHERE w.id=d.work_id),json_extract(d.request_json,'$.projectId'))=?)
-                   ORDER BY e.seq DESC LIMIT 8""",
-                    (mid, model_id, project_id, project_id),
-                )
-            ]
+        return PersonalTurnRepository(self.database).recent(mid, model_id, project_id)

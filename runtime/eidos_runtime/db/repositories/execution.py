@@ -2455,6 +2455,12 @@ class ExecutionRepository(Repository):
             ).fetchone()
             if row is None:
                 raise InvalidRunStateError("authorized intent is unavailable")
+            if "webAccessRevision" in preconditions:
+                from eidos_runtime.persistence.web_search import WebSearchRepository
+
+                access = WebSearchRepository.read_in(connection).web_access
+                if not access.automatic or access.revision != preconditions["webAccessRevision"]:
+                    raise InvalidRunStateError("web access changed before authorization")
             connection.execute(
                 """
                 INSERT INTO durable_intents (

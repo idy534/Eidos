@@ -113,8 +113,8 @@
     "test_r4a_resolution.py"
   ],
   "schema_fingerprint": {
-    "version": 61,
-    "sha256": "60f6002e5616740128280ca07b35bc75f0c0a2e407b6bb1f41c3d0283e43ea5f"
+    "version": 62,
+    "sha256": "808d2481819ecdf230220b4864863afcd57a7af5189a550d49aca936f060191a"
   },
   "fast_poll_sleeps": {
     "git/native.py": 1,

@@ -36,11 +36,49 @@ CREATE INDEX personal_runs ON personal_dispatches(run_id);
 """
 
 
+PERSONAL_TURNS_SQL = """
+CREATE TABLE personal_run_details (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE,
+    work_id TEXT NOT NULL REFERENCES personal_work(id) ON DELETE CASCADE,
+    message_id TEXT UNIQUE NOT NULL REFERENCES personal_dispatches(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    summary TEXT
+);
+CREATE INDEX personal_activity_work ON personal_run_details(work_id);
+CREATE TABLE personal_questions (
+    entry_id TEXT PRIMARY KEY REFERENCES personal_entries(id) ON DELETE CASCADE,
+    work_id TEXT REFERENCES personal_work(id) ON DELETE CASCADE,
+    work_revision INTEGER,
+    question TEXT NOT NULL,
+    options_json TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    answered_by TEXT REFERENCES personal_entries(id) ON DELETE SET NULL,
+    selected_id TEXT,
+    superseded INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX personal_open_questions ON personal_questions(work_id, superseded, answered_by);
+CREATE TABLE personal_turn_links (
+    message_id TEXT PRIMARY KEY REFERENCES personal_dispatches(id) ON DELETE CASCADE,
+    visible_through INTEGER NOT NULL,
+    source_entry_id TEXT REFERENCES personal_entries(id) ON DELETE SET NULL,
+    activity_title TEXT
+);
+"""
+
+
 def migrate_personal(connection: sqlite3.Connection) -> None:
+    _migrate(connection, PERSONAL_SCHEMA_SQL, 61)
+
+
+def migrate_personal_turns(connection: sqlite3.Connection) -> None:
+    _migrate(connection, PERSONAL_TURNS_SQL, 62)
+
+
+def _migrate(connection: sqlite3.Connection, schema: str, version: int) -> None:
     # Backup restore may already own a transaction.
-    connection.execute("SAVEPOINT personal_v61")
+    connection.execute("SAVEPOINT personal_tables")
     try:
-        for statement in PERSONAL_SCHEMA_SQL.split(";"):
+        for statement in schema.split(";"):
             if not statement.strip():
                 continue
             name = statement.split()[2]
@@ -49,9 +87,17 @@ def migrate_personal(connection: sqlite3.Connection) -> None:
                 connection.execute(statement)
             elif actual[0] != statement.strip():
                 raise sqlite3.IntegrityError("incompatible personal schema")
-        connection.execute("PRAGMA user_version=61")
+        if version == 62:
+            # A sent root message is proof of origin. Lookups and steering inputs are not.
+            connection.execute(
+                "INSERT OR IGNORE INTO personal_run_details(run_id,work_id,message_id,title) "
+                "SELECT r.id,w.id,d.id,w.title FROM personal_dispatches d "
+                "JOIN personal_work w ON d.work_id=w.id JOIN runs r ON r.id=d.run_id AND r.session_id=w.session_id "
+                "WHERE d.state='sent' AND d.input_id IS NULL"
+            )
+        connection.execute(f"PRAGMA user_version={version}")
     except BaseException:
-        connection.execute("ROLLBACK TO personal_v61")
+        connection.execute("ROLLBACK TO personal_tables")
         raise
     finally:
-        connection.execute("RELEASE personal_v61")
+        connection.execute("RELEASE personal_tables")

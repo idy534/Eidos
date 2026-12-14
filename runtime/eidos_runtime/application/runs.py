@@ -95,6 +95,7 @@ class RunStorePort(Protocol):
         model_id: str,
         model_profile: ModelProfileSnapshot | None = None,
         approval_mode: str = "manual",
+        interactive_web: bool = False,
         work_mode: str = "execute",
         plan_id: str | None = None,
         plan_revision: int | None = None,
@@ -485,7 +486,7 @@ class RunApplication:
                         from eidos_runtime.db.repositories.runs import RunRepository
                         created, _user_item = PersonalRepository(store.database).accept(
                             *personal, lambda connection: RunRepository(store.database).create_run(
-                                request.session_id, user_input, queued=True,
+                                request.session_id, user_input, queued=True, interactive_web=True,
                                 references=[value.reference for value in input_snapshots],
                                 model_id=model_id, model_profile=model_profile, approval_mode=request.approval_mode,
                                 extension_snapshot=extension_snapshot, agent_catalog=agent_snapshot,
@@ -558,10 +559,11 @@ class RunApplication:
                                 model_id=model_id, model_profile=model_profile, approval_mode=request.approval_mode,
                                 extension_snapshot=extension_snapshot, agent_catalog=agent_snapshot,
                                 expected_workspace_identity=expected_workspace_identity, transaction_connection=connection,
+                                interactive_web=True,
                             ), operation_request=operation_request)
                     else:
                         created, _user_item = store.enqueue_run(
-                            request.session_id, user_input,
+                            request.session_id, user_input, interactive_web=agent_source_run_id is None,
                             references=[value.reference for value in input_snapshots],
                             operation_id=request.operation_id, session_title=None,
                             model_id=model_id, model_profile=model_profile, approval_mode=request.approval_mode,

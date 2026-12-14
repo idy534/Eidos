@@ -332,6 +332,7 @@ def create_run_resolution_snapshot(
     data_directory: Path | None,
     created_at: int,
     approval_mode: ApprovalMode = "manual",
+    web_access: dict[str, object] | None = None,
     personalization: PersonalizationSettings | None = None,
 ) -> RunResolutionSnapshot:
     model_value = model_profile.model_dump(mode="json")
@@ -378,6 +379,8 @@ def create_run_resolution_snapshot(
         "permissionProfileHash": permission_hash,
         "sandboxType": (SandboxType.NONE if approval_mode == "full_access" else platform_sandbox).value,
     }
+    if web_access is not None:
+        sandbox_policy["webAccess"] = web_access
     sandbox_json = canonical_json(sandbox_policy)
     return RunResolutionSnapshot.create(
         run_id=run_id,

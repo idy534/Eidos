@@ -6,7 +6,7 @@ import { SparkIcon } from "./PersonalIcons.js";
 const NAME_PRESETS = [
   { id: "小耀", title: "叫你「小耀」", description: "明亮利落，像随时在线的搭档" },
   { id: "小逗", title: "叫你「小逗」", description: "像逗号一样，话题没讲完还能接着聊" },
-  { id: "阿栈", title: "叫你「阿栈」", description: "有点工程师味道，也能寄存半成品想法" },
+  { id: "Eido", title: "叫你「Eido」", description: "Eidos 专属伙伴艾多，记住上下文并陪你推进" },
 ] as const;
 
 const STARTER_PROMPTS = [

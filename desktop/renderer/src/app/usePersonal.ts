@@ -8,7 +8,7 @@ export const PERSONAL = "personal";
 export const active = (w: PersonalWork) =>
   ["running", "waiting_approval", "waiting_input", "queued", "waiting_agents", "finalizing"].includes(w.status);
 export const needsDecision = (w: PersonalWork) =>
-  w.needsCheck || w.status === "waiting_approval" || w.status === "waiting_input";
+  w.needsCheck || w.pendingInput || w.status === "waiting_approval" || w.status === "waiting_input";
 export function workGroup(w: PersonalWork) {
   return needsDecision(w) ? "需要你处理" : active(w) ? "进行中" : w.completed ? "已完成" : "最近结果";
 }
@@ -18,7 +18,6 @@ export interface PersonalDraft {
   reply?: { id: string; title: string };
   target?: PersonalWork;
   excerpt?: { entry: PersonalEntry; text: string };
-  mode?: PersonalSend["approvalMode"];
   worktree?: boolean;
 }
 
@@ -37,6 +36,7 @@ export function usePersonal(ready: boolean, open: boolean) {
   const [listOpen, setListOpen] = useState(false);
   const [drawerTab, setDrawerTab] = useState<PersonalDrawerTab>("activities");
   const [loadingMore, setLoadingMore] = useState(false);
+  const includeFiles = open && listOpen && drawerTab === "artifacts";
   const sessionIds = useMemo(() => new Set(snapshot.works.map((w) => w.sessionId)), [snapshot.works]);
   const known = useRef(sessionIds);
   const pages = useRef(1);
@@ -67,10 +67,17 @@ export function usePersonal(ready: boolean, open: boolean) {
       do {
         dirty = false;
         try {
-          const next = await window.eidosRuntime.personal("personal/read", { view: open ? "chat" : "work" });
+          const next = await window.eidosRuntime.personal("personal/read", { view: open ? "chat" : "work", includeFiles });
+          while (!disposed && next.workBefore) {
+            const page = await window.eidosRuntime.personal("personal/read", {
+              view: "work", workBefore: next.workBefore, includeFiles,
+            });
+            next.works.push(...page.works);
+            next.workBefore = page.workBefore ?? null;
+          }
           // Older rows can still carry pending decisions. Refresh loaded pages only.
           for (let page = 1; open && page < pages.current && next.before && !disposed; page++) {
-            const earlier = await window.eidosRuntime.personal("personal/read", { before: next.before });
+            const earlier = await window.eidosRuntime.personal("personal/read", { before: next.before, includeFiles: false });
             next.entries = [...earlier.entries, ...next.entries];
             next.before = earlier.before ?? null;
           }
@@ -136,7 +143,7 @@ export function usePersonal(ready: boolean, open: boolean) {
       unsubscribe?.();
       window.removeEventListener("focus", update);
     };
-  }, [ready, open]);
+  }, [ready, open, includeFiles]);
 
   const act = useCallback(async (task: () => Promise<unknown>) => {
     setError("");
@@ -155,7 +162,7 @@ export function usePersonal(ready: boolean, open: boolean) {
     modelId: string,
     reasoning: PersonalSend["reasoningSelection"],
     git: () => Promise<{ baseRef?: string; includeLocalChanges?: boolean }>,
-    suggestion?: { text: string; replyToEntryId: string },
+    suggestion?: Pick<PersonalSend, "text" | "replyToEntryId" | "questionId" | "expectedQuestionRevision" | "optionId" | "projectId">,
   ) {
     const draft = suggestion ? { text: suggestion.text, references: [] } : drafts.values.current[PERSONAL];
     // A suggested reply is plain chat input. Never borrow permissions, files or a target from a separate draft.
@@ -166,25 +173,36 @@ export function usePersonal(ready: boolean, open: boolean) {
     try {
       await act(async () => {
         const work = context.target;
-        const projectId = context.projectId;
+        const projectId = suggestion?.projectId ?? context.projectId;
         const replyToEntryId = suggestion?.replyToEntryId ?? context.reply?.id;
+        const previous = retry.current;
+        const visibleThroughSeq = snapshot.entries.at(-1)?.seq ?? 0;
         const envelope: PersonalSend = {
-          operationId: retry.current?.operationId ?? crypto.randomUUID(),
+          operationId: previous?.operationId ?? crypto.randomUUID(),
           text: draft.text,
+          visibleThroughSeq: previous?.visibleThroughSeq ?? visibleThroughSeq,
+          ...(suggestion?.questionId ? {
+            questionId: suggestion.questionId,
+            expectedQuestionRevision: suggestion.expectedQuestionRevision!,
+            optionId: suggestion.optionId!,
+          } : {}),
           referenceIds: draft.references.map((ref) => ref.id),
           modelId,
           ...(reasoning ? { reasoningSelection: reasoning } : {}),
           intent: work ? "follow" : context.worktree ? "new" : "auto",
-          approvalMode: context.mode ?? "manual",
-          ...(context.mode === "full_access" ? { fullAccessConfirmation: "full-access-v1" } : {}),
+          approvalMode: "auto_review",
           ...(work ? { targetWorkId: work.id, expectedRevision: work.revision } : {}),
           ...(replyToEntryId ? { replyToEntryId } : {}),
           ...(context.excerpt ? { sourceEntryId: context.excerpt.entry.id, excerpt: context.excerpt.text } : {}),
           ...(projectId ? { projectId } : {}),
           ...(context.worktree ? { executionMode: "worktree", ...(await git()) } : {}),
         };
-        if (retry.current && JSON.stringify(retry.current) !== JSON.stringify(envelope))
+        // A lost receipt can be followed by a refresh containing our own message.
+        // Retry the original visibility boundary with the original operation.
+        if (previous && JSON.stringify(previous) !== JSON.stringify(envelope)) {
           envelope.operationId = crypto.randomUUID();
+          envelope.visibleThroughSeq = visibleThroughSeq;
+        }
         retry.current = envelope;
         await window.eidosRuntime.personal("personal/send", envelope);
         retry.current = undefined;
@@ -204,7 +222,7 @@ export function usePersonal(ready: boolean, open: boolean) {
     if (!before || loadingMore) return;
     setLoadingMore(true);
     await act(async () => {
-      const page = await window.eidosRuntime.personal("personal/read", { before });
+      const page = await window.eidosRuntime.personal("personal/read", { before, includeFiles: false });
       pages.current++;
       setSnapshot((prev) =>
         prev.before !== before

@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 import hashlib
 import json
 from pathlib import Path
 import re
 import sqlite3
+from threading import Lock
 import uuid
 from typing import Literal
 
 from eidos_runtime.db.database import (
     CommittedMutation,
+    Database,
     Repository,
     canonical_hash,
     now_ms as _now_ms,
@@ -54,21 +57,32 @@ from eidos_runtime.runtime.state_machine import EventType
 from eidos_runtime.workspace.projectless import projectless_root
 
 DEFAULT_LIST_LIMIT = 50
-SESSION_CURSOR_PREFIX = "session-v2:"
+SESSION_CURSOR_PREFIX = "session-v3:"
 MAX_SNAPSHOT_BYTES = 768 * 1024
 MAX_DECLARED_OUTPUT_SUMMARIES = 200
 _DRIVE_ABS_RE = re.compile(r"^[A-Za-z]:[\\/]")
 _HEX64_RE = re.compile(r"^[a-f0-9]{64}$")
 _CTRL_OR_BACKSLASH_RE = re.compile(r"[\x00-\x1f\x7f\\]")
 
-SESSION_SELECT = """
+_SESSION_ACTIVITY_AT_SQL = (
+    "CASE"
+    " WHEN typeof(s.updated_at) != 'integer' THEN s.updated_at"
+    " WHEN typeof(s.created_at) != 'integer' THEN s.created_at"
+    " ELSE MAX("
+    "   s.created_at,"
+    "   COALESCE((SELECT MAX(r.updated_at) FROM runs r WHERE r.session_id = s.id), s.created_at)"
+    " )"
+    " END"
+)
+
+SESSION_SELECT = f"""
     SELECT s.creation_seq, s.id, s.workspace_root, s.worktree_id, s.project_id, s.workspace_roots_json,
            s.associated_worktree_id,
            s.execution_mode, s.title,
            (SELECT source_json FROM session_forks WHERE session_id=s.id) AS fork_source_json,
            CASE WHEN automation_creation.id IS NOT NULL THEN automation_source.origin_json END AS automation_origin_json,
            automation_creation.config_json AS automation_config_json,
-           s.created_at, s.updated_at, s.remote_connection_id,
+           s.created_at, {_SESSION_ACTIVITY_AT_SQL} AS updated_at, s.remote_connection_id,
            CASE
              WHEN EXISTS (
                SELECT 1 FROM runs active
@@ -125,6 +139,12 @@ SESSION_SELECT = """
 """
 
 class SessionRepository(Repository):
+    def __init__(self, database: Database) -> None:
+        super().__init__(database)
+        # Freeze only list order. Each page reads current facts from SQLite.
+        self._orders: OrderedDict[str, tuple[int, ...]] = OrderedDict()
+        self._orders_lock = Lock()
+
     def create_session(
         self,
         workspace_root: str,
@@ -391,32 +411,51 @@ class SessionRepository(Repository):
     def _list_session_rows(
         self, *, limit: int, cursor: str | None
     ) -> tuple[list[sqlite3.Row], str | None]:
-        cursor_state = _decode_cursor(cursor) if cursor is not None else None
-        sql = SESSION_SELECT
+        key, offset = _decode_cursor(cursor) if cursor is not None else (None, 0)
         with self.database.read_scope(), self.lock:
             connection = self._connection()
-            if cursor_state is None:
-                high_water = connection.execute(
-                    "SELECT COALESCE(MAX(creation_seq), 0) FROM sessions"
-                ).fetchone()[0]
-                before_sequence = high_water + 1
-            else:
-                high_water, before_sequence = cursor_state
-            rows = connection.execute(
-                sql
-                + " WHERE s.creation_seq <= ? AND s.creation_seq < ? AND s.internal_kind IS NULL"
-                + " ORDER BY s.creation_seq DESC LIMIT ?",
-                (high_water, before_sequence, limit + 1),
-            ).fetchall()
-        has_more = len(rows) > limit
-        page = rows[:limit]
-        return page, (
-                _encode_cursor(
-                high_water, page[-1]["creation_seq"]
+            with self._orders_lock:
+                order = self._orders.get(key) if key else None
+                if order is not None:
+                    self._orders.move_to_end(key)
+            if order is None:
+                order = tuple(row[0] for row in connection.execute(
+                    "SELECT s.creation_seq FROM sessions s WHERE s.internal_kind IS NULL "
+                    f"ORDER BY {_SESSION_ACTIVITY_AT_SQL} DESC, s.creation_seq DESC"
+                ))
+                if key or len(order) > limit:
+                    # After restart or eviction only resume if the exact order
+                    # can be reconstructed. Otherwise the client must reload.
+                    current = canonical_hash(order)
+                    if key and key != current:
+                        raise InvalidCursorError("session list changed")
+                    key = current
+                    with self._orders_lock:
+                        self._orders[key] = order
+                        self._orders.move_to_end(key)
+                        while len(self._orders) > 8:
+                            self._orders.popitem(last=False)
+            if key and offset >= len(order):
+                raise InvalidCursorError("cursor is invalid")
+
+            page = []
+            while offset < len(order):
+                # Fetch one extra live row. Deleted sessions leave gaps in the
+                # original order and must not shift later pages.
+                batch = order[offset:offset + limit + 1]
+                rows = connection.execute(
+                    SESSION_SELECT + " WHERE s.internal_kind IS NULL "
+                    "AND s.creation_seq IN (SELECT value FROM json_each(?))",
+                    (json.dumps(batch),),
                 )
-                if has_more
-                else None
-        )
+                by_seq = {row["creation_seq"]: row for row in rows}
+                for seq in batch:
+                    if seq in by_seq:
+                        if len(page) == limit:
+                            return page, _encode_cursor(key, offset)
+                        page.append(by_seq[seq])
+                    offset += 1
+            return page, None
 
     def read_session(self, session_id: str) -> Session | None:
         with self.lock:
@@ -551,8 +590,8 @@ class SessionRepository(Repository):
 
         def write(connection: sqlite3.Connection) -> CommittedMutation[Session]:
             updated = connection.execute(
-                "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
-                (title, now, session_id),
+                "UPDATE sessions SET title = ? WHERE id = ?",
+                (title, session_id),
             )
             if updated.rowcount != 1:
                 raise ResourceNotFoundError("session not found")
@@ -625,10 +664,10 @@ class SessionRepository(Repository):
             if row["title"] is None:
                 connection.execute(
                     """
-                    UPDATE sessions SET title = ?, updated_at = ?
+                    UPDATE sessions SET title = ?
                     WHERE id = ? AND title IS NULL
                     """,
-                    (title, now, session_id),
+                    (title, session_id),
                 )
                 events.append(append_event(
                     connection,
@@ -728,12 +767,11 @@ class SessionRepository(Repository):
                     raise ValueError("active and associated Worktree differ")
             connection.execute(
                 "UPDATE sessions SET execution_mode = ?, worktree_id = ?, "
-                "associated_worktree_id = ?, updated_at = ? WHERE id = ?",
+                "associated_worktree_id = ? WHERE id = ?",
                 (
                     execution_mode.value,
                     worktree_id,
                     associated_worktree_id,
-                    now,
                     session_id,
                 ),
             )
@@ -1536,48 +1574,29 @@ def _canonical_workspace(value: str) -> Path:
         raise WorkspaceBoundaryError("workspace must be an existing absolute directory")
     return path.resolve()
 
-def _encode_cursor(high_water: int, before_sequence: int) -> str:
-    payload = (
-        SESSION_CURSOR_PREFIX
-        + json.dumps(
-            {
-                "scope": "sessions",
-                "order": "creation_seq_desc",
-                "highWater": high_water,
-                "before": before_sequence,
-            },
-            separators=(",", ":"),
-            sort_keys=True,
-        )
-    ).encode("ascii")
-    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+def _encode_cursor(key: str, offset: int) -> str:
+    payload = SESSION_CURSOR_PREFIX + json.dumps({"order": key, "offset": offset}, separators=(",", ":"))
+    return base64.urlsafe_b64encode(payload.encode("ascii")).decode("ascii").rstrip("=")
 
-def _decode_cursor(cursor: str) -> tuple[int, int]:
+
+def _decode_cursor(cursor: str) -> tuple[str, int]:
     if not cursor or len(cursor) > 512:
         raise InvalidCursorError("cursor is invalid")
     try:
         padding = "=" * (-len(cursor) % 4)
-        decoded = base64.b64decode(
-            cursor + padding,
-            altchars=b"-_",
-            validate=True,
-        ).decode("ascii")
+        decoded = base64.b64decode(cursor + padding, altchars=b"-_", validate=True).decode("ascii")
         if not decoded.startswith(SESSION_CURSOR_PREFIX):
             raise ValueError
         state = json.loads(decoded.removeprefix(SESSION_CURSOR_PREFIX))
         if (
             not isinstance(state, dict)
-            or set(state) != {"scope", "order", "highWater", "before"}
-            or state["scope"] != "sessions"
-            or state["order"] != "creation_seq_desc"
-            or not isinstance(state["highWater"], int)
-            or not isinstance(state["before"], int)
-            or isinstance(state["highWater"], bool)
-            or isinstance(state["before"], bool)
-            or state["highWater"] < 0
-            or not 0 < state["before"] <= state["highWater"]
+            or set(state) != {"order", "offset"}
+            or not isinstance(state["order"], str)
+            or not _HEX64_RE.fullmatch(state["order"])
+            or type(state["offset"]) is not int
+            or state["offset"] <= 0
         ):
             raise ValueError
-        return state["highWater"], state["before"]
-    except (UnicodeDecodeError, ValueError, json.JSONDecodeError):
+        return state["order"], state["offset"]
+    except (UnicodeDecodeError, ValueError):
         raise InvalidCursorError("cursor is invalid") from None

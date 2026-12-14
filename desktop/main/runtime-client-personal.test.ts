@@ -68,6 +68,12 @@ test("personal receipts, result links and completion survive a real Runtime rest
     assert.equal(resumed.entries.length, 2);
     assert.equal(resumed.works.length, 1);
     assert.equal(resumed.works[0]?.completed, true);
+    const page = await client.personal("personal/listActivities", { limit: 1 });
+    assert.equal(page.items.length, 1);
+    assert.equal(page.items[0]?.id, work.runId);
+    const detail = await client.personal("personal/readActivity", { activityId: page.items[0]!.id });
+    assert.equal(detail.activity.sessionId, work.sessionId);
+    assert.equal(detail.steps[0]?.text, request.text);
     await client.shutdown();
     assert.equal(await client.waitForExit(), 0);
   } finally {

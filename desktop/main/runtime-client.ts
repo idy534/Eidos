@@ -12,7 +12,7 @@ import { isHookActivity, isHookActivityPage, isHookSourceList, isPluginHookRevie
 import type { HookActivityPage, HookConfigurationRequest, HookHistoryRequest, HookSourceList } from "../shared/hooks.js";
 import { isPluginPresentation } from "../shared/plugins.js";
 import { isTodoListSnapshot } from "../shared/todos.js";
-import { isWebSearchResponse, type WebSearchReadRequest, type WebSearchSaveRequest, type WebSearchResponse } from "../shared/web-search.js";
+import { isWebAccessSettings, type WebAccessSaveRequest, type WebAccessSettings, isWebSearchResponse, type WebSearchReadRequest, type WebSearchSaveRequest, type WebSearchResponse } from "../shared/web-search.js";
 import { isSearchResponse, isFileFindResponse, type SearchRequest, type SearchResponse, type ReadAroundRequest, type FileFindRequest } from "../shared/search.js";
 import { isCustomModelSettings, isCustomProviderResult } from "../shared/custom-models.js";
 import type { CustomProviderRequest, CustomProviderResult } from "../shared/custom-models.js";
@@ -706,6 +706,14 @@ export class RuntimeClient {
 
   refreshShellEnvironment(request: ShellEnvironmentRefreshRequest = {}): Promise<ShellEnvironmentResponse> {
     return this.validatedRequest("shellEnvironment/refresh", { ...request }, isShellEnvironmentResponse);
+  }
+
+  readWebAccess(): Promise<WebAccessSettings> {
+    return this.validatedRequest("webAccess/read", {}, isWebAccessSettings);
+  }
+
+  saveWebAccess(request: WebAccessSaveRequest): Promise<WebAccessSettings> {
+    return this.validatedRequest("webAccess/save", { ...request }, isWebAccessSettings);
   }
 
   readWebSearch(request: WebSearchReadRequest = {}): Promise<WebSearchResponse> {

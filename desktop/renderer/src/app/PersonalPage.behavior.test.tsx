@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { EidosRuntimeAPI } from "../contracts.js";
 import { PERSONAL_NAME_KEY } from "../components/personal/personal-name.js";
 import { PersonalPage } from "./PersonalPage.js";
@@ -91,7 +91,18 @@ const baseSnapshot = {
 };
 
 let currentSnapshot: Record<string, unknown> = baseSnapshot;
-const personal = vi.fn(async (method: string) => {
+const personal = vi.fn(async (method: string, params?: { activityId?: string; operationId?: string; visibleThroughSeq?: number }) => {
+  if (method === "personal/listActivities" || method === "personal/readActivity") {
+    const items = (currentSnapshot.works as typeof work[]).map((w) => ({
+      ...w, id: w.runId, workId: w.id, createdAt: w.updatedAt,
+    }));
+    items.push({ ...work, id: "old", workId: "w", createdAt: 1, title: "第一轮检查", status: "succeeded" });
+    if (method === "personal/listActivities") return { items };
+    return {
+      activity: items.find((row) => row.id === params?.activityId), files: [],
+      steps: [{ id: "step", kind: "user_message", status: "completed", text: params?.activityId === "old" ? "旧要求" : "本轮要求" }],
+    };
+  }
   if (method === "personal/reset") {
     currentSnapshot = { works: [], entries: [], approvals: [] };
     return { id: "reset" };
@@ -176,6 +187,33 @@ beforeEach(() => {
 });
 
 describe("Personal desktop", () => {
+  it.each([false, true])("retries a lost receipt with the original visible sequence unless edited (%s)", async (edit) => {
+    currentSnapshot = { works: [], entries: [] };
+    const { result } = renderHook(() => usePersonal(true, true));
+    await waitFor(() => expect(result.current.drafts.ready).toBe(true));
+    const write = (text: string) => act(() => result.current.drafts.update("personal", () => ({ text, references: [] })));
+    const send = () => act(async () => { await result.current.send("model", undefined, async () => ({})); });
+    write("初稿");
+    personal.mockImplementationOnce(async () => {
+      currentSnapshot = { works: [], entries: [{ id: "u", seq: 1, kind: "user", text: "初稿", state: "sent" }] };
+      throw new Error("receipt lost");
+    });
+    await send();
+    await waitFor(() => expect(result.current.snapshot.entries).toHaveLength(1));
+    if (edit) write("改稿");
+    await send();
+    const requests = personal.mock.calls.filter(([method]) => method === "personal/send").map(([, params]) => params);
+    expect(requests).toHaveLength(2);
+    expect(requests[0]?.visibleThroughSeq).toBe(0);
+    expect(requests[0]?.operationId).toBeTruthy();
+    if (edit) {
+      expect(requests[1]?.operationId).not.toBe(requests[0]?.operationId);
+      expect(requests[1]?.visibleThroughSeq).toBe(1);
+    } else {
+      expect(requests[1]).toEqual(requests[0]);
+    }
+  });
+
   it.each(["pending", "preparing", "replying"])("shows a separate assistant bubble below a %s message", async (state) => {
     currentSnapshot = {
       works: [], approvals: [],
@@ -292,12 +330,38 @@ describe("Personal desktop", () => {
     fireEvent.click(option);
     await waitFor(() => expect(personal).toHaveBeenCalledWith(
       "personal/send", expect.objectContaining({
-        text: "先调整风格", intent: "auto", replyToEntryId: "a", referenceIds: [], approvalMode: "manual",
+        text: "先调整风格", intent: "auto", replyToEntryId: "a", referenceIds: [], approvalMode: "auto_review",
       }),
     ));
     expect(input).toHaveValue("另一份草稿");
     expect(approve).not.toHaveBeenCalled();
     expect(personal).not.toHaveBeenCalledWith("personal/resolve", expect.anything());
+  });
+
+  it("keeps an earlier result actionable across an aside and shows the persisted selection", async () => {
+    const question = { id: "a", revision: 3, text: "想走哪条？", closed: false,
+      options: [{ id: "c", label: "经典线" }, { id: "s", label: "慢旅行" }] };
+    const result = { id: "a", seq: 4, kind: "result", text: "先看这些路线。", question, workId: "w2", runId: "r2" };
+    const aside = { id: "b", seq: 5, kind: "reply", text: "这是另一个问题。" };
+    currentSnapshot = { works: [doneWork], entries: [result, aside] };
+    render(<Harness pendingApprovals={[]} />);
+    const button = await screen.findByRole("button", { name: "经典线" });
+    expect(screen.getByText(question.text)).toBeVisible();
+    fireEvent.click(button);
+    await waitFor(() => expect(personal).toHaveBeenCalledWith("personal/send", expect.objectContaining({
+      text: "经典线", visibleThroughSeq: 5, replyToEntryId: "a", questionId: "a", expectedQuestionRevision: 3,
+      optionId: "c", referenceIds: [], approvalMode: "auto_review",
+    })));
+    currentSnapshot = { works: [doneWork], entries: [
+      { ...result, question: { ...question, revision: 4, selectedId: "c", closed: true } }, aside,
+      { id: "u", seq: 6, kind: "user", text: "经典线", state: "pending" },
+    ] };
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.getByRole("button", { name: "经典线" })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("button", { name: "慢旅行" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "经典线" })).toBeDisabled();
+    expect(screen.getAllByText("经典线")).toHaveLength(2);
+    expect(screen.getAllByRole("status", { name: "思考中" })).toHaveLength(1);
   });
 
   it("keeps execution confirmation without the routing menu or footer", async () => {
@@ -315,6 +379,14 @@ describe("Personal desktop", () => {
     expect(personal).toHaveBeenCalledWith(
       "personal/resolve", expect.objectContaining({ messageId: "q", expectedRevision: 2, choiceId: "confirm:w2" }),
     );
+  });
+
+  it("keeps automatic review in the background without an approval mode picker", async () => {
+    currentSnapshot = { ...baseSnapshot, works: [{ ...work, approvalMode: "auto_review" }] };
+    render(<Harness pendingApprovals={[]} />);
+    expect(await screen.findByRole("status", { name: "思考中" })).toBeInTheDocument();
+    expect(screen.queryByText(/替我审批|请求审批|完全访问|当前状态为/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "批准" })).toBeNull();
   });
 
   it("offers project selection without a manual session route in the add menu", async () => {
@@ -372,19 +444,43 @@ describe("Personal desktop", () => {
   it("expands the activity drawer from the unified capsule, opens the actual Session and closes with Escape", async () => {
     render(<Harness />);
     fireEvent.click(await screen.findByRole("button", { name: "活动 · 1" }));
-    fireEvent.click(screen.getByRole("button", { name: /构建检查 需要审批/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /第一轮检查 已完成/ }));
+    expect(await screen.findByText("旧要求")).toBeVisible();
+    expect(personal).toHaveBeenCalledWith("personal/readActivity", { activityId: "old" });
+    expect(openSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("返回活动"));
+    fireEvent.click(await screen.findByRole("button", { name: /构建检查 需要审批/ }));
+    expect(await screen.findByText("本轮要求")).toBeVisible();
+    expect(screen.queryByText("旧要求")).toBeNull();
+    fireEvent.click(screen.getByText("查看完整会话"));
     expect(openSession).toHaveBeenCalledWith("s");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByLabelText("活动列表")).toBeNull();
   });
 
-  it("opens the approvals tab from the capsule and shows live pending approvals plus SQLite history", async () => {
-    render(<Harness />);
-    fireEvent.click(await screen.findByRole("button", { name: "审批 · 1" }));
+  it("keeps a single activity button in the top-right header, hides floating header while drawer is open, and opens approvals inside the drawer", async () => {
+    const { container } = render(<Harness />);
+    const activityButton = await screen.findByRole("button", { name: "活动 · 1" });
+    const companionButton = screen.getByRole("button", { name: /打开资料与活动/ });
+    expect(screen.queryByRole("button", { name: /^审批( · \d+)?$/ })).toBeNull();
+    expect(activityButton.closest(".personal-header-right")?.querySelectorAll("button")).toHaveLength(1);
+
+    fireEvent.click(activityButton);
+    expect(container.querySelector(".personal-page")).toHaveClass("is-drawer-open");
+    expect(companionButton).toHaveAttribute("aria-hidden", "true");
+    expect(activityButton.closest(".personal-header-right")).toHaveAttribute("aria-hidden", "true");
+
+    fireEvent.click(screen.getByRole("tab", { name: /审批/ }));
     expect(screen.getByText("待你批准")).toBeInTheDocument();
     expect(screen.getByText("批准记录")).toBeInTheDocument();
     expect(screen.getByText("执行构建验证")).toBeInTheDocument();
     expect(screen.getByText("已允许")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "收起活动" }));
+    expect(screen.queryByLabelText("活动列表")).toBeNull();
+    expect(container.querySelector(".personal-page")).not.toHaveClass("is-drawer-open");
+    expect(companionButton).not.toHaveAttribute("aria-hidden");
+    expect(activityButton.closest(".personal-header-right")).not.toHaveAttribute("aria-hidden");
   });
 
   it("filters activities and loads scheduled automations when toggled", async () => {
@@ -394,7 +490,7 @@ describe("Personal desktop", () => {
     fireEvent.click(screen.getByRole("button", { name: "筛选活动" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "已完成" }));
     expect(screen.queryByRole("button", { name: /构建检查 需要审批/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /竞品调研 已完成/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /竞品调研 已完成/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "筛选活动" }));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "显示已安排的活动" }));
@@ -407,10 +503,21 @@ describe("Personal desktop", () => {
   it("supports first-entry conversational naming and updates header without blocking chat", async () => {
     currentSnapshot = { works: [], entries: [], approvals: [] };
     render(<Harness pendingApprovals={[]} />);
-    const slip = await screen.findByRole("button", { name: /叫你「小耀」/ });
+    const presets = await screen.findAllByRole("button", { name: /叫你「/ });
+    expect(presets.map((button) => button.textContent)).toEqual([
+      expect.stringContaining("叫你「小耀」"),
+      expect.stringContaining("叫你「小逗」"),
+      expect.stringContaining("叫你「Eido」"),
+    ]);
+    expect(screen.queryByRole("button", { name: /阿栈/ })).not.toBeInTheDocument();
+
+    const slip = screen.getByRole("button", { name: /叫你「Eido」/ });
     fireEvent.click(slip);
-    expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBe("小耀");
-    expect(screen.getByRole("button", { name: /小耀 · 打开资料与活动/ })).toBeInTheDocument();
+    expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBe("Eido");
+    const companionBtn = screen.getByRole("button", { name: /Eido · 打开资料与活动/ });
+    expect(companionBtn).toBeInTheDocument();
+    expect(companionBtn.querySelector(".personal-orb")?.getAttribute("data-mood")).toBe("idle");
+    expect(companionBtn.querySelector(".personal-eido-svg")).toBeInTheDocument();
 
     const input = screen.getByRole("textbox");
     expect(input).toBeEnabled();
@@ -504,5 +611,22 @@ describe("Personal desktop", () => {
     fireEvent.click(screen.getByRole("button", { name: "清空并重置" }));
     expect(personal).not.toHaveBeenCalledWith("personal/reset", expect.anything());
     expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBe("小耀");
+  });
+
+  it("renders a sized close icon and keeps the drawer Eido avatar interactive", async () => {
+    currentSnapshot = { works: [doneWork], approvals: [], entries: [] };
+    render(<Harness pendingApprovals={[]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "活动" }));
+
+    const closeBtn = screen.getByRole("button", { name: "收起活动" });
+    const closeSvg = closeBtn.querySelector("svg");
+    expect(closeSvg).toHaveAttribute("width", "16");
+    expect(closeSvg).toHaveAttribute("height", "16");
+
+    const avatar = screen.getByRole("button", { name: "轻戳互动" });
+    expect(avatar).toHaveAttribute("data-mood", "idle");
+    fireEvent.click(avatar);
+    expect(avatar).toHaveClass("is-poked");
+    expect(avatar).toHaveAttribute("data-mood", "success");
   });
 });

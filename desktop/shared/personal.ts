@@ -5,6 +5,8 @@ export type * from "./personal.generated.js";
 
 type Call<Request, Response> = { request: Request; response: Response };
 export interface PersonalMethods {
+  "personal/listActivities": Call<PersonalContract["listActivities"], PersonalContract["activities"]>;
+  "personal/readActivity": Call<PersonalContract["readActivity"], PersonalContract["activityDetail"]>;
   "personal/read": Call<PersonalContract["read"], PersonalContract["snapshot"]>;
   "personal/send": Call<PersonalContract["send"], PersonalContract["receipt"]>;
   "personal/resolve": Call<PersonalContract["resolve"], PersonalChanged>;
@@ -14,6 +16,8 @@ export interface PersonalMethods {
 }
 type Check = (value: unknown) => boolean;
 const checks: Record<keyof PersonalMethods, [Check, Check]> = {
+  "personal/listActivities": [validators.isPersonalListActivities, validators.isPersonalActivities],
+  "personal/readActivity": [validators.isPersonalReadActivity, validators.isPersonalActivityDetail],
   "personal/read": [validators.isPersonalRead, validators.isPersonalSnapshot],
   "personal/send": [validators.isPersonalSend, validators.isPersonalReceipt],
   "personal/resolve": [validators.isPersonalResolve, validators.isPersonalChanged],

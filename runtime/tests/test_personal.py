@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from eidos_runtime.db.personal_migration import migrate_personal
+from eidos_runtime.db.personal_migration import migrate_personal, migrate_personal_turns
 from eidos_runtime.db.schema import V60_SCHEMA_SQL
 from eidos_runtime.domain.personal import PersonalRead
 from eidos_runtime.model.client import ScriptedModel, ModelResponse, ModelToolCall
@@ -74,6 +74,23 @@ def test_migrate_and_rollback():
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
+def test_turn_upgrade_rollback_and_retry():
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(V60_SCHEMA_SQL)
+        migrate_personal(db)
+        db.execute("CREATE TABLE personal_turn_links(id)")
+        with pytest.raises(sqlite3.IntegrityError):
+            migrate_personal_turns(db)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 61
+        assert not db.execute("PRAGMA table_info(personal_questions)").fetchall()
+        assert not db.execute("PRAGMA table_info(personal_run_details)").fetchall()
+        db.execute("DROP TABLE personal_turn_links")
+        migrate_personal_turns(db)
+        migrate_personal_turns(db)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 62
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
 def test_two_turns_and_receipt(server):
     server.model.responses = [ModelResponse(text="first"), ModelResponse(text="second")]
     params = dict(operationId=str(uuid4()), modelId=DEFAULT_MODEL_ID, text="test request", intent="new")
@@ -126,7 +143,7 @@ def test_approval_parks_only_one_work_and_delivers_after_resolution(server):
         ModelResponse(text="B result"),
         ModelResponse(text="A result"),
     ]
-    send(server, "A", intent="new")
+    send(server, "A", intent="new", approvalMode="manual")
     snap = wait(server, lambda s: s.works and s.works[0].status == "waiting_approval")
     w = snap.works[0]
     send(server, "Add the comparison", intent="follow", targetWorkId=w.id)
@@ -142,7 +159,7 @@ def test_approval_parks_only_one_work_and_delivers_after_resolution(server):
     assert server.store.approval_user_evidence(w.run_id) == ("A", "Add the comparison")
 
 
-def test_out_of_scope_and_auto_review_require_action(server):
+def test_auto_review_continues_without_extra_confirmation_and_blocks_invalid_target(server):
     server.model.responses = [
         ModelResponse(text="初版"),
         route(action="follow_up", target="W1"),
@@ -152,15 +169,10 @@ def test_out_of_scope_and_auto_review_require_action(server):
     send(server, "调查", intent="new", approvalMode="auto_review")
     wait(server, lambda s: len(s.entries) == 2)
     send(server, "修改要求")
-    snap = wait(server, lambda s: s.entries[-1].state == "choice")
-    entry = snap.entries[-1]
-    assert len(server.model.contexts) == 2
-    params = dict(
-        operationId=str(uuid4()), messageId=entry.id, expectedRevision=entry.revision, choiceId=entry.choices[0].id
-    )
-    rpc(server, "personal/resolve", **params)
-    rpc(server, "personal/resolve", **params)
-    wait(server, lambda s: len(s.entries) == 4)
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    assert snap.entries[-1].text == "改完"
+    assert snap.works[0].approval_mode == "auto_review"
+    assert all(not entry.choices for entry in snap.entries)
     send(server, "不确定")
     snap = wait(server, lambda s: s.entries[-1].state == "failed")
     assert len(snap.works) == 1
@@ -506,7 +518,7 @@ def test_pending_approval_fingerprint_survives_steer_and_reopen(tmp_path):
 
 def test_stale_confirmation_does_not_retarget(server):
     server.model.responses = [ModelResponse(text="ready"), route(action="follow_up", target="W1")]
-    send(server, "test", intent="new", approvalMode="auto_review")
+    send(server, "test", intent="new", approvalMode="full_access", fullAccessConfirmation="full-access-v1")
     w = wait(server, lambda s: len(s.entries) == 2).works[0]
     send(server, "continue")
     msg = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
@@ -533,7 +545,7 @@ def test_cancel_held_does_not_inject_after_approval(server):
         ),
         ModelResponse(text="ready"),
     ]
-    send(server, "test", intent="new")
+    send(server, "test", intent="new", approvalMode="manual")
     work = wait(server, lambda s: s.works and s.works[0].status == "waiting_approval").works[0]
     send(server, "withdraw", intent="follow", targetWorkId=work.id)
     held = wait(server, lambda s: s.entries[-1].state == "held").entries[-1]
@@ -612,7 +624,7 @@ def test_snapshot_includes_work_summary_approvals_and_attachment_items(server):
         ),
         ModelResponse(text="已经整理好了初稿并附带了关键要点。"),
     ]
-    send(server, "看看这张图", intent="new", referenceIds=[ref.id])
+    send(server, "看看这张图", intent="new", approvalMode="manual", referenceIds=[ref.id])
     pending = wait(server, lambda s: s.works and s.works[0].status == "waiting_approval")
     assert len(pending.approvals) == 1
     assert pending.approvals[0].status == "pending"
@@ -763,7 +775,7 @@ def test_reset_refuses_while_work_waiting_approval_then_succeeds_after_completio
         ),
         ModelResponse(text="结束后结果"),
     ]
-    send(server, "需要审批的活动", intent="new")
+    send(server, "需要审批的活动", intent="new", approvalMode="manual")
     wait(server, lambda s: s.works and s.works[0].status == "waiting_approval")
 
     with pytest.raises(ApplicationError) as exc:
@@ -772,6 +784,7 @@ def test_reset_refuses_while_work_waiting_approval_then_succeeds_after_completio
     still_waiting = server.personal.dispatch(PersonalRead())
     assert len(still_waiting.works) == 1 and still_waiting.works[0].status == "waiting_approval"
 
+    wait(server, lambda _: bool(server.supervisor.pending_approvals))
     (req,) = server.supervisor.pending_approvals
     server.dispatch({"jsonrpc": "2.0", "id": req, "result": {"decision": "reject"}})
     wait(server, lambda s: any(e.kind == "result" for e in s.entries))
@@ -803,3 +816,318 @@ def test_reset_wins_over_late_router_proposal(server):
     assert snap.entries == []
     assert snap.works == []
     assert server.store.connection.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+
+
+def suggestion(question, options, title, summary):
+    return ModelResponse(tool_calls=(ModelToolCall(
+        str(uuid4()), "suggest_follow_up",
+        dict(question=question, options=options, title=title, summary=summary),
+    ),))
+
+
+def click_params(entry, index=0):
+    q = entry.question
+    assert q and not q.closed
+    option = q.options[index]
+    return dict(
+        operationId=str(uuid4()), text=option.label, modelId=DEFAULT_MODEL_ID, visibleThroughSeq=entry.seq,
+        replyToEntryId=entry.id, questionId=q.id, expectedQuestionRevision=q.revision, optionId=option.id,
+    )
+
+
+def test_travel_suggestions_and_historical_activity(server):
+    server.model.responses = [
+        route(action="new_work", title="推荐日本路线"),
+        suggestion("想走哪条？", ["经典线", "冬日线", "慢旅行"], "推荐路线", "给出三条路线"),
+        ModelResponse(text="经典线经过东京、京都、大阪。冬日线去北海道。慢旅行去九州。"),
+        suggestion("按几天排？", ["就按 7 天排", "压缩到 5 天"], "规划经典线", "给出七天草案"),
+        ModelResponse(text="我先按七天安排。"),
+        ModelResponse(text="这是七天的行程。"),
+        route(action="follow_up", target="W1", title="缩短到五天"),
+        ModelResponse(text="这是五天的新行程。"),
+    ]
+    send(server, "想去日本玩，推荐一下")
+    first = wait(server, lambda s: len(s.entries) == 2)
+    params = click_params(first.entries[-1])
+    receipt = rpc(server, "personal/send", **params)
+    assert rpc(server, "personal/send", **params) == receipt
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    assert snap.entries[1].question.selected_id == params["optionId"]
+    assert snap.entries[1].question.closed and snap.entries[2].text == "经典线"
+    assert "东京、京都、大阪" in json.dumps(server.model.contexts[-1], ensure_ascii=False)
+    send(server, "第一条，别太赶")
+    snap = wait(server, lambda s: len(s.entries) == 6)
+    assert snap.entries[3].question.selected_id == snap.entries[3].question.options[0].id
+    assert "就按 7 天排" in json.dumps(server.model.contexts[-1], ensure_ascii=False)
+    assert server.store.approval_user_evidence(snap.works[0].run_id)[-1] == "第一条，别太赶"
+    send(server, "改成五天")
+    snap = wait(server, lambda s: len(s.entries) == 8)
+    (work,) = snap.works
+    page = rpc(server, "personal/listActivities", limit=2)
+    rest = rpc(server, "personal/listActivities", before=page["before"])
+    activities = page["items"] + rest["items"]
+    assert len(activities) == len({a["id"] for a in activities}) == 4
+    assert {a["sessionId"] for a in activities} == {work.session_id}
+    assert activities[-1]["title"] == "推荐路线" and activities[-1]["summary"] == "给出三条路线"
+    detail = rpc(server, "personal/readActivity", activityId=activities[-1]["id"])
+    assert detail["steps"][0]["text"] == "想去日本玩，推荐一下"
+    assert detail["steps"][-2]["text"] == first.entries[-1].text
+    assert detail["steps"][-1]["kind"] == "follow_up"
+    assert "冬日线" in detail["steps"][-1]["text"]
+    assert "五天的新行程" not in str(detail)
+
+
+def test_explanation_handoff_and_option_ownership(server):
+    from eidos_runtime.application.errors import ApplicationError
+    from eidos_runtime.domain.personal import PersonalSend
+
+    server.model.responses = [
+        route(action="answer", text="工作各自隔离，只传必要简报。", question="还想了解什么？",
+              options=["帮我画一张这种架构图", "讲讲上下文压缩", "画时序图"]),
+        route(action="new_work", title="架构图"),
+        ModelResponse(text="绘图示例"),
+    ]
+    send(server, "怎么在一个聊天框处理多个任务？")
+    reply = wait(server, lambda s: len(s.entries) == 2).entries[-1]
+    params = click_params(reply)
+    for patch in (dict(visibleThroughSeq=reply.seq-1), dict(text="替换"), dict(modelId="other"),
+                  dict(projectId="other"), dict(expectedQuestionRevision=4), dict(optionId="invented")):
+        with pytest.raises(ApplicationError):
+            server.personal.dispatch(PersonalSend.model_validate({**params, **patch}))
+    rpc(server, "personal/send", **params)
+    wait(server, lambda s: len(s.entries) == 4)
+    with pytest.raises(ApplicationError):
+        server.personal.dispatch(PersonalSend.model_validate({**params, "operationId": str(uuid4())}))
+    actual = json.dumps(server.model.contexts[-1], ensure_ascii=False)
+    assert "工作各自隔离" in actual and "一个聊天框处理多个任务" in actual
+    assert "帮我画一张这种架构图" in actual
+
+
+@pytest.mark.parametrize("typed", [False, True])
+def test_ambiguous_script_asks_before_acting(server, typed):
+    server.model.responses = [
+        ModelResponse(text="初稿一"), ModelResponse(text="初稿二"),
+        route(action="follow_up", target="W1"), ModelResponse(text="改完了。"),
+    ]
+    send(server, "幸存者偏差视频脚本", intent="new")
+    first = wait(server, lambda s: len(s.entries) == 2)
+    send(server, "容错率视频脚本", intent="new")
+    wait(server, lambda s: len(s.entries) == 4)
+    send(server, "把那个脚本改一下")
+    ask = wait(server, lambda s: len(s.entries) == 6).entries[-1]
+    assert set(ask.suggestions) == {"幸存者偏差视频脚本", "容错率视频脚本"}
+    assert len(rpc(server, "personal/listActivities")["items"]) == 2
+    index = ask.suggestions.index("幸存者偏差视频脚本")
+    if typed:
+        send(server, "幸存者偏差")
+    else:
+        rpc(server, "personal/send", **click_params(ask, index))
+    final = wait(server, lambda s: len(s.entries) == 8)
+    assert final.entries[-1].work_id == first.works[0].id
+    assert final.entries[-2].text == ("幸存者偏差" if typed else "幸存者偏差视频脚本")
+    assert final.entries[-3].question.selected_id == ask.question.options[index].id
+    assert "把那个脚本改一下" in json.dumps(server.model.contexts[-1], ensure_ascii=False)
+    assert len(rpc(server, "personal/listActivities")["items"]) == 3
+
+
+def test_follow_up_never_inherits_full_access(server):
+    server.model.responses = [
+        ModelResponse(text="已准备好"), route(action="follow_up", target="W1"), ModelResponse(text="已完成"),
+    ]
+    send(server, "准备", intent="new", approvalMode="full_access", fullAccessConfirmation="full-access-v1")
+    wait(server, lambda s: len(s.entries) == 2)
+    send(server, "继续")
+    entry = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
+    assert "替我审批" in entry.prompt
+    rpc(server, "personal/resolve", messageId=entry.id, expectedRevision=entry.revision,
+        operationId=str(uuid4()), choiceId=entry.choices[0].id)
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    assert snap.works[0].approval_mode == "auto_review"
+
+
+def test_grouping_only_adjacent_pending_inputs_in_one_scope(server):
+    from eidos_runtime.domain.personal import PersonalSend
+
+    server.model.responses = [
+        route(action="new_work", title="日本五天行程", additionalMessages=2),
+        ModelResponse(text="行程初稿"),
+    ]
+    messages = ["你看着办", "帮我做一份日本旅游攻略", "只玩五天"]
+    for text in messages:
+        server.personal.repo.receive(PersonalSend(
+            text=text, modelId=DEFAULT_MODEL_ID, operationId=str(uuid4())
+        ))
+    server.personal._wake()
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    assert [e.text for e in snap.entries[:3]] == messages
+    assert {e.run_id for e in snap.entries} == {snap.works[0].run_id}
+    assert len(rpc(server, "personal/listActivities")["items"]) == 1
+    assert server.store.approval_user_evidence(snap.works[0].run_id) == ("\n".join(messages),)
+
+
+def test_work_pages_remain_bounded_and_restartable(server, tmp_path):
+    workspace = tmp_path / "work"
+    workspace.mkdir()
+    sessions = [server.store.create_session(str(workspace))["id"] for _ in range(73)]
+    with server.store.database.transaction() as db:
+        for i, session in enumerate(sessions):
+            db.execute("INSERT INTO personal_work(id,session_id,title) VALUES(?,?,?)", (str(uuid4()), session, str(i)))
+    first = rpc(server, "personal/read", includeFiles=False)
+    second = rpc(server, "personal/read", workBefore=first["workBefore"], view="work", includeFiles=False)
+    assert len(first["works"]) == 64
+    assert len({w["id"] for w in first["works"] + second["works"]}) == 73
+    assert second["entries"] == [] and not second.get("workBefore")
+
+
+def test_free_text_follows_an_explanation_without_taking_an_option(server):
+    server.model.responses = [
+        route(action="explain", question="想看哪一部分？", options=["隔离", "部署"]),
+        ModelResponse(text="协调器负责交接，每个任务只拿自己的材料。"),
+        route(action="new_work", title="架构图"),
+        ModelResponse(text="这里是图。"),
+    ]
+    send(server, "多任务是怎么处理的？")
+    reply = wait(server, lambda s: len(s.entries) == 2).entries[-1]
+    assert reply.suggestions == ["隔离", "部署"]
+    send(server, "画一张这种架构图")
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    assert snap.entries[1].question.selected_id is None
+    assert "协调器负责交接" in json.dumps(server.model.contexts[-1], ensure_ascii=False)
+
+
+def test_ordinal_does_not_consume_a_question_arriving_after_send(server):
+    server.model.responses = [route(action="answer", text="选哪条？", options=["东京", "大阪"])]
+    send(server, "路线")
+    reply = wait(server, lambda s: len(s.entries) == 2).entries[-1]
+    send(server, "第二个", visibleThroughSeq=reply.seq - 1)
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    assert not snap.entries[1].question.closed
+    assert "哪组" in snap.entries[-1].text
+    assert len(server.model.contexts) == 1
+    assert snap.works == []
+
+
+@pytest.mark.parametrize("withdraw", [True, False])
+def test_old_target_question_cannot_replay_an_edit_from_bare_text(server, withdraw):
+    from eidos_runtime.application.errors import ApplicationError
+    from eidos_runtime.domain.personal import PersonalSend
+
+    server.model.responses = [
+        ModelResponse(text="初稿一"), ModelResponse(text="初稿二"),
+        route(action="follow_up", target="W1"),
+        *([] if withdraw else [route(action="answer", text="天气晴")]),
+        route(action="answer", text="南京是江苏省的省会。"),
+    ]
+    send(server, "南京旅行脚本", intent="new")
+    wait(server, lambda s: len(s.entries) == 2)
+    send(server, "广州旅行脚本", intent="new")
+    wait(server, lambda s: len(s.entries) == 4)
+    send(server, "把那个脚本改一下")
+    ask = wait(server, lambda s: len(s.entries) == 6).entries[-1]
+    stale = click_params(ask)
+    send(server, "算了，取消修改" if withdraw else "今天天气怎么样？")
+    snap = wait(server, lambda s: len(s.entries) == 8)
+    assert snap.entries[5].question.closed is withdraw
+    if withdraw:
+        with pytest.raises(ApplicationError):
+            server.personal.dispatch(PersonalSend.model_validate(stale))
+    send(server, "南京")
+    snap = wait(server, lambda s: len(s.entries) == 10 or s.entries[-1].state == "failed")
+    assert snap.entries[5].question.selected_id is None
+    assert snap.entries[-1].text == "南京是江苏省的省会。"
+    assert len(rpc(server, "personal/listActivities")["items"]) == 2
+
+
+def test_router_preserves_exact_reply_across_ordinary_answers(server):
+    server.model.responses = [
+        route(action="answer", text="第一条回复"), route(action="answer", text="第二条回复"),
+        route(action="answer", text="收到"), route(action="explain"), ModelResponse(text="收到"),
+    ]
+    send(server, "问答一")
+    wait(server, lambda s: len(s.entries) == 2)
+    send(server, "问答二")
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    for index, count in ((1, 6), (3, 8)):
+        send(server, "详细说下这条", replyToEntryId=snap.entries[index].id, visibleThroughSeq=snap.entries[-1].seq)
+        wait(server, lambda s: len(s.entries) == count)
+        context = json.loads(server.model.contexts[-1][0]["content"])
+        assert context["reply"] is None
+        assert next(row["text"] for row in context["recent"] if row["key"] == context["replyEntry"]) == snap.entries[index].text
+
+
+def test_result_from_opened_session_has_its_own_activity(server):
+    server.model.responses = [
+        ModelResponse(text="初稿"), ModelResponse(text="普通会话回复"),
+        route(action="answer", text="你好"), route(action="answer", text="解释"),
+    ]
+    send(server, "初始任务", intent="new")
+    work = wait(server, lambda s: len(s.entries) == 2).works[0]
+    rpc(server, "run/start", sessionId=work.session_id, userInput="普通会话追加", modelId=DEFAULT_MODEL_ID)
+    last = wait(server, lambda s: len(s.entries) == 3).entries[-1]
+    activities = rpc(server, "personal/listActivities", workId=work.id)["items"]
+    assert [a["id"] for a in activities] == [last.run_id, work.run_id]
+    detail = rpc(server, "personal/readActivity", activityId=last.run_id)
+    assert detail["activity"]["sessionId"] == work.session_id
+    assert [s["text"] for s in detail["steps"]] == ["普通会话追加", "普通会话回复"]
+    assert not server.personal.turns.is_personal(last.run_id)
+    send(server, "你好")
+    wait(server, lambda s: len(s.entries) == 5)
+    assert "普通会话回复" not in server.model.contexts[-1][0]["content"]
+    send(server, "解释一下", replyToEntryId=last.id)
+    wait(server, lambda s: len(s.entries) == 7)
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    cited = next(row for row in context["recent"] if row["key"] == context["replyEntry"])
+    assert cited["text"] == "普通会话回复" and cited["work"] == context["reply"]
+
+
+@pytest.mark.parametrize("action", ["delete", "edit", "steer"])
+def test_queue_change_applies_to_every_grouped_message(server, monkeypatch, action):
+    from eidos_runtime.domain.personal import PersonalSend
+    from eidos_runtime.persistence.queued_runs import QueuedRunRepository
+
+    monkeypatch.setattr(server.personal.runs._runtime, "prepare_next", lambda: None)
+    server.model.responses = [route(action="new_work", title="旅程", additionalMessages=2)]
+    texts = ["安排日本行程", "五天", "只去大阪"]
+    for text in texts:
+        server.personal.repo.receive(PersonalSend(text=text, modelId=DEFAULT_MODEL_ID, operationId=str(uuid4())))
+    server.personal._wake()
+    snap = wait(server, lambda s: s.entries[0].state == "sent")
+    work = snap.works[0]
+    target = None
+    if action == "steer":
+        running, _ = server.store.create_run(work.session_id, "正在执行")
+        target = running["id"]
+    repo = QueuedRunRepository(server.store.database)
+    repo.change(work.session_id, work.run_id, "\n".join(texts), "只去东京" if action == "edit" else None,
+                operation_id=str(uuid4()), target_run_id=target)
+    entries = server.personal.dispatch(PersonalRead()).entries
+    assert len(entries) == 3
+    if action == "delete":
+        assert all(e.state == "canceled" and e.run_id is None for e in entries)
+    elif action == "edit":
+        assert entries[0].text == "只去东京" and entries[0].run_id == work.run_id
+        assert all(e.state == "canceled" and e.run_id is None for e in entries[1:])
+        assert [row["text"] for row in server.personal.repo.recent(entries[-1].id, DEFAULT_MODEL_ID)] == ["只去东京"]
+    else:
+        assert all(e.state == "sent" and e.run_id == target and e.delivery == "pending" for e in entries)
+        assert server.store.connection.execute("SELECT count(*) FROM input_mailbox WHERE run_id=?", (target,)).fetchone()[0] == 1
+
+
+def test_bare_ordinal_never_chooses_between_open_questions(server):
+    server.model.responses = [
+        route(action="answer", text="去哪里？", options=["北京", "上海"]),
+        route(action="answer", text="坐什么？", options=["火车", "飞机"]),
+        route(action="answer", text="选了北京"),
+    ]
+    send(server, "给些目的地")
+    first = wait(server, lambda s: len(s.entries) == 2).entries[-1]
+    send(server, "有哪些交通方式")
+    wait(server, lambda s: len(s.entries) == 4)
+    send(server, "第一项")
+    snap = wait(server, lambda s: len(s.entries) == 6)
+    assert "哪组" in snap.entries[-1].text
+    assert not snap.entries[1].question.closed and not snap.entries[3].question.closed
+    send(server, "第一项", replyToEntryId=first.id)
+    snap = wait(server, lambda s: len(s.entries) == 8)
+    assert snap.entries[1].question.selected_id == first.question.options[0].id
+    assert not snap.entries[3].question.closed

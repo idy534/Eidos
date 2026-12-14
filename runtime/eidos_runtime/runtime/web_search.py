@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import threading
 from typing import TYPE_CHECKING, cast
 
 from eidos_runtime.domain.web_search import PROVIDER_NAMES
 from eidos_runtime.infrastructure.web_search import PROVIDER_HOSTS
+from eidos_runtime.runtime.web_access import web_access
 from eidos_runtime.runtime.tool_execution import PreparedToolExecution, HandlerOutcome
 from eidos_runtime.tools.web_search import (
     WebSearchAdapter,
@@ -51,7 +53,20 @@ def invoke_web_search(
         transition_reason="web_search_network_approval",
     )
     pending = context.store.typed_runtime_repository().read_pending_approval(run_id)
-    if pending is not None:
+    access = web_access(context.store, run_id)
+    ask_user = access is not None and not access.automatic
+    pending_grant = pending is not None and json.loads(pending.request_json).get("grantScope") == "run"
+    ask_user = ask_user or pending_grant
+    granted = ask_user and pending is None and context.store.run_network_host_granted(run_id, "web_search", host)
+    if pending is not None or (ask_user and not granted):
+        if ask_user:
+            execution = execution.model_copy(update={
+                "approval_description": {
+                    **execution.approval_description,
+                    **({"grantScope": "run"} if pending is None or pending_grant else {}),
+                },
+                "transition_reason": "web_access_confirmation",
+            })
         # Keep an already pending decision recoverable across a policy upgrade.
         approval = context.controller.authorize_side_effect(
             run_id=run_id, item=item, prepared=execution, cancel=cancel
@@ -68,7 +83,8 @@ def invoke_web_search(
             item=item,
             prepared=execution.model_copy(update={"intent_preconditions": {
                 **execution.intent_preconditions,
-                "authorization": "configured_web_search",
+                "authorization": "run_host_grant" if granted else "configured_web_search",
+                **({"webAccessRevision": access.revision} if access and access.automatic else {}),
             }}),
         )
     if context.async_kernel is None:

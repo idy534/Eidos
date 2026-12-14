@@ -1144,3 +1144,51 @@ def test_all_three_credentials_save_without_cleanup_deleting_current_key(configu
             secrets.read(repo.read().credentials.get(provider))
             == f"fixture-{provider}-key"
         )
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_general_setting_requires_user_once_for_search_service(tmp_path, monkeypatch, decision):
+    from threading import Event
+
+    from eidos_runtime.infrastructure.web_search import SearchPage
+    from eidos_runtime.runtime.approval import ApprovalDecision
+    from eidos_runtime.runtime.engine import RuntimeEngine
+
+    calls = []
+    requests = []
+
+    async def search(_snapshot, _key, query, _count):
+        calls.append(query)
+        return SearchPage(results=[], truncated=False, retrieved_at="2026-10-22T00:00:00+00:00")
+
+    def approve(request, _cancel):
+        requests.append(request["target"])
+        return ApprovalDecision(decision)
+
+    monkeypatch.setattr("eidos_runtime.tools.web_search.search", search)
+    data = tmp_path / "data"
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    store = SessionStore(data)
+    store.initialize()
+    kernel = RuntimeAsyncKernel()
+    kernel.start()
+    try:
+        repository = WebSearchRepository(store.database)
+        save(WebSearchApplication(repository, SecretFiles(data / "web-search-secrets")))
+        repository.save_access(False, 0)
+        session = store.create_session(str(workspace))
+        run, _ = store.create_run(session["id"], "Search query", interactive_web=True, approval_mode="auto_review")
+        repository.save_access(True, 1)  # The active run retains its more restrictive policy.
+        inputs = ["query", "second query"] if decision == "approve" else ["query"]
+        model = ScriptedModel([
+            *(ModelResponse(tool_calls=(ModelToolCall(str(uuid4()), "web_search", {"query": query}),)) for query in inputs),
+            ModelResponse(text="done"),
+        ])
+        RuntimeEngine(store, model, lambda _: None, request_approval=approve, async_kernel=kernel).run(run["id"], Event())
+        assert requests == ["query"]
+        assert calls == (inputs if decision == "approve" else [])
+        assert store.run_permission_grants(run["id"]).network is None
+    finally:
+        kernel.close()
+        store.close()

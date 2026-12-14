@@ -147,6 +147,23 @@ export function taskStatusFromRun(
   return "canceled";
 }
 
+export function sessionActivityAt(
+  session: Pick<Session, "createdAt" | "updatedAt">,
+): number {
+  return Math.max(session.createdAt, session.updatedAt || 0);
+}
+
+export function compareSessionsByActivity(
+  left: Pick<Session, "id" | "createdAt" | "updatedAt">,
+  right: Pick<Session, "id" | "createdAt" | "updatedAt">,
+): number {
+  return (
+    sessionActivityAt(right) - sessionActivityAt(left)
+    || right.createdAt - left.createdAt
+    || left.id.localeCompare(right.id)
+  );
+}
+
 export function groupSessionsByProject(
   sessions: Session[],
   projects: Project[] = [],
@@ -210,7 +227,7 @@ export function groupSessionsByProject(
     ...group,
     createdAt: group.project?.createdAt
       ?? Math.min(...group.sessions.map((session) => session.createdAt)),
-    sessions: [...group.sessions].sort((left, right) => right.createdAt - left.createdAt),
+    sessions: [...group.sessions].sort(compareSessionsByActivity),
   })).sort((left, right) => {
     // "最近"组始终固定在最底部
     if (left.projectless) return 1;

@@ -4,6 +4,8 @@ import type { ApprovalRequest } from "../../../../shared/domain-contracts.js";
 import type { PersonalApproval, PersonalEntry, PersonalFile, PersonalWork } from "../../../../shared/personal.js";
 import type { ApprovalControllerActions, ApprovalControllerState } from "../../app/useApprovalController.js";
 import { active, needsDecision } from "../../app/usePersonal.js";
+import { usePersonalActivities } from "./usePersonalActivities.js";
+import { ApprovalDetailSnippet, approvalScopeText } from "./PersonalDecisionBubble.js";
 import { pathBasename } from "../../platform.js";
 import { Button } from "../Button.js";
 import { EmptyState } from "../EmptyState.js";
@@ -20,6 +22,7 @@ import {
   FileTextIcon,
   GlobeIcon,
   KeyIcon,
+  ListChecksIcon,
   ListFilterIcon,
   ShieldIcon,
   SparkIcon,
@@ -35,6 +38,7 @@ import {
   personalApprovalHistoryStatus,
   personalApprovalKindLabel,
   personalApprovalTitle,
+  personalApprovalWarning,
   personalWorkStatusLabel,
   personalWorkTitle,
   type ActivityDateBucket,
@@ -192,6 +196,8 @@ function DrawerArtifactRow({
 export function PersonalDrawer({
   open,
   activeTab,
+  activityId,
+  onActivityChange,
   onTabChange,
   onClose,
   displayName,
@@ -215,6 +221,8 @@ export function PersonalDrawer({
 }: {
   open: boolean;
   activeTab: PersonalDrawerTab;
+  activityId: string | undefined;
+  onActivityChange: (id: string | undefined) => void;
   onTabChange: (tab: PersonalDrawerTab) => void;
   onClose: () => void;
   displayName: string;
@@ -236,6 +244,8 @@ export function PersonalDrawer({
   resetting?: boolean;
   onRequestReset?: (() => void) | undefined;
 }) {
+  const history = usePersonalActivities(open && ready && activeTab === "activities", works, activityId);
+  const { detail } = history;
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(displayName);
   const [filterKind, setFilterKind] = useState<ActivityFilterKind>("all");
@@ -332,27 +342,36 @@ export function PersonalDrawer({
 
   // Filtered activities
   const filteredWorks = useMemo(() => {
-    return works.filter((w) => {
+    return history.list.items.flatMap((item) => {
+      const work = workById.get(item.workId);
+      if (!work || work.sessionId !== item.sessionId) return [];
+      return [{
+        ...work,
+        title: item.title,
+        runId: item.id,
+        summary: item.summary ?? null,
+        status: item.status,
+        pendingInput: work.runId === item.id && Boolean(work.pendingInput),
+        completed: item.status === "succeeded" && !item.needsCheck,
+        needsCheck: item.needsCheck,
+        updatedAt: item.createdAt,
+        files: [],
+      }];
+    }).filter((w) => {
       if (filterKind === "running") return active(w) && !needsDecision(w);
       if (filterKind === "attention") return needsDecision(w);
       if (filterKind === "completed") return w.completed;
       return true;
     });
-  }, [works, filterKind]);
+  }, [history.list, workById, filterKind]);
 
   const activeWorksByDate = useMemo(() => {
     const buckets: Record<ActivityDateBucket, PersonalWork[]> = { 今天: [], 昨天: [], 更早: [] };
     for (const w of filteredWorks) {
-      if (filterKind === "all" && w.completed) continue;
       buckets[activityDateBucket(w.updatedAt)].push(w);
     }
     return buckets;
-  }, [filteredWorks, filterKind]);
-
-  const completedWorks = useMemo(
-    () => (filterKind === "all" ? works.filter((w) => w.completed) : []),
-    [works, filterKind],
-  );
+  }, [filteredWorks]);
 
   // Deduplicated delivered artifacts across works and entries
   const deliveredArtifacts = useMemo(() => {
@@ -389,18 +408,17 @@ export function PersonalDrawer({
     const statusLabel = personalWorkStatusLabel(w);
     const isWarn = needsDecision(w);
     const isRunning = active(w);
-    const secondaryText =
-      w.summary?.trim() ||
-      [w.project, w.worktree ? "工作树" : null, w.location].filter(Boolean).join(" · ");
+    const current = workByRunId.get(w.runId!);
+    const secondaryText = [w.summary?.trim(), formatRelativeTime(w.updatedAt)].filter(Boolean).join(" · ");
 
     return (
-      <div className="personal-activity-row" key={w.id}>
+      <div className="personal-activity-row" key={w.runId}>
         <button
           type="button"
           className="personal-activity-open"
           aria-label={`${personalWorkTitle(w)} ${statusLabel}`}
-          title={w.location}
-          onClick={() => onOpenSession(w.sessionId)}
+          title={w.title}
+          onClick={() => onActivityChange(w.runId!)}
         >
           <ActivityTopicIcon work={w} />
           <span className="personal-activity-body">
@@ -421,8 +439,8 @@ export function PersonalDrawer({
             </span>
           </span>
         </button>
-        <div className="personal-row-actions">
-          <Button size="small" variant="ghost" onClick={() => onSupplement(w)}>
+        {current && <div className="personal-row-actions">
+          <Button size="small" variant="ghost" onClick={() => onSupplement(current)}>
             {hasExcerpt ? "带到这里" : "补充"}
           </Button>
           {isRunning && w.runId && (
@@ -430,17 +448,17 @@ export function PersonalDrawer({
               size="small"
               variant="ghost"
               disabled={!ready || stoppingRunIds.has(w.runId)}
-              onClick={() => onStopRun(w)}
+              onClick={() => onStopRun(current)}
             >
               {stoppingRunIds.has(w.runId) ? "正在停止" : "停止本轮"}
             </Button>
           )}
           {!isRunning && !isWarn && (
-            <Button size="small" variant="ghost" onClick={() => onToggleCompleted(w)}>
-              {w.completed ? "重新打开" : "标记完成"}
+            <Button size="small" variant="ghost" onClick={() => onToggleCompleted(current)}>
+              {current.completed ? "取消归档" : "归档"}
             </Button>
           )}
-        </div>
+        </div>}
       </div>
     );
   };
@@ -451,17 +469,7 @@ export function PersonalDrawer({
     const isApproving = isResponding && approval.respondingKindByApprovalId?.[request.id] === "approve";
     const isRejecting = isResponding && approval.respondingKindByApprovalId?.[request.id] === "reject";
     const isDangerous = request.requiresHumanConfirmation === true;
-    const commandText =
-      request.kind === "command_execution"
-        ? request.command
-        : request.kind === "file_change"
-          ? request.diff
-          : request.kind === "network_access"
-            ? request.target
-            : request.kind === "permission_request"
-              ? request.command || request.reason
-              : undefined;
-
+    const warning = personalApprovalWarning(request);
     return (
       <div className="personal-approval-card personal-approval-card--pending" key={request.id}>
         <div className="personal-approval-top">
@@ -482,12 +490,9 @@ export function PersonalDrawer({
                 {personalWorkTitle(work)}
               </button>
             )}
-            {commandText && (
-              <details className="personal-approval-details">
-                <summary>查看请求详情</summary>
-                <pre>{commandText}</pre>
-              </details>
-            )}
+            <ApprovalDetailSnippet approval={request} />
+            {warning && <p>{warning}</p>}
+            <div className="personal-approval-desc">{approvalScopeText(request)}</div>
             <div className="personal-approval-actions">
               <Button
                 size="small"
@@ -515,7 +520,7 @@ export function PersonalDrawer({
   };
 
   const tabs: Array<{ id: PersonalDrawerTab; label: string; icon: ReactNode; count?: number; warn?: boolean }> = [
-    { id: "activities", label: "活动", icon: <ActivityIcon width={13} height={13} /> },
+    { id: "activities", label: "活动", icon: <ListChecksIcon width={13} height={13} /> },
     {
       id: "approvals",
       label: "审批",
@@ -539,21 +544,26 @@ export function PersonalDrawer({
 
   return (
     <>
-      <button type="button" aria-label="关闭活动面板" className="personal-scrim" onClick={onClose} />
+      <div className="personal-scrim" aria-hidden="true" onClick={onClose} />
       <aside className="personal-drawer" aria-label="活动列表">
         <div className="personal-drawer-head">
           <button
             type="button"
-            className="icon-button personal-drawer-close"
+            className="personal-capsule-btn personal-drawer-close"
             aria-label="收起活动"
             onClick={onClose}
           >
-            <CloseIcon />
+            <CloseIcon width={16} height={16} />
           </button>
 
           <div className="personal-drawer-hero">
             <div className="personal-drawer-avatar-wrap">
-              <CompanionOrb size="lg" busy={runningCount > 0} />
+              <CompanionOrb
+                size="lg"
+                busy={runningCount > 0}
+                mood={pendingPersonalApprovals.length > 0 ? "approval" : runningCount > 0 ? "working" : "idle"}
+                interactive
+              />
               <button
                 type="button"
                 className="personal-drawer-avatar-edit"
@@ -637,8 +647,39 @@ export function PersonalDrawer({
           </div>
         </div>
 
-        <div className="personal-drawer-scroll">
-          {activeTab === "activities" && (
+        <div className="personal-drawer-scroll" key={activityId ?? activeTab}>
+          {activeTab === "activities" && history.error && <p role="alert">{history.error}</p>}
+          {activeTab === "activities" && activityId && (
+            <div role="tabpanel" aria-label="活动详情" className="personal-activity-detail">
+              <Button size="small" variant="ghost" onClick={() => onActivityChange(undefined)}>返回活动</Button>
+              {detail && !history.error && (
+                <>
+                  <h3>{detail.activity.title}</h3>
+                  {detail.steps.map((step) => (
+                    <section className="personal-activity-step" key={step.id}>
+                      <strong>{step.kind === "user_message" ? "你的要求" :
+                        step.kind === "assistant_message" ? "助理回复" :
+                        step.kind === "follow_up" ? "后续问题" :
+                        step.status === "completed" ? "已使用工具" : step.status === "failed" ? "工具执行失败" : "工具调用"}</strong>
+                      <p>{step.text}</p>
+                    </section>
+                  ))}
+                  {detail.after && <Button size="small" variant="secondary" disabled={history.loading}
+                    onClick={history.more}>查看更多步骤</Button>}
+                  {detail.files.map((file) => (
+                    <Button size="small" variant="ghost" key={file.itemId + file.path}
+                      onClick={() => onOpenSession(detail.activity.sessionId, file)}>
+                      {file.title || pathBasename(file.path)}
+                    </Button>
+                  ))}
+                  <Button size="small" variant="secondary" onClick={() => onOpenSession(detail.activity.sessionId)}>
+                    查看完整会话
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+          {activeTab === "activities" && !activityId && (
             <div role="tabpanel" aria-label="活动">
               <div className="personal-drawer-toolbar">
                 <div className="personal-drawer-toolbar-left">
@@ -758,9 +799,9 @@ export function PersonalDrawer({
                 </section>
               )}
 
-              {filteredWorks.length === 0 && !showScheduled ? (
+              {filteredWorks.length === 0 && !showScheduled && !history.loading && !history.error ? (
                 <EmptyState
-                  icon={<ActivityIcon width={20} height={20} />}
+                  icon={<ListChecksIcon width={20} height={20} />}
                   title={filterKind === "all" ? "还没有活动" : `没有${FILTER_LABELS[filterKind]}的活动`}
                   description={
                     filterKind === "all"
@@ -790,22 +831,16 @@ export function PersonalDrawer({
                     );
                   })}
 
-                  {completedWorks.length > 0 && (
-                    <details className="personal-drawer-completed">
-                      <summary>
-                        <span>已完成 · {completedWorks.length}</span>
-                        <ChevronRightTinyIcon width={12} height={12} className="personal-summary-chevron" />
-                      </summary>
-                      <div className="personal-drawer-completed-body">
-                        {completedWorks.map(renderActivityRow)}
-                      </div>
-                    </details>
-                  )}
                 </>
               )}
             </div>
           )}
 
+          {activeTab === "activities" && !activityId && history.list.before && (
+            <Button size="small" variant="secondary" disabled={history.loading} onClick={history.more}>
+              加载更早的活动
+            </Button>
+          )}
           {activeTab === "approvals" && (
             <div role="tabpanel" aria-label="审批">
               {pendingPersonalApprovals.length > 0 && (

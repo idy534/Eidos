@@ -10,7 +10,7 @@ import type { ShellEnvironmentReadRequest, ShellEnvironmentRefreshRequest, Shell
 import type { GuardrailsReadRequest, GuardrailsSaveRequest, GuardrailsResponse } from "./guardrails.js";
 import type { PersonalizationReadRequest, PersonalizationSaveRequest, PersonalizationResponse } from "./personalization.js";
 import type { HookActivityPage, HookConfigurationRequest, HookHistoryRequest, HookSourceList } from "./hooks.js";
-import type { WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse, WebSearchOfficialPageRequest } from "./web-search.js";
+import type { WebAccessSaveRequest, WebAccessSettings, WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse, WebSearchOfficialPageRequest } from "./web-search.js";
 import type { CustomProviderRequest, CustomProviderResult } from "./custom-models.js";
 import type { ChannelResponse, ChannelSaveRequest, ChannelReadRequest } from "./channels.js";
 import type { SessionForkRequest } from "./session-fork.generated.js";
@@ -119,6 +119,8 @@ export interface EidosRuntimeAPI {
   savePersonalization(request: PersonalizationSaveRequest): Promise<PersonalizationResponse>;
   saveShellEnvironment(request: ShellEnvironmentSaveRequest): Promise<ShellEnvironmentResponse>;
   refreshShellEnvironment(request?: ShellEnvironmentRefreshRequest): Promise<ShellEnvironmentResponse>;
+  readWebAccess(): Promise<WebAccessSettings>;
+  saveWebAccess(request: WebAccessSaveRequest): Promise<WebAccessSettings>;
   readWebSearch(request?: WebSearchReadRequest): Promise<WebSearchResponse>;
   saveWebSearch(request: WebSearchSaveRequest): Promise<WebSearchResponse>;
   openWebSearchOfficialPage(request: WebSearchOfficialPageRequest): Promise<void>;

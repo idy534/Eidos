@@ -428,6 +428,18 @@ describe("clarification option alignment", () => {
       /\.clarification-recommended-tag\s*\{[^}]*display:\s*inline-flex;[^}]*align-items:\s*center;[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;[^}]*line-height:\s*1\.25;/s,
     );
   });
+
+  it("scrolls inside .clarification-options and prevents options from shrinking and overlapping vertically", () => {
+    expect(styles).toMatch(
+      /\.clarification-options\s*\{[^}]*max-height:\s*min\(42vh,\s*22rem\);[^}]*overflow-y:\s*auto;[^}]*overscroll-behavior:\s*contain;[^}]*container-type:\s*scroll-state;/s,
+    );
+    expect(styles).toMatch(
+      /\.clarification-option\s*\{[^}]*flex:\s*0\s+0\s+auto;/s,
+    );
+    expect(styles).toMatch(
+      /\.clarification-custom-input-wrap\s*\{[^}]*flex:\s*0\s+0\s+auto;/s,
+    );
+  });
 });
 
 describe("approval composer layout", () => {
@@ -543,6 +555,17 @@ describe("Liquid Glass materials", () => {
       expect(styles).toMatch(new RegExp(`${selector}:hover:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--control-fill-hover\\);`, "s"));
       expect(styles).toMatch(new RegExp(`${selector}:active:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--control-fill-press\\);`, "s"));
     }
+  });
+
+  it("tints both session and personal user bubbles with the soft accent tokens", () => {
+    expect(styles).toMatch(/--user-bubble-bg:\s*color-mix\(in srgb, var\(--accent\) 12%, var\(--surface-raised\)\);/);
+    expect(styles).toMatch(/--user-bubble-bg:\s*color-mix\(in srgb, var\(--accent\) 18%, var\(--surface-raised\)\);/);
+    expect(styles).toMatch(/--user-bubble-border:\s*rgb\(var\(--accent-rgb\) \/ 0\.18\);/);
+    expect(styles).toMatch(/--user-bubble-border:\s*rgb\(var\(--accent-rgb\) \/ 0\.28\);/);
+    expect(styles).toMatch(/\.user-message-bubble\s*\{[^}]*color:\s*var\(--text\);[^}]*background:\s*var\(--user-bubble-bg\);[^}]*box-shadow:\s*0 0 0 0\.5px var\(--user-bubble-border\);/s);
+    expect(styles).toMatch(/\.personal-bubble--user\s*\{[^}]*background:\s*var\(--user-bubble-bg\);[^}]*color:\s*var\(--text\);[^}]*box-shadow:\s*0 0 0 0\.5px var\(--user-bubble-border\);/s);
+    expect(styles).toMatch(/\.user-message-fade-mask\s*\{[^}]*var\(--user-bubble-bg\) 100%\);/s);
+    expect(styles).toMatch(/\.user-message-bubble:has\(\.user-message-editor\)\s*\{[^}]*background:\s*var\(--surface-raised\);/s);
   });
 
   it("never shrinks a control while it is pressed", () => {

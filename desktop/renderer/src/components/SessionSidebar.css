@@ -1257,9 +1257,14 @@
   transition: transform 240ms var(--apple-spring), color 150ms ease;
 }
 
-.sidebar-automation-entry:hover .sidebar-automation-icon {
+.sidebar-automation-entry:not(.personal-nav):hover .sidebar-automation-icon {
   color: var(--accent);
   transform: rotate(20deg);
+}
+
+.personal-nav .personal-orb--xs {
+  width: 20px;
+  height: 20px;
 }
 
 .sidebar-automation-label {

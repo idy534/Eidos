@@ -140,7 +140,23 @@ class QueuedRunRepository(Repository):
                     kind="updated",
                     session_id=session_id, run_id=run_id, user_input=user_input, updated_at=now,
                 )
-            connection.execute("UPDATE sessions SET updated_at = ? WHERE id = ?", (now, session_id))
+            if user_input is None and target_run_id is None:
+                connection.execute(
+                    """
+                    UPDATE sessions
+                    SET updated_at = MAX(
+                        created_at,
+                        COALESCE((SELECT MAX(r.updated_at) FROM runs r WHERE r.session_id = sessions.id), created_at)
+                    )
+                    WHERE id = ?
+                    """,
+                    (session_id,),
+                )
+            else:
+                connection.execute(
+                    "UPDATE sessions SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+                    (now, session_id),
+                )
             event = append_event(
                 connection, EventType.RUN_QUEUE_CHANGED, now,
                 {"change": change.to_wire_dict()}, session_id=session_id,
@@ -192,6 +208,14 @@ def insert_steering_input(
         "VALUES (?, ?, ?, ?, 'user_message', 'in_progress', ?, ?, ?)",
         (input_id, session_id, target_run_id, Repository._next_ordinal(connection, target_run_id),
          text, now, references_json),
+    )
+    connection.execute(
+        "UPDATE runs SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+        (now, target_run_id),
+    )
+    connection.execute(
+        "UPDATE sessions SET updated_at = MAX(updated_at, ?) WHERE id = ?",
+        (now, session_id),
     )
     for event_type, payload in (
         (EventType.INPUT_QUEUED, {"inputId": input_id}),

@@ -3,7 +3,7 @@ import type { ProjectUpdateRequest, ProjectCreateFoldersRequest, GitWorkspaceReq
 import type { ShellEnvironmentReadRequest, ShellEnvironmentRefreshRequest, ShellEnvironmentSaveRequest, ShellEnvironmentResponse } from "../shared/shell-environment.js";
 import type { GuardrailsReadRequest, GuardrailsSaveRequest, GuardrailsResponse } from "../shared/guardrails.js";
 import type { PersonalizationReadRequest, PersonalizationSaveRequest, PersonalizationResponse } from "../shared/personalization.js";
-import type { WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse, WebSearchOfficialPageRequest } from "../shared/web-search.js";
+import type { WebAccessSaveRequest, WebAccessSettings, WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse, WebSearchOfficialPageRequest } from "../shared/web-search.js";
 import type { CustomProviderRequest, CustomProviderResult } from "../shared/custom-models.js";
 import type { ChannelResponse, ChannelSaveRequest, ChannelReadRequest } from "../shared/channels.js";
 import type { MemoryMethods } from "../shared/memory.js";
@@ -221,6 +221,8 @@ const api: EidosRuntimeAPI = {
   savePersonalization: (request: PersonalizationSaveRequest): Promise<PersonalizationResponse> => ipcRenderer.invoke(IPC.PERSONALIZATION_SAVE, request),
   saveShellEnvironment: (request: ShellEnvironmentSaveRequest): Promise<ShellEnvironmentResponse> => ipcRenderer.invoke(IPC.SHELL_ENVIRONMENT_SAVE, request),
   refreshShellEnvironment: (request: ShellEnvironmentRefreshRequest = {}): Promise<ShellEnvironmentResponse> => ipcRenderer.invoke(IPC.SHELL_ENVIRONMENT_REFRESH, request),
+  readWebAccess: (): Promise<WebAccessSettings> => ipcRenderer.invoke(IPC.WEB_ACCESS_READ),
+  saveWebAccess: (request: WebAccessSaveRequest): Promise<WebAccessSettings> => ipcRenderer.invoke(IPC.WEB_ACCESS_SAVE, request),
   readWebSearch: (request: WebSearchReadRequest = {}): Promise<WebSearchResponse> => ipcRenderer.invoke(IPC.WEB_SEARCH_READ, request),
   saveWebSearch: (request: WebSearchSaveRequest): Promise<WebSearchResponse> => ipcRenderer.invoke(IPC.WEB_SEARCH_SAVE, request),
   openWebSearchOfficialPage: (request: WebSearchOfficialPageRequest): Promise<void> => ipcRenderer.invoke(IPC.WEB_SEARCH_OFFICIAL_PAGE, request),

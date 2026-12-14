@@ -156,6 +156,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   const leaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollHideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isNavScrolling, setIsNavScrolling] = useState(false);
+  const [personalPokeTrigger, setPersonalPokeTrigger] = useState(0);
   const isHoveringTriggerRef = useRef(false);
   const isHoveringTooltipRef = useRef(false);
   const navRef = useRef<HTMLElement | null>(null);
@@ -772,9 +773,22 @@ export const SessionSidebar = memo(function SessionSidebar({
       >
         {onOpenPersonal && (
           <div className="sidebar-automation-section">
-            <button type="button" className="sidebar-automation-entry personal-nav" disabled={disabled}
-              aria-current={personalSelected ? "page" : undefined} onClick={onOpenPersonal}>
-              <CompanionOrb size="xs" className="sidebar-automation-icon" />
+            <button
+              type="button"
+              className="sidebar-automation-entry personal-nav"
+              disabled={disabled}
+              aria-current={personalSelected ? "page" : undefined}
+              onClick={() => {
+                setPersonalPokeTrigger((count) => count + 1);
+                onOpenPersonal();
+              }}
+            >
+              <CompanionOrb
+                size="xs"
+                mood={personalAttention ? "approval" : "idle"}
+                pokeTrigger={personalPokeTrigger}
+                className="sidebar-automation-icon"
+              />
               <span className="sidebar-automation-label">{personalDisplayName}</span>
               {Boolean(personalAttention) && <span className="personal-count">{personalAttention}</span>}
             </button>
