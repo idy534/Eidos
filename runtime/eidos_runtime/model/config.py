@@ -657,6 +657,24 @@ MODEL_PROVIDERS = (
         vendor="OpenAI",
         models=(
             CatalogModel(
+                id="gpt-6.3-astra",
+                name="GPT-6.3 Astra",
+                url="https://api.openai.com/v1/responses",
+                supportsToolCall=True,
+                supportsImages=True,
+                supportsReasoning=True,
+                reasoning=ModelReasoningConfig(
+                    defaultSelection="high",
+                    selections=("low", "medium", "high", "xhigh", "max"),
+                ),
+                wire_api="openai_responses",
+                supports_custom_tools=True,
+                supports_tool_grammar=True,
+                contextWindowTokens=1_050_000,
+                maxOutputTokens=128_000,
+                inputModalities=("text", "image"),
+            ),
+            CatalogModel(
                 id="gpt-6.2-astra",
                 name="GPT-6.2 Astra",
                 url="https://api.openai.com/v1/responses",

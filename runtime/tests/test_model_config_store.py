@@ -55,6 +55,7 @@ def test_model_presets_only_expose_the_supported_catalog() -> None:
         "kimi-k3.1-pro",
         "minimax-m4",
         "minimax-m3",
+        "gpt-6.3-astra",
         "gpt-6.2-astra",
         "gpt-6.2-sol",
         "gpt-6-luna",
@@ -96,6 +97,7 @@ def test_model_catalog_declares_each_model_reasoning_choices_and_default() -> No
         "kimi-k3.1-pro": (True, "max", ["low", "high", "max"]),
         "minimax-m4": (True, "max", ["low", "medium", "high", "xhigh", "max"]),
         "minimax-m3": (False, None, None),
+        "gpt-6.3-astra": (True, "high", ["low", "medium", "high", "xhigh", "max"]),
         "gpt-6.2-astra": (True, "high", ["low", "medium", "high", "xhigh", "max"]),
         "gpt-6.2-sol": (True, "medium", ["low", "medium", "high", "xhigh", "max"]),
         "gpt-6-luna": (True, "medium", ["none", "low", "medium", "high", "xhigh", "max"]),
@@ -217,6 +219,27 @@ def test_old_models_json_reasoning_metadata_is_preserved_with_api_key(
         supported_key: ["high", "max"],
     }
     assert "reasoningSelection" not in persisted
+
+
+def test_astra_versions_are_saved_and_selected_independently(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    previous = store.create(provider_id="openai", model_id="gpt-6.2-astra", api_key="sk-62")
+    store.initialize()
+    assert store.get("gpt-6.2-astra") == previous
+    assert store.get("gpt-6.3-astra") is None
+
+    current = store.create(provider_id="openai", model_id="gpt-6.3-astra", api_key="sk-63")
+    store.initialize()
+    assert store.list() == [previous, current]
+    assert [(model.id, model.name) for model in store.public_list()] == [
+        ("gpt-6.2-astra", "GPT-6.2 Astra"),
+        ("gpt-6.3-astra", "GPT-6.3 Astra"),
+    ]
+    assert current.url == "https://api.openai.com/v1/responses"
+    assert current.supports_images and current.supports_tool_call
+    assert MODEL_CATALOG.profile(current.id).context_window_tokens == 1_050_000
+    store.delete("gpt-6.3-astra")
+    assert store.list() == [previous]
 
 
 def test_removed_volcengine_glm_52_config_migrates_to_glm_53(tmp_path: Path) -> None:

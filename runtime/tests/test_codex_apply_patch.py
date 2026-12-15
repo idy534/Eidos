@@ -719,11 +719,12 @@ def test_tiered_tolerant_matching_rejects_ambiguous_matches_and_reports_nearby_l
         assert (tmp_path / "dup.py").read_text(encoding="utf-8") == original
 
 
-def test_openai_codex_profile_enables_custom_patch_grammar(tmp_path: Path) -> None:
+@pytest.mark.parametrize("model_id", ["gpt-6.3-astra", "gpt-6.2-astra"])
+def test_openai_codex_profile_enables_custom_patch_grammar(tmp_path: Path, model_id: str) -> None:
     from eidos_runtime.model.config import MODEL_CATALOG
     from eidos_runtime.tools.workspace import builtin_tool_registry
 
-    profile = MODEL_CATALOG.profile("gpt-6.2-astra")
+    profile = MODEL_CATALOG.profile(model_id)
     assert profile.wire_api == "openai_responses"
     assert profile.supports_custom_tools is True
     assert profile.supports_tool_grammar is True
