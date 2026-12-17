@@ -87,6 +87,13 @@ export const personalizationSchema = {
           "title": "Preferredname",
           "type": "string"
         },
+        "assistantName": {
+          "default": "",
+          "maxLength": 24,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+          "title": "Assistantname",
+          "type": "string"
+        },
         "role": {
           "default": "",
           "maxLength": 300,

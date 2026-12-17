@@ -91,6 +91,21 @@ const baseSnapshot = {
 };
 
 let currentSnapshot: Record<string, unknown> = baseSnapshot;
+type SavedPersonalization = { revision: number; preferences: Record<string, unknown> };
+let savedPersonalization: SavedPersonalization = { revision: 0, preferences: {} };
+const notificationListeners = new Set<(notification: { method: string; params: unknown }) => void>();
+const readPersonalization = vi.fn(async () => savedPersonalization);
+const savePersonalization = vi.fn(async (request: { expectedRevision: number; preferences: Record<string, unknown> }) => {
+  if (request.expectedRevision !== savedPersonalization.revision) throw new Error("PERSONALIZATION_CONFLICT");
+  savedPersonalization = { revision: savedPersonalization.revision + 1, preferences: request.preferences };
+  return savedPersonalization;
+});
+function setRuntimeName(assistantName: string) {
+  savedPersonalization = {
+    revision: savedPersonalization.revision + 1,
+    preferences: { ...savedPersonalization.preferences, assistantName },
+  };
+}
 const personal = vi.fn(async (method: string, params?: { activityId?: string; operationId?: string; visibleThroughSeq?: number }) => {
   if (method === "personal/listActivities" || method === "personal/readActivity") {
     const items = (currentSnapshot.works as typeof work[]).map((w) => ({
@@ -105,6 +120,7 @@ const personal = vi.fn(async (method: string, params?: { activityId?: string; op
   }
   if (method === "personal/reset") {
     currentSnapshot = { works: [], entries: [], approvals: [] };
+    setRuntimeName("");
     return { id: "reset" };
   }
   return method === "personal/read" ? currentSnapshot : { id: "w" };
@@ -160,11 +176,19 @@ beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.removeItem(PERSONAL_NAME_KEY);
   currentSnapshot = baseSnapshot;
+  savedPersonalization = { revision: 0, preferences: {} };
+  notificationListeners.clear();
   window.eidosRuntime = {
     personal,
     cancelRun,
     automation,
-    onNotification: () => vi.fn(),
+    readPersonalization,
+    savePersonalization,
+    onStatus: () => vi.fn(),
+    onNotification: (listener: (notification: { method: string; params: unknown }) => void) => {
+      notificationListeners.add(listener);
+      return () => notificationListeners.delete(listener);
+    },
     listSkills: async () => ({ skills: [] }),
     listPlugins: async () => ({ plugins: [] }),
     listMcpServers: async () => ({ servers: [] }),
@@ -513,7 +537,7 @@ describe("Personal desktop", () => {
 
     const slip = screen.getByRole("button", { name: /叫你「Eido」/ });
     fireEvent.click(slip);
-    expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBe("Eido");
+    await waitFor(() => expect(savedPersonalization.preferences.assistantName).toBe("Eido"));
     const companionBtn = screen.getByRole("button", { name: /Eido · 打开资料与活动/ });
     expect(companionBtn).toBeInTheDocument();
     expect(companionBtn.querySelector(".personal-orb")?.getAttribute("data-mood")).toBe("idle");
@@ -580,7 +604,7 @@ describe("Personal desktop", () => {
   });
 
   it("resets personal agent data and clears saved assistant name after confirmation", async () => {
-    window.localStorage.setItem(PERSONAL_NAME_KEY, "小耀");
+    setRuntimeName("小耀");
     currentSnapshot = {
       works: [doneWork],
       approvals: [],
@@ -597,20 +621,47 @@ describe("Personal desktop", () => {
     await waitFor(() =>
       expect(personal).toHaveBeenCalledWith("personal/reset", expect.objectContaining({ operationId: expect.any(String) })),
     );
-    await waitFor(() => expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBeNull());
     expect(screen.queryByLabelText("活动列表")).toBeNull();
     expect(await screen.findByRole("button", { name: /叫你「小耀」/ })).toBeInTheDocument();
   });
 
   it("blocks reset inside confirm dialog while a work is active", async () => {
-    window.localStorage.setItem(PERSONAL_NAME_KEY, "小耀");
+    setRuntimeName("小耀");
     render(<Harness />);
     fireEvent.click(await screen.findByRole("button", { name: "活动 · 1" }));
     fireEvent.click(screen.getByRole("button", { name: "清空记录并重置" }));
     expect(screen.getByText(/当前有进行中或待处理的活动/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "清空并重置" }));
     expect(personal).not.toHaveBeenCalledWith("personal/reset", expect.anything());
-    expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBe("小耀");
+    expect(savedPersonalization.preferences.assistantName).toBe("小耀");
+    expect(savePersonalization).not.toHaveBeenCalled();
+  });
+
+  it("moves a name saved by an older build into Runtime once", async () => {
+    window.localStorage.setItem(PERSONAL_NAME_KEY, "小耀");
+    savedPersonalization = { revision: 3, preferences: { tone: "direct" } };
+    currentSnapshot = { works: [], entries: [], approvals: [] };
+    render(<Harness pendingApprovals={[]} />);
+    expect(await screen.findByRole("button", { name: /小耀 · 打开资料与活动/ })).toBeInTheDocument();
+    expect(savePersonalization).toHaveBeenCalledWith({
+      expectedRevision: 3,
+      preferences: { tone: "direct", assistantName: "小耀" },
+    });
+    expect(window.localStorage.getItem(PERSONAL_NAME_KEY)).toBeNull();
+    expect(screen.queryByRole("button", { name: /叫你「/ })).toBeNull();
+  });
+
+  it("shows a name the assistant saved from chat without a reload", async () => {
+    setRuntimeName("小耀");
+    currentSnapshot = { works: [], entries: [], approvals: [] };
+    render(<Harness pendingApprovals={[]} />);
+    expect(await screen.findByRole("button", { name: /小耀 · 打开资料与活动/ })).toBeInTheDocument();
+    setRuntimeName("阿福");
+    act(() => {
+      for (const listener of notificationListeners) listener({ method: "personalization/changed", params: {} });
+    });
+    expect(await screen.findByRole("button", { name: /阿福 · 打开资料与活动/ })).toBeInTheDocument();
+    expect(savePersonalization).not.toHaveBeenCalled();
   });
 
   it("renders a sized close icon and keeps the drawer Eido avatar interactive", async () => {

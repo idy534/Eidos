@@ -55,10 +55,12 @@ class EventProjector:
             "web_search.settings_changed",
             "shell_environment.settings_changed",
             "guardrails.settings_changed",
-            "personalization.settings_changed",
             "browser.settings_changed",
         }:
             return ()
+        if event_type == "personalization.settings_changed":
+            # The personal assistant can be renamed from chat; open windows re-read the settings.
+            return (self._notification("personalization/changed", {}),)
         if event_type == "project.updated" and isinstance(payload, dict):
             return (self._notification("project/updated", {"id": payload["id"]}),)
         if event_type == "personal.changed" and isinstance(payload, dict):

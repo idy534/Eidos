@@ -346,6 +346,11 @@ class PersonalTurnRepository(Repository):
             if updated.rowcount:
                 changed(db, mid)
 
+    def user_turns(self):
+        """How many messages the user has sent since the inbox was created or last reset."""
+        with self.database.read_transaction() as db:
+            return db.execute("SELECT count(*) FROM personal_entries WHERE kind='user'").fetchone()[0]
+
     def is_personal(self, run_id):
         with self.database.read_transaction() as db:
             return bool(

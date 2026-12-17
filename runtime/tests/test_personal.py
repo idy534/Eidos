@@ -1131,3 +1131,95 @@ def test_bare_ordinal_never_chooses_between_open_questions(server):
     snap = wait(server, lambda s: len(s.entries) == 8)
     assert snap.entries[1].question.selected_id == first.question.options[0].id
     assert not snap.entries[3].question.closed
+
+
+def saved_names(app):
+    from eidos_runtime.persistence.personalization import PersonalizationRepository
+    prefs = PersonalizationRepository(app.store.database).read().preferences
+    return prefs.assistant_name, prefs.preferred_name
+
+
+def test_chat_rename_is_saved_with_the_reply_and_reaches_later_turns(server):
+    server.model.responses = [
+        route(action="answer", text="好的，以后我就叫阿福，也会叫你老谢。", assistantName="阿福", preferredName="老谢"),
+        route(action="answer", text="我是阿福。"),
+    ]
+    send(server, "以后你就叫阿福吧，叫我老谢")
+    wait(server, lambda s: len(s.entries) == 2)
+    assert saved_names(server) == ("阿福", "老谢")
+    notices = [json.loads(line) for line in server.output.getvalue().splitlines()]
+    assert any(n.get("method") == "personalization/changed" for n in notices)
+    assert rpc(server, "personalization/read")["preferences"]["assistantName"] == "阿福"
+
+    send(server, "你叫什么")
+    wait(server, lambda s: len(s.entries) == 4)
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    assert context["assistantName"] == "阿福" and context["userName"] == "老谢"
+    assert context["onboarding"] is True
+
+    rpc(server, "personal/reset", operationId=str(uuid4()))
+    # Reset names the assistant again; how the user is addressed is a global setting.
+    assert saved_names(server) == ("", "老谢")
+
+
+def test_rename_not_written_by_the_user_is_refused(server):
+    server.model.responses = [
+        route(action="answer", text="好，我改名叫小星了。", assistantName="小星"),
+        route(action="new_work", title="写周报", assistantName="周报"),
+        ModelResponse(text="周报草稿"),
+    ]
+    send(server, "你自己换个名字吧")
+    snap = wait(server, lambda s: len(s.entries) == 2)
+    assert snap.entries[-1].text.startswith("我还没改名字")
+    assert saved_names(server) == ("", "")
+    # A name is only saved with a direct reply, never alongside starting work.
+    send(server, "帮我写周报")
+    wait(server, lambda s: any(e.kind == "result" for e in s.entries))
+    assert saved_names(server) == ("", "")
+
+
+def test_onboarding_ends_after_the_first_turns(server):
+    server.model.responses = [route(action="answer", text=str(i)) for i in range(4)]
+    for i in range(4):
+        send(server, f"随便聊聊 {i}")
+        wait(server, lambda s, i=i: len(s.entries) == 2 * (i + 1))
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    assert context["onboarding"] is False and context["assistantName"] is None
+
+
+def test_cancel_wins_over_late_rename(server):
+    import threading
+
+    started = threading.Event()
+    resume = threading.Event()
+
+    def complete(*args, **kwargs):
+        started.set()
+        resume.wait(3)
+        return route(action="answer", text="好的，我叫阿福。", assistantName="阿福")
+
+    server.model.complete = complete
+    try:
+        receipt = send(server, "叫你阿福")
+        assert started.wait(3)
+        e = server.personal.dispatch(PersonalRead()).entries[-1]
+        rpc(server, "personal/cancel", operationId=str(uuid4()), messageId=receipt["messageId"], attemptId=e.attempt_id)
+    finally:
+        resume.set()
+    snap = wait(server, lambda s: not server.personal._running)
+    assert snap.entries[-1].state == "canceled"
+    assert saved_names(server) == ("", "")
+
+
+def test_work_run_knows_the_assistant_name(server):
+    server.model.responses = [
+        route(action="answer", text="好的，我叫阿福。", assistantName="阿福"),
+        route(action="new_work", title="写周报"),
+        ModelResponse(text="周报草稿"),
+    ]
+    send(server, "叫你阿福")
+    wait(server, lambda s: len(s.entries) == 2)
+    send(server, "帮我写周报")
+    wait(server, lambda s: any(e.kind == "result" for e in s.entries))
+    run_context = json.dumps(server.model.contexts[-1], ensure_ascii=False)
+    assert 'Your name is \\"阿福\\"' in run_context and "The user is new to you" in run_context

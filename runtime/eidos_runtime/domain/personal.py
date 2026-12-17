@@ -275,3 +275,6 @@ class RouteProposal(Model):
     additional_messages: int = Field(default=0, ge=0, le=4)
     # Optional exact source spans for a compound request. Never synthesized instructions.
     parts: list[str] = Field(default_factory=list, max_length=5)
+    # Only for an explicit rename in the current message. Runtime saves it with the reply.
+    assistant_name: str | None = Field(default=None, max_length=24)
+    preferred_name: str | None = Field(default=None, max_length=100)

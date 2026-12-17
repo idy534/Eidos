@@ -395,3 +395,22 @@ def test_protocol_fixture_matches_python_models():
         for value in fixture[f"invalid{name}"]:
             with pytest.raises(ValidationError):
                 model.model_validate_json(json.dumps(value))
+
+
+def test_name_write_keeps_other_preferences_and_outdates_open_settings(store):
+    from eidos_runtime.persistence.personalization import write_names
+
+    repository = PersonalizationRepository(store.database)
+    preferences = PersonalizationPreferences(tone="direct", custom_instructions="先给结论。")
+    assert repository.save(preferences, 0).revision == 1
+    with store.database.transaction() as connection:
+        renamed = write_names(connection, assistant_name=" 阿福 ")
+    assert renamed.revision == 2
+    assert renamed.preferences == preferences.model_copy(update={"assistant_name": "阿福"})
+    # A settings page still holding revision 1 must re-read instead of dropping the new name.
+    with pytest.raises(Exception, match="个性化设置已经改变"):
+        repository.save(preferences, 1)
+    with store.database.transaction() as connection:
+        assert write_names(connection, assistant_name="阿福").revision == 2
+    with pytest.raises(ValidationError):
+        PersonalizationPreferences(assistant_name="a\nb")

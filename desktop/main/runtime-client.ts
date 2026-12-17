@@ -1898,6 +1898,7 @@ function isNotification(value: unknown): value is RuntimeNotification {
   if (value.method === "goal/updated") return isGoalChangedNotice(params);
   if (value.method === "personal/changed") return isPersonalChanged(params);
   if (value.method === "personal/replyDelta") return isPersonalReplyDelta(params);
+  if (value.method === "personalization/changed") return hasOnlyKeys(params, []);
   if (value.method === "team/updated") return isTeamChangedNotice(params);
   if (value.method === "backgroundTask/changed") return isBackgroundTaskChangedNotice(params);
   if (value.method === "memory/changed") {

@@ -23,6 +23,7 @@ from eidos_runtime.domain.personal import (
     PersonalSnapshot,
     PersonalWork,
 )
+from eidos_runtime.persistence.personalization import write_names
 from eidos_runtime.persistence.queued_runs import insert_steering_input
 from eidos_runtime.persistence.personal_turns import (
     PersonalTurnRepository, publish_question, publish_run_result, read_question, receive_link,
@@ -538,10 +539,14 @@ class PersonalRepository(Repository):
                 _save_reply(db, mid, partial + "\n\n（回复中断）")
             _move(db, mid, state, prompt, options, **fields)
 
-    def answer(self, mid, attempt, text, work_id=None, run_id=None, *, question=None, suggestions=(), targets=()):
+    def answer(self, mid, attempt, text, work_id=None, run_id=None, *, question=None, suggestions=(), targets=(),
+               names=None):
         with self.database.transaction() as db:
             _guard(db, mid, attempt)
             eid = _save_reply(db, mid, text)
+            if names:
+                # A rename is kept only with the reply that confirms it; a canceled attempt saves neither.
+                write_names(db, **names)
             if work_id and not db.execute("SELECT 1 FROM personal_work WHERE id=?", (work_id,)).fetchone():
                 raise ValueError("工作已被删除")
             # Suggestions belong to the reply. They never authorize a dispatch via resolve().
@@ -732,6 +737,8 @@ class PersonalRepository(Repository):
             db.execute("DELETE FROM personal_entries")
             db.execute("DELETE FROM personal_work")
             db.execute("DELETE FROM input_drafts WHERE key='personal'")
+            # A fresh start names the assistant again. How the user is addressed is a global setting.
+            write_names(db, assistant_name="")
             changed(db, "reset")
             return {"id": "reset"}
 

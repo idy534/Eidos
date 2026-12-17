@@ -118,7 +118,7 @@ export function PersonalPage(page: Props) {
     act,
   } = c;
 
-  const { customName, displayName, setName } = usePersonalAssistantName();
+  const { customName, displayName, loaded: nameLoaded, setName, reload: reloadName } = usePersonalAssistantName();
   const [picker, setPicker] = useState<PersonalEntry | "draft">();
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -313,7 +313,8 @@ export function PersonalPage(page: Props) {
     try {
       await c.reset(operationId);
       resetOperationIdRef.current = undefined;
-      setName("");
+      // Runtime clears the assistant name in the same reset.
+      void reloadName();
       setUnread(false);
       setScrolledUp(false);
       setConfirmResetOpen(false);
@@ -590,7 +591,7 @@ export function PersonalPage(page: Props) {
   };
 
   const hasComposerContext = Boolean(selection.excerpt || selection.reply || target || (shared && !selection.worktree));
-  const showEmptyOnboarding = !entries.length && !decisions.length && !hasRunningWork;
+  const showEmptyOnboarding = nameLoaded && !entries.length && !decisions.length && !hasRunningWork;
 
   return (
     <ArtifactProvider value={undefined}>
