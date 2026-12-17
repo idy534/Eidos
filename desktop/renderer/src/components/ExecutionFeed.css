@@ -104,7 +104,10 @@
   padding: 9px 14px;
   color: var(--text);
   background: var(--user-bubble-bg);
-  box-shadow: 0 0 0 0.5px var(--line);
+  box-shadow: 0 0 0 0.5px var(--user-bubble-border);
+}
+.user-message-bubble code {
+  background: var(--user-bubble-code-bg);
 }
 .user-message-bubble p {
   margin-bottom: 0;
@@ -124,7 +127,7 @@
   right: 0;
   bottom: 0;
   height: 3.5rem;
-  background: linear-gradient(to bottom, transparent 0%, var(--surface-muted) 100%);
+  background: linear-gradient(to bottom, transparent 0%, var(--user-bubble-bg) 100%);
   pointer-events: none;
 }
 .user-message-expand-btn {
@@ -135,9 +138,9 @@
   margin-left: -0.5rem;
   padding: 0.25rem 0.5rem;
   font-size: var(--font-size-caption, 12px);
-  color: var(--text-secondary, #48484a);
-  background: var(--surface-muted);
-  border: 1px solid transparent;
+  color: var(--accent-text);
+  background: var(--user-bubble-btn-bg);
+  border: 0.5px solid var(--user-bubble-border);
   border-radius: var(--radius-sm, 6px);
   cursor: pointer;
   user-select: none;
@@ -145,11 +148,11 @@
   line-height: 1.2;
 }
 .user-message-expand-btn:hover {
-  background: var(--surface-hover, #f3f3f6);
-  color: var(--text, #1d1d1f);
+  background: var(--user-bubble-btn-hover);
+  color: var(--accent-text);
 }
 .user-message-expand-btn:active {
-  background: var(--surface-selected, #e5e8ec);
+  background: var(--chip-on-fill-press);
 }
 .user-message-expand-icon {
   width: 12px;

@@ -78,6 +78,16 @@ test("custom provider discovery and configuration roundtrip through the real Run
     assert.equal(models.models[0]?.apiKey, "");
     assert.equal(models.models[1]?.apiKey, "explicit-fixture-key");
     assert.equal(models.models[1]?.custom?.providerId, "company-gateway");
+    const reordered = await client.reorderModels([second.id, first.id]);
+    assert.deepEqual(reordered.models.map(model => model.id), [second.id, first.id]);
+    assert.equal(reordered.defaultModelId, second.id);
+    await client.shutdown();
+    assert.equal(await client.waitForExit(), 0);
+    client = createClient();
+    await client.initialize();
+    const afterRestart = await client.listModels();
+    assert.deepEqual(afterRestart.models.map(model => model.id), [second.id, first.id]);
+    assert.equal(afterRestart.defaultModelId, second.id);
     assert.equal(diagnostics.join("\n").includes("explicit-fixture-key"), false);
     await client.shutdown();
     assert.equal(await client.waitForExit(), 0);

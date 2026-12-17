@@ -72,7 +72,7 @@ function useSteadyText(next: string, immediate = false): string {
 const SHIELD_PATH = "M8 1.9L13.2 4.1V8.1C13.2 11.4 10.9 13.7 8 14.7C5.1 13.7 2.8 11.4 2.8 8.1V4.1L8 1.9Z";
 
 /** Three softly breathing dots drifting in a gentle constellation while thinking. */
-function ThinkingTriadIcon() {
+export function ThinkingTriadIcon() {
   return (
     <span className="live-activity-triad" aria-hidden="true">
       <i />

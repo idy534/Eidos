@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from typing import TypeVar
 
 from eidos_runtime.application.errors import (
     ApplicationError,
@@ -22,8 +23,11 @@ from eidos_runtime.model.config import (
 from eidos_runtime.model.discovery import CustomProviderRequest
 
 
+_T = TypeVar("_T")
+
+
 class ModelApplication:
-    """Owns the five public model methods over ``~/.eidos/models.json``."""
+    """Owns the public model methods over ``~/.eidos/models.json``."""
 
     def __init__(self, store: ModelConfigStore, *, qoder_name: Callable[[str], str | None] | None = None) -> None:
         self._store = store
@@ -99,12 +103,16 @@ class ModelApplication:
         deleted = self._call(lambda: self._store.delete(model_id))
         return {"deletedModelId": deleted.id}
 
+    def reorder(self, model_ids: Sequence[str]) -> dict[str, object]:
+        self._call(lambda: self._store.reorder(model_ids))
+        return self.list_models()
+
     @staticmethod
     def _public(config: ModelConfig) -> dict[str, object]:
         return public_model_config(config).to_wire_dict(exclude_none=True)
 
     @staticmethod
-    def _call(operation: Callable[[], ModelConfig]) -> ModelConfig:
+    def _call(operation: Callable[[], _T]) -> _T:
         try:
             return operation()
         except ModelProfileReadOnlyError as error:

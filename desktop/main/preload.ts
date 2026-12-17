@@ -3,10 +3,11 @@ import type { ProjectUpdateRequest, ProjectCreateFoldersRequest, GitWorkspaceReq
 import type { ShellEnvironmentReadRequest, ShellEnvironmentRefreshRequest, ShellEnvironmentSaveRequest, ShellEnvironmentResponse } from "../shared/shell-environment.js";
 import type { GuardrailsReadRequest, GuardrailsSaveRequest, GuardrailsResponse } from "../shared/guardrails.js";
 import type { PersonalizationReadRequest, PersonalizationSaveRequest, PersonalizationResponse } from "../shared/personalization.js";
-import type { WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse, WebSearchOfficialPageRequest } from "../shared/web-search.js";
+import type { WebAccessSaveRequest, WebAccessSettings, WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse, WebSearchOfficialPageRequest } from "../shared/web-search.js";
 import type { CustomProviderRequest, CustomProviderResult } from "../shared/custom-models.js";
 import type { ChannelResponse, ChannelSaveRequest, ChannelReadRequest } from "../shared/channels.js";
 import type { MemoryMethods } from "../shared/memory.js";
+import type { PersonalMethods } from "../shared/personal.js";
 import type { TeamMethods } from "../shared/teams.js";
 import type { AgentCatalogResponse, AgentChanges, AgentChangesRequest, AgentMessageFromUserRequest, CollaborationState } from "../shared/collaboration.generated.js";
 import type { AgentDefinitionSaveRequest, AgentDefinitionRemoveRequest } from "../shared/collaboration.generated.js";
@@ -93,6 +94,7 @@ import type {
 
 const api: EidosRuntimeAPI = {
   goal: (request) => ipcRenderer.invoke(IPC.GOAL_EXECUTE, request),
+  personal: <K extends keyof PersonalMethods>(method: K, request: PersonalMethods[K]["request"]): Promise<PersonalMethods[K]["response"]> => ipcRenderer.invoke(IPC.PERSONAL_REQUEST, method, request),
   team: <K extends keyof TeamMethods>(method: K, request: TeamMethods[K]["request"]): Promise<TeamMethods[K]["response"]> => ipcRenderer.invoke(IPC.TEAM_REQUEST, method, request),
   readWorkspaceFileForFind: (request) => ipcRenderer.invoke(IPC.WORKSPACE_READ_FOR_FIND, request),
   searchSessions: (request) => ipcRenderer.invoke(IPC.SEARCH_SESSIONS, request),
@@ -219,6 +221,8 @@ const api: EidosRuntimeAPI = {
   savePersonalization: (request: PersonalizationSaveRequest): Promise<PersonalizationResponse> => ipcRenderer.invoke(IPC.PERSONALIZATION_SAVE, request),
   saveShellEnvironment: (request: ShellEnvironmentSaveRequest): Promise<ShellEnvironmentResponse> => ipcRenderer.invoke(IPC.SHELL_ENVIRONMENT_SAVE, request),
   refreshShellEnvironment: (request: ShellEnvironmentRefreshRequest = {}): Promise<ShellEnvironmentResponse> => ipcRenderer.invoke(IPC.SHELL_ENVIRONMENT_REFRESH, request),
+  readWebAccess: (): Promise<WebAccessSettings> => ipcRenderer.invoke(IPC.WEB_ACCESS_READ),
+  saveWebAccess: (request: WebAccessSaveRequest): Promise<WebAccessSettings> => ipcRenderer.invoke(IPC.WEB_ACCESS_SAVE, request),
   readWebSearch: (request: WebSearchReadRequest = {}): Promise<WebSearchResponse> => ipcRenderer.invoke(IPC.WEB_SEARCH_READ, request),
   saveWebSearch: (request: WebSearchSaveRequest): Promise<WebSearchResponse> => ipcRenderer.invoke(IPC.WEB_SEARCH_SAVE, request),
   openWebSearchOfficialPage: (request: WebSearchOfficialPageRequest): Promise<void> => ipcRenderer.invoke(IPC.WEB_SEARCH_OFFICIAL_PAGE, request),
@@ -501,6 +505,7 @@ const api: EidosRuntimeAPI = {
   updateModel: (input: ModelUpdateInput): Promise<ModelOption> =>
     ipcRenderer.invoke(IPC.MODEL_UPDATE, input),
   deleteModel: (id: ModelId): Promise<void> => ipcRenderer.invoke(IPC.MODEL_DELETE, id),
+  reorderModels: (modelIds: ModelId[]): Promise<ModelListResult> => ipcRenderer.invoke(IPC.MODEL_REORDER, modelIds),
 
   // Plugins
   hookConfiguration: (request) => ipcRenderer.invoke(IPC.HOOK_CONFIGURATION, request),

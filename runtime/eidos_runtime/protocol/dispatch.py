@@ -74,7 +74,7 @@ SESSION_READS = frozenset({
 })
 
 # Reads of the Session index (sidebar, search).
-INDEX_READS = frozenset({"search/sessions", "session/list", "sidebar/listPins"})
+INDEX_READS = frozenset({"personal/read", "personal/listActivities", "personal/readActivity", "search/sessions", "session/list", "sidebar/listPins"})
 
 # Reads of settings and catalogs; every exclusive write touches them.
 CONFIG_READS = frozenset({
@@ -102,6 +102,7 @@ CONFIG_READS = frozenset({
     "shellEnvironment/read",
     "skill/detail",
     "skill/list",
+    "webAccess/read",
     "webSearch/read",
 })
 
@@ -156,6 +157,7 @@ EXCLUSIVE_WRITES = frozenset({
     "agent/definitionRemove",
     "agent/definitionSave",
     "channel/save",
+    "personal/send", "personal/resolve", "personal/cancel", "personal/setCompleted", "personal/reset",
     "data/backup",
     "guardrails/save",
     "mcp/connection",
@@ -168,6 +170,7 @@ EXCLUSIVE_WRITES = frozenset({
     "model/create",
     "model/delete",
     "model/qoder",
+    "model/reorder",
     "model/update",
     "personalization/save",
     "plugin/activate",
@@ -192,6 +195,7 @@ EXCLUSIVE_WRITES = frozenset({
     "shellEnvironment/save",
     "skill/remove",
     "skill/setEnabled",
+    "webAccess/save",
     "webSearch/save",
 })
 

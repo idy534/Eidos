@@ -7,7 +7,7 @@ import { isGuardrailsReadRequest, isGuardrailsSaveRequest } from "../shared/guar
 import { isPersonalizationReadRequest, isPersonalizationSaveRequest } from "../shared/personalization.js";
 import { isHookConfigurationRequest, isHookHistoryRequest } from "../shared/hooks.js";
 import { webSearchOfficialUrl } from "./web-search-links.js";
-import { isWebSearchReadRequest, isWebSearchSaveRequest } from "../shared/web-search.js";
+import { isWebAccessSaveRequest, isWebSearchReadRequest, isWebSearchSaveRequest } from "../shared/web-search.js";
 import type { CustomProviderRequest } from "../shared/custom-models.js";
 import { isChannelSaveRequest, isChannelReadRequest } from "../shared/channels.js";
 import { isSessionForkRequest } from "../shared/session-fork.js";
@@ -52,6 +52,7 @@ import {
 import { isBuiltinPluginRequest, isMcpConnectionRequest } from "../shared/mcp-connections.js";
 import { isAutomationRequest, isAutomationHistoryRequest, isAutomationRunNowRequest } from "../shared/automation.js";
 import { isGoalRequest } from "../shared/goals.js";
+import { isPersonalMethod, isPersonalRequest } from "../shared/personal.js";
 import { isTeamMethod, isTeamRequest } from "../shared/teams.js";
 import { resolveRuntimePaths } from "./runtime-paths.js";
 import "./response-runtime-client.js";
@@ -362,6 +363,31 @@ function publishStatus(status: RuntimeStatus): void {
   }
 }
 
+// Personal work has one inbox. A burst of results should raise a single OS notice.
+let personalSessions = new Set<string>();
+const personalResults = new Map<string, string>();
+let personalNotice: ReturnType<typeof setTimeout> | undefined;
+
+function notifyPersonalResult(run: { id: string; status: string }): void {
+  if (!buildRunCompletedNotification(run.status)) return;
+  personalResults.set(run.id, run.status);
+  if (personalNotice) return;
+  personalNotice = setTimeout(() => {
+    personalNotice = undefined;
+    const statuses = [...personalResults.values()];
+    personalResults.clear();
+    if (quitFlowController.getState().quitCommitted || !isMainWindowUnfocused()) return;
+    const payload = statuses.length === 1
+      ? buildRunCompletedNotification(statuses[0]!)
+      : { title: "Eidos 个人助理", body: "有 " + statuses.length + " 项工作返回了结果。" };
+    if (!payload) return;
+    const notice = new Notification(payload);
+    notice.on("click", showMainWindow);
+    notice.show();
+  }, 1000);
+  personalNotice.unref();
+}
+
 function publishNotification(notification: RuntimeNotification): void {
   updateActiveRunProjection(activeRunProjectionMap, notification);
   keepAwake.refresh();
@@ -381,7 +407,9 @@ function publishNotification(notification: RuntimeNotification): void {
       }
     }
     if (!quitFlowController.getState().quitCommitted && isMainWindowUnfocused() && Notification.isSupported()) {
-      const payload = buildRunCompletedNotification(notification.params.run.status);
+      const inPersonal = personalSessions.has(notification.params.sessionId);
+      if (inPersonal) notifyPersonalResult(notification.params.run);
+      const payload = inPersonal ? null : buildRunCompletedNotification(notification.params.run.status);
       if (payload) {
         const nativeNotice = new Notification(payload);
         nativeNotice.on("click", showMainWindow);
@@ -544,7 +572,11 @@ function handleTrayUpdateAction(): void {
 
 function updateTrayRecentSessionsFromList(items: readonly Session[]): void {
   trayRecentSessions = [...items]
-    .sort((a, b) => (b.updatedAt - a.updatedAt) || (b.createdAt - a.createdAt))
+    .sort((a, b) => (
+      Math.max(b.createdAt, b.updatedAt) - Math.max(a.createdAt, a.updatedAt)
+      || (b.createdAt - a.createdAt)
+      || a.id.localeCompare(b.id)
+    ))
     .slice(0, MAX_TRAY_RECENT_SESSIONS);
   refreshSystemTrayMenu();
 }
@@ -1177,6 +1209,11 @@ handleIpc(IPC.GUARDRAILS_SAVE, (_event, request: unknown) => {
   return clientOrThrow().saveGuardrails(request);
 });
 
+handleIpc(IPC.WEB_ACCESS_READ, () => clientOrThrow().readWebAccess());
+handleIpc(IPC.WEB_ACCESS_SAVE, (_event, request: unknown) => {
+  if (!isWebAccessSaveRequest(request)) throw new Error("联网权限设置无效。");
+  return clientOrThrow().saveWebAccess(request);
+});
 handleIpc(IPC.WEB_SEARCH_READ, (_event, request: unknown) => {
   const value = request ?? {};
   if (!isWebSearchReadRequest(value)) throw new Error("网页搜索读取参数无效。");
@@ -1203,6 +1240,17 @@ handleIpc(IPC.CHANNEL_SAVE, (_event, request: unknown) => {
 handleIpc(IPC.GOAL_EXECUTE, (_event, request: unknown) => {
   if (!isGoalRequest(request)) throw new Error("目标参数无效。");
   return clientOrThrow().goal(request);
+});
+handleIpc(IPC.PERSONAL_REQUEST, (event, method: unknown, request: unknown) => {
+  inputOwner(event);
+  if (!isPersonalMethod(method) || !isPersonalRequest(method, request)) throw new Error("个人助理请求无效。");
+  return clientOrThrow().personal(method, request).then(result => {
+    if ("works" in result && !("workId" in request && request.workId) && !("before" in request && request.before)) {
+      if (!("workBefore" in request && request.workBefore)) personalSessions = new Set();
+      for (const work of result.works) personalSessions.add(work.sessionId);
+    }
+    return result;
+  });
 });
 handleIpc(IPC.TEAM_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);
@@ -2363,6 +2411,12 @@ handleIpc(IPC.MODEL_UPDATE, (_event, input: unknown) => {
 handleIpc(IPC.MODEL_DELETE, (_event, id: unknown) => {
   if (typeof id !== "string") throw new Error("模型参数无效。");
   return clientOrThrow().deleteModel(id);
+});
+handleIpc(IPC.MODEL_REORDER, (_event, modelIds: unknown) => {
+  if (!Array.isArray(modelIds) || !modelIds.every((id) => typeof id === "string" && id.length > 0)) {
+    throw new Error("模型顺序参数无效。");
+  }
+  return clientOrThrow().reorderModels(modelIds);
 });
 handleIpc(IPC.HOOK_CONFIGURATION, (_event, request: unknown) => {
   if (!isHookConfigurationRequest(request)) throw new Error("Hook 配置参数无效。");

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Project, Session } from "../contracts.js";
 import type { SearchHit, SearchResponse } from "../../../shared/search.js";
-import { userFacingError } from "../session-state.js";
+import { compareSessionsByActivity, sessionActivityAt, userFacingError } from "../session-state.js";
 import { FindBar, SearchIcon } from "./FindBar.js";
 import { DEFAULT_FIND_OPTIONS, findText } from "./find-text.js";
 import { ToastContainer } from "./ToastContainer.js";
@@ -41,9 +41,9 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
   const recentSessions = useMemo(() => recent ? sessions.filter((session) =>
     (session.taskStatus !== "new" || Boolean(session.title?.trim()) || Boolean(session.forkedFrom))
     && (scope === "projectless" ? !session.project : !scope || session.project?.id === scope))
-    .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt) || b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+    .sort(compareSessionsByActivity)
     .slice(0, 10) : [], [recent, sessions, scope]);
-  const recentTimes = useMemo(() => recentSessions.map((session) => formatSessionTime(session.updatedAt || session.createdAt)), [recentSessions, now]);
+  const recentTimes = useMemo(() => recentSessions.map((session) => formatSessionTime(sessionActivityAt(session))), [recentSessions, now]);
   const displayedHits: SearchHit[] = recent ? recentSessions.map((session) => ({
     sessionId: session.id, title: session.title?.trim() || "新会话", itemId: null, snippet: "", matchKind: "title", occurrence: 0,
     projectName: session.project ? projects.find((project) => project.id === session.project?.id)?.name?.trim() || session.project.name?.trim() || pathBasename(session.project.workspaceRoot) || "项目" : "",
@@ -157,7 +157,7 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
         </div>
       )}
       {recent && displayedHits.map((hit, index) => {
-        const activity = recentSessions[index]!.updatedAt || recentSessions[index]!.createdAt;
+        const activity = sessionActivityAt(recentSessions[index]!);
         return <button key={hit.sessionId} className={`chat-search-result chat-search-result--recent${selected === index ? " is-selected" : ""}`} onClick={() => select(index)}>
           <span className="chat-search-recent-main"><span className="chat-search-result-title">{hit.title}</span>
             {hit.projectName && <span className="chat-search-recent-project"><FolderIcon /><span>{hit.projectName}</span></span>}

@@ -55,6 +55,7 @@ def test_model_presets_only_expose_the_supported_catalog() -> None:
         "kimi-k3.1-pro",
         "minimax-m4",
         "minimax-m3",
+        "gpt-6.3-astra",
         "gpt-6.2-astra",
         "gpt-6.2-sol",
         "gpt-6-luna",
@@ -96,6 +97,7 @@ def test_model_catalog_declares_each_model_reasoning_choices_and_default() -> No
         "kimi-k3.1-pro": (True, "max", ["low", "high", "max"]),
         "minimax-m4": (True, "max", ["low", "medium", "high", "xhigh", "max"]),
         "minimax-m3": (False, None, None),
+        "gpt-6.3-astra": (True, "high", ["low", "medium", "high", "xhigh", "max"]),
         "gpt-6.2-astra": (True, "high", ["low", "medium", "high", "xhigh", "max"]),
         "gpt-6.2-sol": (True, "medium", ["low", "medium", "high", "xhigh", "max"]),
         "gpt-6-luna": (True, "medium", ["none", "low", "medium", "high", "xhigh", "max"]),
@@ -217,6 +219,27 @@ def test_old_models_json_reasoning_metadata_is_preserved_with_api_key(
         supported_key: ["high", "max"],
     }
     assert "reasoningSelection" not in persisted
+
+
+def test_astra_versions_are_saved_and_selected_independently(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    previous = store.create(provider_id="openai", model_id="gpt-6.2-astra", api_key="sk-62")
+    store.initialize()
+    assert store.get("gpt-6.2-astra") == previous
+    assert store.get("gpt-6.3-astra") is None
+
+    current = store.create(provider_id="openai", model_id="gpt-6.3-astra", api_key="sk-63")
+    store.initialize()
+    assert store.list() == [previous, current]
+    assert [(model.id, model.name) for model in store.public_list()] == [
+        ("gpt-6.2-astra", "GPT-6.2 Astra"),
+        ("gpt-6.3-astra", "GPT-6.3 Astra"),
+    ]
+    assert current.url == "https://api.openai.com/v1/responses"
+    assert current.supports_images and current.supports_tool_call
+    assert MODEL_CATALOG.profile(current.id).context_window_tokens == 1_050_000
+    store.delete("gpt-6.3-astra")
+    assert store.list() == [previous]
 
 
 def test_removed_volcengine_glm_52_config_migrates_to_glm_53(tmp_path: Path) -> None:
@@ -503,3 +526,58 @@ def test_public_model_config_includes_api_key_for_local_display(tmp_path: Path) 
     assert public_models[0].api_key == "sk-local-secret"
     wire_dict = public_models[0].to_wire_dict(exclude_none=True)
     assert wire_dict["apiKey"] == "sk-local-secret"
+
+
+def test_reorder_persists_new_order_and_fails_closed_on_invalid_input(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.create(provider_id="deepseek", model_id="deepseek-flash", api_key="sk-1")
+    store.create(provider_id="kimi", model_id="kimi-k3", api_key="sk-2")
+    store.create(provider_id="zhipu", model_id="glm-5.4", api_key="sk-3")
+
+    reordered = store.reorder(["glm-5.4", "deepseek-flash", "kimi-k3"])
+    assert [model.id for model in reordered] == ["glm-5.4", "deepseek-flash", "kimi-k3"]
+
+    reloaded = ModelConfigStore(store.data_directory)
+    reloaded.initialize()
+    assert [model.id for model in reloaded.list()] == ["glm-5.4", "deepseek-flash", "kimi-k3"]
+    assert store.path is not None
+    assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
+
+    before = store.path.read_bytes()
+    # Duplicate IDs fail closed
+    with pytest.raises(ModelConfigError, match="duplicate"):
+        store.reorder(["glm-5.4", "glm-5.4", "kimi-k3"])
+    # Missing saved model fails closed
+    with pytest.raises(ModelConfigError, match="exactly once"):
+        store.reorder(["glm-5.4", "deepseek-flash"])
+    # Unknown model ID fails closed
+    with pytest.raises(ModelConfigError, match="exactly once"):
+        store.reorder(["glm-5.4", "deepseek-flash", "kimi-k3", "MiniMax-M3"])
+    assert store.path.read_bytes() == before
+
+    # Read-only store fails closed
+    store.read_only = True
+    with pytest.raises(ModelConfigError, match="read-only"):
+        store.reorder(["kimi-k3", "glm-5.4", "deepseek-flash"])
+
+
+def test_reorder_accepts_memory_only_models_and_writes_only_persisted_order(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.create(provider_id="deepseek", model_id="deepseek-flash", api_key="sk-1")
+    store.create(provider_id="kimi", model_id="kimi-k3", api_key="sk-2")
+    store.create(provider_id="zhipu", model_id="glm-5.4", api_key="sk-memory", persist=False)
+    assert [model.id for model in store.list()] == ["deepseek-flash", "kimi-k3", "glm-5.4"]
+
+    reordered = store.reorder(["glm-5.4", "kimi-k3", "deepseek-flash"])
+
+    # Memory-only models stay after persisted ones; the persisted order is saved.
+    assert [model.id for model in reordered] == ["kimi-k3", "deepseek-flash", "glm-5.4"]
+    assert store.path is not None
+    assert "sk-memory" not in store.path.read_text(encoding="utf-8")
+    reloaded = ModelConfigStore(store.data_directory)
+    reloaded.initialize()
+    assert [model.id for model in reloaded.list()] == ["kimi-k3", "deepseek-flash"]
+
+    # The memory-only model still has to be listed exactly once.
+    with pytest.raises(ModelConfigError, match="exactly once"):
+        store.reorder(["kimi-k3", "deepseek-flash"])

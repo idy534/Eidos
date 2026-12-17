@@ -7,6 +7,7 @@ export type Tone = "default" | "direct" | "friendly" | "formal";
 export type Responselength = "auto" | "concise" | "standard" | "detailed";
 export type Outputformat = "auto" | "conclusion_first" | "paragraphs" | "lists";
 export type Preferredname = string;
+export type Assistantname = string;
 export type Role = string;
 export type Familiartopics = string;
 export type Custominstructions = string;
@@ -29,6 +30,7 @@ export interface PersonalizationPreferences {
   responseLength?: Responselength;
   outputFormat?: Outputformat;
   preferredName?: Preferredname;
+  assistantName?: Assistantname;
   role?: Role;
   familiarTopics?: Familiartopics;
   customInstructions?: Custominstructions;

@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eidos Personal — 悬浮头像名牌 + 全高分栏侧板设计稿</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --surface: #f8f9fb;
+      --surface-raised: #ffffff;
+      --surface-muted: #eceef2;
+      --sidebar: rgba(238, 240, 245, 0.72);
+      --sidebar-border: rgba(0, 0, 0, 0.08);
+      --ink-rgb: 29 29 31;
+      --paper-rgb: 255 255 255;
+      --text: #1d1d1f;
+      --text-secondary: #48484a;
+      --text-tertiary: #86868b;
+      --muted: #6e6e73;
+      --line: rgba(0, 0, 0, 0.075);
+      --accent: #3a83f7;
+      --accent-rgb: 58 131 247;
+      --accent-on: #ffffff;
+      --status-success: #008932;
+      --status-success-bg: rgba(52, 199, 89, 0.13);
+      --status-warning: #a16a00;
+      --status-warning-bg: rgba(255, 204, 0, 0.17);
+      --status-info: #1e6ef4;
+      --status-info-bg: rgba(0, 136, 255, 0.11);
+      --danger: #d13b3f;
+      --danger-soft: rgba(209, 59, 63, 0.1);
+      --glass-filter: blur(24px) saturate(180%);
+      --glass-bg: rgba(255, 255, 255, 0.68);
+      --glass-bg-thick: rgba(255, 255, 255, 0.84);
+      --glass-edge: rgba(0, 0, 0, 0.075);
+      --glass-highlight: rgba(255, 255, 255, 0.85);
+      --glass-shadow: 0 18px 48px -18px rgba(0, 0, 0, 0.22), 0 2px 10px -4px rgba(0, 0, 0, 0.08);
+      --hover-fill: rgb(var(--ink-rgb) / 0.045);
+      --press-fill: rgb(var(--ink-rgb) / 0.08);
+      --scrim: rgba(15, 17, 22, 0.16);
+      --page-backdrop: #e9ecf2;
+      --user-bubble-bg: #dbeafe;
+      --user-bubble-text: #1e3a5f;
+      --drawer-bg: #f8f9fb;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --surface: #141518;
+      --surface-raised: #1c1d21;
+      --surface-muted: #26282e;
+      --sidebar: rgba(28, 30, 35, 0.86);
+      --sidebar-border: rgba(255, 255, 255, 0.08);
+      --ink-rgb: 245 245 247;
+      --paper-rgb: 28 29 33;
+      --text: #f5f5f7;
+      --text-secondary: #c7c7cc;
+      --text-tertiary: #8e8e93;
+      --muted: #98989d;
+      --line: rgba(255, 255, 255, 0.085);
+      --glass-bg: rgba(42, 44, 50, 0.68);
+      --glass-bg-thick: rgba(38, 40, 46, 0.84);
+      --glass-edge: rgba(255, 255, 255, 0.12);
+      --glass-highlight: rgba(255, 255, 255, 0.14);
+      --glass-shadow: 0 22px 54px -18px rgba(0, 0, 0, 0.56), 0 2px 10px -4px rgba(0, 0, 0, 0.35);
+      --hover-fill: rgb(var(--ink-rgb) / 0.065);
+      --press-fill: rgb(var(--ink-rgb) / 0.11);
+      --scrim: rgba(0, 0, 0, 0.42);
+      --page-backdrop: #0b0c0f;
+      --user-bubble-bg: #264873;
+      --user-bubble-text: #e8f1ff;
+      --drawer-bg: #18191d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-ui);
+      background: var(--page-backdrop);
+      color: var(--text);
+      padding: 18px 22px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Controls Bar */
+    .controls {
+      width: min(1240px, 100%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 16px;
+      padding: 10px 15px;
+      border-radius: 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      font-size: 12.5px;
+    }
+
+    .ctrl-group { display: flex; align-items: center; gap: 6px; }
+    .ctrl-label { color: var(--text-tertiary); font-weight: 520; white-space: nowrap; }
+
+    .seg {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 9px;
+      background: var(--surface-muted);
+      gap: 2px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button.is-active {
+      background: var(--surface-raised);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Window Frame */
+    .window-stage {
+      width: min(1240px, 100%);
+      display: flex;
+      justify-content: center;
+    }
+
+    .window {
+      width: 100%;
+      height: 700px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--surface-raised);
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, 0.1),
+        0 26px 64px -20px rgba(0, 0, 0, 0.28);
+      display: grid;
+      grid-template-columns: 232px minmax(0, 1fr);
+      position: relative;
+      transition: width 260ms var(--spring);
+    }
+
+    .window.is-narrow {
+      width: 840px;
+      grid-template-columns: 210px minmax(0, 1fr);
+    }
+
+    /* Left App Sidebar */
+    .sidebar {
+      background: var(--sidebar);
+      border-right: 1px solid var(--sidebar-border);
+      display: flex;
+      flex-direction: column;
+      padding: 0 12px 12px;
+      min-height: 0;
+    }
+
+    .sidebar-topbar {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      padding-left: 4px;
+      gap: 10px;
+      flex: none;
+    }
+    .traffic-lights { display: flex; gap: 8px; margin-right: 8px; }
+    .tl { width: 12px; height: 12px; border-radius: 50%; }
+    .tl--r { background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+    .tl--y { background: #febc2e; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+    .tl--g { background: #28c840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+    .win-nav { display: flex; align-items: center; gap: 11px; color: var(--text-tertiary); }
+
+    .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 12px; }
+    .brand-left { display: flex; align-items: center; gap: 7px; }
+    .brand-name { font-size: 20px; font-weight: 800; letter-spacing: -0.03em; }
+    .brand-tag {
+      font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em;
+      padding: 2px 6px; border-radius: 5px;
+      background: rgb(var(--ink-rgb) / 0.06); color: var(--text-secondary);
+    }
+
+    .nav-btn {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 10px;
+      font-size: 13px; color: var(--text-secondary); margin-bottom: 4px;
+    }
+    .nav-btn--new { background: rgb(var(--accent-rgb) / 0.11); color: #2f5fb3; font-weight: 560; margin-bottom: 8px; }
+    :root[data-theme="dark"] .nav-btn--new { color: #8fb4ff; }
+    .nav-btn--active {
+      background: var(--surface-raised); color: var(--text); font-weight: 560;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 0 0 0.5px rgba(0,0,0,0.05);
+    }
+    .sidebar-section { font-size: 11px; color: var(--text-tertiary); padding: 12px 10px 4px; }
+    .sidebar-item {
+      padding: 6px 10px; font-size: 12.5px; color: var(--text-secondary);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .eido-mini {
+      width: 17px; height: 17px; border-radius: 6px;
+      background: linear-gradient(180deg, #ffffff 0%, #e7eefb 100%);
+      box-shadow: inset 0 0 0 0.6px rgba(0,0,0,0.12);
+      position: relative; flex: none;
+    }
+    .eido-mini::after {
+      content: ""; position: absolute; left: 5px; top: 6.5px;
+      width: 2.3px; height: 2.8px; border-radius: 99px;
+      background: #1d1d1f; box-shadow: 4.5px 0 0 #1d1d1f;
+    }
+
+    /* =====================================================================
+       PERSONAL PAGE: HORIZONTAL SPLIT + FLOATING iMESSAGE-STYLE HEADER
+       ===================================================================== */
+    .personal-page {
+      position: relative;
+      display: flex;
+      flex-direction: row;
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      background: var(--surface-raised);
+      overflow: hidden;
+    }
+    :root[data-theme="dark"] .personal-page {
+      background: var(--surface);
+    }
+
+    .personal-chat-col {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: inherit;
+    }
+
+    /* Soft translucent top veil — NO hard header bar! Messages glide behind it! */
+    .personal-top-veil {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 76px;
+      background: linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--surface-raised) 88%, transparent) 0%,
+        color-mix(in srgb, var(--surface-raised) 52%, transparent) 48%,
+        transparent 100%
+      );
+      pointer-events: none;
+      z-index: 10;
+    }
+    :root[data-theme="dark"] .personal-top-veil {
+      background: linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--surface) 90%, transparent) 0%,
+        color-mix(in srgb, var(--surface) 54%, transparent) 48%,
+        transparent 100%
+      );
+    }
+
+    /* Floating Centered Companion Medallion + Frosted Name Capsule (Reference Image Style!) */
+    .floating-companion {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%) translateY(0) scale(1);
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+      color: var(--text);
+      opacity: 1;
+      transition: opacity 180ms ease, transform 240ms var(--spring);
+    }
+
+    /* Smoothly hide floating avatar + name pill when right drawer opens — ZERO feed jump! */
+    .personal-page.drawer-open .floating-companion {
+      opacity: 0;
+      transform: translateX(-50%) translateY(-10px) scale(0.92);
+      pointer-events: none;
+    }
+
+    /* Circular Floating Avatar Ring */
+    .companion-avatar-ring {
+      position: relative;
+      z-index: 1;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      padding: 3px;
+      background: var(--glass-bg-thick);
+      box-shadow:
+        0 6px 18px -6px rgba(0, 0, 0, 0.16),
+        0 0 0 0.5px var(--glass-edge),
+        inset 0 0.5px 0 var(--glass-highlight);
+      display: grid;
+      place-items: center;
+      transition: transform 180ms var(--spring);
+    }
+    .floating-companion:hover .companion-avatar-ring {
+      transform: translateY(-1px);
+    }
+
+    .eido-avatar {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: linear-gradient(165deg, #ffffff 0%, #eaf1fd 55%, #d3e3fc 100%);
+      box-shadow: inset 0 -2px 6px rgba(58, 131, 247, 0.14);
+      position: relative;
+      overflow: hidden;
+    }
+    .eido-avatar::after {
+      content: "";
+      position: absolute;
+      left: 33%;
+      top: 41%;
+      width: 4.5px;
+      height: 6px;
+      border-radius: 99px;
+      background: #1d1d1f;
+      box-shadow: 10px 0 0 #1d1d1f;
+    }
+
+    .eido-avatar--drawer {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: linear-gradient(165deg, #ffffff 0%, #eaf1fd 55%, #d3e3fc 100%);
+      box-shadow:
+        0 6px 18px -6px rgba(58, 131, 247, 0.22),
+        0 0 0 2px var(--surface-raised),
+        0 0 0 2.5px var(--glass-edge);
+      position: relative;
+    }
+    .eido-avatar--drawer::after {
+      content: "";
+      position: absolute;
+      left: 34%;
+      top: 41%;
+      width: 5px;
+      height: 7px;
+      border-radius: 99px;
+      background: #1d1d1f;
+      box-shadow: 12px 0 0 #1d1d1f;
+    }
+
+    /* Overlapping Frosted Liquid Glass Name Capsule (like reference image!) */
+    .companion-glass-card {
+      position: relative;
+      z-index: 2;
+      isolation: isolate;
+      margin-top: -10px;
+      min-width: 72px;
+      padding: 5px 14px 6px;
+      border-radius: 16px;
+      background: var(--glass-bg-thick);
+      box-shadow:
+        0 8px 22px -8px rgba(0, 0, 0, 0.16),
+        0 1px 3px rgba(0, 0, 0, 0.05),
+        0 0 0 0.5px var(--glass-edge),
+        inset 0 0.5px 0 var(--glass-highlight);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: background-color 140ms ease, box-shadow 140ms ease;
+    }
+    .companion-glass-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      backdrop-filter: var(--glass-filter);
+      -webkit-backdrop-filter: var(--glass-filter);
+      pointer-events: none;
+    }
+    .floating-companion:hover .companion-glass-card {
+      background: color-mix(in srgb, var(--glass-bg-thick) 86%, var(--surface-raised));
+    }
+
+    .companion-name {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .companion-name svg {
+      opacity: 0.45;
+    }
+
+    .companion-status-err {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 520;
+      color: var(--danger);
+      line-height: 1.2;
+      margin-top: 1px;
+    }
+    .personal-page.has-error .companion-status-err {
+      display: inline-flex;
+    }
+    .err-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--danger);
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      line-height: 1;
+    }
+
+    /* Unified Top-Right Liquid Glass Action Button (top: 6px; right: 12px) */
+    .corner-glass-btn {
+      position: absolute;
+      top: 6px;
+      right: 12px;
+      z-index: 25;
+      isolation: isolate;
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border: 0;
+      border-radius: 9999px;
+      background: var(--glass-bg);
+      color: var(--text-secondary);
+      cursor: pointer;
+      box-shadow:
+        0 0 0 0.5px var(--glass-edge),
+        inset 0 0.5px 0 var(--glass-highlight),
+        0 6px 16px -10px rgba(0, 0, 0, 0.28);
+      transition: background-color 130ms ease, color 130ms ease, opacity 140ms ease;
+    }
+    .corner-glass-btn::after {
+      content: "";
+      position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+      backdrop-filter: var(--glass-filter);
+      -webkit-backdrop-filter: var(--glass-filter);
+      pointer-events: none;
+    }
+    .corner-glass-btn:hover {
+      background: color-mix(in srgb, var(--glass-bg) 82%, rgb(var(--ink-rgb) / 0.08));
+      color: var(--text);
+    }
+    .corner-glass-btn:active {
+      background: var(--press-fill);
+      color: var(--text);
+    }
+    .personal-page.drawer-open .personal-chat-col .corner-glass-btn {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Full-Height Scrollable Feed — runs ALL the way to top: 0 behind the floating avatar! */
+    .personal-feed {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 32px 24px;
+      display: flex;
+      justify-content: center;
+    }
+    .feed-col {
+      width: min(640px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 6px;
+      padding-bottom: 12px;
+    }
+    .row-user { display: flex; justify-content: flex-end; }
+    .bubble-user {
+      background: var(--user-bubble-bg);
+      color: var(--user-bubble-text);
+      padding: 10px 18px;
+      border-radius: 22px;
+      font-size: 14px;
+      font-weight: 480;
+    }
+    .bubble-agent {
+      background: var(--surface-muted);
+      color: var(--text);
+      padding: 13px 16px;
+      border-radius: 18px;
+      font-size: 14px;
+      line-height: 1.6;
+      max-width: 540px;
+    }
+    .slips { display: flex; flex-direction: column; gap: 7px; margin-top: 11px; }
+    .slip {
+      border: 1.25px dashed rgb(var(--ink-rgb) / 0.22);
+      border-radius: 11px; padding: 8px 12px;
+      font-size: 13px; font-weight: 560;
+    }
+    .doc-card {
+      width: min(360px, 100%); border-radius: 15px;
+      border: 0.5px solid var(--line);
+      background: var(--surface-raised); overflow: hidden;
+      box-shadow: 0 2px 8px -4px rgba(0,0,0,0.08);
+    }
+    .doc-preview { padding: 11px 14px; font-size: 11.5px; color: var(--text-tertiary); line-height: 1.5; }
+    .doc-preview strong { display: block; color: var(--text); font-size: 12.5px; margin-bottom: 4px; }
+    .doc-footer {
+      padding: 9px 14px; background: var(--surface-muted);
+      font-size: 12.5px; font-weight: 600; display: flex; flex-direction: column; gap: 2px;
+    }
+    .doc-footer span { font-size: 11px; font-weight: 400; color: var(--text-tertiary); }
+
+    .composer-stage {
+      flex: none;
+      padding: 6px 32px 16px;
+      display: flex;
+      justify-content: center;
+    }
+    .composer-box {
+      width: min(640px, 100%);
+      border-radius: 18px;
+      border: 0.5px solid var(--glass-edge);
+      background: var(--glass-bg);
+      padding: 12px 14px 10px;
+      box-shadow: 0 8px 24px -14px rgba(0,0,0,0.16), inset 0 0.5px 0 var(--glass-highlight);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .composer-placeholder { font-size: 13.5px; color: var(--text-tertiary); }
+    .composer-bar { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+    .composer-bar-left { display: flex; align-items: center; gap: 12px; }
+    .send-btn {
+      width: 28px; height: 28px; border-radius: 9999px;
+      background: rgb(var(--ink-rgb) / 0.12); display: grid; place-items: center;
+      color: var(--text-tertiary);
+    }
+
+    /* =====================================================================
+       PLAN A: FULL-HEIGHT RIGHT DOCKED SIDE PANE (top: 0 -> bottom: 0)
+       ===================================================================== */
+    .personal-scrim {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: var(--scrim);
+      z-index: 19;
+      cursor: default;
+    }
+
+    .personal-drawer {
+      flex: none;
+      width: 316px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--drawer-bg);
+      border-left: 0.5px solid var(--line);
+      position: relative;
+      z-index: 20;
+      overflow: hidden;
+      transition: width 240ms var(--spring), opacity 180ms ease, border-color 180ms ease;
+    }
+
+    .personal-page:not(.drawer-open) .personal-drawer {
+      width: 0;
+      opacity: 0;
+      border-left-color: transparent;
+      pointer-events: none;
+    }
+
+    .personal-drawer-inner {
+      width: 316px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* Narrow window (<=900px): Full-Height Overlay */
+    .window.is-narrow .personal-page.drawer-open .personal-scrim {
+      display: block;
+    }
+    .window.is-narrow .personal-page .personal-drawer {
+      position: absolute;
+      inset: 0 0 0 auto;
+      height: 100%;
+      width: min(316px, 86%);
+      box-shadow: var(--glass-shadow);
+      transform: translateX(0);
+      transition: transform 240ms var(--spring), opacity 180ms ease;
+    }
+    .window.is-narrow .personal-page:not(.drawer-open) .personal-drawer {
+      width: min(316px, 86%);
+      transform: translateX(100%);
+      opacity: 0;
+      box-shadow: none;
+    }
+
+    .drawer-head {
+      flex: none;
+      padding: 18px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .drawer-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding-top: 8px;
+    }
+    .drawer-avatar-wrap { position: relative; display: inline-flex; }
+    .drawer-edit-btn {
+      position: absolute; right: -4px; bottom: -2px;
+      width: 21px; height: 21px; border-radius: 9999px;
+      border: 0.5px solid var(--line); background: var(--surface-raised);
+      color: var(--muted); display: grid; place-items: center; cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .drawer-edit-btn:hover { color: var(--text); }
+    .drawer-name { font-size: 15.5px; font-weight: 640; letter-spacing: -0.015em; }
+    .drawer-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--status-success); }
+
+    .drawer-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      padding: 3px; border-radius: 11px; background: rgb(var(--ink-rgb) / 0.055); gap: 2px;
+    }
+    .drawer-tab {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 30px; border: 0; border-radius: 8.5px; background: transparent;
+      color: var(--text-secondary); font: inherit; font-size: 12.5px; font-weight: 540;
+      cursor: pointer; transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+    }
+    .drawer-tab:hover:not(.is-active) { color: var(--text); background: rgb(var(--ink-rgb) / 0.035); }
+    .drawer-tab.is-active {
+      background: var(--surface-raised); color: var(--text); font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.04);
+    }
+    .tab-pill {
+      font-size: 10.5px; font-weight: 650; padding: 0 5px; height: 16px; line-height: 16px;
+      border-radius: 9999px; background: var(--status-warning-bg); color: var(--status-warning);
+    }
+
+    .drawer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 10px 16px; }
+    .drawer-toolbar { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 8px 8px; }
+    .drawer-toolbar-title { font-size: 13.5px; font-weight: 620; }
+    .filter-btn {
+      width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent;
+      color: var(--muted); display: grid; place-items: center; cursor: pointer;
+    }
+    .filter-btn:hover { background: var(--hover-fill); color: var(--text); }
+    .bucket-label { font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); padding: 4px 8px 6px; }
+
+    .activity-row { border-radius: 12px; transition: background-color 120ms ease; }
+    .activity-row:hover { background: var(--hover-fill); }
+    .activity-open {
+      display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 8px;
+      border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit; font: inherit;
+    }
+    .activity-open:hover, .activity-open:active { background: transparent; }
+
+    .row-icon { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; margin-top: 1px; }
+    .row-icon--green { background: var(--status-success-bg); color: var(--status-success); }
+    .row-icon--sky { background: var(--status-info-bg); color: var(--status-info); }
+    .row-body { flex: 1; min-width: 0; }
+    .row-title { font-size: 13px; font-weight: 580; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-desc {
+      margin-top: 2px; font-size: 11.5px; line-height: 1.45; color: var(--muted);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .row-actions {
+      display: flex; gap: 4px; padding: 0 8px 7px 50px;
+      opacity: 0; max-height: 0; overflow: hidden; transition: opacity 120ms ease, max-height 140ms ease;
+    }
+    .activity-row:hover .row-actions { opacity: 1; max-height: 30px; }
+    .mini-ghost {
+      border: 0; background: transparent; color: var(--text-secondary);
+      font: inherit; font-size: 11.5px; font-weight: 520; padding: 3px 8px; border-radius: 7px; cursor: pointer;
+    }
+    .mini-ghost:hover { background: rgb(var(--ink-rgb) / 0.06); color: var(--text); }
+
+    .drawer-footer { flex: none; padding: 10px 12px; border-top: 0.5px solid var(--line); }
+    .reset-btn {
+      width: 100%; height: 34px; border: 0; border-radius: 10px; background: transparent; color: var(--muted);
+      font: inherit; font-size: 12.5px; font-weight: 520; display: inline-flex; align-items: center;
+      justify-content: center; gap: 6px; cursor: pointer; transition: background-color 120ms ease, color 120ms ease;
+    }
+    .reset-btn:hover { background: var(--danger-soft); color: var(--danger); }
+
+    .approval-card {
+      padding: 11px 10px; border-radius: 12px; background: var(--surface-raised);
+      border: 0.5px solid color-mix(in srgb, var(--status-warning) 35%, var(--line));
+      display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;
+    }
+    .approval-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; }
+    .approval-tag { font-size: 10.5px; padding: 2px 7px; border-radius: 9999px; background: var(--status-warning-bg); color: var(--status-warning); }
+    .approval-cmd {
+      margin: 0; padding: 7px 9px; border-radius: 8px; background: var(--surface-muted);
+      font-size: 11px; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .approval-btns { display: flex; gap: 6px; }
+    .btn-sm { border: 0; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 560; cursor: pointer; }
+    .btn-sm--primary { background: var(--accent); color: #fff; }
+    .btn-sm--secondary { background: rgb(var(--ink-rgb) / 0.08); color: var(--text); }
+
+    .notes {
+      width: min(1240px, 100%);
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .note-card {
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 13px 15px;
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .note-card strong { display: block; font-size: 13px; color: var(--text); margin-bottom: 4px; }
+    @media (max-width: 960px) { .notes { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">侧栏状态</span>
+      <div class="seg" id="drawer-seg">
+        <button type="button" data-open="false" class="is-active">收起（看悬浮头像名牌穿流效果）</button>
+        <button type="button" data-open="true">展开（隐藏主区悬浮头像 · 全高分栏）</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">名牌状态</span>
+      <div class="seg" id="status-seg">
+        <button type="button" data-err="false" class="is-active">正常</button>
+        <button type="button" data-err="true">异常提示态（参考图）</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">窗口宽度</span>
+      <div class="seg" id="width-seg">
+        <button type="button" data-width="normal" class="is-active">常规桌面</button>
+        <button type="button" data-width="narrow">窄窗</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">主题</span>
+      <div class="seg" id="theme-seg">
+        <button type="button" data-theme="light" class="is-active">浅色</button>
+        <button type="button" data-theme="dark">深色</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="window-stage">
+    <div class="window" id="app-window">
+      <!-- Left App Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-topbar">
+          <div class="traffic-lights">
+            <span class="tl tl--r"></span>
+            <span class="tl tl--y"></span>
+            <span class="tl tl--g"></span>
+          </div>
+          <div class="win-nav">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"><path d="m9 18 6-6-6-6"/></svg>
+          </div>
+        </div>
+
+        <div class="brand">
+          <div class="brand-left">
+            <span class="brand-name">Eidos</span>
+            <span class="brand-tag">DESKTOP</span>
+          </div>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity="0.5"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </div>
+
+        <div class="nav-btn nav-btn--new">+ 新建会话</div>
+        <div class="nav-btn nav-btn--active">
+          <span class="eido-mini"></span>
+          <span>小耀</span>
+        </div>
+        <div class="nav-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>定时任务</span>
+        </div>
+
+        <div class="sidebar-section">置顶</div>
+        <div class="sidebar-item">Eidos</div>
+        <div class="sidebar-item" style="padding-left:18px;">基于main创建开发分支</div>
+        <div class="sidebar-item" style="padding-left:18px;">更新main分支</div>
+        <div class="sidebar-item" style="padding-left:18px;">切换到liquid-glass-ui…</div>
+
+        <div class="sidebar-section">项目</div>
+        <div class="sidebar-item">AF-X</div>
+        <div class="sidebar-item">deepseek-harness</div>
+        <div class="sidebar-item">Office-Test</div>
+      </aside>
+
+      <!-- Personal Page: Floating Header over Full-Height Feed + Plan A Full-Height Right Drawer -->
+      <div class="personal-page" id="personal-page">
+        <div class="personal-chat-col">
+          <!-- Soft top fade (no opaque header bar!) -->
+          <div class="personal-top-veil" aria-hidden="true"></div>
+
+          <!-- Floating Center Avatar + Frosted Liquid Glass Name Capsule (Reference Image Style) -->
+          <button type="button" class="floating-companion" id="companion-btn" title="打开活动面板">
+            <span class="companion-avatar-ring">
+              <span class="eido-avatar"></span>
+            </span>
+            <span class="companion-glass-card">
+              <span class="companion-name">
+                <span>小耀</span>
+                <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </span>
+              <span class="companion-status-err">
+                <span class="err-dot">!</span>
+                <span>连接错误</span>
+              </span>
+            </span>
+          </button>
+
+          <!-- Floating Top-Right Single Liquid Glass Activity Button -->
+          <button
+            type="button"
+            class="corner-glass-btn"
+            id="open-drawer-btn"
+            aria-label="打开活动面板"
+            title="活动"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m3 7 2 2 4-4" />
+              <path d="m3 17 2 2 4-4" />
+              <path d="M13 5h8" />
+              <path d="M13 12h8" />
+              <path d="M13 19h8" />
+            </svg>
+          </button>
+
+          <!-- Full-Height Scrollable Chat Feed (scroll me to see bubbles pass behind the floating avatar!) -->
+          <div class="personal-feed" id="chat-feed">
+            <div class="feed-col">
+              <div class="row-user">
+                <div class="bubble-user">帮我整理一份日本 7 天行程草稿</div>
+              </div>
+              <div class="bubble-agent">
+                已经帮你按「东京 → 箱根 → 河口湖 → 京都」排好了初版，你可以先看下节奏是否偏紧，随时让我微调。
+              </div>
+              <div class="row-user">
+                <div class="bubble-user">把注意事项也整理进行程草稿里</div>
+              </div>
+              <div class="bubble-agent">
+                老大，草稿现在是「行程 + 注意事项」合在一起的版本。你把出发日期告诉我，我就把订房和巴士订座的时间点排进去。<br />
+                要不要再补一份打包清单，或者把注意事项压成一页速查卡？
+                <div class="slips">
+                  <div class="slip">出发日期定在 12 月底，按新年假期重排</div>
+                  <div class="slip">帮我写一份行李打包清单</div>
+                  <div class="slip">把注意事项缩成一页出行速查卡</div>
+                </div>
+              </div>
+              <div class="doc-card">
+                <div class="doc-preview">
+                  <strong>日本7天城市与自然行程草稿（2人·含注意事项）</strong>
+                  一、这一版改了什么<br />
+                  - 路线改成东京、箱根、河口湖、京都。
+                </div>
+                <div class="doc-footer">
+                  日本7天城市与自然行程草稿（2人·含注意事项）
+                  <span>MD · 9.4 KB</span>
+                </div>
+              </div>
+              <div class="row-user">
+                <div class="bubble-user">先按 12 月 27 日出发重排吧</div>
+              </div>
+              <div class="bubble-agent">
+                好的，我按 12 月 27 日到 1 月 2 日的新年假期节奏重新核对交通和开放时间，更新好直接把文档发给你。
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-stage">
+            <div class="composer-box">
+              <div class="composer-placeholder">给 小耀 发消息…</div>
+              <div class="composer-bar">
+                <div class="composer-bar-left">
+                  <span>+</span>
+                  <span>请求审批</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <span>DeepSeek-V3.2</span>
+                  <span class="send-btn">↑</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Full-Height Backdrop Scrim (narrow windows only, non-button div) -->
+        <div class="personal-scrim" id="drawer-scrim" aria-hidden="true"></div>
+
+        <!-- Plan A: Full-Height Docked Right Inspector Drawer -->
+        <aside class="personal-drawer" aria-label="活动列表">
+          <div class="personal-drawer-inner">
+            <button
+              type="button"
+              class="corner-glass-btn"
+              id="close-drawer-btn"
+              aria-label="收起活动面板"
+              title="收起活动"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+
+            <div class="drawer-head">
+              <div class="drawer-hero">
+                <div class="drawer-avatar-wrap">
+                  <div class="eido-avatar--drawer"></div>
+                  <button type="button" class="drawer-edit-btn" title="修改助理名称" aria-label="修改助理名称">
+                    <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                </div>
+                <div class="drawer-name">小耀</div>
+                <div class="drawer-status">
+                  <span class="status-dot"></span>
+                  <span>在线</span>
+                </div>
+              </div>
+
+              <div class="drawer-tabs" role="tablist" id="drawer-tabs">
+                <button type="button" role="tab" class="drawer-tab is-active" data-tab="activities">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/></svg>
+                  <span>活动</span>
+                </button>
+                <button type="button" role="tab" class="drawer-tab" data-tab="approvals">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                  <span>审批</span>
+                  <span class="tab-pill">1</span>
+                </button>
+                <button type="button" role="tab" class="drawer-tab" data-tab="artifacts">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+                  <span>成果</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="drawer-scroll" id="drawer-body"></div>
+
+            <div class="drawer-footer">
+              <button type="button" class="reset-btn">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                <span>清空记录并重置</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <section class="notes">
+    <div class="note-card">
+      <strong>1. 悬浮头像 + 重叠磨砂玻璃名牌（参考图风格）</strong>
+      取消实色顶栏，改为圆形悬浮头像（<code>48px</code>）搭配向下微叠 <code>-10px</code> 的磨砂液态玻璃名牌胶囊，消息直接从其下方穿流而过（可在上方聊天区滚动实时体验），异常时名牌内自然展示错误提示。
+    </div>
+    <div class="note-card">
+      <strong>2. 展开侧栏时零跳动淡出隐藏</strong>
+      因为悬浮头像名牌和右上角按钮均为绝对定位浮层，点击打开全高分栏侧栏时两者直接平滑淡出，主聊天区消息<strong>零像素跳动</strong>，关闭侧栏后原地平滑回归。
+    </div>
+    <div class="note-card">
+      <strong>3. 全高分栏侧板 + 无悬停变白</strong>
+      右侧栏从 <code>top: 0</code> 到 <code>bottom: 0</code> 100% 撑满，关闭按钮与右上角活动按钮同坐标（<code>top: 6px; right: 12px</code>）；窄窗遮罩与活动行均不受全局 <code>button:hover</code> 污染。
+    </div>
+  </section>
+
+  <script>
+    const CHECK_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>`;
+    const DOC_ICON = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`;
+
+    const ACTIVITIES = [
+      { title: "行程草稿加入注意事项", desc: "已完成 · 注意事项按箱根+河口湖路线整理进行程草稿 · 3 小时前" },
+      { title: "Agent Harness 学习提纲", desc: "已完成 · 产出 Agent Harness 6 周入门学习提纲，含出处标注和动手任务 · 3 小时前" },
+      { title: "箱根+河口湖版行程", desc: "已完成 · 重排为箱根1晚+河口湖2晚的自然加重版行程 · 3 小时前" },
+      { title: "日本 7 天行程草稿", desc: "已完成 · 输出 7 天东京-箱根-京都-奈良行程草稿 · 4 小时前" },
+    ];
+
+    const drawerBody = document.getElementById("drawer-body");
+    const personalPage = document.getElementById("personal-page");
+    const appWindow = document.getElementById("app-window");
+    const chatFeed = document.getElementById("chat-feed");
+
+    let activeTab = "activities";
+
+    function renderTab() {
+      if (activeTab === "activities") {
+        drawerBody.innerHTML = `
+          <div class="drawer-toolbar">
+            <span class="drawer-toolbar-title">活动</span>
+            <button type="button" class="filter-btn" title="筛选条件" aria-label="筛选活动">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>
+            </button>
+          </div>
+          <div class="bucket-label">今天</div>
+          ${ACTIVITIES.map((item) => `
+            <div class="activity-row">
+              <button type="button" class="activity-open">
+                <span class="row-icon row-icon--green">${CHECK_ICON}</span>
+                <span class="row-body">
+                  <div class="row-title">${item.title}</div>
+                  <div class="row-desc">${item.desc}</div>
+                </span>
+              </button>
+              <div class="row-actions">
+                <button type="button" class="mini-ghost">补充</button>
+                <button type="button" class="mini-ghost">重新打开</button>
+              </div>
+            </div>
+          `).join("")}
+        `;
+      } else if (activeTab === "approvals") {
+        drawerBody.innerHTML = `
+          <div class="bucket-label">待你批准 · 1</div>
+          <div class="approval-card">
+            <div class="approval-head">
+              <span>批准命令执行</span>
+              <span class="approval-tag">Shell 命令</span>
+            </div>
+            <pre class="approval-cmd">pnpm build</pre>
+            <div class="approval-btns">
+              <button type="button" class="btn-sm btn-sm--primary">批准</button>
+              <button type="button" class="btn-sm btn-sm--secondary">拒绝</button>
+            </div>
+          </div>
+          <div class="bucket-label">批准记录</div>
+          <div class="activity-row">
+            <button type="button" class="activity-open">
+              <span class="row-icon row-icon--green">${CHECK_ICON}</span>
+              <span class="row-body">
+                <div class="row-title">写入行程草稿文件</div>
+                <div class="row-desc">已允许 · 3 小时前 · 行程草稿加入注意事项</div>
+              </span>
+            </button>
+          </div>
+        `;
+      } else {
+        drawerBody.innerHTML = `
+          <div class="bucket-label">全部成果 · 2</div>
+          <div class="activity-row">
+            <button type="button" class="activity-open">
+              <span class="row-icon row-icon--sky">${DOC_ICON}</span>
+              <span class="row-body">
+                <div class="row-title">日本7天城市与自然行程草稿.md</div>
+                <div class="row-desc">行程草稿加入注意事项 · MD · 9.4 KB</div>
+              </span>
+            </button>
+          </div>
+          <div class="activity-row">
+            <button type="button" class="activity-open">
+              <span class="row-icon row-icon--sky">${DOC_ICON}</span>
+              <span class="row-body">
+                <div class="row-title">Agent-Harness-学习提纲.md</div>
+                <div class="row-desc">Agent Harness 学习提纲 · MD · 14.2 KB</div>
+              </span>
+            </button>
+          </div>
+        `;
+      }
+    }
+
+    function setOpen(next) {
+      personalPage.classList.toggle("drawer-open", next);
+      document.querySelectorAll("#drawer-seg button").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.open === String(next));
+      });
+    }
+
+    document.getElementById("open-drawer-btn").addEventListener("click", () => setOpen(true));
+    document.getElementById("close-drawer-btn").addEventListener("click", () => setOpen(false));
+    document.getElementById("drawer-scrim").addEventListener("click", () => setOpen(false));
+    document.getElementById("companion-btn").addEventListener("click", () => setOpen(true));
+
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && personalPage.classList.contains("drawer-open")) setOpen(false);
+    });
+
+    document.querySelectorAll("#drawer-tabs button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll("#drawer-tabs button").forEach((b) => b.classList.toggle("is-active", b === btn));
+        renderTab();
+      });
+    });
+
+    document.querySelectorAll("#drawer-seg button").forEach((btn) => {
+      btn.addEventListener("click", () => setOpen(btn.dataset.open === "true"));
+    });
+
+    document.querySelectorAll("#status-seg button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        personalPage.classList.toggle("has-error", btn.dataset.err === "true");
+        document.querySelectorAll("#status-seg button").forEach((b) => b.classList.toggle("is-active", b === btn));
+      });
+    });
+
+    document.querySelectorAll("#width-seg button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#width-seg button").forEach((b) => b.classList.toggle("is-active", b === btn));
+        appWindow.classList.toggle("is-narrow", btn.dataset.width === "narrow");
+      });
+    });
+
+    document.querySelectorAll("#theme-seg button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.documentElement.dataset.theme = btn.dataset.theme;
+        document.querySelectorAll("#theme-seg button").forEach((b) => b.classList.toggle("is-active", b === btn));
+      });
+    });
+
+    renderTab();
+    // Scroll slightly so a message starts gliding right behind the floating avatar+pill like the reference image
+    chatFeed.scrollTop = 76;
+  </script>
+</body>
+</html>

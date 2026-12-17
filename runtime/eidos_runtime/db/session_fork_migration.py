@@ -59,8 +59,8 @@ def migrate_session_fork_titles(connection: sqlite3.Connection) -> None:
             title = source[0] if source and source[0] else "新会话"
             now = now_ms()
             connection.execute(
-                "UPDATE sessions SET title=?, updated_at=? WHERE id=? AND title IS NULL",
-                (title, now, session_id),
+                "UPDATE sessions SET title=? WHERE id=? AND title IS NULL",
+                (title, session_id),
             )
             append_event(
                 connection,

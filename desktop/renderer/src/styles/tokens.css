@@ -66,7 +66,11 @@
   --surface-raised: #ffffff;
   --surface-muted: #f0f2f5;
   --dock-bg: #ffffff;
-  --user-bubble-bg: #eef0f4;
+  --user-bubble-bg: color-mix(in srgb, var(--accent) 12%, var(--surface-raised));
+  --user-bubble-border: rgb(var(--accent-rgb) / 0.18);
+  --user-bubble-btn-bg: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
+  --user-bubble-btn-hover: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
+  --user-bubble-code-bg: rgb(var(--accent-rgb) / 0.11);
   /* The prototype's sidebar material: the native window glass shows through it. */
   --sidebar: rgba(238, 240, 245, 0.58);
   --sidebar-border: rgba(0, 0, 0, 0.08);
@@ -251,7 +255,11 @@
   --surface-raised: #1c1f24;
   --surface-muted: #22262c;
   --dock-bg: #1c1f24;
-  --user-bubble-bg: #272b31;
+  --user-bubble-bg: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
+  --user-bubble-border: rgb(var(--accent-rgb) / 0.28);
+  --user-bubble-btn-bg: color-mix(in srgb, var(--accent) 20%, var(--surface-raised));
+  --user-bubble-btn-hover: color-mix(in srgb, var(--accent) 30%, var(--surface-raised));
+  --user-bubble-code-bg: rgb(var(--accent-rgb) / 0.18);
   --sidebar: rgba(26, 28, 34, 0.68);
   --sidebar-border: rgba(255, 255, 255, 0.08);
   --text: #eceef1;
@@ -381,7 +389,11 @@
     --surface-raised: #1c1f24;
     --surface-muted: #22262c;
     --dock-bg: #1c1f24;
-    --user-bubble-bg: #272b31;
+    --user-bubble-bg: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
+    --user-bubble-border: rgb(var(--accent-rgb) / 0.28);
+    --user-bubble-btn-bg: color-mix(in srgb, var(--accent) 20%, var(--surface-raised));
+    --user-bubble-btn-hover: color-mix(in srgb, var(--accent) 30%, var(--surface-raised));
+    --user-bubble-code-bg: rgb(var(--accent-rgb) / 0.18);
     --sidebar: rgba(26, 28, 34, 0.68);
     --sidebar-border: rgba(255, 255, 255, 0.08);
     --text: #eceef1;

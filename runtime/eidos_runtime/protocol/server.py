@@ -41,6 +41,12 @@ from eidos_runtime.domain.hooks import HookActivityPage, HookConfigurationReques
 
 from eidos_runtime import __version__
 from eidos_runtime.application.channels import ChannelApplication
+from eidos_runtime.application.personal import PersonalApplication
+from eidos_runtime.domain.personal import (
+    PersonalCancel, PersonalChanged, PersonalRead, PersonalReceipt, PersonalReset, PersonalResolve, PersonalSend,
+    PersonalSetCompleted, PersonalSnapshot, PersonalListActivities, PersonalReadActivity,
+    PersonalActivities, PersonalActivityDetail,
+)
 from eidos_runtime.domain.channels import ChannelError
 from eidos_runtime.application.shell_environment import ShellEnvironmentApplication
 from eidos_runtime.application.remote_connections import RemoteConnectionsApplication
@@ -65,7 +71,8 @@ from eidos_runtime.protocol.guardrails import GuardrailsReadRequest, GuardrailsR
 from eidos_runtime.application.web_search import WebSearchApplication
 from eidos_runtime.infrastructure.secret_files import SecretFiles
 from eidos_runtime.persistence.web_search import WebSearchRepository
-from eidos_runtime.protocol.web_search import WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse
+from eidos_runtime.domain.web_search import WebAccessSettings
+from eidos_runtime.protocol.web_search import WebAccessSaveRequest, WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse
 from eidos_runtime.protocol.channels import ChannelReadRequest, ChannelSaveRequest, ChannelResponse
 from eidos_runtime.infrastructure.channel_secrets import ChannelSecrets
 from eidos_runtime.persistence.channels import ChannelRepository
@@ -940,6 +947,7 @@ class RuntimeServer:
         self.model_gateway: ModelGateway | None = None
         self.storage_maintenance: StorageMaintenance | None = None
         self.browser_host: BrowserHost | None = None
+        self.personal: PersonalApplication | None = None
         self.channel_service: ChannelService | None = None
         self.automation_scheduler: AutomationScheduler | None = None
         self._frozen_model_configs: dict[str, ModelConfig] = {}
@@ -1166,6 +1174,14 @@ class RuntimeServer:
         handlers: tuple[
             tuple[str, type[BaseModel], type[method_dtos.MethodResultDto], Any], ...
         ] = (
+            ("personal/read", PersonalRead, PersonalSnapshot, self._personal_request),
+            ("personal/listActivities", PersonalListActivities, PersonalActivities, self._personal_request),
+            ("personal/readActivity", PersonalReadActivity, PersonalActivityDetail, self._personal_request),
+            ("personal/send", PersonalSend, PersonalReceipt, self._personal_request),
+            ("personal/resolve", PersonalResolve, PersonalChanged, self._personal_request),
+            ("personal/cancel", PersonalCancel, PersonalChanged, self._personal_request),
+            ("personal/setCompleted", PersonalSetCompleted, PersonalChanged, self._personal_request),
+            ("personal/reset", PersonalReset, PersonalChanged, self._personal_request),
             ("goal/get", GoalGetRequest, GoalView, lambda _id, request: self._goal_request(request)),
             ("goal/update", GoalUpdateRequest, GoalView, lambda _id, request: self._goal_request(request)),
             ("goal/clear", GoalClearRequest, GoalView, lambda _id, request: self._goal_request(request)),
@@ -1182,6 +1198,8 @@ class RuntimeServer:
              lambda _id, request: self._remote_connections_application().remove(request)),
             ("guardrails/read", GuardrailsReadRequest, GuardrailsResponse, lambda _id, _request: self._guardrails_application().read()),
             ("guardrails/save", GuardrailsSaveRequest, GuardrailsResponse, lambda _id, request: self._guardrails_save(request)),
+            ("webAccess/read", WebSearchReadRequest, WebAccessSettings, lambda _id, _request: self._web_search_application().read_access()),
+            ("webAccess/save", WebAccessSaveRequest, WebAccessSettings, lambda _id, request: self._web_access_save(request)),
             ("webSearch/read", WebSearchReadRequest, WebSearchResponse, lambda _id, _request: self._web_search_application().read()),
             ("webSearch/save", WebSearchSaveRequest, WebSearchResponse, lambda _id, request: self._web_search_save(request)),
             ("channel/read", ChannelReadRequest, ChannelResponse, lambda _id, request: self._channel_read(request)),
@@ -1697,6 +1715,14 @@ class RuntimeServer:
                 ),
             ),
             (
+                "model/reorder",
+                method_dtos.ModelReorderRequestDto,
+                method_dtos.ModelReorderResponseDto,
+                lambda _id, request: self._applications_or_error().models.reorder(
+                    request.model_ids
+                ),
+            ),
+            (
                 "plugin/list",
                 method_dtos.PluginListRequestDto,
                 method_dtos.PluginListResponseDto,
@@ -1867,6 +1893,7 @@ class RuntimeServer:
         )
         draining_blocked = {
             "webSearch/save",
+            "webAccess/save",
             "channel/save",
             "schedule/execute", "schedule/runNow",
             "run/updateQueued",
@@ -1895,6 +1922,7 @@ class RuntimeServer:
             "model/discoverCustom",
             "model/update",
             "model/delete",
+            "model/reorder",
             "plugin/import",
             "plugin/setEnabled",
             "plugin/setHookTrust",
@@ -1907,7 +1935,9 @@ class RuntimeServer:
             "mcp/remove",
         }
         draining_blocked.update(method for method, _request, _response in MEMORY_METHODS if method not in {"memory/list", "memory/read", "memory/export"})
-        reconfiguration_blocked = {"webSearch/save", "channel/save", "run/start", "schedule/execute", "schedule/runNow"}
+        personal_writes = {"personal/send", "personal/resolve", "personal/setCompleted", "personal/reset"}
+        draining_blocked.update(personal_writes)
+        reconfiguration_blocked = personal_writes | {"webSearch/save", "webAccess/save", "channel/save", "run/start", "schedule/execute", "schedule/runNow"}
         for name, request_type, response_type, handler in handlers:
             registry.register(
                 MethodRegistration(
@@ -2153,10 +2183,20 @@ class RuntimeServer:
             raise ApplicationError("INVALID_STATE", "数据目录尚未就绪。")
         return WebSearchApplication(WebSearchRepository(self.store.database), SecretFiles(directory / "web-search-secrets"))
 
+    def _web_access_save(self, request: WebAccessSaveRequest) -> WebAccessSettings:
+        response = self._web_search_application().save_access(request)
+        self.supervisor.events.deliver_pending()
+        return response
+
     def _web_search_save(self, request: WebSearchSaveRequest) -> WebSearchResponse:
         response = self._web_search_application().save(request)
         self.supervisor.events.deliver_pending()
         return response
+
+    def _personal_request(self, _request_id, request):
+        if self.personal is None:
+            raise ApplicationError("INVALID_STATE")
+        return self.personal.dispatch(request)
 
     def _channel_read(self, request: ChannelReadRequest) -> ChannelResponse:
         if self.channel_service is None:
@@ -2728,6 +2768,10 @@ class RuntimeServer:
             )
         )
         if self.store.health_state == "ready":
+            applications = self._applications_or_error()
+            self.personal = PersonalApplication(self.store, applications.sessions, applications.runs,
+                                                self._input_application(), self.supervisor, self._model_lease_for, self._scan_text)
+            self.personal.recover()
             with startup_phase("pending_events"):
                 self.supervisor.events.deliver_pending()
         logger.info("Runtime initialized duration_ms=%.3f", (time.perf_counter() - startup_started) * 1000)

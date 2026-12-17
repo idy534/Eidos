@@ -121,6 +121,31 @@ describe("Model settings", () => {
     else delete (window as Partial<Window>).eidosRuntime;
   });
 
+  it("keeps global web access in General and saves without reading provider secrets", async () => {
+    const readWebAccess = vi.fn().mockResolvedValue({ revision: 3, automatic: true });
+    const saveWebAccess = vi.fn().mockResolvedValueOnce({ revision: 4, automatic: false })
+      .mockRejectedValueOnce(new Error("conflict"));
+    const readWebSearch = vi.fn();
+    window.eidosRuntime = { readWebAccess, saveWebAccess, readWebSearch,
+      listModelPresets: vi.fn().mockResolvedValue(presets) } as unknown as EidosRuntimeAPI;
+    const user = userEvent.setup();
+    render(<SettingsPage {...props()} />);
+    await user.click(screen.getByRole("tab", { name: "通用" }));
+    expect(screen.getByRole("heading", { name: "联网权限" })).toBeVisible();
+    const toggle = await screen.findByRole("switch", { name: "自动允许联网" });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(saveWebAccess).toHaveBeenCalledWith({ expectedRevision: 3, automatic: false });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    await user.click(toggle);
+    expect(await screen.findByText(/联网权限未能保存/)).toBeVisible();
+    expect(toggle).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "重新读取" }));
+    await waitFor(() => expect(toggle).toBeChecked());
+    expect(readWebSearch).not.toHaveBeenCalled();
+    expect(screen.getByRole("tab", { name: "网页搜索" })).toBeVisible();
+  });
+
   it("shows one local configuration entry and no legacy profile or capability UI", async () => {
     (window as unknown as { eidosRuntime: EidosRuntimeAPI }).eidosRuntime = {
       listModelPresets: vi.fn().mockResolvedValue(presets),

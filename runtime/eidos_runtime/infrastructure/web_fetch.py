@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 import re
 import socket
-from typing import Protocol, cast
+from typing import Callable, Protocol, cast
 from urllib.parse import urlsplit
 import zlib
 
@@ -683,7 +683,8 @@ async def _read_page(url: httpx.URL, response: httpx.Response) -> FetchedPage:
 
 
 async def fetch_page(
-    url: httpx.URL, *, transport: httpx.AsyncBaseTransport | None = None
+    url: httpx.URL, *, transport: httpx.AsyncBaseTransport | None = None,
+    allow_redirect: Callable[[httpx.URL], bool] | None = None,
 ) -> FetchedPage:
     attempted = False
     try:
@@ -719,6 +720,13 @@ async def fetch_page(
                                 "The page exceeded the redirect limit.",
                             )
                         url = _redirect_target(url, response)
+                        if allow_redirect is not None and not allow_redirect(url):
+                            raise WebFetchFailure(
+                                "web_fetch_redirect_requires_approval",
+                                "The redirect needs a separate authorization. Fetch redirectUrl separately.",
+                                status_code=response.status_code,
+                                redirect_url=str(url),
+                            )
     except (TimeoutError, httpx.TimeoutException):
         raise WebFetchFailure(
             "web_fetch_timeout",

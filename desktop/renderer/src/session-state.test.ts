@@ -523,6 +523,74 @@ test("projectless group is always pinned to the bottom", () => {
   assert.equal(groups.at(-1)?.displayName, "最近");
 });
 
+test("sessions within project and recent groups sort by updatedAt while project group order stays stable", () => {
+  const groups = groupSessionsByProject(
+    [
+      {
+        ...session,
+        id: "old-proj-historical",
+        workspaceRoot: "/old",
+        project: { id: "project-old", workspaceRoot: "/old", gitAvailable: false },
+        title: "历史会话新运行",
+        createdAt: 10,
+        updatedAt: 500,
+      },
+      {
+        ...session,
+        id: "old-proj-newer",
+        workspaceRoot: "/old",
+        project: { id: "project-old", workspaceRoot: "/old", gitAvailable: false },
+        title: "较新创建但未更新",
+        createdAt: 200,
+        updatedAt: 200,
+      },
+      {
+        ...session,
+        id: "new-proj-session",
+        workspaceRoot: "/new",
+        project: { id: "project-new", workspaceRoot: "/new", gitAvailable: false },
+        title: "新项目会话",
+        createdAt: 100,
+        updatedAt: 100,
+      },
+      {
+        ...session,
+        id: "recent-old-active",
+        projectless: true,
+        workspaceRoot: "/chat/1",
+        title: "历史闲聊新运行",
+        createdAt: 5,
+        updatedAt: 900,
+      },
+      {
+        ...session,
+        id: "recent-new-idle",
+        projectless: true,
+        workspaceRoot: "/chat/2",
+        title: "较新闲聊",
+        createdAt: 300,
+        updatedAt: 300,
+      },
+    ],
+    [
+      { id: "project-old", workspaceRoot: "/old", gitAvailable: false, createdAt: 1, updatedAt: 1 },
+      { id: "project-new", workspaceRoot: "/new", gitAvailable: false, createdAt: 50, updatedAt: 50 },
+    ],
+  );
+
+  // Project group order stays anchored to project createdAt; recent group stays last.
+  assert.deepEqual(groups.map((group) => group.key), ["project-new", "project-old", "projectless"]);
+  // Within each group, sessions sort by latest run activity (updatedAt DESC).
+  assert.deepEqual(
+    groups.find((group) => group.key === "project-old")?.sessions.map((item) => item.id),
+    ["old-proj-historical", "old-proj-newer"],
+  );
+  assert.deepEqual(
+    groups.find((group) => group.key === "projectless")?.sessions.map((item) => item.id),
+    ["recent-old-active", "recent-new-idle"],
+  );
+});
+
 test("direct and managed threads group by explicit Project identity", () => {
   const managedWorktree = {
     worktreeId: "worktree-a",

@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-accent="blue">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eido — Eidos 专属拟人伙伴设计稿</title>
+  <style>
+    /* ============================================================
+       Eidos Design Tokens (Derived from desktop/renderer/src/styles/tokens.css)
+       ============================================================ */
+    :root {
+      color-scheme: light;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+      --surface: #f5f6f9;
+      --surface-raised: #ffffff;
+      --surface-muted: #eceff4;
+      --glass-bg: rgba(255, 255, 255, 0.68);
+      --glass-bg-strong: rgba(255, 255, 255, 0.86);
+      --glass-edge: rgba(15, 23, 42, 0.08);
+      --glass-highlight: rgba(255, 255, 255, 0.85);
+      --glass-shadow: 0 18px 48px -16px rgba(15, 23, 42, 0.14), 0 2px 8px -2px rgba(15, 23, 42, 0.06);
+
+      --text: #15181e;
+      --text-secondary: #4b5260;
+      --text-muted: #7c8494;
+      --line: rgba(15, 23, 42, 0.08);
+
+      --accent: #3a83f7;
+      --accent-ink: #2451da;
+      --accent-rgb: 58, 131, 247;
+      --accent-soft: rgba(58, 131, 247, 0.12);
+      --accent-glow: rgba(58, 131, 247, 0.28);
+
+      --status-success: #009944;
+      --status-warning: #d98200;
+      --status-danger: #d13b3f;
+
+      --spring: cubic-bezier(0.16, 1, 0.3, 1);
+      --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+      /* Eido Material Defaults (Porcelain / Cloud) */
+      --eido-body-top: #ffffff;
+      --eido-body-mid: #f2f5fc;
+      --eido-body-bot: #dfe7f6;
+      --eido-rim: rgba(255, 255, 255, 0.95);
+      --eido-shadow: rgba(34, 56, 102, 0.18);
+      --eido-eye: #141821;
+      --eido-cheek: rgba(255, 130, 145, 0.42);
+      --eido-core-opacity: 0.32;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --surface: #111318;
+      --surface-raised: #1a1d24;
+      --surface-muted: #222630;
+      --glass-bg: rgba(32, 35, 44, 0.64);
+      --glass-bg-strong: rgba(30, 33, 41, 0.86);
+      --glass-edge: rgba(255, 255, 255, 0.1);
+      --glass-highlight: rgba(255, 255, 255, 0.1);
+      --glass-shadow: 0 24px 56px -16px rgba(0, 0, 0, 0.62), 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+
+      --text: #eef0f4;
+      --text-secondary: #b4bac6;
+      --text-muted: #7f8796;
+      --line: rgba(255, 255, 255, 0.09);
+
+      --status-success: #4ad968;
+      --status-warning: #f7c948;
+      --status-danger: #f27a7c;
+
+      --eido-body-top: #f7f9ff;
+      --eido-body-mid: #e4eaf8;
+      --eido-body-bot: #c7d4ee;
+      --eido-rim: rgba(255, 255, 255, 0.85);
+      --eido-shadow: rgba(0, 0, 0, 0.55);
+      --eido-eye: #10131a;
+      --eido-cheek: rgba(255, 122, 142, 0.46);
+      --eido-core-opacity: 0.45;
+    }
+
+    /* Accent Presets matching Eidos tokens.css */
+    :root[data-accent="blue"]   { --accent: #3a83f7; --accent-ink: #2451da; --accent-rgb: 58, 131, 247; }
+    :root[data-accent="purple"] { --accent: #a25bff; --accent-ink: #7d15d1; --accent-rgb: 162, 91, 255; }
+    :root[data-accent="pink"]   { --accent: #ff49ac; --accent-ink: #c21c77; --accent-rgb: 255, 73, 172; }
+    :root[data-accent="orange"] { --accent: #f96f0d; --accent-ink: #a8490c; --accent-rgb: 249, 111, 13; }
+    :root[data-accent="green"]  { --accent: #00b047; --accent-ink: #1e6e38; --accent-rgb: 0, 176, 71; }
+    :root[data-accent="sky"]    { --accent: #00a6f0; --accent-ink: #0b668c; --accent-rgb: 0, 166, 240; }
+    :root[data-accent="slate"]  { --accent: #6e8eb5; --accent-ink: #46648a; --accent-rgb: 110, 142, 181; }
+
+    :root[data-accent] {
+      --accent-soft: rgba(var(--accent-rgb), 0.13);
+      --accent-glow: rgba(var(--accent-rgb), 0.30);
+    }
+
+    /* Skin Materials */
+    [data-skin="plush"] {
+      --eido-body-top: #fbf6ee;
+      --eido-body-mid: #efe5d6;
+      --eido-body-bot: #dccbb4;
+      --eido-rim: rgba(255, 251, 244, 0.92);
+      --eido-shadow: rgba(98, 76, 52, 0.2);
+      --eido-eye: #1c1714;
+      --eido-cheek: rgba(242, 136, 124, 0.52);
+      --eido-core-opacity: 0.22;
+    }
+    [data-skin="glass"] {
+      --eido-body-top: rgba(255, 255, 255, 0.92);
+      --eido-body-mid: rgba(235, 243, 255, 0.78);
+      --eido-body-bot: rgba(206, 224, 252, 0.72);
+      --eido-rim: rgba(255, 255, 255, 1);
+      --eido-shadow: rgba(30, 64, 130, 0.22);
+      --eido-eye: #0f172a;
+      --eido-cheek: rgba(255, 125, 165, 0.35);
+      --eido-core-opacity: 0.55;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background: var(--surface);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.35s var(--spring), color 0.35s var(--spring);
+    }
+
+    /* Subtle ambient backdrop */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .ambient-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(110px);
+      opacity: 0.24;
+      transition: background 0.5s ease;
+    }
+    .ambient-orb-1 {
+      width: 560px;
+      height: 560px;
+      top: -180px;
+      left: 12%;
+      background: var(--accent);
+    }
+    .ambient-orb-2 {
+      width: 440px;
+      height: 440px;
+      bottom: -140px;
+      right: 10%;
+      background: color-mix(in srgb, var(--accent) 55%, #a5b4fc);
+      opacity: 0.18;
+    }
+    :root[data-theme="dark"] .ambient-orb {
+      opacity: 0.16;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      background: var(--glass-bg);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+    }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .swatch-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+    }
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.2s var(--spring-bounce), box-shadow 0.2s ease;
+    }
+    .swatch:hover { transform: scale(1.18); }
+    .swatch.active {
+      transform: scale(1.15);
+      box-shadow: 0 0 0 2px var(--surface-raised), 0 0 0 3.5px var(--text);
+    }
+
+    .seg-control {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      gap: 2px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .seg-btn.active {
+      background: var(--surface-raised);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+
+    /* Main Container */
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 36px 24px 84px;
+      display: flex;
+      flex-direction: column;
+      gap: 56px;
+    }
+
+    /* Hero Studio */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 28px;
+      align-items: stretch;
+    }
+    @media (max-width: 900px) {
+      .hero-grid { grid-template-columns: 1fr; }
+    }
+
+    .stage-card {
+      position: relative;
+      border-radius: 28px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--glass-edge);
+      box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 490px;
+      overflow: hidden;
+    }
+
+    .stage-top-meta {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 11.5px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    /* Interactive Pet Stage */
+    .pet-arena {
+      position: relative;
+      width: 300px;
+      height: 300px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .pet-aura {
+      position: absolute;
+      width: 210px;
+      height: 210px;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--accent-glow) 0%, transparent 72%);
+      filter: blur(18px);
+      transition: transform 0.5s var(--spring), opacity 0.5s ease;
+      pointer-events: none;
+    }
+    .pet-shadow {
+      position: absolute;
+      bottom: 28px;
+      width: 132px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse, var(--eido-shadow) 0%, transparent 72%);
+      transition: transform 0.4s var(--spring), opacity 0.4s ease;
+      pointer-events: none;
+    }
+
+    /* Nameplate pill (inspired by XiaoYao clean capsule) */
+    .name-capsule {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: var(--surface-raised);
+      border: 1px solid var(--glass-edge);
+      box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.08);
+      font-weight: 600;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+    .name-capsule span.sub {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .stage-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+      margin-top: 10px;
+    }
+
+    /* Right Panel: Identity & Controls */
+    .info-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 22px;
+    }
+    .hero-copy h1 {
+      font-size: clamp(30px, 3.6vw, 40px);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 12px;
+    }
+    .hero-copy h1 .accent-word {
+      color: var(--accent);
+    }
+    .hero-copy p {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+      max-width: 48ch;
+    }
+
+    .control-card {
+      border-radius: 22px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-edge);
+      padding: 20px;
+      box-shadow: 0 8px 24px -10px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .control-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .state-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+    @media (max-width: 520px) {
+      .state-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .state-btn {
+      border: 1px solid var(--line);
+      background: var(--surface-raised);
+      color: var(--text-secondary);
+      border-radius: 12px;
+      padding: 9px 8px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.2s var(--spring);
+    }
+    .state-btn .en {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+    .state-btn:hover {
+      border-color: rgba(var(--accent-rgb), 0.35);
+      transform: translateY(-1px);
+    }
+    .state-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .state-btn.active .en {
+      color: var(--accent);
+      opacity: 0.8;
+    }
+
+    .skin-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .skin-btn {
+      border: 1px solid var(--line);
+      background: var(--surface-raised);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 10px 12px;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.2s var(--spring);
+    }
+    .skin-btn strong {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .skin-btn span {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .skin-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* Section Headings */
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .section-head h2 {
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+    .section-head p {
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    /* DNA / Anatomy Strip */
+    .dna-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 800px) {
+      .dna-grid { grid-template-columns: 1fr; }
+    }
+    .dna-card {
+      border-radius: 22px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-edge);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .dna-visual {
+      height: 120px;
+      border-radius: 16px;
+      background: var(--surface-muted);
+      display: grid;
+      place-items: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .dna-card h3 {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .dna-card p {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* State Matrix */
+    .matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .matrix-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    .matrix-card {
+      border-radius: 20px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-edge);
+      padding: 18px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: transform 0.25s var(--spring), border-color 0.2s ease, box-shadow 0.25s ease;
+    }
+    .matrix-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(var(--accent-rgb), 0.35);
+      box-shadow: 0 12px 28px -12px rgba(15, 23, 42, 0.14);
+    }
+    .matrix-card.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), 0 12px 28px -12px var(--accent-glow);
+    }
+    .matrix-card .m-title {
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .matrix-card .m-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* In-App Context Mockups */
+    .context-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+    @media (max-width: 860px) {
+      .context-grid { grid-template-columns: 1fr; }
+    }
+    .mock-card {
+      border-radius: 22px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-edge);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .mock-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* Mockup 1: Connection Profile (like Yaomc card) */
+    .mock-profile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px;
+      border-radius: 18px;
+      background: var(--surface);
+      gap: 10px;
+    }
+    .mock-avatar-ring {
+      position: relative;
+      width: 108px;
+      height: 108px;
+      border-radius: 50%;
+      background: var(--surface-raised);
+      border: 1px solid var(--glass-edge);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 22px -8px rgba(15, 23, 42, 0.12);
+    }
+    .mock-edit-badge {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--surface-raised);
+      border: 1px solid var(--glass-edge);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      color: var(--text);
+    }
+    .mock-status-connected {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .mock-bolt {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--status-success);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    /* Mockup 2: Eidos Approval & Execution Feed */
+    .mock-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      border-radius: 18px;
+      background: var(--surface);
+    }
+    .feed-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+    }
+    .feed-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .feed-title {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .feed-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      font-family: var(--font-mono);
+    }
+    .feed-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .mini-btn {
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--surface-muted);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .mini-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Mockup 3: Empty Session Greeting */
+    .mock-empty {
+      padding: 28px 20px;
+      border-radius: 18px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+    }
+    .mock-empty h4 {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .mock-composer {
+      width: 100%;
+      max-width: 340px;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    /* Mockup 4: Floating Desktop Companion Pill */
+    .mock-float {
+      padding: 26px 20px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.12), rgba(148, 163, 184, 0.08));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 196px;
+    }
+    .float-pill {
+      padding: 7px 24px;
+      border-radius: 999px;
+      background: var(--surface-raised);
+      border: 1px solid var(--glass-edge);
+      box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.12);
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    /* Scale Test Row */
+    .scale-bar {
+      border-radius: 22px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-edge);
+      padding: 26px 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .scale-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .scale-item span {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ============================================================
+       EIDO CHARACTER SVG ANIMATIONS
+       ============================================================ */
+    .eido-svg {
+      overflow: visible;
+      display: block;
+    }
+    .eido-float-group {
+      transform-origin: 100px 105px;
+      animation: eido-breathe 3.8s ease-in-out infinite;
+    }
+    .eido-body-squash {
+      transform-origin: 100px 150px;
+      transition: transform 0.42s var(--spring-bounce);
+    }
+    .eido-svg.poked .eido-body-squash {
+      animation: eido-poke 0.55s var(--spring-bounce);
+    }
+    .eido-face-group {
+      transition: transform 0.22s var(--spring);
+    }
+    .eido-eye {
+      transform-box: fill-box;
+      transform-origin: center;
+      transition: transform 0.28s var(--spring);
+    }
+    .eido-blink-wrap {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: eido-blink 4.6s ease-in-out infinite;
+    }
+    .eido-spark {
+      transform-origin: 100px 100px;
+    }
+
+    /* State-specific SVG motion */
+    .eido-svg[data-state="idle"] .eido-float-group {
+      animation: eido-breathe 3.8s ease-in-out infinite;
+    }
+    .eido-svg[data-state="listening"] .eido-float-group {
+      animation: eido-listen 2.2s ease-in-out infinite;
+    }
+    .eido-svg[data-state="thinking"] .eido-float-group {
+      animation: eido-think-bob 2.6s ease-in-out infinite;
+    }
+    .eido-svg[data-state="thinking"] .eido-orbit-group {
+      animation: eido-orbit 3.6s linear infinite;
+      transform-origin: 100px 96px;
+    }
+    .eido-svg[data-state="working"] .eido-float-group {
+      animation: eido-work-hop 0.9s ease-in-out infinite;
+    }
+    .eido-svg[data-state="approval"] .eido-float-group {
+      animation: eido-approval-tilt 2.4s ease-in-out infinite;
+    }
+    .eido-svg[data-state="success"] .eido-float-group {
+      animation: eido-happy-bounce 1.4s var(--spring-bounce) infinite;
+    }
+    .eido-svg[data-state="error"] .eido-float-group {
+      animation: eido-confused 2.8s ease-in-out infinite;
+    }
+    .eido-svg[data-state="sleep"] .eido-float-group {
+      animation: eido-sleep-breathe 5.2s ease-in-out infinite;
+    }
+    .eido-svg[data-state="sleep"] .eido-blink-wrap {
+      animation: none;
+    }
+    .eido-svg[data-state="sleep"] .eido-zzz {
+      animation: eido-zzz-float 2.8s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
+    }
+    @keyframes eido-breathe {
+      0%, 100% { transform: translateY(0px) scale(1, 1); }
+      50% { transform: translateY(-7px) scale(1.018, 0.985); }
+    }
+    @keyframes eido-listen {
+      0%, 100% { transform: translateY(-2px) scale(1.03) rotate(-1.5deg); }
+      50% { transform: translateY(-5px) scale(1.05) rotate(1.5deg); }
+    }
+    @keyframes eido-think-bob {
+      0%, 100% { transform: translateY(-4px) rotate(-2.5deg); }
+      50% { transform: translateY(-10px) rotate(2.5deg); }
+    }
+    @keyframes eido-orbit {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes eido-work-hop {
+      0%, 100% { transform: translateY(0px) scale(1.03, 0.96); }
+      45% { transform: translateY(-9px) scale(0.97, 1.04); }
+    }
+    @keyframes eido-approval-tilt {
+      0%, 100% { transform: translateY(-3px) rotate(-3deg); }
+      50% { transform: translateY(-7px) rotate(1deg); }
+    }
+    @keyframes eido-happy-bounce {
+      0%, 100% { transform: translateY(0px) scale(1.05, 0.94); }
+      40% { transform: translateY(-14px) scale(0.95, 1.06); }
+      70% { transform: translateY(-2px) scale(1.02, 0.98); }
+    }
+    @keyframes eido-confused {
+      0%, 100% { transform: translateY(0px) rotate(-5deg); }
+      50% { transform: translateY(-3px) rotate(-2deg); }
+    }
+    @keyframes eido-sleep-breathe {
+      0%, 100% { transform: translateY(5px) scale(1.03, 0.96); }
+      50% { transform: translateY(2px) scale(0.99, 1.01); }
+    }
+    @keyframes eido-zzz-float {
+      0% { opacity: 0; transform: translate(0px, 6px) scale(0.8); }
+      40% { opacity: 0.9; }
+      100% { opacity: 0; transform: translate(12px, -16px) scale(1.1); }
+    }
+    @keyframes eido-blink {
+      0%, 44%, 48%, 100% { transform: scaleY(1); }
+      46% { transform: scaleY(0.08); }
+    }
+    @keyframes eido-poke {
+      0% { transform: scale(1, 1); }
+      25% { transform: scale(1.18, 0.80); }
+      55% { transform: scale(0.92, 1.11); }
+      80% { transform: scale(1.04, 0.97); }
+      100% { transform: scale(1, 1); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .eido-float-group, .eido-blink-wrap, .eido-orbit-group, .eido-zzz {
+        animation: none !important;
+      }
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+  </style>
+</head>
+<body data-skin="porcelain">
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb ambient-orb-1"></div>
+    <div class="ambient-orb ambient-orb-2"></div>
+  </div>
+
+  <!-- Top Control Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 512 512" width="24" height="24">
+            <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="
+              M 116 80 L 396 80 A 36 36 0 0 1 432 116 L 432 348 L 348 432 L 116 432
+              A 36 36 0 0 1 80 396 L 80 116 A 36 36 0 0 1 116 80 Z
+              M 432 172 L 224 172 A 24 24 0 0 0 224 220 L 432 220 Z
+              M 432 280 L 224 280 A 24 24 0 0 0 224 328 L 432 328 Z
+            "/>
+          </svg>
+        </div>
+        <span>Eidos Companion Concept</span>
+        <span class="brand-tag">Eido · 艾多</span>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="swatch-group" role="group" aria-label="Eidos 强调色">
+          <button class="swatch active" data-accent-pick="blue"   style="background:#3a83f7" title="蓝色 (默认)"></button>
+          <button class="swatch"        data-accent-pick="purple" style="background:#a25bff" title="紫色"></button>
+          <button class="swatch"        data-accent-pick="pink"   style="background:#ff49ac" title="粉色"></button>
+          <button class="swatch"        data-accent-pick="orange" style="background:#f96f0d" title="橙色"></button>
+          <button class="swatch"        data-accent-pick="green"  style="background:#00b047" title="绿色"></button>
+          <button class="swatch"        data-accent-pick="sky"    style="background:#00a6f0" title="天蓝"></button>
+          <button class="swatch"        data-accent-pick="slate"  style="background:#6e8eb5" title="石板蓝"></button>
+        </div>
+
+        <div class="seg-control" role="group" aria-label="浅色深色切换">
+          <button class="seg-btn active" data-theme-pick="light">浅色</button>
+          <button class="seg-btn"        data-theme-pick="dark">深色</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Hero Interactive Studio -->
+    <section class="hero-grid">
+      <div class="stage-card" id="heroStage">
+        <div class="stage-top-meta">
+          <span class="live-pill">
+            <span class="live-dot"></span>
+            <span id="stageStateLabel">待机陪伴 · Idle</span>
+          </span>
+          <span id="stageSkinLabel">柔光云玉</span>
+        </div>
+
+        <div class="pet-arena" id="petArena" title="移动鼠标看眼神追随，点击轻戳互动">
+          <div class="pet-aura" id="petAura"></div>
+          <div class="pet-shadow"></div>
+          <div id="heroEidoMount"></div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;align-items:center;">
+          <div class="name-capsule">
+            <span>Eido</span>
+            <span class="sub">艾多</span>
+          </div>
+          <p class="stage-hint">移动鼠标感受眼神追随 · 点击轻戳 Eido 触发 Q 弹互动</p>
+        </div>
+      </div>
+
+      <div class="info-panel">
+        <div class="hero-copy">
+          <h1>从 Eidos 切角生长的<br /><span class="accent-word">柔光伙伴 Eido</span></h1>
+          <p>
+            保留 Eidos Logo 标志性的<strong>右下角 45° 斜切折角</strong>与<strong>双槽光粒</strong>，
+            以软糯的 3D 体积光与极简墨玉黑豆眼赋予生命力。它既能像宠物一样自然呼吸、追随视线，
+            又能在 Eidos 的思考、工具调用与安全审批节点上精准传达状态。
+          </p>
+        </div>
+
+        <div class="control-card">
+          <div>
+            <div class="control-label">
+              <span>运行态表情 · Runtime States</span>
+              <span style="font-family:var(--font-mono);font-size:10.5px;">8 态联动</span>
+            </div>
+            <div class="state-grid" id="stateControls"></div>
+          </div>
+
+          <div>
+            <div class="control-label">
+              <span>材质皮肤 · Surface Finish</span>
+              <span>可随个性化设置切换</span>
+            </div>
+            <div class="skin-grid" id="skinControls">
+              <button class="skin-btn active" data-skin-pick="porcelain">
+                <strong>柔光云玉</strong>
+                <span>软糯蓝白体积光</span>
+              </button>
+              <button class="skin-btn" data-skin-pick="plush">
+                <strong>暖绒团子</strong>
+                <span>温暖奶油陪伴感</span>
+              </button>
+              <button class="skin-btn" data-skin-pick="glass">
+                <strong>液态晶核</strong>
+                <span>通透玻璃折射感</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Design DNA: Why exclusively Eidos -->
+    <section>
+      <div class="section-head">
+        <h2>设计溯源：为什么只属于 Eidos</h2>
+        <p>不套用通用圆球或云朵，所有轮廓线索均来自 Eidos 品牌基因</p>
+      </div>
+
+      <div class="dna-grid">
+        <article class="dna-card">
+          <div class="dna-visual">
+            <svg viewBox="0 0 512 512" width="76" height="76">
+              <path fill="currentColor" opacity="0.88" fill-rule="evenodd" clip-rule="evenodd" d="
+                M 116 80 L 396 80 A 36 36 0 0 1 432 116 L 432 348 L 348 432 L 116 432
+                A 36 36 0 0 1 80 396 L 80 116 A 36 36 0 0 1 116 80 Z
+                M 432 172 L 224 172 A 24 24 0 0 0 224 220 L 432 220 Z
+                M 432 280 L 224 280 A 24 24 0 0 0 224 328 L 432 328 Z
+              "/>
+            </svg>
+          </div>
+          <h3>1. 提取切角方母题</h3>
+          <p>Eidos 图标的核心识别点是「圆角方形 + 右下角 45° 斜切」。直接保留这一不对称折角，形成天生微微歪头的亲和剪影。</p>
+        </article>
+
+        <article class="dna-card">
+          <div class="dna-visual">
+            <svg viewBox="0 0 200 200" width="96" height="96">
+              <defs>
+                <radialGradient id="dnaSoft" cx="35%" cy="28%" r="72%">
+                  <stop offset="0%" stop-color="#ffffff"/>
+                  <stop offset="65%" stop-color="#e5edf9"/>
+                  <stop offset="100%" stop-color="#cbd8f0"/>
+                </radialGradient>
+              </defs>
+              <path d="M 64 34 C 95 28, 138 30, 155 48 C 170 64, 172 95, 168 124 C 166 138, 156 150, 142 159 C 128 168, 114 170, 92 170 C 56 170, 34 154, 32 116 C 30 74, 38 39, 64 34 Z"
+                    fill="url(#dnaSoft)" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="5 5"/>
+              <path d="M 140 158 L 166 130" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="153" cy="144" r="4" fill="var(--accent)"/>
+            </svg>
+          </div>
+          <h3>2. 充气柔化与小折尾</h3>
+          <p>将硬朗的几何块充气成软糯的团子体积，右下切角柔化为像小折耳或衣角一样的俏皮弧线，赋予“可触摸”的宠物感。</p>
+        </article>
+
+        <article class="dna-card">
+          <div class="dna-visual" id="dnaStep3Mount"></div>
+          <h3>3. 黑豆眼 + 双槽星粒</h3>
+          <p>极简黑豆眼保证从 16px 到 240px 都锐利传神；原 Logo 的两条水平切口化作随状态流转的「伴随光粒」与强调色内核微光。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. All 8 Runtime States Matrix -->
+    <section>
+      <div class="section-head">
+        <h2>全状态表情图谱</h2>
+        <p>点击任意卡片，同步到上方主舞台查看放大互动效果</p>
+      </div>
+      <div class="matrix-grid" id="stateMatrix"></div>
+    </section>
+
+    <!-- 4. In-App Context Previews -->
+    <section>
+      <div class="section-head">
+        <h2>Eidos 桌面端落地场景预览</h2>
+        <p>验证 Eido 在连接卡片、审批流、空会话与悬浮伴侣胶囊中的视觉融入度</p>
+      </div>
+
+      <div class="context-grid">
+        <!-- Mockup 1: Connected Profile Card -->
+        <div class="mock-card">
+          <span class="mock-label">场景 A · 伙伴名片与连接状态</span>
+          <div class="mock-profile">
+            <div class="mock-avatar-ring">
+              <div id="mockProfileEido"></div>
+              <div class="mock-edit-badge" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                </svg>
+              </div>
+            </div>
+            <div style="font-size:20px;font-weight:700;letter-spacing:-0.02em;">Eido</div>
+            <div class="mock-status-connected">
+              <span class="mock-bolt">⚡</span>
+              <span>Runtime 已连接 · 本地就绪</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mockup 2: Execution & Approval -->
+        <div class="mock-card">
+          <span class="mock-label">场景 B · 执行流与安全审批节点</span>
+          <div class="mock-feed">
+            <div class="feed-row">
+              <div id="mockWorkEido" style="flex-shrink:0;"></div>
+              <div class="feed-body">
+                <div class="feed-title">
+                  <span>正在检索工作区文件</span>
+                  <span style="font-size:11px;color:var(--accent);font-weight:500;">Running</span>
+                </div>
+                <div class="feed-sub">rg "tokens.css" desktop/renderer/</div>
+              </div>
+            </div>
+
+            <div class="feed-row" style="border-color: rgba(217, 130, 0, 0.35);">
+              <div id="mockApprovalEido" style="flex-shrink:0;"></div>
+              <div class="feed-body">
+                <div class="feed-title">
+                  <span>等待你的审批</span>
+                  <span style="font-size:11px;color:var(--status-warning);font-weight:500;">Approval</span>
+                </div>
+                <div class="feed-sub">git commit -m "feat: add eido companion"</div>
+                <div class="feed-actions">
+                  <button class="mini-btn primary">允许执行</button>
+                  <button class="mini-btn">拒绝</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mockup 3: Empty Session Greeting -->
+        <div class="mock-card">
+          <span class="mock-label">场景 C · 新会话欢迎态</span>
+          <div class="mock-empty">
+            <div id="mockEmptyEido"></div>
+            <h4>今天想一起完成什么？</h4>
+            <div class="mock-composer">
+              <span>给 Eido 发消息，或拖入文件…</span>
+              <span style="color:var(--accent);font-weight:600;">⌘↵</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mockup 4: Floating Desktop Capsule -->
+        <div class="mock-card">
+          <span class="mock-label">场景 D · 桌面悬浮伴侣胶囊</span>
+          <div class="mock-float">
+            <div id="mockFloatEido"></div>
+            <div class="float-pill">小艾 · Eido</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Multi-Scale Legibility -->
+    <section>
+      <div class="section-head">
+        <h2>全尺寸清晰度验证</h2>
+        <p>从 120px 主视觉到 20px 工具栏小图标，轮廓与黑豆眼始终清晰可辨</p>
+      </div>
+      <div class="scale-bar" id="scaleBar"></div>
+    </section>
+
+    <footer>
+      Eido — Eidos Native Companion Concept · 纯 SVG + CSS 物理动画，可直接导出为 React 组件接入 desktop/renderer
+    </footer>
+  </main>
+
+  <script>
+    const STATES = [
+      { id: 'idle',      zh: '待机陪伴', en: 'Idle',      desc: '轻柔呼吸悬浮，自然眨眼' },
+      { id: 'listening', zh: '倾听输入', en: 'Listening', desc: '微微前倾，目光放大专注' },
+      { id: 'thinking',  zh: '深度思考', en: 'Thinking',  desc: '微仰头，双槽光粒环绕旋转' },
+      { id: 'working',   zh: '执行工具', en: 'Working',   desc: '干劲节奏弹跳，强调色脉动' },
+      { id: 'approval',  zh: '等待审批', en: 'Approval',  desc: '琥珀光点提示，歪头期待确认' },
+      { id: 'success',   zh: '任务完成', en: 'Success',   desc: '弯月笑眼 + 淡淡腮红庆祝' },
+      { id: 'error',     zh: '遇到异常', en: 'Error',     desc: '一大一小困惑眼，克制提醒' },
+      { id: 'sleep',     zh: '休眠离线', en: 'Sleep',     desc: '缓慢深呼吸，闭眼小憩' }
+    ];
+
+    const SKIN_NAMES = {
+      porcelain: '柔光云玉',
+      plush: '暖绒团子',
+      glass: '液态晶核'
+    };
+
+    let currentState = 'idle';
+    let currentSkin = 'porcelain';
+    let uidCounter = 0;
+
+    /**
+     * Renders an Eido SVG instance with unique gradient/filter IDs
+     * so multiple instances can coexist cleanly on the page.
+     */
+    function createEidoSVG(state = 'idle', size = 210, isHero = false) {
+      const uid = `eido-${++uidCounter}`;
+      const isPlush = currentSkin === 'plush';
+
+      // Build eye & mouth markup per state
+      let faceMarkup = '';
+      if (state === 'idle' || state === 'listening') {
+        const ry = state === 'listening' ? 11.2 : 10.2;
+        const rx = state === 'listening' ? 8.2 : 7.6;
+        faceMarkup = `
+          <g class="eido-blink-wrap">
+            <ellipse class="eido-eye" cx="78" cy="96" rx="${rx}" ry="${ry}" fill="var(--eido-eye)"/>
+            <ellipse class="eido-eye" cx="118" cy="96" rx="${rx}" ry="${ry}" fill="var(--eido-eye)"/>
+            <circle cx="75.2" cy="91.5" r="2.6" fill="#ffffff" opacity="0.95"/>
+            <circle cx="115.2" cy="91.5" r="2.6" fill="#ffffff" opacity="0.95"/>
+            <circle cx="80.5" cy="99.5" r="1.1" fill="#ffffff" opacity="0.55"/>
+            <circle cx="120.5" cy="99.5" r="1.1" fill="#ffffff" opacity="0.55"/>
+          </g>
+          <path d="M 93 110 Q 98 114.5 103 110" fill="none" stroke="var(--eido-eye)" stroke-width="2.4" stroke-linecap="round" opacity="${isPlush ? 0.85 : 0.42}"/>
+        `;
+      } else if (state === 'thinking') {
+        faceMarkup = `
+          <g class="eido-blink-wrap">
+            <ellipse cx="79" cy="91" rx="7.2" ry="9.5" fill="var(--eido-eye)"/>
+            <ellipse cx="119" cy="90" rx="7.2" ry="9.5" fill="var(--eido-eye)"/>
+            <circle cx="77" cy="87" r="2.4" fill="#ffffff"/>
+            <circle cx="117" cy="86" r="2.4" fill="#ffffff"/>
+          </g>
+          <circle cx="99" cy="110" r="2.3" fill="var(--eido-eye)" opacity="0.55"/>
+        `;
+      } else if (state === 'working') {
+        faceMarkup = `
+          <g class="eido-blink-wrap">
+            <rect x="70" y="90" width="15" height="12" rx="6" fill="var(--eido-eye)"/>
+            <rect x="111" y="90" width="15" height="12" rx="6" fill="var(--eido-eye)"/>
+            <circle cx="74.5" cy="93.5" r="2.2" fill="#ffffff"/>
+            <circle cx="115.5" cy="93.5" r="2.2" fill="#ffffff"/>
+          </g>
+          <path d="M 92 110 Q 98 113 104 110" fill="none" stroke="var(--eido-eye)" stroke-width="2.5" stroke-linecap="round" opacity="0.65"/>
+        `;
+      } else if (state === 'approval') {
+        faceMarkup = `
+          <g class="eido-blink-wrap">
+            <ellipse cx="78" cy="97" rx="8.2" ry="11" fill="var(--eido-eye)"/>
+            <ellipse cx="118" cy="97" rx="8.2" ry="11" fill="var(--eido-eye)"/>
+            <circle cx="75" cy="92.5" r="3" fill="#ffffff"/>
+            <circle cx="115" cy="92.5" r="3" fill="#ffffff"/>
+            <circle cx="81" cy="100.5" r="1.3" fill="#ffffff" opacity="0.7"/>
+            <circle cx="121" cy="100.5" r="1.3" fill="#ffffff" opacity="0.7"/>
+          </g>
+          <path d="M 94 112 Q 98 115 102 112" fill="none" stroke="var(--eido-eye)" stroke-width="2.3" stroke-linecap="round" opacity="0.65"/>
+        `;
+      } else if (state === 'success') {
+        faceMarkup = `
+          <path d="M 69 98 Q 78 86 87 98" fill="none" stroke="var(--eido-eye)" stroke-width="4.2" stroke-linecap="round"/>
+          <path d="M 109 98 Q 118 86 127 98" fill="none" stroke="var(--eido-eye)" stroke-width="4.2" stroke-linecap="round"/>
+          <path d="M 91 108 Q 98 116 105 108" fill="none" stroke="var(--eido-eye)" stroke-width="2.8" stroke-linecap="round" opacity="0.88"/>
+        `;
+      } else if (state === 'error') {
+        faceMarkup = `
+          <ellipse cx="78" cy="98" rx="8.8" ry="9.8" fill="var(--eido-eye)"/>
+          <ellipse cx="118" cy="96" rx="6.2" ry="7.4" fill="var(--eido-eye)"/>
+          <circle cx="75.5" cy="94" r="2.4" fill="#ffffff"/>
+          <circle cx="116" cy="93.5" r="1.8" fill="#ffffff"/>
+          <path d="M 93 113 Q 98 109 103 113" fill="none" stroke="var(--eido-eye)" stroke-width="2.4" stroke-linecap="round" opacity="0.75"/>
+        `;
+      } else if (state === 'sleep') {
+        faceMarkup = `
+          <path d="M 70 100 Q 78 105 86 100" fill="none" stroke="var(--eido-eye)" stroke-width="3.4" stroke-linecap="round" opacity="0.75"/>
+          <path d="M 110 100 Q 118 105 126 100" fill="none" stroke="var(--eido-eye)" stroke-width="3.4" stroke-linecap="round" opacity="0.75"/>
+        `;
+      }
+
+      // Companion particles (echoing Eidos Logo's two horizontal slots)
+      let accessoryMarkup = '';
+      if (state === 'thinking') {
+        accessoryMarkup = `
+          <g class="eido-orbit-group">
+            <circle cx="100" cy="18" r="6" fill="var(--accent)" opacity="0.92"/>
+            <circle cx="176" cy="98" r="4.2" fill="var(--accent)" opacity="0.6"/>
+            <circle cx="26"  cy="112" r="3.4" fill="var(--accent)" opacity="0.4"/>
+          </g>
+        `;
+      } else if (state === 'approval') {
+        accessoryMarkup = `
+          <g>
+            <circle cx="164" cy="46" r="11" fill="#f59e0b" opacity="0.22"/>
+            <circle cx="164" cy="46" r="6.2" fill="#f59e0b"/>
+            <circle cx="162" cy="44" r="1.8" fill="#ffffff" opacity="0.9"/>
+          </g>
+        `;
+      } else if (state === 'success') {
+        accessoryMarkup = `
+          <g fill="var(--accent)">
+            <path d="M 164 38 L 166.5 44.5 L 173 47 L 166.5 49.5 L 164 56 L 161.5 49.5 L 155 47 L 161.5 44.5 Z" opacity="0.95"/>
+            <circle cx="38" cy="52" r="4" opacity="0.65"/>
+            <circle cx="172" cy="70" r="3" opacity="0.5"/>
+          </g>
+        `;
+      } else if (state === 'working') {
+        accessoryMarkup = `
+          <g fill="var(--accent)">
+            <rect x="158" y="48" width="16" height="5.5" rx="2.75" opacity="0.9"/>
+            <rect x="162" y="59" width="12" height="5.5" rx="2.75" opacity="0.55"/>
+          </g>
+        `;
+      } else if (state === 'error') {
+        accessoryMarkup = `
+          <g>
+            <circle cx="162" cy="48" r="5.5" fill="var(--status-danger)" opacity="0.9"/>
+            <circle cx="162" cy="61" r="2.8" fill="var(--status-danger)" opacity="0.55"/>
+          </g>
+        `;
+      } else if (state === 'sleep') {
+        accessoryMarkup = `
+          <g class="eido-zzz" fill="var(--text-muted)" font-family="var(--font-ui)" font-weight="700">
+            <text x="148" y="56" font-size="13" opacity="0.7">z</text>
+            <text x="160" y="42" font-size="16" opacity="0.5">z</text>
+          </g>
+        `;
+      } else {
+        // Idle / Listening: subtle twin Eidos micro-sparks near top-right
+        accessoryMarkup = `
+          <g fill="var(--accent)" opacity="0.72">
+            <circle cx="166" cy="54" r="4.2"/>
+            <circle cx="175" cy="66" r="2.5" opacity="0.55"/>
+          </g>
+        `;
+      }
+
+      const cheekOpacity = (state === 'success' || isPlush) ? 0.85 : (state === 'error' ? 0.55 : 0.42);
+      const coreTint = state === 'approval' ? '#f59e0b' : (state === 'error' ? '#ef4444' : 'var(--accent)');
+
+      return `
+        <svg class="eido-svg" ${isHero ? 'id="heroEidoSvg"' : ''} data-state="${state}" viewBox="0 0 200 200" width="${size}" height="${size}" role="img" aria-label="Eido ${state}">
+          <defs>
+            <!-- Soft 3D porcelain/plush body gradient -->
+            <radialGradient id="${uid}-body" cx="36%" cy="26%" r="74%" fx="32%" fy="22%">
+              <stop offset="0%"   stop-color="var(--eido-body-top)"/>
+              <stop offset="58%"  stop-color="var(--eido-body-mid)"/>
+              <stop offset="100%" stop-color="var(--eido-body-bot)"/>
+            </radialGradient>
+
+            <!-- Inner accent aura (Eidos soul core) -->
+            <radialGradient id="${uid}-core" cx="62%" cy="74%" r="56%">
+              <stop offset="0%"   stop-color="${coreTint}" stop-opacity="var(--eido-core-opacity)"/>
+              <stop offset="100%" stop-color="${coreTint}" stop-opacity="0"/>
+            </radialGradient>
+
+            <!-- Specular top-left highlight (Liquid Glass feel) -->
+            <linearGradient id="${uid}-spec" x1="20%" y1="12%" x2="65%" y2="55%">
+              <stop offset="0%"   stop-color="#ffffff" stop-opacity="0.92"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+
+            <!-- Soft cheek blush -->
+            <radialGradient id="${uid}-cheek" cx="50%" cy="50%" r="50%">
+              <stop offset="0%"   stop-color="var(--eido-cheek)"/>
+              <stop offset="100%" stop-color="var(--eido-cheek)" stop-opacity="0"/>
+            </radialGradient>
+
+            <!-- Plush fuzzy edge filter (applied subtly in plush mode) -->
+            <filter id="${uid}-plush" x="-10%" y="-10%" width="120%" height="120%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="2" result="noise"/>
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="${isPlush ? 2.4 : 0}" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+
+            <!-- Soft inner & outer drop shadow -->
+            <filter id="${uid}-shadow" x="-15%" y="-15%" width="130%" height="135%">
+              <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#1e293b" flood-opacity="0.14"/>
+            </filter>
+          </defs>
+
+          <g class="eido-float-group">
+            ${accessoryMarkup}
+            <g class="eido-body-squash" filter="url(#${uid}-shadow)">
+              <!-- Main Signature Shape: Softened Eidos Chamfered Squircle -->
+              <path filter="url(#${uid}-plush)" d="
+                M 64 34
+                C 96 28, 138 30, 155 48
+                C 170 64, 172 95, 168 124
+                C 166 138, 156 150, 142 159
+                C 128 168, 114 170, 92 170
+                C 56 170, 34 154, 32 116
+                C 30 74, 38 39, 64 34 Z
+              " fill="url(#${uid}-body)" stroke="var(--eido-rim)" stroke-width="2"/>
+
+              <!-- Inner Accent Glow reflecting Eidos Accent Color -->
+              <path d="
+                M 64 34
+                C 96 28, 138 30, 155 48
+                C 170 64, 172 95, 168 124
+                C 166 138, 156 150, 142 159
+                C 128 168, 114 170, 92 170
+                C 56 170, 34 154, 32 116
+                C 30 74, 38 39, 64 34 Z
+              " fill="url(#${uid}-core)"/>
+
+              <!-- Subtle top-left gloss cushion -->
+              <ellipse cx="76" cy="56" rx="34" ry="15" transform="rotate(-14 76 56)" fill="url(#${uid}-spec)" opacity="${isPlush ? 0.35 : 0.72}"/>
+
+              <!-- Subtle signature bottom-right chamfer crease highlight -->
+              <path d="M 136 156 Q 152 146 161 131" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" opacity="0.28"/>
+
+              <!-- Face Group (Tracks Cursor on Hero) -->
+              <g class="eido-face-group" ${isHero ? 'id="heroEidoFace"' : ''}>
+                <!-- Warm Cheeks -->
+                <ellipse cx="64" cy="109" rx="14" ry="9" fill="url(#${uid}-cheek)" opacity="${cheekOpacity}"/>
+                <ellipse cx="132" cy="109" rx="14" ry="9" fill="url(#${uid}-cheek)" opacity="${cheekOpacity}"/>
+                ${faceMarkup}
+              </g>
+            </g>
+          </g>
+        </svg>
+      `;
+    }
+
+    function renderAll() {
+      // Hero
+      document.getElementById('heroEidoMount').innerHTML = createEidoSVG(currentState, 224, true);
+      const st = STATES.find(s => s.id === currentState);
+      document.getElementById('stageStateLabel').textContent = `${st.zh} · ${st.en}`;
+      document.getElementById('stageSkinLabel').textContent = SKIN_NAMES[currentSkin];
+
+      // DNA step 3
+      document.getElementById('dnaStep3Mount').innerHTML = createEidoSVG('idle', 98, false);
+
+      // State controls
+      const ctrlEl = document.getElementById('stateControls');
+      ctrlEl.innerHTML = STATES.map(s => `
+        <button class="state-btn ${s.id === currentState ? 'active' : ''}" data-state-pick="${s.id}">
+          <span>${s.zh}</span>
+          <span class="en">${s.en}</span>
+        </button>
+      `).join('');
+
+      // State matrix
+      const matrixEl = document.getElementById('stateMatrix');
+      matrixEl.innerHTML = STATES.map(s => `
+        <article class="matrix-card ${s.id === currentState ? 'active' : ''}" data-state-pick="${s.id}">
+          <div>${createEidoSVG(s.id, 96, false)}</div>
+          <div class="m-title">${s.zh}</div>
+          <div class="m-desc">${s.desc}</div>
+        </article>
+      `).join('');
+
+      // Context mockups
+      document.getElementById('mockProfileEido').innerHTML = createEidoSVG('idle', 82, false);
+      document.getElementById('mockWorkEido').innerHTML = createEidoSVG('working', 36, false);
+      document.getElementById('mockApprovalEido').innerHTML = createEidoSVG('approval', 36, false);
+      document.getElementById('mockEmptyEido').innerHTML = createEidoSVG('listening', 74, false);
+      document.getElementById('mockFloatEido').innerHTML = createEidoSVG('idle', 92, false);
+
+      // Multi-scale test
+      const sizes = [120, 64, 40, 28, 20];
+      document.getElementById('scaleBar').innerHTML = sizes.map(sz => `
+        <div class="scale-item">
+          <div>${createEidoSVG(currentState, sz, false)}</div>
+          <span>${sz}px</span>
+        </div>
+      `).join('');
+
+      bindStateButtons();
+    }
+
+    function bindStateButtons() {
+      document.querySelectorAll('[data-state-pick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentState = btn.getAttribute('data-state-pick');
+          renderAll();
+        });
+      });
+    }
+
+    // Skin switching
+    document.querySelectorAll('[data-skin-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentSkin = btn.getAttribute('data-skin-pick');
+        document.body.setAttribute('data-skin', currentSkin);
+        document.querySelectorAll('[data-skin-pick]').forEach(b => b.classList.toggle('active', b === btn));
+        renderAll();
+      });
+    });
+
+    // Accent switching
+    document.querySelectorAll('[data-accent-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const accent = btn.getAttribute('data-accent-pick');
+        document.documentElement.setAttribute('data-accent', accent);
+        document.querySelectorAll('[data-accent-pick]').forEach(b => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    // Theme switching
+    document.querySelectorAll('[data-theme-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const theme = btn.getAttribute('data-theme-pick');
+        document.documentElement.setAttribute('data-theme', theme);
+        document.querySelectorAll('[data-theme-pick]').forEach(b => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    // Cursor Eye-Tracking on Hero Stage
+    const heroStage = document.getElementById('heroStage');
+    heroStage.addEventListener('mousemove', (e) => {
+      const face = document.getElementById('heroEidoFace');
+      const aura = document.getElementById('petAura');
+      if (!face) return;
+      const rect = heroStage.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      const tx = Math.max(-9, Math.min(9, nx * 9));
+      const ty = Math.max(-7, Math.min(7, ny * 7));
+      face.style.transform = `translate(${tx}px, ${ty}px)`;
+      if (aura) {
+        aura.style.transform = `translate(${tx * 1.4}px, ${ty * 1.4}px)`;
+      }
+    });
+    heroStage.addEventListener('mouseleave', () => {
+      const face = document.getElementById('heroEidoFace');
+      const aura = document.getElementById('petAura');
+      if (face) face.style.transform = 'translate(0px, 0px)';
+      if (aura) aura.style.transform = 'translate(0px, 0px)';
+    });
+
+    // Click / Poke Interaction
+    const petArena = document.getElementById('petArena');
+    let pokeTimer = null;
+    petArena.addEventListener('click', () => {
+      const prevState = currentState;
+      const svg = document.getElementById('heroEidoSvg');
+      if (svg) {
+        svg.classList.remove('poked');
+        void svg.offsetWidth;
+        svg.classList.add('poked');
+      }
+      // Briefly show happy smile when poked in idle/sleep
+      if (prevState === 'idle' || prevState === 'sleep') {
+        clearTimeout(pokeTimer);
+        document.getElementById('heroEidoMount').innerHTML = createEidoSVG('success', 224, true);
+        const newSvg = document.getElementById('heroEidoSvg');
+        if (newSvg) newSvg.classList.add('poked');
+        pokeTimer = setTimeout(() => {
+          document.getElementById('heroEidoMount').innerHTML = createEidoSVG(currentState, 224, true);
+        }, 950);
+      }
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

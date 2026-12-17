@@ -8,6 +8,7 @@ from eidos_runtime.domain.web_search import (
     RunWebSearchSnapshot,
     StoredWebSearchSettings,
     WebSearchError,
+    WebAccessSettings,
 )
 from eidos_runtime.runtime.state_machine import EventType
 
@@ -30,7 +31,8 @@ class WebSearchRepository(Repository):
 
     def save(self, value: StoredWebSearchSettings, expected: int) -> None:
         with self.database.transaction() as connection:
-            if self.read_in(connection).revision != expected:
+            current = self.read_in(connection)
+            if current.revision != expected or value.web_access != current.web_access:
                 raise WebSearchError(
                     "WEB_SEARCH_CONFIG_CONFLICT",
                     "网页搜索配置已经改变。请刷新后重新保存。",
@@ -44,6 +46,20 @@ class WebSearchRepository(Repository):
             append_event(
                 connection, EventType.WEB_SEARCH_CHANGED, now_ms(), {"id": "web-search"}
             )
+
+    def save_access(self, automatic: bool, expected: int) -> WebAccessSettings:
+        with self.database.transaction() as connection:
+            current = self.read_in(connection)
+            if current.web_access.revision != expected:
+                raise WebSearchError("WEB_SEARCH_CONFIG_CONFLICT", "联网权限已在其他窗口更改，请刷新后重试。")
+            access = WebAccessSettings(revision=expected + 1, automatic=automatic)
+            updated = current.model_copy(update={"web_access": access})
+            connection.execute(
+                "INSERT INTO web_search_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json",
+                (updated.model_dump_json(),),
+            )
+            append_event(connection, EventType.WEB_SEARCH_CHANGED, now_ms(), {"id": "web-access"})
+            return access
 
     @classmethod
     def freeze(cls, connection: sqlite3.Connection, run_id: str) -> None:

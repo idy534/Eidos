@@ -64,6 +64,10 @@ class HistorySearchRepository(Repository):
             scope = self.database.memory.repository.scopes(connection, session_id, "current")[0]
             if scope.mode == "off":
                 raise HistoryScopeError("history_scope_disabled")
+            if scope.project_id is None and connection.execute(
+                "SELECT 1 FROM personal_work WHERE session_id=?", (session_id,)
+            ).fetchone():
+                raise HistoryScopeError("history_scope_unavailable")
             return session_id, scope.project_id
 
     def assert_referenced(self, run_id: str, session_id: str) -> None:
@@ -90,6 +94,10 @@ class HistorySearchRepository(Repository):
                 f"SELECT {_SESSION_PROJECT} AS project_id {_SESSION_JOIN} WHERE s.id=? AND {_OTHER_SESSION}",
                 (session_id,),
             ).fetchone()
+            if project_id is None and self._connection().execute(
+                "SELECT 1 FROM personal_work WHERE session_id=?", (session_id,)
+            ).fetchone():
+                raise HistoryScopeError("history_scope_unavailable")
         if row is None or row["project_id"] != project_id:
             raise HistoryScopeError("history_scope_unavailable")
 
@@ -208,6 +216,8 @@ class HistorySearchRepository(Repository):
                 LEFT JOIN items i ON i.id=d.item_id AND d.source_kind='item'
                 WHERE {candidate}instr(d.folded, ?) > 0 AND s.id<>? AND {_OTHER_SESSION}
                   AND {_SESSION_PROJECT} IS ?
+                  AND ({_SESSION_PROJECT} IS NOT NULL OR NOT EXISTS
+                       (SELECT 1 FROM personal_work pw WHERE pw.session_id=s.id))
                 ORDER BY stamp DESC, d.position DESC
                 LIMIT ?
                 """,
@@ -253,11 +263,15 @@ def _referenced(connection: sqlite3.Connection, session_id: str, source: str) ->
     attached ``source``."""
     return connection.execute(
         "SELECT 1 FROM items i, json_each(i.input_references_json) r "
-        "WHERE i.session_id=:session AND i.kind='user_message' "
+        "WHERE i.session_id=:session AND i.kind='user_message' AND i.status='completed' "
         "AND json_extract(r.value, '$.kind')='history' AND json_extract(r.value, '$.source')=:source "
+        "AND (json_extract(r.value, '$.status')='location' OR NOT EXISTS "
+        "(SELECT 1 FROM personal_work WHERE session_id IN (:session,:source))) "
         "UNION ALL SELECT 1 FROM session_history_resources h JOIN input_references r ON r.id=h.input_reference_id "
         "WHERE h.session_id=:session AND json_extract(r.reference_json, '$.kind')='history' "
-        "AND json_extract(r.reference_json, '$.source')=:source LIMIT 1",
+        "AND json_extract(r.reference_json, '$.source')=:source "
+        "AND (json_extract(r.reference_json,'$.status')='location' OR NOT EXISTS "
+        "(SELECT 1 FROM personal_work WHERE session_id IN (:session,:source))) LIMIT 1",
         {"session": session_id, "source": source},
     ).fetchone() is not None
 

@@ -30,6 +30,8 @@ class PersonalizationPreferences(EidosFrozenStrictModel):
     response_length: Literal["auto", "concise", "standard", "detailed"] = "auto"
     output_format: Literal["auto", "conclusion_first", "paragraphs", "lists"] = "auto"
     preferred_name: str = Field(default="", max_length=100)
+    # The personal assistant's own display name. Empty means it has not been named yet.
+    assistant_name: str = Field(default="", max_length=24, pattern=r"^[^\x00-\x1f\x7f]*$")
     role: str = Field(default="", max_length=300)
     familiar_topics: str = Field(default="", max_length=2000)
     custom_instructions: str = Field(default="", max_length=16_384)

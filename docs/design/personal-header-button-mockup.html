@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eidos Personal — 右上角液态玻璃活动按钮设计稿</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      --surface: #f8f9fb;
+      --surface-raised: #ffffff;
+      --surface-muted: #f0f2f5;
+      --sidebar: rgba(238, 240, 245, 0.72);
+      --sidebar-border: rgba(0, 0, 0, 0.08);
+      --ink-rgb: 29 29 31;
+      --paper-rgb: 255 255 255;
+      --text: #1d1d1f;
+      --text-secondary: #48484a;
+      --text-tertiary: #86868b;
+      --line: rgba(0, 0, 0, 0.07);
+      --accent: #3a83f7;
+      --accent-rgb: 58 131 247;
+      --accent-on: #ffffff;
+      --status-warning: #a16a00;
+      --glass-filter: blur(24px) saturate(180%);
+      --glass-bg: rgba(255, 255, 255, 0.62);
+      --glass-edge: rgba(0, 0, 0, 0.08);
+      --glass-highlight: rgba(255, 255, 255, 0.78);
+      --hover-fill: rgb(var(--ink-rgb) / 0.045);
+      --press-fill: rgb(var(--ink-rgb) / 0.08);
+      --page-backdrop: #eceef3;
+      --user-bubble: #7393b8;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --surface: #141518;
+      --surface-raised: #1c1d21;
+      --surface-muted: #24262b;
+      --sidebar: rgba(28, 30, 35, 0.85);
+      --sidebar-border: rgba(255, 255, 255, 0.08);
+      --ink-rgb: 245 245 247;
+      --paper-rgb: 28 29 33;
+      --text: #f5f5f7;
+      --text-secondary: #c7c7cc;
+      --text-tertiary: #8e8e93;
+      --line: rgba(255, 255, 255, 0.08);
+      --glass-bg: rgba(44, 46, 52, 0.66);
+      --glass-edge: rgba(255, 255, 255, 0.12);
+      --glass-highlight: rgba(255, 255, 255, 0.14);
+      --hover-fill: rgb(var(--ink-rgb) / 0.07);
+      --press-fill: rgb(var(--ink-rgb) / 0.12);
+      --page-backdrop: #0d0e11;
+      --user-bubble: #3b6399;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-ui);
+      background: var(--page-backdrop);
+      color: var(--text);
+      padding: 20px 24px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Control Strip */
+    .controls {
+      width: min(1120px, 100%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 18px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      font-size: 12.5px;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ctrl-label {
+      color: var(--text-tertiary);
+      font-weight: 500;
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 9px;
+      background: var(--surface-muted);
+      gap: 2px;
+    }
+
+    .seg button {
+      border: 0;
+      background: transparent;
+      color: var(--text-secondary);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease;
+    }
+
+    .seg button:hover {
+      color: var(--text);
+    }
+
+    .seg button.is-active {
+      background: var(--surface-raised);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .guide-toggle {
+      margin-left: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    /* Mock macOS Eidos Window */
+    .window {
+      width: min(1120px, 100%);
+      height: 600px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--surface-raised);
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, 0.09),
+        0 24px 60px -20px rgba(0, 0, 0, 0.25);
+      display: grid;
+      grid-template-columns: 236px 1fr;
+      position: relative;
+    }
+
+    /* Alignment guide overlay */
+    .axis-guide {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      display: none;
+    }
+    .window.show-guides .axis-guide {
+      display: block;
+    }
+    .axis-h {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 22px; /* trafficLightPosition y:16 + 6px radius */
+      height: 1px;
+      border-top: 1px dashed rgba(239, 68, 68, 0.65);
+    }
+    .axis-h-label {
+      position: absolute;
+      left: 248px;
+      top: 25px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #dc2626;
+      background: rgba(254, 242, 242, 0.92);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .axis-v {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      right: 12px;
+      width: 1px;
+      border-right: 1px dashed rgba(59, 130, 246, 0.65);
+    }
+    .axis-v-label {
+      position: absolute;
+      top: 52px;
+      right: 16px;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #2563eb;
+      background: rgba(239, 246, 255, 0.92);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    /* Left Sidebar */
+    .sidebar {
+      background: var(--sidebar);
+      border-right: 1px solid var(--sidebar-border);
+      display: flex;
+      flex-direction: column;
+      padding: 0 12px 12px;
+    }
+
+    .sidebar-topbar {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      padding-left: 4px;
+      gap: 10px;
+      position: relative;
+    }
+
+    .traffic-lights {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-right: 10px;
+    }
+
+    .tl {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+    .tl--r { background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+    .tl--y { background: #febc2e; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+    .tl--g { background: #28c840; box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12); }
+
+    .win-nav {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px 12px;
+    }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .brand-name {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .brand-tag {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgb(var(--ink-rgb) / 0.06);
+      color: var(--text-secondary);
+    }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+    .nav-btn--new {
+      background: rgb(var(--accent-rgb) / 0.11);
+      color: #2f5fb3;
+      font-weight: 560;
+      margin-bottom: 8px;
+    }
+    :root[data-theme="dark"] .nav-btn--new { color: #8fb4ff; }
+    .nav-btn--active {
+      background: var(--surface-raised);
+      color: var(--text);
+      font-weight: 560;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.06), 0 0 0 0.5px rgba(0,0,0,0.05);
+    }
+
+    .orb-xs {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dde3ee 58%, #b7c2d6 100%);
+      box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.12);
+      position: relative;
+      flex: none;
+    }
+    .orb-xs::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 6.5px;
+      width: 2.2px;
+      height: 2.2px;
+      border-radius: 50%;
+      background: #1d1d1f;
+      box-shadow: 4px 0 0 #1d1d1f;
+    }
+
+    .sidebar-section-label {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      padding: 12px 10px 4px;
+    }
+
+    .sidebar-item {
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Right Workspace: Personal Page */
+    .personal-page {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface-raised);
+      min-width: 0;
+    }
+    :root[data-theme="dark"] .personal-page {
+      background: var(--surface);
+    }
+
+    /* Personal Header */
+    .personal-header {
+      position: relative;
+      flex: none;
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px 6px;
+      background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
+      z-index: 10;
+    }
+    :root[data-theme="dark"] .personal-header {
+      background: color-mix(in srgb, var(--surface) 90%, transparent);
+    }
+    .personal-header::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      height: 16px;
+      background: linear-gradient(to bottom, color-mix(in srgb, var(--surface-raised) 88%, transparent), transparent);
+      pointer-events: none;
+    }
+    :root[data-theme="dark"] .personal-header::after {
+      background: linear-gradient(to bottom, color-mix(in srgb, var(--surface) 88%, transparent), transparent);
+    }
+
+    .companion {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+    }
+    .orb-md {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e4e9f2 58%, #c2cce0 100%);
+      box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.16), inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+      position: relative;
+    }
+    .orb-md::after {
+      content: "";
+      position: absolute;
+      left: 11px;
+      top: 14px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #1d1d1f;
+      box-shadow: 8px 0 0 #1d1d1f;
+    }
+    .companion-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 1.5px 9px 1.5px 10px;
+      border-radius: 9999px;
+      background: rgb(var(--ink-rgb) / 0.045);
+      font-size: 12px;
+      font-weight: 560;
+      color: var(--text);
+    }
+
+    /* Top-right Liquid Glass Action — Positioned directly against header corner */
+    .header-corner-action {
+      position: absolute;
+      top: var(--btn-top, 6px);
+      right: var(--btn-right, 12px);
+      z-index: 15;
+      transition: top 180ms ease, right 180ms ease;
+    }
+
+    /* Single circular Liquid Glass button */
+    .glass-single-btn {
+      position: relative;
+      isolation: isolate;
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: 9999px;
+      background: var(--glass-bg);
+      color: var(--text-secondary);
+      cursor: pointer;
+      box-shadow:
+        0 0 0 0.5px var(--glass-edge),
+        inset 0 0.5px 0 var(--glass-highlight),
+        0 6px 16px -10px rgba(0, 0, 0, 0.28);
+      transition: background-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+    }
+
+    .glass-single-btn::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      backdrop-filter: var(--glass-filter);
+      -webkit-backdrop-filter: var(--glass-filter);
+      pointer-events: none;
+    }
+
+    .glass-single-btn:hover {
+      background: color-mix(in srgb, var(--glass-bg) 82%, rgb(var(--ink-rgb) / 0.08));
+      color: var(--text);
+    }
+
+    .glass-single-btn[aria-pressed="true"] {
+      background: rgb(var(--ink-rgb) / 0.09);
+      color: var(--text);
+    }
+
+    /* Size variant: 36x36 outer shell matching 36px session-header-actions height */
+    .glass-single-btn--36 {
+      width: 36px;
+      height: 36px;
+    }
+
+    /* Old double-capsule for before/after comparison */
+    .glass-old-capsule {
+      position: relative;
+      isolation: isolate;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 18px;
+      background: var(--glass-bg);
+      box-shadow:
+        0 0 0 0.5px var(--glass-edge),
+        inset 0 0.5px 0 var(--glass-highlight),
+        0 6px 16px -10px rgba(0, 0, 0, 0.24);
+    }
+    .glass-old-capsule::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      backdrop-filter: var(--glass-filter);
+      -webkit-backdrop-filter: var(--glass-filter);
+      pointer-events: none;
+    }
+    .glass-old-btn {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 32px;
+      border: 0;
+      border-radius: 16px;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+
+    /* Live dot & Attention badge */
+    .live-dot {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 1.5px var(--surface-raised);
+    }
+    :root[data-theme="dark"] .live-dot {
+      box-shadow: 0 0 0 1.5px var(--surface);
+    }
+
+    .count-badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 9999px;
+      background: var(--status-warning);
+      color: var(--accent-on);
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 15px;
+      text-align: center;
+      box-shadow: 0 0 0 1.5px var(--surface-raised);
+      font-variant-numeric: tabular-nums;
+    }
+    :root[data-theme="dark"] .count-badge {
+      box-shadow: 0 0 0 1.5px var(--surface);
+    }
+
+    /* Chat Feed Mock */
+    .feed {
+      flex: 1;
+      overflow: hidden;
+      padding: 18px 40px 24px;
+      display: flex;
+      justify-content: center;
+    }
+    .feed-col {
+      width: min(640px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .row-user {
+      display: flex;
+      justify-content: flex-end;
+    }
+    .bubble-user {
+      background: var(--user-bubble);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 20px;
+      font-size: 13.5px;
+    }
+    .bubble-agent {
+      background: var(--surface-muted);
+      color: var(--text);
+      padding: 14px 16px;
+      border-radius: 18px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      max-width: 520px;
+    }
+    .slips {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 12px;
+    }
+    .slip {
+      border: 1.25px dashed rgb(var(--ink-rgb) / 0.22);
+      border-radius: 11px;
+      padding: 9px 13px;
+      font-size: 13px;
+      font-weight: 560;
+      color: var(--text);
+    }
+    .doc-card {
+      width: 360px;
+      border-radius: 15px;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      background: var(--surface-raised);
+      overflow: hidden;
+      box-shadow: 0 2px 8px -4px rgba(0,0,0,0.08);
+    }
+    :root[data-theme="dark"] .doc-card {
+      border-color: rgba(255,255,255,0.1);
+    }
+    .doc-preview {
+      padding: 12px 14px;
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      line-height: 1.5;
+    }
+    .doc-preview strong {
+      display: block;
+      color: var(--text);
+      font-size: 12.5px;
+      margin-bottom: 4px;
+    }
+    .doc-footer {
+      padding: 10px 14px;
+      background: var(--surface-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .doc-footer span {
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--text-tertiary);
+    }
+
+    /* Icon Candidates Comparison Card */
+    .candidates-panel {
+      width: min(1120px, 100%);
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+
+    .candidates-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 12px;
+    }
+
+    .candidates-header h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 620;
+    }
+
+    .candidates-header p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+
+    .candidates-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .candidate-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px;
+      background: var(--surface);
+      cursor: pointer;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .candidate-card:hover {
+      border-color: rgb(var(--ink-rgb) / 0.22);
+    }
+
+    .candidate-card.is-selected {
+      border-color: var(--accent);
+      background: rgb(var(--accent-rgb) / 0.05);
+    }
+
+    .candidate-previews {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .candidate-zoom {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--surface-raised);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      color: var(--text);
+    }
+
+    .candidate-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .candidate-title {
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .rec-tag {
+      font-size: 10px;
+      font-weight: 650;
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: rgb(var(--accent-rgb) / 0.14);
+      color: var(--accent);
+    }
+
+    .candidate-desc {
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      line-height: 1.45;
+    }
+
+    @media (max-width: 900px) {
+      .candidates-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .window { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">位置对比</span>
+      <div class="seg" id="pos-seg">
+        <button type="button" data-pos="recommended" class="is-active">推荐位置 (top: 6px, right: 12px)</button>
+        <button type="button" data-pos="aligned">与红绿灯严齐 (top: 4px, right: 14px)</button>
+        <button type="button" data-pos="old">原位置 (双按钮 · top: 18px, right: 28px)</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">按钮状态</span>
+      <div class="seg" id="state-seg">
+        <button type="button" data-state="idle" class="is-active">默认</button>
+        <button type="button" data-state="running">进行中</button>
+        <button type="button" data-state="attention">待审批 (2)</button>
+        <button type="button" data-state="open">抽屉展开</button>
+      </div>
+    </div>
+
+    <div class="ctrl-group">
+      <span class="ctrl-label">主题</span>
+      <div class="seg" id="theme-seg">
+        <button type="button" data-theme="light" class="is-active">浅色</button>
+        <button type="button" data-theme="dark">深色</button>
+      </div>
+    </div>
+
+    <label class="guide-toggle">
+      <input type="checkbox" id="guide-check" />
+      <span>显示对齐参考线</span>
+    </label>
+  </div>
+
+  <!-- Simulated Eidos Desktop Window -->
+  <div class="window" id="preview-window">
+    <div class="axis-guide" aria-hidden="true">
+      <div class="axis-h"></div>
+      <div class="axis-h-label">红绿灯 / 标题栏中轴 y = 22px</div>
+      <div class="axis-v" id="axis-v"></div>
+      <div class="axis-v-label" id="axis-v-label">right: 12px</div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="sidebar-topbar">
+        <div class="traffic-lights">
+          <span class="tl tl--r"></span>
+          <span class="tl tl--y"></span>
+          <span class="tl tl--g"></span>
+        </div>
+        <div class="win-nav">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"><path d="m9 18 6-6-6-6"/></svg>
+        </div>
+      </div>
+
+      <div class="brand">
+        <div class="brand-left">
+          <span class="brand-name">Eidos</span>
+          <span class="brand-tag">DESKTOP</span>
+        </div>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" opacity="0.5"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      </div>
+
+      <div class="nav-btn nav-btn--new">+ 新建会话</div>
+      <div class="nav-btn nav-btn--active">
+        <span class="orb-xs"></span>
+        <span>小耀</span>
+      </div>
+      <div class="nav-btn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>定时任务</span>
+      </div>
+
+      <div class="sidebar-section-label">置顶</div>
+      <div class="sidebar-item">Eidos</div>
+      <div class="sidebar-item" style="padding-left:18px;">基于main创建开发分支</div>
+      <div class="sidebar-item" style="padding-left:18px;">更新main分支</div>
+      <div class="sidebar-item" style="padding-left:18px;">切换到liquid-glass-ui…</div>
+
+      <div class="sidebar-section-label">项目</div>
+      <div class="sidebar-item">AF-X</div>
+      <div class="sidebar-item">deepseek-harness</div>
+      <div class="sidebar-item">Office-Test</div>
+    </aside>
+
+    <main class="personal-page">
+      <header class="personal-header">
+        <div class="companion">
+          <div class="orb-md"></div>
+          <span class="companion-pill">小耀 ›</span>
+        </div>
+
+        <!-- Top-Right Action Slot -->
+        <div class="header-corner-action" id="corner-action"></div>
+      </header>
+
+      <div class="feed">
+        <div class="feed-col">
+          <div class="row-user">
+            <div class="bubble-user">整理进行程草稿里</div>
+          </div>
+          <div class="bubble-agent">
+            老大，草稿现在是「行程 + 注意事项」合在一起的版本。你把出发日期告诉我，我就把订房和巴士订座的时间点排进去。<br />
+            要不要再补一份打包清单，或者把注意事项压成一页速查卡？
+            <div class="slips">
+              <div class="slip">出发日期定在 12 月底，按新年假期重排</div>
+              <div class="slip">帮我写一份行李打包清单</div>
+              <div class="slip">把注意事项缩成一页出行速查卡</div>
+            </div>
+          </div>
+          <div class="doc-card">
+            <div class="doc-preview">
+              <strong>日本7天城市与自然行程草稿（2人·含注意事项）</strong>
+              一、这一版改了什么<br />
+              - 路线改成东京、箱根、河口湖、京都。
+            </div>
+            <div class="doc-footer">
+              日本7天城市与自然行程草稿（2人·含注意事项）
+              <span>MD · 9.4 KB</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Icon Library Candidates -->
+  <section class="candidates-panel">
+    <div class="candidates-header">
+      <h2>成熟图标库候选（点击即可在上方窗口实时预览）</h2>
+      <p>单按钮尺寸 36×36px 圆形液态玻璃，与红绿灯同轴（y = 22px）且靠右上角 12–14px</p>
+    </div>
+    <div class="candidates-grid" id="candidates-grid"></div>
+  </section>
+
+  <script>
+    const ICONS = [
+      {
+        id: "lucide-list-checks",
+        name: "Lucide · list-checks",
+        recommended: true,
+        desc: "与图二 1:1 匹配（左 2 勾 + 右 3 线），且与 PersonalIcons.tsx 整套 Lucide 线性风格完全统一。",
+        svg: (size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 2 2 4-4"/><path d="m3 17 2 2 4-4"/><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/></svg>`,
+      },
+      {
+        id: "tabler-list-check",
+        name: "Tabler · list-check",
+        recommended: false,
+        desc: "左 3 勾 + 右 3 线，每行一一对应，轮廓细腻，更强调「完整核对清单」感。",
+        svg: (size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 5.5l1.5 1.5l2.5 -2.5"/><path d="M3.5 11.5l1.5 1.5l2.5 -2.5"/><path d="M3.5 17.5l1.5 1.5l2.5 -2.5"/><path d="M11 6l9 0"/><path d="M11 12l9 0"/><path d="M11 18l9 0"/></svg>`,
+      },
+      {
+        id: "phosphor-list-checks",
+        name: "Phosphor · list-checks",
+        recommended: false,
+        desc: "256 网格 3 勾 + 3 线，笔画略厚实，在 16px 小尺寸下辨识度较高。",
+        svg: (size) => `<svg viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="M224 128a8 8 0 0 1-8 8h-88a8 8 0 0 1 0-16h88a8 8 0 0 1 8 8m-96-56h88a8 8 0 0 0 0-16h-88a8 8 0 0 0 0 16m88 112h-88a8 8 0 0 0 0 16h88a8 8 0 0 0 0-16M82.34 42.34L56 68.69L45.66 58.34a8 8 0 0 0-11.32 11.32l16 16a8 8 0 0 0 11.32 0l32-32a8 8 0 0 0-11.32-11.32m0 64L56 132.69l-10.34-10.35a8 8 0 0 0-11.32 11.32l16 16a8 8 0 0 0 11.32 0l32-32a8 8 0 0 0-11.32-11.32m0 64L56 196.69l-10.34-10.35a8 8 0 0 0-11.32 11.32l16 16a8 8 0 0 0 11.32 0l32-32a8 8 0 0 0-11.32-11.32"/></svg>`,
+      },
+      {
+        id: "lucide-list-todo",
+        name: "Lucide · list-todo",
+        recommended: false,
+        desc: "上复选框 + 下勾选 + 右 3 线，直观区分「进行中 + 已完成」活动。",
+        svg: (size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/></svg>`,
+      },
+    ];
+
+    const OLD_SHIELD = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>`;
+    const OLD_PULSE = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>`;
+
+    const POSITIONS = {
+      recommended: { top: "6px", right: "12px", label: "right: 12px · top: 6px (中心 y=24px)" },
+      aligned: { top: "4px", right: "14px", label: "right: 14px · top: 4px (中心 y=22px)" },
+      old: { top: "18px", right: "28px", label: "旧版 right: 28px · top: 18px (中心 y=36px)" },
+    };
+
+    const state = {
+      iconId: "lucide-list-checks",
+      pos: "recommended",
+      btnState: "idle",
+      theme: "light",
+    };
+
+    const cornerAction = document.getElementById("corner-action");
+    const candidatesGrid = document.getElementById("candidates-grid");
+    const axisV = document.getElementById("axis-v");
+    const axisVLabel = document.getElementById("axis-v-label");
+
+    function renderCorner() {
+      const p = POSITIONS[state.pos];
+      cornerAction.style.setProperty("--btn-top", p.top);
+      cornerAction.style.setProperty("--btn-right", p.right);
+      axisV.style.right = p.right;
+      axisVLabel.textContent = p.label;
+      axisVLabel.style.right = `calc(${p.right} + 6px)`;
+
+      if (state.pos === "old") {
+        cornerAction.innerHTML = `
+          <div class="glass-old-capsule" role="group" aria-label="旧版双按钮">
+            <button type="button" class="glass-old-btn" title="审批">${OLD_SHIELD}</button>
+            <button type="button" class="glass-old-btn" title="活动">${OLD_PULSE}</button>
+          </div>
+        `;
+        return;
+      }
+
+      const icon = ICONS.find((item) => item.id === state.iconId) || ICONS[0];
+      const indicator =
+        state.btnState === "running"
+          ? `<span class="live-dot" aria-hidden="true"></span>`
+          : state.btnState === "attention"
+            ? `<span class="count-badge" aria-hidden="true">2</span>`
+            : "";
+
+      cornerAction.innerHTML = `
+        <button
+          type="button"
+          class="glass-single-btn glass-single-btn--36"
+          aria-label="活动"
+          aria-pressed="${state.btnState === "open" ? "true" : "false"}"
+          title="活动"
+        >
+          ${icon.svg(17)}
+          ${indicator}
+        </button>
+      `;
+    }
+
+    function renderCandidates() {
+      candidatesGrid.innerHTML = ICONS.map((icon) => `
+        <button type="button" class="candidate-card${icon.id === state.iconId ? " is-selected" : ""}" data-icon="${icon.id}">
+          <div class="candidate-previews">
+            <span class="glass-single-btn glass-single-btn--36" aria-hidden="true">${icon.svg(17)}</span>
+            <span class="candidate-zoom" aria-hidden="true">${icon.svg(22)}</span>
+          </div>
+          <div class="candidate-meta">
+            <div class="candidate-title">
+              <span>${icon.name}</span>
+              ${icon.recommended ? `<span class="rec-tag">推荐</span>` : ""}
+            </div>
+            <div class="candidate-desc">${icon.desc}</div>
+          </div>
+        </button>
+      `).join("");
+
+      candidatesGrid.querySelectorAll("[data-icon]").forEach((el) => {
+        el.addEventListener("click", () => {
+          state.iconId = el.dataset.icon;
+          if (state.pos === "old") {
+            state.pos = "recommended";
+            syncSeg("pos-seg", "pos", "recommended");
+          }
+          renderCandidates();
+          renderCorner();
+        });
+      });
+    }
+
+    function syncSeg(segId, attr, value) {
+      document.querySelectorAll(`#${segId} button`).forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset[attr] === value);
+      });
+    }
+
+    document.querySelectorAll("#pos-seg button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.pos = btn.dataset.pos;
+        syncSeg("pos-seg", "pos", state.pos);
+        renderCorner();
+      });
+    });
+
+    document.querySelectorAll("#state-seg button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.btnState = btn.dataset.state;
+        syncSeg("state-seg", "state", state.btnState);
+        renderCorner();
+      });
+    });
+
+    document.querySelectorAll("#theme-seg button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.theme = btn.dataset.theme;
+        document.documentElement.dataset.theme = state.theme;
+        syncSeg("theme-seg", "theme", state.theme);
+      });
+    });
+
+    document.getElementById("guide-check").addEventListener("change", (event) => {
+      document.getElementById("preview-window").classList.toggle("show-guides", event.target.checked);
+    });
+
+    renderCandidates();
+    renderCorner();
+  </script>
+</body>
+</html>

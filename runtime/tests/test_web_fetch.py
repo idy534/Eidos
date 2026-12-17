@@ -399,8 +399,8 @@ def _create_run(store, session_id, mode="manual"):
 
 
 def _mock_fetch(monkeypatch, handler):
-    async def fetch(url):
-        return await web_fetch.fetch_page(url, transport=httpx.MockTransport(handler))
+    async def fetch(url, **kwargs):
+        return await web_fetch.fetch_page(url, transport=httpx.MockTransport(handler), **kwargs)
 
     monkeypatch.setattr("eidos_runtime.tools.web_fetch.fetch_page", fetch)
 
@@ -529,7 +529,7 @@ def test_cancel_during_fetch_closes_owned_task_and_drops_late_success(
     run = _create_run(store, session_id)
     started, closed, cancel = Event(), Event(), Event()
 
-    async def slow_fetch(url):
+    async def slow_fetch(url, **kwargs):
         started.set()
         try:
             await anyio.sleep_forever()
@@ -570,11 +570,21 @@ class _Restart(BaseException):
     pass
 
 
+@pytest.mark.parametrize("change_setting", [False, True])
 def test_undecided_network_approval_resumes_with_original_target(
-    runtime, monkeypatch, dns
+    runtime, monkeypatch, dns, change_setting
 ):
+    from eidos_runtime.persistence.web_search import WebSearchRepository
+
     store, session_id, kernel = runtime
-    run = _create_run(store, session_id)
+    if change_setting:
+        WebSearchRepository(store.database).save_access(False, 0)
+        run, _ = store.create_run(
+            session_id, "Read the public article.", interactive_web=True, approval_mode="auto_review",
+            extension_snapshot=SkillCatalog(PluginCatalog(store)).extension_snapshot(),
+        )
+    else:
+        run = _create_run(store, session_id)
 
     def stop_at_approval(*_args):
         raise _Restart
@@ -586,6 +596,8 @@ def test_undecided_network_approval_resumes_with_original_target(
     pending = store.typed_runtime_repository().read_pending_approval(run["id"])
     assert pending is not None
     assert not dns
+    if change_setting:
+        WebSearchRepository(store.database).save_access(True, 1)
     _mock_fetch(monkeypatch, lambda request: _response())
     store.close()
     reopened = SessionStore(store.data_directory)
@@ -831,3 +843,94 @@ def test_manual_approval_of_a_host_covers_later_reads_in_the_run(
         second["id"], Event()
     )
     assert len(targets) + len(reviews) == 1
+
+
+@pytest.mark.parametrize("mode", ["manual", "auto_review"])
+@pytest.mark.parametrize("automatic", [True, False])
+def test_general_web_access_applies_only_to_public_reads(runtime, monkeypatch, dns, mode, automatic):
+    from eidos_runtime.persistence.web_search import WebSearchRepository
+
+    store, session_id, kernel = runtime
+    if not automatic:
+        WebSearchRepository(store.database).save_access(False, 0)
+    run, _ = store.create_run(
+        session_id, "Read articles", interactive_web=True, approval_mode=mode,
+        extension_snapshot=SkillCatalog(PluginCatalog(store)).extension_snapshot(),
+    )
+    requested = []
+    urls = [PAGE_URL, "https://example.com/second", "https://docs.example.org/guide",
+            "https://example.com/confirm"]
+
+    def approve(request, _cancel):
+        requested.append((request["target"], request.get("grantScope")))
+        return ApprovalDecision("approve")
+
+    _mock_fetch(monkeypatch, lambda _: _response(body=b"page"))
+    RuntimeEngine(store, _fetch_model(urls), lambda _: None, approve, async_kernel=kernel).run(run["id"], Event())
+    expected = [] if automatic else [(PAGE_URL, "run"), (urls[2], "run")]
+    assert requested == [*expected, (urls[3], None)]
+    assert store.read_run(run["id"])["status"] == "succeeded"
+    assert store.run_permission_grants(run["id"]).network is None
+    intents = [json.loads(row[0]) for row in store.connection.execute(
+        "SELECT preconditions_json FROM durable_intents WHERE run_id=? ORDER BY rowid", (run["id"],)
+    )]
+    assert len(intents) == len(urls)
+    assert intents[1]["authorization"] == ("public_web_access" if automatic else "run_host_grant")
+
+
+def test_tightening_web_access_during_authorization_prevents_connection(runtime, monkeypatch, dns):
+    from eidos_runtime.persistence.web_search import WebSearchRepository
+
+    store, session_id, kernel = runtime
+    run, _ = store.create_run(session_id, "Read articles", interactive_web=True,
+                              extension_snapshot=SkillCatalog(PluginCatalog(store)).extension_snapshot())
+    original = ToolExecutionController.authorize_workspace_side_effect
+    changed = []
+
+    def tighten(controller, *, item, prepared):
+        changed.append(WebSearchRepository(store.database).save_access(False, 0))
+        return original(controller, item=item, prepared=prepared)
+
+    monkeypatch.setattr(ToolExecutionController, "authorize_workspace_side_effect", tighten)
+    _mock_fetch(monkeypatch, lambda _: pytest.fail("network request after revocation"))
+    RuntimeEngine(store, _fetch_model([PAGE_URL]), lambda _: None, lambda *_: pytest.fail("unexpected approval"),
+                  async_kernel=kernel).run(run["id"], Event())
+    assert changed and not dns
+    assert not store.connection.execute("SELECT 1 FROM durable_intents WHERE run_id=?", (run["id"],)).fetchone()
+
+
+@pytest.mark.parametrize("automatic", [True, False])
+def test_redirect_rechecks_each_hop_before_dns(runtime, monkeypatch, dns, automatic):
+    from eidos_runtime.persistence.web_search import WebSearchRepository
+
+    store, session_id, kernel = runtime
+    if not automatic:
+        WebSearchRepository(store.database).save_access(False, 0)
+    run, _ = store.create_run(
+        session_id, "Read the article", interactive_web=True, approval_mode="auto_review",
+        extension_snapshot=SkillCatalog(PluginCatalog(store)).extension_snapshot(),
+    )
+    visited, approvals = [], []
+    target = "https://example.com/confirm"
+
+    def serve(request):
+        visited.append(request.url.path)
+        location = "/read?lang=fr" if request.url.path == "/article" else "/confirm"
+        return _response(302, headers={"Location": location})
+
+    def approve(request, _cancel):
+        approvals.append((request["target"], request.get("grantScope")))
+        return ApprovalDecision("reject" if request["target"] == target else "approve")
+
+    _mock_fetch(monkeypatch, serve)
+    RuntimeEngine(store, _fetch_model([PAGE_URL, target]), lambda _: None, approve, async_kernel=kernel).run(
+        run["id"], Event()
+    )
+    assert visited == ["/article", "/read"]
+    assert len(dns) == 2
+    assert approvals == ([] if automatic else [(PAGE_URL, "run")]) + [(target, None)]
+    result = json.loads(store.connection.execute(
+        "SELECT result_json FROM tool_calls ORDER BY rowid LIMIT 1"
+    ).fetchone()[0])
+    assert result["code"] == "web_fetch_redirect_requires_approval"
+    assert result["data"]["redirectUrl"] == target

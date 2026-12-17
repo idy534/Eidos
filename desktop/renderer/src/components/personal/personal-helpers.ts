@@ -1,0 +1,196 @@
+import type { ApprovalRequest } from "../../../../shared/domain-contracts.js";
+import type { PersonalAttachment, PersonalEntry, PersonalWork } from "../../../../shared/personal.js";
+
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "bmp"]);
+
+export const PERSONAL_STATUS_LABELS: Record<string, string> = {
+  running: "进行中",
+  queued: "排队中",
+  waiting_input: "需要回答",
+  waiting_approval: "需要审批",
+  finalizing: "收尾中",
+  succeeded: "已有结果",
+  interrupted: "已中断",
+  canceled: "已停止",
+  stopped: "已停止",
+  failed: "失败",
+  waiting_agents: "等待协作",
+  new: "准备中",
+};
+
+export const PERSONAL_ACCESS_LABELS = {
+  manual: "请求审批",
+  auto_review: "替我审批",
+  full_access: "完全访问",
+} as const;
+
+export function personalWorkStatusLabel(work: PersonalWork): string {
+  if (work.needsCheck) return "需要核对";
+  if (work.pendingInput) return "需要回答";
+  if (work.completed) return "已完成";
+  return PERSONAL_STATUS_LABELS[work.status] ?? work.status;
+}
+
+export function personalWorkTitle(work: PersonalWork): string {
+  return [work.title, work.project, work.worktree ? "工作树" : null].filter(Boolean).join(" · ");
+}
+
+export function isImageFileName(pathOrName: string | null | undefined): boolean {
+  if (!pathOrName) return false;
+  const clean = pathOrName.split("?")[0]?.split("#")[0] ?? "";
+  const dot = clean.lastIndexOf(".");
+  if (dot < 0) return false;
+  return IMAGE_EXTENSIONS.has(clean.slice(dot + 1).toLowerCase());
+}
+
+export function isImageAttachment(attachment: PersonalAttachment): boolean {
+  if (attachment.kind === "image") return true;
+  if (attachment.mimeType?.toLowerCase().startsWith("image/")) return true;
+  return isImageFileName(attachment.path ?? attachment.label);
+}
+
+export function fileExtensionLabel(pathOrName: string): string {
+  const dot = pathOrName.lastIndexOf(".");
+  if (dot < 0) return "FILE";
+  const ext = pathOrName.slice(dot + 1).trim().toUpperCase();
+  return ext.slice(0, 6) || "FILE";
+}
+
+export function formatBytesCompact(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function normalizeEpochMs(ts: number): number {
+  return ts > 0 && ts < 1e11 ? ts * 1000 : ts;
+}
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+export function formatChatTimestamp(timestamp: number, nowMs = Date.now()): string {
+  if (!timestamp || timestamp < 1_000_000_000) return "";
+  const ms = normalizeEpochMs(timestamp);
+  const date = new Date(ms);
+  const now = new Date(nowMs);
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const dayDiff = Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);
+  if (dayDiff === 0) return `今天 ${hh}:${mm}`;
+  if (dayDiff === 1) return `昨天 ${hh}:${mm}`;
+  if (date.getFullYear() === now.getFullYear()) {
+    return `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`;
+  }
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`;
+}
+
+export function formatRelativeTime(timestamp: number, nowMs = Date.now()): string {
+  if (!timestamp || timestamp < 1_000_000_000) return "";
+  const ms = normalizeEpochMs(timestamp);
+  const diffSec = Math.max(0, Math.floor((nowMs - ms) / 1000));
+  if (diffSec < 60) return "刚刚";
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
+  const days = Math.floor(diffSec / 86400);
+  if (days < 7) return `${days} 天前`;
+  const date = new Date(ms);
+  return `${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+export type ActivityDateBucket = "今天" | "昨天" | "更早";
+
+export function activityDateBucket(timestamp: number, nowMs = Date.now()): ActivityDateBucket {
+  if (!timestamp || timestamp < 1_000_000_000) return "今天";
+  const ms = normalizeEpochMs(timestamp);
+  const dayDiff = Math.round((startOfDay(new Date(nowMs)) - startOfDay(new Date(ms))) / 86_400_000);
+  if (dayDiff <= 0) return "今天";
+  if (dayDiff === 1) return "昨天";
+  return "更早";
+}
+
+export function shouldShowTimeDivider(prev: PersonalEntry | undefined, current: PersonalEntry): boolean {
+  if (!current.createdAt || current.createdAt < 1_000_000_000) return false;
+  if (!prev || !prev.createdAt || prev.createdAt < 1_000_000_000) return true;
+  const prevMs = normalizeEpochMs(prev.createdAt);
+  const curMs = normalizeEpochMs(current.createdAt);
+  return curMs - prevMs >= 10 * 60 * 1000;
+}
+
+const APPROVAL_TITLES: Record<string, string> = {
+  "Run shell command": "批准命令执行",
+  "Run shell command with expanded sandbox permissions": "批准命令所需权限",
+  "Run shell command without the macOS sandbox": "批准命令在沙盒外执行",
+  "Run shell command without the Windows sandbox": "批准命令在沙盒外执行",
+  "Write files without the sandbox": "批准文件在沙盒外写入",
+  "Write files in the requested permission scope": "批准文件写入",
+  "Allow additional permissions for this run": "批准当前任务所需权限",
+  "Call an external MCP tool": "批准外部工具调用",
+  "Download a public GitHub skill": "批准下载 GitHub Skill",
+};
+
+export function personalApprovalTitle(approval: ApprovalRequest): string {
+  if (approval.requiresHumanConfirmation) return "高危操作，需要你的确认";
+  return APPROVAL_TITLES[approval.summary] ?? approval.summary;
+}
+
+export function personalApprovalKindLabel(kind: string, approval?: ApprovalRequest): string {
+  if (kind === "file_change") return "文件变更";
+  if (kind === "browser_access" || (kind === "external_tool" && approval?.kind === "external_tool" && approval.permissionProfile === "browser")) {
+    return "浏览器";
+  }
+  if (kind === "external_tool") return "MCP 工具";
+  if (kind === "network_access") return "网络访问";
+  if (kind === "permission_request") return "权限申请";
+  if (kind === "command_execution" && approval?.kind === "command_execution" && approval.remoteTarget) {
+    return "SSH 命令";
+  }
+  if (kind === "command_execution") return "Shell 命令";
+  return "执行授权";
+}
+
+export function personalApprovalWarning(approval: ApprovalRequest): string | undefined {
+  if (approval.kind === "command_execution") {
+    if (approval.remoteTarget) return approval.riskWarning;
+    if (approval.executionMode === "unsandboxed") return "命令将在沙盒外执行，可访问外部文件和网络。";
+    if (approval.requiresHumanConfirmation) return "命令将访问受保护路径，请确认执行范围。";
+  }
+  if (approval.kind === "file_change") {
+    if (approval.sandboxPermissions === "require_escalated") return "文件将在沙盒外写入，请确认变更范围。";
+    if (approval.requiresHumanConfirmation) return "此操作将修改受保护文件，请确认变更范围。";
+  }
+  if (approval.requiresHumanConfirmation) return "此请求将开放受保护路径，请确认权限范围。";
+  if (approval.kind === "browser_access" || (approval.kind === "external_tool" && approval.permissionProfile === "browser")) {
+    return approval.riskWarning;
+  }
+  return undefined;
+}
+
+export function personalApprovalHistoryStatus(status: string): { label: string; tone: "success" | "danger" | "warning" | "neutral" } {
+  switch (status) {
+    case "approved":
+      return { label: "已允许", tone: "success" };
+    case "rejected":
+      return { label: "已拒绝", tone: "danger" };
+    case "pending":
+      return { label: "待批准", tone: "warning" };
+    case "canceled":
+      return { label: "已取消", tone: "neutral" };
+    case "invalidated":
+      return { label: "已失效", tone: "neutral" };
+    default:
+      return { label: status, tone: "neutral" };
+  }
+}
+
+export type ActivityTone = "amber" | "sky" | "violet" | "green" | "neutral";
+
+export function activityVisualTone(work: PersonalWork): ActivityTone {
+  if (work.needsCheck || work.status === "waiting_approval" || work.status === "waiting_input") return "amber";
+  if (["running", "queued", "finalizing", "waiting_agents"].includes(work.status)) return "sky";
+  if (work.completed) return "green";
+  if (work.files.length > 0) return "violet";
+  return "neutral";
+}

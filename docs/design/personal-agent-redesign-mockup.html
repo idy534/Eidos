@@ -1,0 +1,3922 @@
+<!doctype html>
+<html lang="zh-CN" data-accent="sky">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>
+try {
+  const saved = localStorage.getItem("eidos-personal-mockup-scheme");
+  if (saved === "light" || saved === "dark") {
+    document.querySelector('meta[name="color-scheme"]').content = saved;
+  }
+} catch {}
+</script>
+<title>Eidos 个人助理 · 界面重构设计稿 V2.2</title>
+<style>
+  /* ==========================================================================
+     1. Eidos Design Tokens (Synced with desktop/renderer/src/styles/tokens.css)
+        Uses light-dark() + <meta name="color-scheme"> per Modern Web Guidance
+     ========================================================================== */
+  :root {
+    color-scheme: light dark;
+
+    /* Typography Stack */
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    --font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", "Apple Color Emoji", sans-serif;
+    --font-code: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "PingFang SC", monospace;
+
+    --font-size-xs: 11px;
+    --font-size-caption: 12px;
+    --font-size-sidebar: 13px;
+    --font-size-code: 12.5px;
+    --font-size-body: 14px;
+    --font-size-title: 16px;
+    --line-height-code: 19px;
+    --line-height-body: 22.5px;
+
+    /* Accent Presets (Eidos tokens.css) */
+    --accent: #3a83f7;
+    --accent-text: light-dark(#2451da, #b0c9fe);
+    --accent-rgb: 58 131 247;
+    --accent-on: #ffffff;
+    --accent-soft: light-dark(rgb(var(--accent-rgb) / 0.11), rgb(var(--accent-rgb) / 0.18));
+    --accent-soft-hover: light-dark(rgb(var(--accent-rgb) / 0.16), rgb(var(--accent-rgb) / 0.25));
+
+    /* Surfaces */
+    --stage-bg: light-dark(#e8ecf2, #0b0d10);
+    --window-bg: light-dark(#ffffff, #141619);
+    --chat-canvas: light-dark(#ffffff, #141619);
+    --surface: light-dark(#f8f9fb, #17191d);
+    --surface-raised: light-dark(#ffffff, #1c1f24);
+    --surface-muted: light-dark(#f1f2f5, #22262c);
+    --surface-hover: light-dark(rgba(0, 0, 0, 0.042), rgba(255, 255, 255, 0.06));
+    --surface-selected: light-dark(#e7eaef, #2b3038);
+
+    /* Personal Chat Specific Surfaces */
+    --agent-bubble: light-dark(#f2f3f5, #22262d);
+    --agent-bubble-ring: light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.05));
+    --user-bubble: var(--accent);
+    --user-bubble-text: var(--accent-on);
+    --choice-dash: light-dark(rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.24));
+    --choice-hover-bg: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.06));
+    --choice-selected-border: light-dark(#1d1d1f, #eceef1);
+    --choice-selected-bg: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.08));
+
+    /* Translucent Sidebar & Liquid Glass */
+    --sidebar: light-dark(rgba(244, 245, 248, 0.88), rgba(23, 25, 30, 0.88));
+    --sidebar-border: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.08));
+    --sidebar-item-hover: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.07));
+    --nav-selected-bg: light-dark(rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.11));
+    --nav-selected-shadow: light-dark(
+      0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 0.5px rgba(0, 0, 0, 0.05),
+      0 0 0 0.5px rgba(255, 255, 255, 0.08)
+    );
+
+    --glass-filter: blur(24px) saturate(180%);
+    --glass-bg: light-dark(rgba(255, 255, 255, 0.82), rgba(34, 37, 43, 0.78));
+    --glass-bg-thick: light-dark(rgba(252, 252, 254, 0.94), rgba(30, 33, 39, 0.94));
+    --glass-edge: light-dark(rgba(0, 0, 0, 0.085), rgba(255, 255, 255, 0.11));
+    --glass-highlight: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.1));
+    --glass-shadow: light-dark(
+      0 10px 30px -10px rgba(0, 0, 0, 0.14), 0 2px 6px -2px rgba(0, 0, 0, 0.06),
+      0 12px 32px -10px rgba(0, 0, 0, 0.55), 0 2px 8px -2px rgba(0, 0, 0, 0.35)
+    );
+    --glass-ring: 0 0 0 0.5px var(--glass-edge), inset 0 0.5px 0 var(--glass-highlight);
+
+    /* Text & Borders */
+    --text: light-dark(#1d1d1f, #eceef1);
+    --text-secondary: light-dark(#48484a, #c2c6cd);
+    --muted: light-dark(#6e6e73, #989ea6);
+    --text-tertiary: light-dark(#8b8b91, #797f88);
+    --line: light-dark(rgba(0, 0, 0, 0.075), rgba(255, 255, 255, 0.095));
+    --line-strong: light-dark(rgba(0, 0, 0, 0.13), rgba(255, 255, 255, 0.16));
+
+    /* Controls (macOS 26 Flat Buttons & Segmented Control) */
+    --control-fill: light-dark(rgba(120, 120, 128, 0.11), rgba(120, 120, 128, 0.25));
+    --control-fill-hover: light-dark(rgba(120, 120, 128, 0.16), rgba(120, 120, 128, 0.32));
+    --tab-seg-track: light-dark(rgba(118, 118, 128, 0.11), rgba(118, 118, 128, 0.24));
+    --tab-seg-active-bg: light-dark(#ffffff, rgba(255, 255, 255, 0.16));
+    --tab-seg-active-shadow: light-dark(
+      0 1px 2.5px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04),
+      0 1px 2.5px rgba(0, 0, 0, 0.3)
+    );
+
+    /* Semantic Status */
+    --status-success: light-dark(#008932, #4ad968);
+    --status-success-bg: light-dark(rgba(52, 199, 89, 0.13), rgba(48, 209, 88, 0.16));
+    --status-warning: light-dark(#c26d00, #ffb84d);
+    --status-warning-bg: light-dark(rgba(255, 165, 0, 0.14), rgba(255, 184, 77, 0.15));
+    --status-danger: light-dark(#c93135, #f47c7e);
+    --status-danger-bg: light-dark(rgba(209, 59, 63, 0.11), rgba(226, 87, 90, 0.16));
+    --status-info: light-dark(#1e6ef4, #63bcff);
+    --status-info-bg: light-dark(rgba(0, 136, 255, 0.11), rgba(0, 145, 255, 0.16));
+    --status-violet: light-dark(#8b38d9, #cf9aff);
+    --status-violet-bg: light-dark(rgba(151, 82, 245, 0.12), rgba(207, 154, 255, 0.16));
+    --status-neutral: light-dark(#50555c, #aeb4bc);
+    --status-neutral-bg: light-dark(#eff0f3, #252930);
+
+    /* Radii & Shadows */
+    --radius-sm: 6px;
+    --radius: 10px;
+    --radius-lg: 14px;
+    --radius-xl: 18px;
+    --radius-pill: 9999px;
+    --shadow-sm: light-dark(
+      0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02),
+      0 2px 6px rgba(0, 0, 0, 0.25)
+    );
+    --shadow-md: light-dark(
+      0 8px 24px -6px rgba(0, 0, 0, 0.09), 0 2px 6px rgba(0, 0, 0, 0.04),
+      0 10px 28px -6px rgba(0, 0, 0, 0.48)
+    );
+    --shadow-window: light-dark(
+      0 24px 70px -16px rgba(15, 23, 42, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.09),
+      0 28px 80px -16px rgba(0, 0, 0, 0.72), 0 0 0 0.5px rgba(255, 255, 255, 0.12)
+    );
+
+    --apple-spring: cubic-bezier(0.16, 1, 0.3, 1);
+    --glass-spring: cubic-bezier(0.3, 1.25, 0.5, 1);
+    --focus-ring: 2px solid rgb(var(--accent-rgb) / 0.55);
+    --tg-rail: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.12));
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+  :root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
+
+  /* Eidos Accent Presets */
+  :root[data-accent="sky"] {
+    --accent: #00a6f0;
+    --accent-text: light-dark(#086085, #8dd8ff);
+    --accent-rgb: 0 166 240;
+  }
+  :root[data-accent="green"] {
+    --accent: light-dark(#00a844, #1b9b41);
+    --accent-text: light-dark(#1f6634, #63d47c);
+    --accent-rgb: 0 168 68;
+  }
+  :root[data-accent="purple"] {
+    --accent: light-dark(#9752f5, #8f47f0);
+    --accent-text: light-dark(#7218c9, #d3b8ff);
+    --accent-rgb: 151 82 245;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    color: var(--text);
+    background: var(--stage-bg);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  :where(button, a, input, textarea, summary, [tabindex]):focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+  /* ==========================================================================
+     2. Outer Prototype Review Bar
+     ========================================================================== */
+  .prototype-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 10px 14px 14px;
+    gap: 10px;
+    transition: padding 220ms var(--apple-spring), gap 220ms var(--apple-spring);
+  }
+  .prototype-shell.is-immersive { padding: 0; gap: 0; }
+  .prototype-shell.is-immersive .proto-bar { display: none; }
+  .prototype-shell.is-immersive .eidos-window { border-radius: 0; box-shadow: none; }
+
+  .proto-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 10px;
+    border-radius: 12px;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-ring), var(--shadow-sm);
+    font-size: var(--font-size-caption);
+  }
+  .proto-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+  .proto-tag {
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 11px;
+    font-weight: 560;
+  }
+  .proto-right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .accent-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--tab-seg-track);
+  }
+  .accent-dot {
+    width: 14px;
+    height: 14px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    position: relative;
+    transition: transform 120ms var(--apple-spring);
+  }
+  .accent-dot:hover { transform: scale(1.15); }
+  .accent-dot[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: -2.5px;
+    border-radius: 50%;
+    border: 1.5px solid var(--text);
+    opacity: 0.7;
+  }
+
+  .exit-immersive-btn {
+    position: fixed;
+    top: 10px;
+    right: 12px;
+    z-index: 90;
+    display: none;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg-thick);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-ring), var(--shadow-sm);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .prototype-shell.is-immersive .exit-immersive-btn { display: inline-flex; }
+
+  /* ==========================================================================
+     3. Eidos Shared Primitives (common.css)
+     ========================================================================== */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    font-weight: 520;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color 130ms ease, color 130ms ease, transform 90ms ease;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn--xs { height: 26px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
+  .btn--sm { height: 28px; padding: 0 11px; font-size: 12px; border-radius: 8px; }
+  .btn--primary { background: var(--accent); color: var(--accent-on); }
+  .btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 90%, #fff); }
+  .btn--secondary { background: var(--control-fill); color: var(--text); }
+  .btn--secondary:hover:not(:disabled) { background: var(--control-fill-hover); }
+  .btn--ghost { background: transparent; color: var(--muted); }
+  .btn--ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+  }
+  .icon-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+  .icon-btn:active:not(:disabled) { transform: scale(0.95); }
+  .icon-btn svg { width: 16px; height: 16px; }
+
+  /* Eidos SegmentedControl (.eidos-segmented) */
+  .eidos-segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    height: 28px;
+    border-radius: 9px;
+    background: var(--tab-seg-track);
+  }
+  .eidos-segmented--fill { display: flex; width: 100%; height: 32px; border-radius: 10px; padding: 3px; }
+  .eidos-segmented--fill .eidos-segmented__tab { flex: 1 1 0; border-radius: 7.5px; }
+  .eidos-segmented__tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 100%;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+  }
+  .eidos-segmented__tab:hover:not([aria-selected="true"]) { color: var(--text); }
+  .eidos-segmented__tab[aria-selected="true"] {
+    background: var(--tab-seg-active-bg);
+    color: var(--text);
+    box-shadow: var(--tab-seg-active-shadow);
+    font-weight: 560;
+  }
+  .eidos-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4.5px;
+    border-radius: var(--radius-pill);
+    background: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.09));
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+  }
+  .eidos-tab-count--warn {
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
+  }
+
+  /* Eidos StatusBadge */
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    font-size: 11px;
+    font-weight: 560;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .status-badge-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
+  .status-badge--warning { color: var(--status-warning); background: var(--status-warning-bg); }
+  .status-badge--success { color: var(--status-success); background: var(--status-success-bg); }
+  .status-badge--danger { color: var(--status-danger); background: var(--status-danger-bg); }
+  .status-badge--info { color: var(--status-info); background: var(--status-info-bg); }
+  .status-badge--neutral { color: var(--status-neutral); background: var(--status-neutral-bg); }
+
+  /* Eidos Orbital Triad (LiveActivityLine.css) */
+  .orbital-triad {
+    position: relative;
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    flex: none;
+    color: var(--accent);
+    animation: triad-spin 5.4s linear infinite;
+  }
+  .orbital-triad i {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 3.2px;
+    height: 3.2px;
+    margin: -1.6px 0 0 -1.6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .orbital-triad i:nth-child(1) { transform: translate(0, -3.8px); opacity: 0.95; }
+  .orbital-triad i:nth-child(2) { transform: translate(3.3px, 2px); opacity: 0.72; }
+  .orbital-triad i:nth-child(3) { transform: translate(-3.3px, 2px); opacity: 0.5; }
+  @keyframes triad-spin { to { transform: rotate(360deg); } }
+
+  /* ==========================================================================
+     4. Eidos Desktop Window + Sidebar (AppShell + SessionSidebar)
+     ========================================================================== */
+  .eidos-window {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--window-bg);
+    box-shadow: var(--shadow-window);
+    transition: grid-template-columns 260ms var(--apple-spring), border-radius 220ms ease;
+    position: relative;
+  }
+  .eidos-window.sidebar-collapsed { grid-template-columns: 0px minmax(0, 1fr); }
+  .eidos-window.sidebar-collapsed .sidebar { opacity: 0; pointer-events: none; }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    height: 100%;
+    padding: 0 12px 10px;
+    background: var(--sidebar);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    border-right: 0.5px solid var(--sidebar-border);
+    font-size: var(--font-size-sidebar);
+    user-select: none;
+    transition: opacity 200ms ease;
+  }
+  .sidebar-top { display: flex; align-items: center; justify-content: space-between; height: 44px; flex: none; padding: 0 2px; }
+  .traffic-lights { display: flex; align-items: center; gap: 7px; padding-left: 4px; }
+  .traffic-lights span { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .traffic-lights .tl-close { background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+  .traffic-lights .tl-min { background: #febc2e; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+  .traffic-lights .tl-max { background: #28c840; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+
+  .brand-row { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 10px; }
+  .brand-left { display: flex; align-items: center; gap: 6px; }
+  .brand-wordmark { display: inline-flex; align-items: center; gap: 3px; font-size: 19px; font-weight: 780; letter-spacing: -0.035em; }
+  .brand-wordmark svg { width: 16px; height: 16px; }
+  .brand-badge {
+    padding: 2px 6px;
+    border-radius: var(--radius-pill);
+    background: light-dark(rgba(0, 0, 0, 0.055), rgba(255, 255, 255, 0.08));
+    font-size: 9.5px;
+    font-weight: 650;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+  }
+  .sidebar-new-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 34px;
+    padding: 0 11px;
+    margin-bottom: 10px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: 560;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .sidebar-new-btn:hover { background: var(--accent-soft-hover); }
+  .sidebar-new-btn kbd { font-family: var(--font-ui); font-size: 11px; opacity: 0.65; }
+
+  .sidebar-nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+  .sidebar-entry {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    height: 34px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13.5px;
+    font-weight: 480;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .sidebar-entry:hover { background: var(--sidebar-item-hover); color: var(--text); }
+  .sidebar-entry.is-active {
+    background: var(--nav-selected-bg);
+    box-shadow: var(--nav-selected-shadow);
+    color: var(--text);
+    font-weight: 560;
+  }
+  .sidebar-entry svg { width: 15px; height: 15px; flex: none; opacity: 0.8; }
+  .sidebar-entry-count {
+    margin-left: auto;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--accent-on);
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .sidebar-entry-count[data-zero="true"] { display: none; }
+
+  .sidebar-section-label { margin: 14px 9px 4px; font-size: 11.5px; font-weight: 600; color: var(--text-tertiary); }
+  .sidebar-project-row { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 8px; font-size: 13px; font-weight: 520; color: var(--text); }
+  .sidebar-project-row svg { width: 14px; height: 14px; color: var(--accent); flex: none; }
+  .sidebar-session-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 5px 9px 5px 28px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .sidebar-session-item:hover { background: var(--sidebar-item-hover); color: var(--text); }
+
+  .sidebar-footer { flex: none; padding-top: 8px; border-top: 0.5px solid var(--sidebar-border); display: flex; align-items: center; }
+  .sidebar-settings-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 32px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .sidebar-settings-btn:hover { background: var(--sidebar-item-hover); color: var(--text); }
+  .runtime-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--status-success); margin-left: auto; box-shadow: 0 0 0 2px var(--status-success-bg); }
+
+  /* ==========================================================================
+     5. Companion Orb (Soft Frosted Cloud / Pearl inspired by Dots Image 5)
+     ========================================================================== */
+  .companion-orb {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    flex: none;
+    background: radial-gradient(circle at 34% 26%,
+      light-dark(#ffffff, #eef4ff) 0%,
+      color-mix(in srgb, var(--accent) 22%, light-dark(#e9eff9, #2b3547)) 56%,
+      color-mix(in srgb, var(--accent) 44%, light-dark(#cfdcf5, #1b2436)) 100%);
+    box-shadow:
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+      inset 0 -3px 6px rgb(var(--accent-rgb) / 0.2),
+      0 3px 10px -2px rgb(var(--accent-rgb) / 0.24);
+  }
+  .companion-orb::before {
+    content: "";
+    width: 34%;
+    height: 17%;
+    border-radius: 99px;
+    background: radial-gradient(circle at 22% 50%, light-dark(#1e293b, #090e1a) 26%, transparent 30%),
+                radial-gradient(circle at 78% 50%, light-dark(#1e293b, #090e1a) 26%, transparent 30%);
+    transform: translateY(-2%);
+    opacity: 0.84;
+  }
+  .companion-orb--xs { width: 18px; height: 18px; }
+  .companion-orb--md { width: 36px; height: 36px; }
+  .companion-orb--lg {
+    width: 56px;
+    height: 56px;
+    box-shadow:
+      inset 0 2px 3px rgba(255, 255, 255, 0.92),
+      inset 0 -4px 10px rgb(var(--accent-rgb) / 0.24),
+      0 8px 24px -6px rgb(var(--accent-rgb) / 0.28);
+  }
+  .companion-orb.is-busy::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1.5px solid transparent;
+    border-top-color: var(--accent);
+    border-right-color: rgb(var(--accent-rgb) / 0.35);
+    animation: triad-spin 2.2s linear infinite;
+  }
+
+  /* ==========================================================================
+     6. Main Personal Workspace (Dots Image 5 Stacked Header + Feed + Composer)
+     ========================================================================== */
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    background: var(--chat-canvas);
+    position: relative;
+  }
+  .personal-main-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .personal-main-view.is-hidden { display: none; }
+
+  /* Stacked Centered Header (Dots Image 5 + Muse Image 4) */
+  .personal-header {
+    position: relative;
+    flex: none;
+    min-height: 68px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 8px 18px 4px;
+    background: color-mix(in srgb, var(--chat-canvas) 90%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    z-index: 10;
+  }
+  .personal-header::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 18px;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--chat-canvas) 92%, transparent), transparent);
+    pointer-events: none;
+  }
+  .header-left { display: flex; align-items: center; gap: 6px; align-self: start; padding-top: 6px; }
+  .header-right { display: flex; align-items: center; justify-content: flex-end; gap: 4px; align-self: start; padding-top: 6px; }
+
+  .header-companion-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 10px 4px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    cursor: pointer;
+    transition: transform 140ms var(--apple-spring);
+  }
+  .header-companion-stack:hover .header-name-pill {
+    background: var(--surface-muted);
+    color: var(--text);
+  }
+  .header-companion-stack:active { transform: scale(0.97); }
+  .header-name-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1.5px 9px 1.5px 10px;
+    border-radius: var(--radius-pill);
+    background: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.07));
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 560;
+    line-height: 1.45;
+    transition: background-color 120ms ease;
+  }
+  .header-name-pill svg { width: 11px; height: 11px; opacity: 0.55; }
+
+  /* Eidos Native Header Liquid Glass Capsule (Synced with WorkspaceDock.css .session-header-actions) */
+  .header-glass-capsule {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2.5px;
+    border-radius: 999px;
+    background: light-dark(rgba(255, 255, 255, 0.86), rgba(44, 47, 54, 0.78));
+    box-shadow:
+      0 0 0 0.5px var(--glass-edge),
+      inset 0 0.5px 0 var(--glass-highlight),
+      0 6px 16px -10px rgba(0, 0, 0, 0.22);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+  }
+  .capsule-icon-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 16px;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color 130ms ease, color 130ms ease, transform 90ms ease;
+  }
+  .capsule-icon-btn:hover { background: var(--surface-hover); color: var(--text); }
+  .capsule-icon-btn:active { transform: scale(0.94); }
+  .capsule-icon-btn[aria-pressed="true"] {
+    background: light-dark(rgba(0, 0, 0, 0.065), rgba(255, 255, 255, 0.13));
+    color: var(--text);
+  }
+  .capsule-icon-btn svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* Eidos .agent-approval-badge floating cleanly on the corner of the capsule icon */
+  .capsule-badge {
+    position: absolute;
+    top: 1px;
+    right: 1px;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    border-radius: var(--radius-pill);
+    background: var(--status-warning);
+    color: #ffffff;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 13px;
+    text-align: center;
+    box-shadow: 0 0 0 1.5px light-dark(#ffffff, #252830);
+    font-variant-numeric: tabular-nums;
+  }
+  .capsule-badge[data-zero="true"] { display: none; }
+  .capsule-live-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 1.5px light-dark(#ffffff, #252830);
+  }
+  .capsule-live-dot[data-active="false"] { display: none; }
+
+  .personal-body { flex: 1 1 auto; min-height: 0; display: flex; position: relative; overflow: hidden; }
+  .personal-chat-col { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+  /* Scrollable Chat Feed */
+  .personal-feed {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    padding: 16px 24px 28px;
+  }
+  .personal-feed::-webkit-scrollbar { width: 6px; }
+  .personal-feed::-webkit-scrollbar-thumb {
+    background: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.16));
+    border-radius: 99px;
+  }
+  .chat-column {
+    width: min(100%, 44rem);
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .time-divider {
+    align-self: center;
+    margin: 4px 0 -4px;
+    font-size: 11.5px;
+    font-weight: 450;
+    color: var(--text-tertiary);
+    user-select: none;
+  }
+
+  /* ==========================================================================
+     7. Multi-Bubble Cadence + In-Bubble Dashed/Selected Option Slips (Images 6-7)
+     ========================================================================== */
+  .turn-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    animation: bubble-enter 220ms var(--apple-spring) both;
+  }
+  @keyframes bubble-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  .turn-group--user { align-items: flex-end; }
+  .turn-group--agent { align-items: flex-start; }
+
+  .agent-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 1px 4px;
+    padding: 2px 6px 2px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-tertiary);
+    font-size: 11.5px;
+    font-weight: 520;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .agent-eyebrow:hover { background: var(--surface-hover); color: var(--accent-text); }
+  .agent-eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: 0.78; }
+
+  .bubble-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    position: relative;
+  }
+  .turn-group--user .bubble-row { flex-direction: row-reverse; justify-content: flex-start; }
+  .turn-group--agent .bubble-row { flex-direction: row; justify-content: flex-start; }
+
+  .bubble {
+    font-family: var(--font-prose);
+    font-size: 14px;
+    line-height: 1.6;
+    letter-spacing: -0.004em;
+    padding: 10px 15px;
+    overflow-wrap: anywhere;
+    user-select: text;
+    position: relative;
+    width: fit-content;
+  }
+  .bubble p { margin: 0; }
+  .bubble p + p { margin-top: 8px; }
+  .bubble ul { margin: 6px 0 2px; padding-left: 18px; }
+  .bubble li { margin: 3.5px 0; }
+  .bubble code {
+    font-family: var(--font-code);
+    font-size: 12.5px;
+    padding: 1.5px 6px;
+    border-radius: 6px;
+    background: light-dark(rgba(0, 0, 0, 0.055), rgba(255, 255, 255, 0.09));
+    box-shadow: inset 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.1));
+  }
+
+  .bubble--user {
+    background: var(--user-bubble);
+    color: var(--user-bubble-text);
+    max-width: min(31rem, 78%);
+    border-radius: 20px;
+    box-shadow: 0 1px 2px rgb(var(--accent-rgb) / 0.2);
+  }
+  .bubble--user code { background: rgba(255, 255, 255, 0.18); box-shadow: none; color: inherit; }
+
+  .bubble--agent {
+    background: var(--agent-bubble);
+    color: var(--text);
+    max-width: min(34rem, 84%);
+    border-radius: 18px;
+    box-shadow: 0 0 0 0.5px var(--agent-bubble-ring);
+  }
+  .bubble--agent.bubble--wide { width: min(31rem, 84%); }
+
+  /* ==========================================================================
+     NEW: In-Bubble Dashed -> Solid Checked Action Slips (Images 6 & 7!)
+     Unifies Naming, Disambiguation, Clarification, Next Steps & Approval
+     ========================================================================== */
+  .bubble-slips {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 11px;
+  }
+  .bubble-slip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1.25px dashed var(--choice-dash);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 90ms ease;
+  }
+  .bubble-slip:hover:not(:disabled) {
+    background: var(--choice-hover-bg);
+    border-color: light-dark(rgba(0, 0, 0, 0.42), rgba(255, 255, 255, 0.44));
+  }
+  .bubble-slip:active:not(:disabled) { transform: scale(0.99); }
+  .bubble-slip-body { flex: 1 1 auto; min-width: 0; }
+  .bubble-slip-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .bubble-slip-desc {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+    line-height: 1.4;
+  }
+  .bubble-slip-check {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    flex: none;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: var(--choice-selected-border);
+    color: var(--window-bg);
+  }
+  .bubble-slip-check svg { width: 11px; height: 11px; }
+
+  /* Selected / Confirmed State (Exact Image 7 Look!) */
+  .bubble-slip.is-selected {
+    border: 1.5px solid var(--choice-selected-border);
+    background: var(--choice-selected-bg);
+    cursor: default;
+  }
+  .bubble-slip.is-selected .bubble-slip-title { font-weight: 560; }
+  .bubble-slip.is-selected .bubble-slip-check { display: inline-flex; }
+
+  .bubble-slip.is-selected-danger {
+    border: 1.5px solid var(--status-danger);
+    background: var(--status-danger-bg);
+    cursor: default;
+  }
+  .bubble-slip.is-selected-danger .bubble-slip-title { color: var(--status-danger); font-weight: 560; }
+  .bubble-slip.is-selected-danger .bubble-slip-check { display: inline-flex; background: var(--status-danger); color: #fff; }
+
+  .bubble-slip-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+  }
+  .bubble-slip-link {
+    border: 0;
+    background: transparent;
+    padding: 1px 4px;
+    border-radius: 5px;
+    color: var(--muted);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .bubble-slip-link:hover { color: var(--accent-text); background: var(--surface-hover); }
+
+  /* Inset Command Box inside Approval Bubble */
+  .bubble-cmd {
+    margin: 9px 0 2px;
+    padding: 9px 12px;
+    border-radius: 11px;
+    background: var(--surface-raised);
+    border: 0.5px solid var(--line);
+    font-family: var(--font-code);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .bubble-cmd-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  /* ==========================================================================
+     NEW: Standalone Image Bubble & Copyable Draft Block (Image 8!)
+     ========================================================================== */
+  .media-bubble {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 0.5px solid var(--line-strong);
+    box-shadow: var(--shadow-sm);
+    background: var(--surface-raised);
+    cursor: pointer;
+    padding: 0;
+    display: block;
+    transition: transform 180ms var(--apple-spring), box-shadow 180ms ease;
+  }
+  .media-bubble:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+  .media-bubble:active { transform: scale(0.99); }
+  .media-bubble svg, .media-bubble img { display: block; width: 100%; height: auto; }
+  .media-bubble--user { width: 176px; }
+  .media-bubble--agent { width: 224px; }
+  .media-bubble-badge {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    background: rgba(15, 23, 42, 0.62);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 520;
+    opacity: 0;
+    transition: opacity 140ms ease;
+  }
+  .media-bubble:hover .media-bubble-badge { opacity: 1; }
+
+  /* Copyable Snippet Box inside Agent Bubble (Image 8 bottom!) */
+  .copy-snippet-box {
+    margin-top: 10px;
+    padding: 12px 14px;
+    border-radius: 13px;
+    background: var(--surface-raised);
+    border: 0.5px solid var(--line);
+    position: relative;
+  }
+  .copy-snippet-tools {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .copy-snippet-text {
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--text-secondary);
+    padding-right: 48px;
+    white-space: pre-line;
+  }
+
+  /* Whisper Hover Actions */
+  .whisper-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+    opacity: 0;
+    transform: translateY(1px);
+    transition: opacity 140ms ease, transform 140ms var(--apple-spring);
+  }
+  .bubble-row:hover .whisper-actions,
+  .bubble-row:focus-within .whisper-actions,
+  .whisper-actions:has([aria-expanded="true"]) { opacity: 1; transform: none; }
+  @media (hover: none) { .whisper-actions { opacity: 1; transform: none; } }
+  .whisper-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition: background-color 110ms ease, color 110ms ease, transform 90ms ease;
+  }
+  .whisper-btn:hover { background: var(--surface-hover); color: var(--text); }
+  .whisper-btn svg { width: 14px; height: 14px; }
+
+  .turn-receipt {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 1px;
+    padding: 0 4px;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+  }
+  .receipt-link {
+    border: 0;
+    background: transparent;
+    padding: 1px 4px;
+    border-radius: 5px;
+    color: var(--muted);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .receipt-link:hover { background: var(--surface-hover); color: var(--accent-text); }
+  .receipt-held {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .receipt-held button {
+    border: 0;
+    background: transparent;
+    padding: 0 3px;
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .bubble-quote {
+    max-width: min(29rem, 76%);
+    padding: 5px 11px;
+    margin-bottom: 1px;
+    border-radius: 12px;
+    background: var(--surface-muted);
+    color: var(--muted);
+    font-size: 12px;
+    border-left: 2.5px solid var(--accent);
+  }
+
+  /* ==========================================================================
+     8. Muse-Style Inline Document Preview Card + Eidos Live Activity Pill
+     ========================================================================== */
+  .artifact-card {
+    width: min(27.5rem, 88%);
+    border-radius: 16px;
+    background: var(--surface-raised);
+    border: 0.5px solid var(--line-strong);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    cursor: pointer;
+    text-align: left;
+    padding: 0;
+    transition: transform 180ms var(--apple-spring), box-shadow 180ms ease;
+  }
+  .artifact-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
+  .artifact-preview {
+    position: relative;
+    padding: 13px 15px 10px;
+    max-height: 146px;
+    overflow: hidden;
+    background: var(--surface-raised);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .artifact-preview::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 36px;
+    background: linear-gradient(to bottom, transparent, var(--surface-raised));
+    pointer-events: none;
+  }
+  .artifact-preview h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 650; color: var(--text); }
+  .mini-table { width: 100%; border-collapse: collapse; font-size: 10.5px; margin-top: 4px; }
+  .mini-table th, .mini-table td {
+    padding: 3.5px 5px;
+    border-bottom: 0.5px solid var(--line);
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100px;
+  }
+  .mini-table th { color: var(--text-tertiary); font-weight: 560; }
+
+  .artifact-footer {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 13px;
+    background: var(--agent-bubble);
+    border-top: 0.5px solid var(--line);
+  }
+  .artifact-badge {
+    width: 30px;
+    height: 34px;
+    border-radius: 7px;
+    background: var(--surface-raised);
+    border: 0.5px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--accent-text);
+    flex: none;
+  }
+  .artifact-meta { flex: 1 1 auto; min-width: 0; }
+  .artifact-name { font-size: 13px; font-weight: 580; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .artifact-sub { font-size: 11.5px; color: var(--muted); }
+
+  /* Live Background Work Pill (Eidos LiveActivityLine) */
+  .live-work-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    padding: 7px 12px;
+    border-radius: 13px;
+    background: light-dark(rgba(0, 0, 0, 0.028), rgba(255, 255, 255, 0.04));
+    border: 0.5px solid var(--line);
+    font-size: 13px;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .live-work-pill:hover { background: var(--surface-hover); border-color: var(--line-strong); }
+  .live-work-main { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; cursor: pointer; min-width: 0; text-align: left; }
+  .live-work-name { font-weight: 560; color: var(--text); white-space: nowrap; }
+  .live-work-shimmer {
+    color: transparent;
+    background: linear-gradient(90deg, var(--muted) 28%, var(--text-tertiary) 50%, var(--muted) 72%) 0 0 / 220% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: shimmer-move 2s ease-in-out infinite;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @keyframes shimmer-move { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+  .live-work-controls { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; padding-left: 6px; border-left: 0.5px solid var(--line); }
+
+  /* ==========================================================================
+     9. Floating Liquid Glass Composer
+     ========================================================================== */
+  .composer-stage {
+    flex: none;
+    position: relative;
+    padding: 0 24px 16px;
+    background: linear-gradient(to top, var(--chat-canvas) 76%, transparent);
+    z-index: 8;
+  }
+  .composer-wrap { width: min(100%, 44rem); margin: 0 auto; position: relative; }
+
+  .jump-pill {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 10px);
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 12px;
+    border: 0.5px solid var(--glass-edge);
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg-thick);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--shadow-md);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 520;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 160ms ease;
+  }
+  .jump-pill.is-visible { opacity: 1; pointer-events: auto; }
+
+  .composer-capsule {
+    border-radius: 24px;
+    background: light-dark(rgba(255, 255, 255, 0.94), rgba(34, 37, 44, 0.86));
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    border: 1px solid light-dark(rgba(0, 0, 0, 0.095), rgba(255, 255, 255, 0.12));
+    box-shadow: light-dark(
+      0 6px 24px -6px rgba(15, 23, 42, 0.09), 0 1px 3px rgba(15, 23, 42, 0.04), inset 0 0.5px 0 rgba(255, 255, 255, 0.95),
+      0 12px 32px -10px rgba(0, 0, 0, 0.55), 0 2px 8px -2px rgba(0, 0, 0, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.09)
+    );
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .composer-capsule:focus-within {
+    border-color: rgb(var(--accent-rgb) / 0.42);
+    box-shadow: light-dark(
+      0 8px 28px -6px rgb(var(--accent-rgb) / 0.15), 0 1px 3px rgba(15, 23, 42, 0.04),
+      0 12px 34px -10px rgba(0, 0, 0, 0.6), 0 0 0 1px rgb(var(--accent-rgb) / 0.25)
+    );
+  }
+  .composer-dock-top { display: none; flex-direction: column; gap: 6px; padding: 9px 14px 8px; border-bottom: 0.5px solid var(--line); }
+  .composer-dock-top.has-items { display: flex; }
+  .context-chips-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ctx-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 25px;
+    padding: 0 9px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 12px;
+    font-weight: 530;
+  }
+  .ctx-chip--neutral { background: var(--surface-muted); color: var(--text-secondary); }
+  .ctx-chip button {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: inherit; opacity: 0.7; cursor: pointer;
+  }
+  .ctx-chip button:hover { opacity: 1; background: light-dark(rgba(0,0,0,0.08), rgba(255,255,255,0.12)); }
+
+  .excerpt-box {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 7px 10px; border-radius: 10px;
+    background: var(--surface-muted); border-left: 2.5px solid var(--accent); font-size: 12px;
+  }
+  .excerpt-box-content { flex: 1 1 auto; min-width: 0; }
+  .excerpt-box-label { font-size: 11px; font-weight: 580; color: var(--accent-text); margin-bottom: 2px; }
+  .excerpt-box textarea {
+    width: 100%; min-height: 34px; max-height: 76px; border: 0; padding: 0;
+    background: transparent; color: var(--text-secondary); font-size: 12px; line-height: 1.45; resize: none; outline: none;
+  }
+  .shared-dir-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--status-warning); }
+
+  .composer-input-row { display: flex; align-items: flex-end; gap: 8px; padding: 10px 10px 10px 12px; }
+  .composer-plus {
+    width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--muted);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none;
+  }
+  .composer-plus:hover { background: var(--surface-hover); color: var(--text); }
+  .composer-textarea {
+    flex: 1 1 auto; min-width: 0; min-height: 24px; max-height: 132px;
+    padding: 4px 2px; border: 0; background: transparent; color: var(--text);
+    font-size: 14px; line-height: 22px; resize: none; outline: none; overflow-y: auto;
+  }
+  .composer-textarea::placeholder { color: var(--text-tertiary); }
+  .composer-right { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .model-pill {
+    height: 28px; padding: 0 9px; border: 0; border-radius: var(--radius-pill);
+    background: transparent; color: var(--text-tertiary); font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .model-pill:hover { background: var(--surface-hover); color: var(--text); }
+  .send-btn {
+    width: 32px; height: 32px; border: 0; border-radius: 50%;
+    background: var(--control-fill); color: var(--text-tertiary);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, transform 100ms ease;
+  }
+  .send-btn.is-ready { background: var(--accent); color: var(--accent-on); }
+  .send-btn:active { transform: scale(0.93); }
+
+  /* ==========================================================================
+     10. Right Drawer (Muse Profile + 3-Tab Works / Approvals / Artifacts + Dots Cards)
+     ========================================================================== */
+  .drawer-scrim { display: none; position: absolute; inset: 0; background: rgba(0, 0, 0, 0.16); z-index: 19; border: 0; padding: 0; }
+  .work-drawer {
+    flex: none;
+    width: 332px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border-left: 0.5px solid var(--line);
+    transition: width 240ms var(--apple-spring), opacity 180ms ease;
+    overflow: hidden;
+    z-index: 20;
+  }
+  .work-drawer.is-closed { width: 0; border-left-width: 0; opacity: 0; pointer-events: none; }
+  .drawer-inner { width: 332px; height: 100%; display: flex; flex-direction: column; min-height: 0; }
+
+  /* Muse Image 2 Inspired Centered Companion Profile */
+  .drawer-head {
+    flex: none;
+    padding: 12px 16px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+  }
+  .drawer-close-abs { position: absolute; top: 10px; right: 12px; }
+  .drawer-hero-profile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding-top: 6px;
+    gap: 6px;
+  }
+  .drawer-avatar-wrap { position: relative; display: inline-flex; }
+  .drawer-avatar-edit {
+    position: absolute;
+    right: -3px;
+    bottom: -2px;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: var(--surface-raised);
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: color 120ms ease, transform 100ms ease;
+  }
+  .drawer-avatar-edit:hover { color: var(--text); transform: scale(1.06); }
+  .drawer-hero-name {
+    font-size: 16px;
+    font-weight: 630;
+    letter-spacing: -0.015em;
+    color: var(--text);
+  }
+  .drawer-hero-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .drawer-hero-status i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--status-success);
+    display: inline-block;
+  }
+
+  .drawer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 12px 20px; }
+  .drawer-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px 8px 8px;
+  }
+  .drawer-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .drawer-toolbar-title {
+    font-size: 14px;
+    font-weight: 620;
+    color: var(--text);
+  }
+  .filter-active-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 11px;
+    font-weight: 560;
+    cursor: pointer;
+  }
+  .filter-active-chip:hover { background: var(--accent-soft-hover); }
+  .filter-trigger-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .filter-trigger-btn:hover,
+  .filter-trigger-btn.is-filtered { background: var(--surface-muted); color: var(--text); }
+  .filter-trigger-btn svg { width: 15px; height: 15px; }
+  /* Image 4 signature blue dot on top-right of filter icon */
+  .filter-active-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--surface);
+    display: none;
+  }
+  .filter-trigger-btn.is-filtered .filter-active-dot { display: block; }
+  .filter-item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 11px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .filter-item-row:hover { background: var(--surface-hover); }
+  .filter-item-row.is-selected { font-weight: 580; color: var(--accent-text); }
+  .filter-item-row svg { width: 14px; height: 14px; flex: none; }
+  .drawer-empty {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .drawer-group { margin-bottom: 14px; }
+  .drawer-group-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+  .drawer-completed summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-tertiary);
+  }
+  .drawer-completed summary:hover { background: var(--surface-hover); color: var(--text-secondary); }
+  .drawer-completed summary::-webkit-details-marker { display: none; }
+  .drawer-completed summary .summary-chevron { width: 12px; height: 12px; transition: transform 160ms var(--apple-spring); opacity: 0.7; }
+  .drawer-completed[open] summary .summary-chevron { transform: rotate(90deg); }
+
+  /* Dots Image 1 Activity Item Row (Soft Pastel Square Icon + Inline Status Prefix + 2-Line Summary) */
+  .activity-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    padding: 10px 9px;
+    border-radius: 13px;
+    position: relative;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  .activity-row:hover,
+  .activity-row:focus-within { background: var(--surface-hover); }
+  .activity-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    margin-top: 1px;
+  }
+  .activity-icon--amber { background: var(--status-warning-bg); color: var(--status-warning); }
+  .activity-icon--sky { background: var(--status-info-bg); color: var(--status-info); }
+  .activity-icon--violet { background: var(--status-violet-bg); color: var(--status-violet); }
+  .activity-icon--green { background: var(--status-success-bg); color: var(--status-success); }
+  .activity-icon--neutral { background: var(--status-neutral-bg); color: var(--status-neutral); }
+
+  .activity-body { flex: 1 1 auto; min-width: 0; }
+  .activity-title {
+    font-size: 13.5px;
+    font-weight: 580;
+    color: var(--text);
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .activity-desc {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .activity-prefix--warn { color: var(--status-warning); font-weight: 560; }
+  .activity-prefix--run { color: var(--accent-text); font-weight: 560; }
+
+  .work-item-hover-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    flex: none;
+    transition: opacity 120ms ease;
+  }
+  .activity-row:hover .work-item-hover-actions,
+  .activity-row:focus-within .work-item-hover-actions { opacity: 1; }
+  @media (hover: none) { .work-item-hover-actions { opacity: 1; } }
+
+  /* Muse Image 3 Approval History / Pending Cards inside Drawer */
+  .approval-log-item {
+    border-radius: 13px;
+    padding: 10px 10px;
+    transition: background-color 120ms ease;
+  }
+  .approval-log-item + .approval-log-item { margin-top: 4px; }
+  .approval-log-item--pending {
+    background: var(--surface-raised);
+    border: 0.5px solid color-mix(in srgb, var(--status-warning) 35%, var(--line));
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 10px;
+  }
+  .approval-log-top { display: flex; align-items: flex-start; gap: 10px; }
+  .approval-log-title { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.35; }
+  .approval-log-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.5; margin-top: 3px; }
+  .approval-log-meta { font-size: 11.5px; color: var(--text-tertiary); margin-top: 5px; display: flex; align-items: center; gap: 6px; }
+  .approval-log-details {
+    margin-top: 7px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: var(--surface-muted);
+    font-family: var(--font-code);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+  .approval-log-actions { display: flex; gap: 6px; margin-top: 9px; }
+
+  /* ==========================================================================
+     11. Work Session Detail View
+     ========================================================================== */
+  .session-detail-view { display: none; flex-direction: column; flex: 1 1 auto; min-height: 0; background: var(--chat-canvas); }
+  .session-detail-view.is-open { display: flex; }
+  .detail-header {
+    flex: none; height: 52px; padding: 0 18px;
+    display: flex; align-items: center; gap: 10px;
+    border-bottom: 0.5px solid var(--line); background: var(--chat-canvas);
+  }
+  .detail-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .detail-meta-pill { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--surface-muted); color: var(--muted); font-size: 11.5px; }
+  .detail-feed { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 20px 24px; }
+  .detail-column { width: min(100%, 46rem); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .tool-group-list { margin: 0; padding-left: 14px; border-left: 1.5px solid var(--tg-rail); display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; color: var(--muted); }
+  .tool-step-row { display: flex; align-items: center; gap: 8px; }
+  .tool-step-row code { font-family: var(--font-code); font-size: 11.5px; padding: 1px 6px; border-radius: 5px; background: var(--surface-muted); color: var(--text-secondary); }
+
+  /* ==========================================================================
+     12. Native Popovers, <dialog> Modals & Toast
+     ========================================================================== */
+  [popover] {
+    margin: 0;
+    padding: 5px;
+    border: 0.5px solid var(--glass-edge);
+    border-radius: 13px;
+    background: var(--glass-bg-thick);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-ring), var(--shadow-md);
+    color: var(--text);
+    min-width: 184px;
+  }
+  [popover]:is(:popover-open, .\:popover-open) { display: flex; flex-direction: column; gap: 2px; animation: pop-in 180ms var(--glass-spring) both; }
+  @keyframes pop-in { from { opacity: 0; transform: scale(0.95) translateY(4px); } to { opacity: 1; transform: none; } }
+  .menu-item {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 7px 10px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--text); font-size: 13px; text-align: left; cursor: pointer;
+  }
+  .menu-item:hover { background: var(--surface-hover); }
+  .menu-sep { height: 0.5px; background: var(--line); margin: 4px 6px; }
+  .menu-label { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--text-tertiary); }
+
+  dialog.eidos-dialog {
+    padding: 0; border: 0.5px solid var(--glass-edge); border-radius: 18px;
+    background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-window);
+    width: min(680px, calc(100vw - 32px)); max-height: min(84vh, 740px); overflow: hidden;
+  }
+  dialog.eidos-dialog[open] { display: flex; flex-direction: column; animation: pop-in 200ms var(--apple-spring) both; }
+  dialog.eidos-dialog:modal { overscroll-behavior: contain; }
+  dialog.eidos-dialog::backdrop { background: rgba(0, 0, 0, 0.3); backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
+  .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 0.5px solid var(--line); }
+  .dialog-head h1 { margin: 0; font-size: 15px; font-weight: 620; }
+  .dialog-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 18px; font-size: 13.5px; line-height: 1.6; }
+  .dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 0.5px solid var(--line); background: var(--surface); }
+
+  .spec-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .spec-table th, .spec-table td { padding: 9px 10px; border-bottom: 0.5px solid var(--line); text-align: left; vertical-align: top; }
+  .spec-table th { font-weight: 600; color: var(--muted); font-size: 11.5px; }
+  .spec-table code { font-family: var(--font-code); font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: var(--surface-muted); color: var(--accent-text); }
+
+  .diff-block { border-radius: 12px; border: 0.5px solid var(--line); background: var(--surface); font-family: var(--font-code); font-size: 12px; line-height: 1.65; overflow: hidden; }
+  .diff-line { padding: 2px 12px; white-space: pre-wrap; }
+  .diff-line--del { background: var(--status-danger-bg); color: var(--status-danger); }
+  .diff-line--add { background: var(--status-success-bg); color: var(--status-success); }
+  .diff-line--ctx { color: var(--muted); }
+
+  .rename-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+  }
+  .rename-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+  .toast-rack { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .eidos-toast {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: var(--radius-pill);
+    background: var(--glass-bg-thick); backdrop-filter: var(--glass-filter);
+    box-shadow: var(--glass-ring), var(--shadow-md);
+    font-size: 12.5px; font-weight: 520; color: var(--text);
+    animation: bubble-enter 200ms var(--apple-spring) both;
+  }
+
+  /* Responsive Narrow Window Behavior */
+  @media (max-width: 1120px) {
+    .proto-tag { display: none; }
+    .work-drawer:not(.is-closed) {
+      position: absolute; top: 0; right: 0; bottom: 0;
+      box-shadow: var(--shadow-window);
+    }
+    .drawer-scrim.is-open { display: block; }
+  }
+  @media (max-width: 860px) {
+    .eidos-window { grid-template-columns: 0px minmax(0, 1fr); }
+    .sidebar { opacity: 0; pointer-events: none; }
+  }
+  @media (max-width: 720px) {
+    .prototype-shell { padding: 0; gap: 0; }
+    .proto-bar { border-radius: 0; overflow-x: auto; }
+    .eidos-window { border-radius: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="prototype-shell" id="protoShell">
+  <button class="exit-immersive-btn" id="exitImmersiveBtn" type="button">退出全屏预览</button>
+
+  <!-- ======================================================================
+       OUTER PROTOTYPE REVIEW BAR
+       ====================================================================== -->
+  <header class="proto-bar" aria-label="设计稿演示控制栏">
+    <div class="proto-brand">
+      <span>Personal Agent 重构设计稿</span>
+      <span class="proto-tag">V2.2 · Dots &amp; Muse 交互</span>
+    </div>
+
+    <div class="eidos-segmented" role="tablist" aria-label="场景视图切换" id="scenarioTabs">
+      <button class="eidos-segmented__tab" role="tab" aria-selected="true" data-scene="main">主对话流</button>
+      <button class="eidos-segmented__tab" role="tab" aria-selected="false" data-scene="onboarding">首次命名</button>
+      <button class="eidos-segmented__tab" role="tab" aria-selected="false" data-scene="disambig">澄清与确认</button>
+      <button class="eidos-segmented__tab" role="tab" aria-selected="false" data-scene="nextday">次日回访</button>
+      <button class="eidos-segmented__tab" role="tab" aria-selected="false" data-scene="detail">活动详情</button>
+    </div>
+
+    <div class="proto-right">
+      <div class="accent-dots" role="group" aria-label="Eidos 强调色">
+        <button class="accent-dot" style="background:#3a83f7" data-accent="blue" aria-pressed="false" title="Eidos 蓝"></button>
+        <button class="accent-dot" style="background:#00a6f0" data-accent="sky" aria-pressed="true" title="天青蓝（Dots 风格）"></button>
+        <button class="accent-dot" style="background:#00a844" data-accent="green" aria-pressed="false" title="翠绿"></button>
+        <button class="accent-dot" style="background:#9752f5" data-accent="purple" aria-pressed="false" title="紫罗兰"></button>
+      </div>
+      <button class="btn btn--ghost btn--xs" id="themeToggleBtn" type="button">深色模式</button>
+      <button class="btn btn--secondary btn--xs" id="openSpecBtn" type="button">组件映射</button>
+      <button class="icon-btn" id="immersiveBtn" type="button" title="沉浸全屏预览" aria-label="沉浸全屏预览">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       EIDOS DESKTOP APPLICATION WINDOW
+       ====================================================================== -->
+  <main class="eidos-window" id="eidosWindow">
+    <!-- Left Sidebar (SessionSidebar) -->
+    <aside class="sidebar" aria-label="Eidos 导航侧边栏">
+      <div class="sidebar-top">
+        <div class="traffic-lights" aria-hidden="true">
+          <span class="tl-close"></span>
+          <span class="tl-min"></span>
+          <span class="tl-max"></span>
+        </div>
+        <button class="icon-btn" id="collapseSidebarBtn" type="button" title="收起侧栏" aria-label="收起侧栏">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M6 2.5v11"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="brand-row">
+        <div class="brand-left">
+          <span class="brand-wordmark">
+            <svg viewBox="80 80 352 352" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M 116 80 L 396 80 A 36 36 0 0 1 432 116 L 432 348 L 348 432 L 116 432 A 36 36 0 0 1 80 396 L 80 116 A 36 36 0 0 1 116 80 Z M 432 172 L 224 172 A 24 24 0 0 0 224 220 L 432 220 Z M 432 280 L 224 280 A 24 24 0 0 0 224 328 L 432 328 Z"/>
+            </svg>
+            <span>idos</span>
+          </span>
+          <span class="brand-badge">Desktop</span>
+        </div>
+        <button class="icon-btn" type="button" title="搜索所有会话 (⌘K)" aria-label="搜索">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <circle cx="7.2" cy="7.2" r="4.7"/><path d="m11 11 2.8 2.8"/>
+          </svg>
+        </button>
+      </div>
+
+      <button class="sidebar-new-btn" type="button" onclick="showToast('普通「新建会话」保持原有独立入口')">
+        <span>新建会话</span>
+        <kbd>⌘N</kbd>
+      </button>
+
+      <nav class="sidebar-nav" aria-label="主导航">
+        <button class="sidebar-entry is-active" id="navPersonalBtn" type="button" aria-current="page">
+          <span class="companion-orb companion-orb--xs" aria-hidden="true"></span>
+          <span id="sidebarAgentName">小耀</span>
+          <span class="sidebar-entry-count" id="sidebarAttentionCount">1</span>
+        </button>
+        <button class="sidebar-entry" type="button" onclick="showToast('定时任务页保持 Eidos 原有视图')">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="8" r="5.8"/><path d="M8 4.8v3.4l2.2 1.4"/>
+          </svg>
+          <span>定时任务</span>
+        </button>
+
+        <div class="sidebar-section-label">置顶</div>
+        <button class="sidebar-session-item" style="padding-left:9px" type="button" onclick="showToast('置顶的普通会话保持独立入口')">
+          <svg width="13" height="13" style="flex:none;opacity:.65" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5h5l-.8 3.6 1.8 1.8v.8H4.5v-.8l1.8-1.8-.8-3.6ZM8 9.7V13.5"/></svg>
+          <span style="overflow:hidden;text-overflow:ellipsis">评估 Eidos Agent Harness 成熟度</span>
+        </button>
+
+        <div class="sidebar-section-label">项目</div>
+        <div class="sidebar-project-row">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.2 4.5A1.5 1.5 0 0 1 3.7 3h2.8l1.4 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v5.8a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/>
+          </svg>
+          <span>Eidos</span>
+        </div>
+        <button class="sidebar-session-item" type="button" onclick="showToast('普通项目会话（与个人助理工作隔离）')">发布 Eidos 0.6.5</button>
+        <button class="sidebar-session-item" type="button" onclick="showToast('普通项目会话（与个人助理工作隔离）')">排查 Git 推送超时</button>
+        <button class="sidebar-session-item" type="button" onclick="showToast('普通项目会话（与个人助理工作隔离）')">评审会话引用功能</button>
+
+        <div class="sidebar-project-row" style="margin-top:4px">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.2 4.5A1.5 1.5 0 0 1 3.7 3h2.8l1.4 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v5.8a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/>
+          </svg>
+          <span>Design System</span>
+        </div>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="sidebar-settings-btn" type="button" onclick="showToast('设置 › 个性化与模型配置')">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="8" r="2.2"/><path d="M8 2v1.4M8 12.6V14M2 8h1.4M12.6 8H14M3.8 3.8l1 1M11.2 11.2l1 1M12.2 3.8l-1 1M4.8 11.2l-1 1"/>
+          </svg>
+          <span>设置</span>
+          <span class="runtime-dot" title="Runtime 已连接"></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <section class="workspace" aria-label="个人助理工作区">
+      <div class="toast-rack" id="toastRack" aria-live="polite"></div>
+
+      <!-- VIEW A: PERSONAL AGENT CHAT + 3-TAB RIGHT DRAWER -->
+      <div class="personal-main-view" id="personalMainView">
+        <!-- Stacked Dots-Style Header -->
+        <header class="personal-header">
+          <div class="header-left">
+            <button class="icon-btn" id="expandSidebarBtn" type="button" title="展开侧栏" aria-label="展开侧栏" style="display:none">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="2.5" width="12" height="11" rx="2.5"/><path d="M6 2.5v11"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Centered Companion Orb + Name Pill (Dots Image 5 style) -->
+          <button class="header-companion-stack" id="companionHeaderBtn" type="button" title="打开助理面板或改名">
+            <span class="companion-orb companion-orb--md is-busy" id="headerOrb" aria-hidden="true"></span>
+            <span class="header-name-pill">
+              <span id="headerAgentName">小耀</span>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg>
+            </span>
+          </button>
+
+          <!-- Top-Right Unified Liquid Glass Capsule (Eidos .session-header-actions · Image 3) -->
+          <div class="header-right">
+            <div class="header-glass-capsule" role="toolbar" aria-label="审批与活动">
+              <button class="capsule-icon-btn" id="approvalsQuickBtn" type="button" aria-pressed="false" title="审批与批准记录" aria-label="审批与批准记录">
+                <!-- Lucide shield -->
+                <svg viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                <span class="capsule-badge" id="headerApprovalBadge">1</span>
+              </button>
+              <button class="capsule-icon-btn" id="workDrawerToggle" type="button" aria-expanded="false" aria-pressed="false" aria-controls="workDrawer" title="活动" aria-label="活动">
+                <!-- Lucide activity -->
+                <svg viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+                <span class="capsule-live-dot" id="headerActivityDot" data-active="true"></span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="personal-body">
+          <div class="personal-chat-col">
+            <div class="personal-feed" id="personalFeed">
+              <div class="chat-column" id="chatColumn"></div>
+            </div>
+
+            <!-- Floating Liquid Glass Composer -->
+            <div class="composer-stage">
+              <div class="composer-wrap">
+                <button class="jump-pill" id="jumpBottomBtn" type="button">↓ 回到最新</button>
+
+                <form class="composer-capsule" id="composerForm">
+                  <div class="composer-dock-top" id="composerDockTop"></div>
+
+                  <div class="composer-input-row">
+                    <button class="composer-plus" id="composerPlusBtn" type="button" popovertarget="composerPlusMenu" title="添加项目、图片或新活动" aria-label="更多输入选项">
+                      <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                        <path d="M8 3.2v9.6M3.2 8h9.6"/>
+                      </svg>
+                    </button>
+
+                    <textarea
+                      id="composerTextarea"
+                      class="composer-textarea"
+                      rows="1"
+                      placeholder="发消息…"
+                      aria-label="给个人助理发消息"
+                    ></textarea>
+
+                    <div class="composer-right">
+                      <button class="model-pill" id="modelSelectorBtn" type="button" popovertarget="modelPopover" title="切换模型">Claude Sonnet 4.6</button>
+                      <button class="send-btn" id="sendBtn" type="submit" aria-label="发送消息">
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M8 12.5V3.5M4.2 7.2 8 3.4l3.8 3.8"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Collapsible Drawer (Muse Image 2 Profile + Dots Image 1 Works + Muse Image 3 Approvals!) -->
+          <aside class="work-drawer is-closed" id="workDrawer" aria-label="活动、审批与成果面板">
+            <div class="drawer-inner">
+              <div class="drawer-head">
+                <button class="icon-btn drawer-close-abs" id="closeDrawerBtn" type="button" aria-label="收起面板">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+                </button>
+
+                <!-- Centered Companion Profile (Muse Image 2) -->
+                <div class="drawer-hero-profile">
+                  <div class="drawer-avatar-wrap">
+                    <span class="companion-orb companion-orb--lg is-busy" id="drawerOrb" aria-hidden="true"></span>
+                    <button class="drawer-avatar-edit" id="renameAgentBtn" type="button" title="修改助理名称" aria-label="修改助理名称">
+                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M11.4 2.6a1.4 1.4 0 0 1 2 2L5.8 12.2l-3 .8.8-3 7.8-7.4Z"/>
+                      </svg>
+                    </button>
+                  </div>
+                  <div class="drawer-hero-name" id="drawerAgentName">小耀</div>
+                  <div class="drawer-hero-status"><i></i><span id="drawerStatusText">已连接 · 1 项待审批</span></div>
+                </div>
+
+                <!-- Eidos Shared SegmentedControl: Activities / Approvals / Artifacts -->
+                <div class="eidos-segmented eidos-segmented--fill" role="tablist" aria-label="面板分类" id="drawerTabs">
+                  <button class="eidos-segmented__tab" role="tab" aria-selected="true" data-dtab="works">
+                    <!-- Lucide activity -->
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+                    <span>活动</span>
+                    <span class="eidos-tab-count" id="drawerWorkCount">4</span>
+                  </button>
+                  <button class="eidos-segmented__tab" role="tab" aria-selected="false" data-dtab="approvals">
+                    <!-- Lucide shield -->
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>
+                    <span>审批</span>
+                    <span class="eidos-tab-count eidos-tab-count--warn" id="drawerApprovalCount">1</span>
+                  </button>
+                  <button class="eidos-segmented__tab" role="tab" aria-selected="false" data-dtab="artifacts">
+                    <!-- Lucide file-text -->
+                    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+                    <span>成果</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="drawer-scroll" id="drawerScroll"></div>
+            </div>
+          </aside>
+          <button class="drawer-scrim" id="drawerScrim" type="button" aria-label="关闭抽屉"></button>
+        </div>
+      </div>
+
+      <!-- VIEW B: NATIVE EIDOS WORK SESSION DETAIL VIEW -->
+      <div class="session-detail-view" id="sessionDetailView" aria-label="活动执行过程详情">
+        <header class="detail-header">
+          <button class="btn btn--ghost btn--sm" id="backToPersonalBtn" type="button">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 3.5 5.5 8 10 12.5"/>
+            </svg>
+            返回 <span id="detailBackName">小耀</span>
+          </button>
+          <span style="width:1px;height:14px;background:var(--line)"></span>
+          <span class="detail-title" id="detailWorkTitle">构建检查</span>
+          <span class="detail-meta-pill" id="detailWorkLoc">Eidos · 本地</span>
+          <span class="status-badge status-badge--warning" id="detailWorkBadge"><span class="status-badge-dot"></span>需要审批</span>
+          <div style="margin-left:auto;display:flex;gap:6px">
+            <button class="btn btn--secondary btn--xs" id="detailSupplementBtn" type="button">回到聊天补充</button>
+          </div>
+        </header>
+
+        <div class="detail-feed">
+          <div class="detail-column" id="detailColumn"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ========================================================================
+     NATIVE POPOVERS
+     ======================================================================== -->
+<div id="composerPlusMenu" popover="auto" aria-label="输入操作菜单">
+  <button class="menu-item" type="button" data-plus-act="project">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 4.5A1.5 1.5 0 0 1 3.7 3h2.8l1.4 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v5.8a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/></svg>
+    <span>选择项目…</span>
+  </button>
+  <button class="menu-item" type="button" data-plus-act="newwork">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+    <span>新开一项活动</span>
+  </button>
+  <button class="menu-item" type="button" data-plus-act="sendimg">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="3" width="11.6" height="10" rx="2"/><circle cx="5.8" cy="6.4" r="1"/><path d="m2.8 11.2 3.2-3 2.5 2.3 1.9-1.7 2.8 2.4"/></svg>
+    <span>发送图片（演示独立图气泡）</span>
+  </button>
+</div>
+
+<div id="modelPopover" popover="auto" aria-label="选择模型">
+  <div class="menu-label">对话与执行模型</div>
+  <button class="menu-item" type="button" data-model="Claude Sonnet 4.6">Claude Sonnet 4.6</button>
+  <button class="menu-item" type="button" data-model="GPT-5.4">GPT-5.4</button>
+  <button class="menu-item" type="button" data-model="Gemini 3.1 Pro">Gemini 3.1 Pro</button>
+</div>
+
+<div id="bubbleMenu" popover="auto" aria-label="消息操作"></div>
+
+<!-- Activity Filter Popover (Exact Image 4 Layout!) -->
+<div id="activityFilterPopover" popover="auto" aria-label="活动筛选条件" style="min-width:210px;padding:6px"></div>
+
+<!-- ========================================================================
+     NATIVE <dialog> MODALS (File Preview, Image Lightbox, Diff, Rename, Project, Spec)
+     ======================================================================== -->
+<dialog class="eidos-dialog" id="filePreviewDialog" closedby="any" aria-labelledby="fileDialogTitle">
+  <div class="dialog-head">
+    <div>
+      <h1 id="fileDialogTitle">个人助理对比表.md</h1>
+      <div style="font-size:12px;color:var(--muted)" id="fileDialogMeta">来自活动「产品调研」</div>
+    </div>
+    <button class="icon-btn" type="button" onclick="document.getElementById('filePreviewDialog').close()" aria-label="关闭">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+    </button>
+  </div>
+  <div class="dialog-body" id="fileDialogBody"></div>
+  <div class="dialog-foot">
+    <button class="btn btn--secondary btn--sm" type="button" id="fileDialogExcerptBtn">摘录到其他活动</button>
+    <button class="btn btn--primary btn--sm" type="button" id="fileDialogReplyBtn">引用此文件继续聊</button>
+  </div>
+</dialog>
+
+<dialog class="eidos-dialog" id="imageLightboxDialog" closedby="any" aria-labelledby="lightboxTitle" style="width:min(520px,calc(100vw - 32px))">
+  <div class="dialog-head">
+    <div>
+      <h1 id="lightboxTitle">图片预览</h1>
+      <div style="font-size:12px;color:var(--muted)" id="lightboxSub">复用 Eidos ImageLightbox</div>
+    </div>
+    <button class="icon-btn" type="button" onclick="document.getElementById('imageLightboxDialog').close()" aria-label="关闭">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+    </button>
+  </div>
+  <div class="dialog-body" id="lightboxBody" style="display:grid;place-items:center;background:var(--surface)"></div>
+  <div class="dialog-foot">
+    <button class="btn btn--secondary btn--sm" type="button" onclick="showToast('已保存到本地下载目录')">下载原图</button>
+    <button class="btn btn--primary btn--sm" type="button" onclick="document.getElementById('imageLightboxDialog').close()">完成</button>
+  </div>
+</dialog>
+
+<dialog class="eidos-dialog" id="diffDialog" closedby="any" aria-labelledby="diffDialogTitle">
+  <div class="dialog-head">
+    <div>
+      <h1 id="diffDialogTitle">文件变更核对 · 个人助理对比表.md</h1>
+      <div style="font-size:12px;color:var(--muted)">对比上次交付版本与当前本地磁盘版本</div>
+    </div>
+    <button class="icon-btn" type="button" onclick="document.getElementById('diffDialog').close()" aria-label="关闭">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+    </button>
+  </div>
+  <div class="dialog-body">
+    <div class="diff-block">
+      <div class="diff-line diff-line--ctx">@@ -6,4 +6,5 @@</div>
+      <div class="diff-line diff-line--ctx">| Meta Muse | 云端 Secure VM | Active Memory.md | Sentinel 五档审批 | 否 |</div>
+      <div class="diff-line diff-line--del">| ChatGPT Dots | 独立云电脑 | 全局记忆 + Working Notes | 读写分离 + Auto-review | 仅桥接 |</div>
+      <div class="diff-line diff-line--add">| ChatGPT Dots | 独立云电脑 + Codex 联动 | 全局记忆 + Working Notes | 读写分离 + Auto-review | 支持 Codex 本机执行 |</div>
+      <div class="diff-line diff-line--add">| OpenClaw | 本地 Gateway 守护进程 | Markdown 分层记忆 | 宿主机直连（需防注入） | 是（本地优先） |</div>
+    </div>
+  </div>
+  <div class="dialog-foot">
+    <button class="btn btn--secondary btn--sm" type="button" onclick="document.getElementById('diffDialog').close()">取消</button>
+    <button class="btn btn--primary btn--sm" type="button" id="confirmCurrentFileBtn">确认按当前版本继续</button>
+  </div>
+</dialog>
+
+<dialog class="eidos-dialog" id="renameDialog" closedby="any" aria-labelledby="renameDialogTitle" style="width:min(380px,calc(100vw - 32px))">
+  <div class="dialog-head">
+    <h1 id="renameDialogTitle">给个人助理改个名字</h1>
+    <button class="icon-btn" type="button" onclick="document.getElementById('renameDialog').close()" aria-label="关闭">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+    </button>
+  </div>
+  <form id="renameForm">
+    <div class="dialog-body" style="display:flex;flex-direction:column;gap:10px">
+      <input class="rename-input" id="renameInput" type="text" maxlength="16" placeholder="比如：小耀、小逗、YaoYao…" autofocus>
+      <div style="font-size:12px;color:var(--muted)">改名会同步更新侧栏入口、聊天页头与助理面板。</div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn btn--secondary btn--sm" type="button" onclick="document.getElementById('renameDialog').close()">取消</button>
+      <button class="btn btn--primary btn--sm" type="submit">保存名称</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="eidos-dialog" id="projectDialog" closedby="any" aria-labelledby="projectDialogTitle" style="width:min(420px,calc(100vw - 32px))">
+  <div class="dialog-head">
+    <h1 id="projectDialogTitle">选择项目</h1>
+    <button class="icon-btn" type="button" onclick="document.getElementById('projectDialog').close()" aria-label="关闭">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+    </button>
+  </div>
+  <div class="dialog-body" style="padding:10px 12px;display:flex;flex-direction:column;gap:4px">
+    <button class="menu-item" type="button" data-pick-project="Eidos" data-pick-git="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent)" stroke-width="1.5"><path d="M2.2 4.5A1.5 1.5 0 0 1 3.7 3h2.8l1.4 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v5.8a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/></svg>
+      <div><div style="font-weight:560">Eidos</div><div style="font-size:11.5px;color:var(--muted)">~/Documents/Agent Frame/Eidos · Git 仓库（有活动运行）</div></div>
+    </button>
+    <button class="menu-item" type="button" data-pick-project="Design System" data-pick-git="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="var(--accent)" stroke-width="1.5"><path d="M2.2 4.5A1.5 1.5 0 0 1 3.7 3h2.8l1.4 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v5.8a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/></svg>
+      <div><div style="font-weight:560">Design System</div><div style="font-size:11.5px;color:var(--muted)">~/Workspace/eidos-design-system · Git 仓库</div></div>
+    </button>
+  </div>
+</dialog>
+
+<dialog class="eidos-dialog" id="specDialog" closedby="any" aria-labelledby="specDialogTitle">
+  <div class="dialog-head">
+    <div>
+      <h1 id="specDialogTitle">V2.2 改版要点与 Eidos 公共组件映射</h1>
+      <div style="font-size:12px;color:var(--muted)">结合 Dots / Muse 交互规范与 Eidos 现有公共组件复用清单</div>
+    </div>
+    <button class="icon-btn" type="button" onclick="document.getElementById('specDialog').close()" aria-label="关闭">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>
+    </button>
+  </div>
+  <div class="dialog-body">
+    <table class="spec-table">
+      <thead>
+        <tr>
+          <th style="width:20%">页面 / 模块</th>
+          <th style="width:42%">本轮关键改版（对应参考图 1–8）</th>
+          <th style="width:38%">复用 Eidos 公共组件</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>首次命名引导</strong><br><span style="color:var(--muted)">图 4–5</span></td>
+          <td>用对话流替代冷冰冰空页：助理先打招呼并给出虚线候选名，点击或直接打字即可命名，侧栏、页头胶囊与右侧抽屉即时同步</td>
+          <td><code>InlineRichEditor</code>、<code>Button</code></td>
+        </tr>
+        <tr>
+          <td><strong>气泡内选项条</strong><br><span style="color:var(--muted)">图 6–7</span></td>
+          <td>将命名、歧义澄清、结构化提问、下一步确认与命令审批统一为「气泡内虚线选项 → 选中后变实线+勾选」并回显用户回复气泡；审批仍要求显式点击选项，普通文字「可以」不放行</td>
+          <td><code>ApprovalComposer</code> 逻辑内核、<code>ClarificationComposer</code>、<code>StatusBadge</code></td>
+        </tr>
+        <tr>
+          <td><strong>独立图片气泡与文案块</strong><br><span style="color:var(--muted)">图 8</span></td>
+          <td>用户发送的截图与助理生成的图片各自作为独立圆角媒体气泡出现，点击放大预览；附带可一键复制/下载的文本卡片</td>
+          <td><code>ImageLightbox</code>、<code>ArtifactPreview</code>、<code>CodeBlock</code> 复制按钮</td>
+        </tr>
+        <tr>
+          <td><strong>右上角胶囊与右侧活动流</strong><br><span style="color:var(--muted)">图 1–4</span></td>
+          <td>右上角「审批 + 活动」合并进 Eidos <code>.session-header-actions</code> 玻璃胶囊（Lucide <code>shield</code> + <code>activity</code>）；右侧「活动」列表配备 <code>list-filter</code> 筛选菜单（进行中 / 需要处理 / 已完成 / 显示已安排的活动）及激活蓝点</td>
+          <td><code>SegmentedControl</code>、<code>LiveActivityLine</code>、<code>DropdownMenu</code>、<code>EmptyState</code></td>
+        </tr>
+        <tr>
+          <td><strong>右侧审批与批准记录</strong><br><span style="color:var(--muted)">图 3</span></td>
+          <td>抽屉内增设「审批」页签（盾牌图标），集中展示待批准事项与历史批准记录（支持展开命令详情与时间），与主聊天审批状态双向同步</td>
+          <td><code>SegmentedControl</code>、<code>StatusBadge</code>、<code>ApprovalComposer</code>、<code>Button</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="dialog-foot">
+    <button class="btn btn--primary btn--sm" type="button" onclick="document.getElementById('specDialog').close()">知道了</button>
+  </div>
+</dialog>
+
+<script>
+/* ==========================================================================
+   Prototype State (Unified Naming + In-Bubble Slips + Media + 3-Tab Drawer)
+   ========================================================================== */
+const state = {
+  agentName: "小耀",
+  scene: "main",          // main | onboarding | disambig | nextday | detail
+  drawerOpen: false,
+  drawerTab: "works",     // works (活动) | approvals (审批) | artifacts (成果)
+  activityFilter: "all",  // all | running | attention | completed
+  showScheduled: false,   // Image 4 bottom toggle: 显示已安排的活动
+  model: "Claude Sonnet 4.6",
+  detailWorkId: "w-build",
+
+  // Onboarding naming state (Images 4-5)
+  onboardingPickedName: null, // null | string
+  onboardingNextPick: null,
+
+  // Main flow interactive states
+  approvalStatus: "waiting",       // waiting | approved | rejected
+  heldSupplementState: "held",     // held | ready_next | sent | withdrawn
+  researchStatus: "running",       // running | stopping | stopped
+
+  // Disambig / Confirm / Clarification states (Images 6-7)
+  disambigResolved: null,
+  fullAccessChoice: null,          // null | confirm | redirect
+  clarifyPicked: null,             // null | team | exec
+  fileActionPicked: null,          // null | continue | diff
+
+  context: {
+    project: null,
+    targetWork: null,
+    replyTo: null,
+    excerpt: null,
+    newWork: false,
+  },
+
+  works: [
+    {
+      id: "w-build",
+      title: "构建检查",
+      project: "Eidos",
+      location: "本地",
+      approvalMode: "manual",
+      status: "waiting_approval",
+      tone: "amber",
+      icon: "key",
+      timeGroup: "today",
+      timeLabel: "今天 09:04",
+      summary: "已定位协议白名单遗漏，等待批准运行构建与单测复现。",
+      completed: false,
+    },
+    {
+      id: "w-research",
+      title: "四款 Personal Agent 调研与制图",
+      project: null,
+      location: "无项目",
+      approvalMode: "manual",
+      status: "running",
+      tone: "sky",
+      icon: "chart",
+      timeGroup: "today",
+      timeLabel: "今天 09:05",
+      summary: "已交付对比表与分享图，正在按补充展开第二款产品细节。",
+      completed: false,
+    },
+    {
+      id: "w-weekly",
+      title: "周报素材整理",
+      project: "Eidos",
+      location: "工作树",
+      approvalMode: "auto_review",
+      status: "succeeded",
+      tone: "violet",
+      icon: "doc",
+      timeGroup: "yesterday",
+      timeLabel: "昨天 18:10",
+      summary: "已汇总 PR #183 等 14 条合并记录，产出团队同步初稿。",
+      completed: false,
+    },
+    {
+      id: "w-perf",
+      title: "排查 Liquid Glass 与启动耗时",
+      project: "Eidos",
+      location: "本地",
+      approvalMode: "manual",
+      status: "completed",
+      tone: "green",
+      icon: "spark",
+      timeGroup: "earlier",
+      timeLabel: "星期五",
+      summary: "已定位 SQLite 索引扫描瓶颈并验证颜色选择器修复。",
+      completed: true,
+    },
+  ],
+
+  // Approval history & live pending items (Muse Image 3!)
+  approvals: [
+    {
+      id: "ap-build",
+      workId: "w-build",
+      title: "在 Eidos 本地目录执行构建与测试",
+      actorDesc: "请求在 ~/Documents/Agent Frame/Eidos 运行终端命令，用于复现昨天失败的桌面端构建并校验 personal 协议单测。",
+      command: "pnpm --filter desktop build && node --test dist/main/runtime-client-personal.test.js",
+      status: "pending", // pending | approved | rejected
+      time: "刚刚",
+      tone: "amber",
+      expanded: false,
+    },
+    {
+      id: "ap-log",
+      workId: "w-build",
+      title: "读取工作区构建日志与协议文件",
+      actorDesc: "只读检查 .eidos/logs/build-2026-12-12.log 与 desktop/main/runtime-client.ts，排查通知白名单差异。",
+      command: "read_file .eidos/logs/build-2026-12-12.log",
+      status: "approved",
+      time: "今天 09:03",
+      tone: "sky",
+      expanded: false,
+    },
+    {
+      id: "ap-worktree",
+      workId: "w-weekly",
+      title: "创建独立 Git 工作树整理周报素材",
+      actorDesc: "基于 main 分支在隔离目录新建工作树，不改动当前正在开发的本地分支文件。",
+      command: "git worktree add .eidos/worktrees/weekly-notes main",
+      status: "approved",
+      time: "昨天",
+      tone: "violet",
+      expanded: false,
+    },
+    {
+      id: "ap-prune",
+      workId: "w-perf",
+      title: "清理旧构建缓存目录",
+      actorDesc: "请求删除 dist/ 与临时性能采样快照以释放 420 MB 磁盘空间。",
+      command: "rm -rf dist/ .eidos/profiles/2026-12-08",
+      status: "rejected",
+      time: "3 天前",
+      tone: "neutral",
+      expanded: false,
+    },
+  ],
+
+  scheduledActivities: [
+    {
+      id: "sch-brief",
+      title: "每日工作晨报",
+      schedule: "每天 09:00 · 唤醒补扫",
+      summary: "汇总前一天未收尾的活动与待决定事项。",
+    },
+    {
+      id: "sch-deps",
+      title: "Eidos 依赖与构建巡检",
+      schedule: "每周一 10:00 · 只读检查",
+      summary: "核对锁定依赖与 CI 失败趋势，有异常再提醒。",
+    },
+  ],
+
+  artifacts: [
+    { id: "a-compare", name: "个人助理对比表.md", ext: "MD", size: "3.4 KB", workTitle: "产品调研", updated: "今天 09:05", kind: "doc" },
+    { id: "a-poster", name: "产品差异速览图.png", ext: "PNG", size: "184 KB", workTitle: "产品调研", updated: "今天 09:05", kind: "img" },
+    { id: "a-pricing", name: "模型价格表.md", ext: "MD", size: "1.9 KB", workTitle: "产品调研", updated: "昨天 18:20", kind: "doc" },
+    { id: "a-buildlog", name: "build-failure-trace.log", ext: "LOG", size: "18 KB", workTitle: "构建检查", updated: "今天 09:03", kind: "doc" },
+  ],
+
+  liveTurns: [],
+  lastSendTs: 0,
+};
+
+/* ==========================================================================
+   Icons & Embedded Crisp SVG Art (Image 8 Standalone Image Bubbles!)
+   ========================================================================== */
+const ICONS = {
+  reply: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.2 2.8 7.8l3.7 3.6"/><path d="M3.2 7.8h6.4a3.6 3.6 0 0 1 3.6 3.6v.6"/></svg>`,
+  excerpt: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h5.5M3.5 8.5h9M3.5 11.5h6"/><path d="M11.5 3.5v4M9.5 5.5h4"/></svg>`,
+  more: `<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></svg>`,
+  redirect: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9.8 4 3.4 3.4-3.4 3.4"/><path d="M13 7.4H6.5a3.5 3.5 0 0 0-3.5 3.5V12"/></svg>`,
+  shield: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 13 4.2v3.6c0 3.2-2.1 5.2-5 6.2-2.9-1-5-3-5-6.2V4.2L8 2.2Z"/><path d="M8 5.6v2.8M8 10.6h.01"/></svg>`,
+  key: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="8" r="2.7"/><path d="M8.2 8h5.3M11.5 8v2.2M13.5 8v1.5"/></svg>`,
+  chart: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12.8V8.5M8 12.8V4.2M12.8 12.8V6.5"/></svg>`,
+  doc: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L13 6v7.5H4V2.5Z"/><path d="M6.2 8.5h4.2M6.2 11h3"/></svg>`,
+  spark: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2.2 1.3 4.5 4.5 1.3-4.5 1.3L8 13.8l-1.3-4.5L2.2 8l4.5-1.3L8 2.2Z"/></svg>`,
+  check: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.2 3 3 6-6.2"/></svg>`,
+  x: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg>`,
+  stop: `<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.8"/></svg>`,
+  plusChat: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>`,
+  arrowRight: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.8 10.4 8 6 12.2"/></svg>`,
+  copy: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>`,
+  download: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.8v7.4M5 7.6 8 10.6l3-3M3 13h10"/></svg>`,
+  chevronDown: `<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 6 3.5 3.6L11.5 6"/></svg>`,
+  folder: `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.2 4.5A1.5 1.5 0 0 1 3.7 3h2.8l1.4 1.5h4.4a1.5 1.5 0 0 1 1.5 1.5v5.8a1.5 1.5 0 0 1-1.5 1.5H3.7a1.5 1.5 0 0 1-1.5-1.5V4.5Z"/></svg>`,
+};
+
+/* Crisp vector graphic for Agent's generated image bubble (Image 8 dark teal poster aesthetic!) */
+function getAgentPosterSvg() {
+  const n = escapeHtml(state.agentName);
+  return `
+    <svg viewBox="0 0 260 318" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="四款个人助理产品架构对比速览图">
+      <defs>
+        <linearGradient id="posterBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#0f292e"/>
+          <stop offset="55%" stop-color="#173b42"/>
+          <stop offset="100%" stop-color="#10242a"/>
+        </linearGradient>
+        <radialGradient id="posterGlow" cx="78%" cy="18%" r="55%">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="260" height="318" fill="url(#posterBg)"/>
+      <rect width="260" height="318" fill="url(#posterGlow)"/>
+      <circle cx="232" cy="272" r="54" fill="#2dd4bf" fill-opacity="0.08"/>
+      <text x="130" y="42" text-anchor="middle" fill="#f8fafc" font-family="-apple-system,PingFang SC,sans-serif" font-size="16" font-weight="700">Personal Agent 架构速览</text>
+      <text x="130" y="62" text-anchor="middle" fill="#94d2bd" font-family="-apple-system,PingFang SC,sans-serif" font-size="10.5">云端常驻电脑 vs 本地工作区 · ${n}整理</text>
+
+      <rect x="20" y="82" width="220" height="44" rx="11" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.12)" stroke-width="0.8"/>
+      <text x="34" y="101" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="11.5" font-weight="650">Meta Muse</text>
+      <text x="226" y="101" text-anchor="end" fill="#7dd3fc" font-family="-apple-system,PingFang SC,sans-serif" font-size="10">云端 VM</text>
+      <text x="34" y="116" fill="#cbd5e1" font-family="-apple-system,PingFang SC,sans-serif" font-size="9.5">主聊 + 侧聊 · Sentinel 五档审批门</text>
+
+      <rect x="20" y="134" width="220" height="44" rx="11" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.12)" stroke-width="0.8"/>
+      <text x="34" y="153" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="11.5" font-weight="650">ChatGPT Dots</text>
+      <text x="226" y="153" text-anchor="end" fill="#7dd3fc" font-family="-apple-system,PingFang SC,sans-serif" font-size="10">云端 + 桥接</text>
+      <text x="34" y="168" fill="#cbd5e1" font-family="-apple-system,PingFang SC,sans-serif" font-size="9.5">多任务活动流 · 读写分离与 Codex 联动</text>
+
+      <rect x="20" y="186" width="220" height="44" rx="11" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.12)" stroke-width="0.8"/>
+      <text x="34" y="205" fill="#ffffff" font-family="-apple-system,PingFang SC,sans-serif" font-size="11.5" font-weight="650">Claude Duet / Cowork</text>
+      <text x="226" y="205" text-anchor="end" fill="#a7f3d0" font-family="-apple-system,PingFang SC,sans-serif" font-size="10">目录沙箱</text>
+      <text x="34" y="220" fill="#cbd5e1" font-family="-apple-system,PingFang SC,sans-serif" font-size="9.5">双向继承记忆 · prepare-and-propose</text>
+
+      <rect x="20" y="242" width="220" height="54" rx="13" fill="#f8fafc"/>
+      <text x="130" y="263" text-anchor="middle" fill="#0f172a" font-family="-apple-system,PingFang SC,sans-serif" font-size="12.5" font-weight="750">Eidos · 本地代码与可核验证据</text>
+      <text x="130" y="281" text-anchor="middle" fill="#475569" font-family="-apple-system,PingFang SC,sans-serif" font-size="9.8">独立根会话并行 · Git 工作树 · 显式审批边界</text>
+    </svg>`;
+}
+
+/* Crisp vector graphic for User's uploaded reference screenshot bubble (Image 8 top-right!) */
+function getUserUploadThumbSvg() {
+  return `
+    <svg viewBox="0 0 200 132" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="用户发送的参考排版草图">
+      <rect width="200" height="132" fill="#f8fafc"/>
+      <rect x="12" y="12" width="176" height="108" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+      <circle cx="24" cy="24" r="3" fill="#fca5a5"/>
+      <circle cx="34" cy="24" r="3" fill="#fcd34d"/>
+      <circle cx="44" cy="24" r="3" fill="#86efac"/>
+      <rect x="24" y="38" width="96" height="10" rx="5" fill="#e2e8f0"/>
+      <rect x="24" y="56" width="152" height="22" rx="6" fill="#0ea5e9" fill-opacity="0.14"/>
+      <text x="34" y="71" fill="#0369a1" font-family="ui-monospace,monospace" font-size="9.5" font-weight="600">Eidos · 架构速览参考</text>
+      <rect x="24" y="86" width="70" height="22" rx="6" fill="#f1f5f9"/>
+      <rect x="102" y="86" width="74" height="22" rx="6" fill="#f1f5f9"/>
+    </svg>`;
+}
+
+function showToast(msg) {
+  const rack = document.getElementById("toastRack");
+  const el = document.createElement("div");
+  el.className = "eidos-toast";
+  el.textContent = msg;
+  rack.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = "0";
+    el.style.transform = "translateY(-4px)";
+    el.style.transition = "opacity 160ms ease, transform 160ms ease";
+    setTimeout(() => el.remove(), 180);
+  }, 2400);
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+function getPendingApprovalsCount() {
+  return state.approvals.filter((a) => a.status === "pending").length;
+}
+function getRunningCount() {
+  return state.works.filter((w) => w.status === "running").length;
+}
+
+/* ==========================================================================
+   Reusable Bubble + In-Bubble Slip Renderers
+   ========================================================================== */
+function renderUserBubbleRow(text, posClass, opts = {}) {
+  const workId = opts.workId || "";
+  return `
+    <div class="bubble-row ${posClass}">
+      <div class="bubble bubble--user">${text}</div>
+      <div class="whisper-actions" aria-label="消息操作">
+        ${workId ? `<button class="whisper-btn" type="button" title="改投到其他活动" onclick="openBubbleMenu(this, 'user', '${workId}', '${escapeHtml(text).replace(/'/g, "")}')">${ICONS.redirect}</button>` : ""}
+        <button class="whisper-btn" type="button" title="更多操作" onclick="openBubbleMenu(this, 'user', '${workId}', '${escapeHtml(text).replace(/'/g, "")}')">${ICONS.more}</button>
+      </div>
+    </div>`;
+}
+
+function renderAgentBubbleRow(html, posClass, opts = {}) {
+  const workId = opts.workId || "";
+  const title = opts.workTitle || state.agentName;
+  const plain = opts.plain || "这份结论里的关键要点";
+  const wide = opts.wide ? " bubble--wide" : "";
+  return `
+    <div class="bubble-row ${posClass}">
+      <div class="bubble bubble--agent${wide}">${html}</div>
+      <div class="whisper-actions" aria-label="消息操作">
+        <button class="whisper-btn" type="button" title="引用并继续" onclick="attachReply('${escapeHtml(title)}')">${ICONS.reply}</button>
+        <button class="whisper-btn" type="button" title="摘录到其他活动" onclick="attachExcerpt('${escapeHtml(title)}', '${escapeHtml(plain)}')">${ICONS.excerpt}</button>
+        <button class="whisper-btn" type="button" title="更多" onclick="openBubbleMenu(this, 'agent', '${workId}', '${escapeHtml(plain)}')">${ICONS.more}</button>
+      </div>
+    </div>`;
+}
+
+/* Unified Image 6 -> Image 7 Dashed/Selected Choice Slips inside Agent Bubble */
+function renderBubbleSlips(options, selectedId, onClickExprFn) {
+  const list = selectedId ? options.filter((o) => o.id === selectedId) : options;
+  return `
+    <div class="bubble-slips">
+      ${list.map((opt) => {
+        const isSel = selectedId === opt.id;
+        const selCls = isSel ? (opt.danger ? " is-selected-danger" : " is-selected") : "";
+        const iconMark = opt.danger ? ICONS.x : ICONS.check;
+        return `
+          <button
+            class="bubble-slip${selCls}"
+            type="button"
+            ${isSel ? "disabled" : `onclick="${onClickExprFn(opt.id)}"`}
+          >
+            <div class="bubble-slip-body">
+              <div class="bubble-slip-title">${escapeHtml(opt.label)}</div>
+              ${opt.desc ? `<div class="bubble-slip-desc">${escapeHtml(opt.desc)}</div>` : ""}
+            </div>
+            <span class="bubble-slip-check" aria-hidden="true">${iconMark}</span>
+          </button>`;
+      }).join("")}
+    </div>`;
+}
+
+function renderCompareArtifactCard() {
+  return `
+    <div class="artifact-card" role="button" tabindex="0" onclick="openFilePreview('a-compare')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openFilePreview('a-compare')}">
+      <div class="artifact-preview">
+        <h4>四款主流 Personal Agent 对比</h4>
+        <table class="mini-table">
+          <thead><tr><th>产品</th><th>执行环境</th><th>审批门</th><th>本地跑</th></tr></thead>
+          <tbody>
+            <tr><td>Meta Muse</td><td>云端 Secure VM</td><td>Sentinel 五档</td><td>否</td></tr>
+            <tr><td>ChatGPT Dots</td><td>独立云电脑</td><td>读写分离 + 自动审</td><td>桥接</td></tr>
+            <tr><td>Claude Duet</td><td>云 VM + Cowork</td><td>prepare-propose</td><td>目录沙箱</td></tr>
+            <tr><td>Grok Bot</td><td>共享 Linux VM</td><td>Checkpoint 闸门</td><td>否</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="artifact-footer">
+        <div class="artifact-badge">MD</div>
+        <div class="artifact-meta">
+          <div class="artifact-name">个人助理对比表.md</div>
+          <div class="artifact-sub">Markdown 文档 · 3.4 KB</div>
+        </div>
+        <span style="color:var(--text-tertiary)">${ICONS.arrowRight}</span>
+      </div>
+    </div>`;
+}
+
+/* Unified In-Bubble Approval Slip (Images 6-7 Aesthetic + Eidos Safety Boundary!) */
+function renderInBubbleApproval() {
+  const picked = state.approvalStatus === "waiting" ? null : state.approvalStatus;
+  const slips = renderBubbleSlips(
+    [
+      { id: "approved", label: "批准执行本次命令", desc: "仅放行当前这一步终端命令，不扩大后续授权" },
+      { id: "rejected", label: "拒绝，暂不执行", danger: true },
+    ],
+    picked,
+    (id) => `handleApproval('${id}')`,
+  );
+
+  const followAfterDecision = state.approvalStatus === "approved"
+    ? `
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("批准执行本次命令", "")}
+      </div>
+      <div class="turn-group turn-group--agent">
+        ${renderAgentBubbleRow("收到，正在本地复现构建并跑 <code>runtime-client-personal.test.js</code>，出结果马上发你。", "", { workId: "w-build", workTitle: "构建检查" })}
+      </div>`
+    : state.approvalStatus === "rejected"
+      ? `
+        <div class="turn-group turn-group--user">
+          ${renderUserBubbleRow("拒绝，暂不执行", "")}
+        </div>
+        <div class="turn-group turn-group--agent">
+          ${renderAgentBubbleRow(`
+            <p>好，已拒绝执行，没有改动本地文件。刚才你留的补充「只看已有日志」还没发进这一轮，要按它开启新一轮只读排查吗？</p>
+            ${renderBubbleSlips(
+              [
+                { id: "sent", label: "继续一轮（只看已有日志）" },
+                { id: "withdrawn", label: "先不用了，放弃这条补充" },
+              ],
+              state.heldSupplementState === "sent" || state.heldSupplementState === "withdrawn" ? state.heldSupplementState : null,
+              (id) => `resolveHeldNext('${id}')`,
+            )}
+          `, "", { workId: "w-build", workTitle: "构建检查", wide: true })}
+        </div>`
+      : "";
+
+  return `
+    <div class="turn-group turn-group--agent">
+      <button class="agent-eyebrow" type="button" onclick="openWorkDetail('w-build')">
+        <span class="agent-eyebrow-dot" style="background:var(--status-warning)"></span>构建检查 · Eidos 本地
+      </button>
+      ${renderAgentBubbleRow(`
+        <p>找到昨天构建失败的日志线索了，需要你批准运行这条命令做一次本地复现：</p>
+        <pre class="bubble-cmd">pnpm --filter desktop build &amp;&amp; node --test dist/main/runtime-client-personal.test.js</pre>
+        <div class="bubble-cmd-meta">
+          <span>目录 ~/Documents/Agent Frame/Eidos · 请求审批</span>
+          <button class="bubble-slip-link" type="button" onclick="openWorkDetail('w-build')">查看过程 ›</button>
+        </div>
+        ${slips}
+        <div class="bubble-slip-hint">
+          <span>${picked ? "决定已同步记录至右侧「审批」页签" : "请直接点击上方选项，聊天回复不会自动批准"}</span>
+          <button class="bubble-slip-link" type="button" onclick="openDrawerTab('approvals')">全部审批</button>
+        </div>
+      `, "", { workId: "w-build", workTitle: "构建检查", wide: true })}
+    </div>
+    ${followAfterDecision}`;
+}
+
+/* ==========================================================================
+   Render All 5 Scenes
+   ========================================================================== */
+function renderScene() {
+  const mainView = document.getElementById("personalMainView");
+  const detailView = document.getElementById("sessionDetailView");
+  const col = document.getElementById("chatColumn");
+
+  if (state.scene === "detail") {
+    mainView.classList.add("is-hidden");
+    detailView.classList.add("is-open");
+    renderDetailView();
+    syncChrome();
+    return;
+  }
+
+  mainView.classList.remove("is-hidden");
+  detailView.classList.remove("is-open");
+
+  if (state.scene === "onboarding") {
+    /* SCENE 2: First Entry Naming Conversation (Images 4-5 + Image 6-7 dashed choices!) */
+    const picked = state.onboardingPickedName;
+    const presetOptions = [
+      { id: "小耀", label: "小耀", desc: "轻快利落，随口一喊像熟人搭档" },
+      { id: "小逗", label: "小逗", desc: "话题没讲完还能接着聊，轻松一点" },
+      { id: "阿栈", label: "阿栈", desc: "有点工程师暗号，像存放半成品想法的小客栈" },
+    ];
+    // If user typed a custom name in composer, show that custom name as selected pill!
+    const displayOptions = picked && !presetOptions.some((o) => o.id === picked)
+      ? [{ id: picked, label: picked }]
+      : presetOptions;
+
+    const afterNamingHtml = picked ? `
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow(`你好，以后就叫你 ${escapeHtml(picked)} 吧！`, "")}
+      </div>
+      <div class="turn-group turn-group--agent">
+        ${renderAgentBubbleRow(`「${escapeHtml(picked)}」定啦，我很喜欢这个名字。✨`, "is-first")}
+        ${renderAgentBubbleRow(`
+          <p>先跟你简单说下我能怎么配合你：</p>
+          <ul>
+            <li>普通问题直接在这聊；需要持续查资料或跑代码的事，我会拆成独立活动在后台并行推进。</li>
+            <li>涉及本地命令执行、修改文件或跨项目操作前，一定会先经你明确确认。</li>
+          </ul>
+        `, "is-mid")}
+        ${renderAgentBubbleRow(`
+          <p>要不要现在顺手试一件小事，还是直接聊你手头正在做的？</p>
+          ${renderBubbleSlips(
+            [
+              { id: "try-research", label: "帮我对比四款个人助理产品并制表" },
+              { id: "try-build", label: "看看 Eidos 昨天构建为什么失败" },
+            ],
+            state.onboardingNextPick,
+            (id) => `pickOnboardingNext('${id}')`,
+          )}
+        `, "is-last", { wide: true })}
+      </div>
+      ${state.onboardingNextPick ? `
+        <div class="turn-group turn-group--user">
+          ${renderUserBubbleRow(state.onboardingNextPick === "try-research" ? "帮我对比四款个人助理产品并制表" : "看看 Eidos 昨天构建为什么失败", "")}
+        </div>
+        <div class="turn-group turn-group--agent">
+          ${renderAgentBubbleRow("收到，已经切到主工作流开始推进了！你可以直接点顶部「主对话流」看完整多任务交错演示。", "")}
+        </div>
+      ` : ""}
+    ` : "";
+
+    col.innerHTML = `
+      <div class="time-divider">今天 09:00</div>
+      <div class="turn-group turn-group--agent">
+        ${renderAgentBubbleRow("嗨！我是你的 Eidos 个人助理，不只是一个单轮问答窗口。你可以随时把零散问题和要持续推进的事交给我。", "is-first")}
+        ${renderAgentBubbleRow(`
+          <p>想给我取个名字吗？也可以直接在下面输入框打你喜欢的名字，以后随时都能改。</p>
+          ${renderBubbleSlips(displayOptions, picked, (id) => `pickAgentName('${id}')`)}
+        `, "is-last", { wide: true })}
+      </div>
+      ${afterNamingHtml}
+      ${renderLiveTurnsHtml()}`;
+  } else if (state.scene === "main") {
+    /* SCENE 1: Complete Interleaved Multi-Work Chat + Standalone Image Bubbles (Image 8!) + In-Bubble Approval (Images 6-7!) */
+    const resPill = state.researchStatus === "running"
+      ? `
+        <div class="live-work-pill">
+          <button class="live-work-main" type="button" onclick="openWorkDetail('w-research')">
+            <span class="orbital-triad" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="live-work-name">产品调研</span>
+            <span class="live-work-shimmer">正在把第二款产品展开并保留原表…</span>
+          </button>
+          <div class="live-work-controls">
+            <button class="icon-btn" style="width:24px;height:24px" type="button" title="补充要求" onclick="attachTargetWork('w-research')">${ICONS.plusChat}</button>
+            <button class="icon-btn" style="width:24px;height:24px" type="button" title="停止本轮" onclick="stopResearchWork()">${ICONS.stop}</button>
+          </div>
+        </div>`
+      : state.researchStatus === "stopping"
+        ? `<div class="live-work-pill"><span class="live-work-name">产品调研</span><span style="color:var(--muted)">正在停止…</span></div>`
+        : `<div class="live-work-pill"><span class="live-work-name">产品调研</span><span class="status-badge status-badge--neutral">已停止</span><button class="btn btn--ghost btn--xs" type="button" onclick="openWorkDetail('w-research')">查看进展</button></div>`;
+
+    const heldReceiptHtml = state.heldSupplementState === "held"
+      ? `<div class="receipt-held">⏸ 待投递 · 构建检查（若要阻止原操作，请先在上方选拒绝）<button type="button" onclick="resolveHeldNext('withdrawn')">撤回</button></div>`
+      : state.heldSupplementState === "withdrawn"
+        ? `<div class="turn-receipt">已撤回这条补充</div>`
+        : state.heldSupplementState === "sent"
+          ? `<div class="turn-receipt">已纳入「构建检查」新一轮</div>`
+          : `<div class="turn-receipt">原操作已拒绝 · 可在上方继续一轮</div>`;
+
+    const shareCopyText = `把市面四款 Personal Agent 和 Eidos 的架构差异整理成了一张速览图：\n• Muse / Dots / Duet 偏云端常驻电脑，适合跨应用托管\n• Eidos 立足本地代码仓与可核验执行证据，多工作按独立根会话 + Git 工作树并行`;
+
+    col.innerHTML = `
+      <div class="time-divider">今天 09:00</div>
+
+      <!-- Multi-bubble user burst -->
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("帮我对比四款个人助理产品", "is-first", { workId: "w-research" })}
+        ${renderUserBubbleRow("做成一张表，重点看执行环境和记忆方式", "is-last", { workId: "w-research" })}
+        <div class="turn-receipt">
+          <span>已交给</span>
+          <button class="receipt-link" type="button" onclick="openWorkDetail('w-research')">产品调研</button>
+        </div>
+      </div>
+
+      <!-- Multi-bubble agent ack -->
+      <div class="turn-group turn-group--agent">
+        ${renderAgentBubbleRow("好，我开了一项「产品调研」在后台整理，覆盖 Meta Muse、ChatGPT Dots、Claude Duet 和 Grok Bot。", "is-first", { workId: "w-research", workTitle: "产品调研" })}
+        ${renderAgentBubbleRow("做好直接把表格发这里，你可以先聊别的。", "is-last", { workId: "w-research", workTitle: "产品调研" })}
+      </div>
+
+      <!-- Pure side question -->
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("顺便问一句，什么是 Worktree？", "")}
+      </div>
+      <div class="turn-group turn-group--agent">
+        ${renderAgentBubbleRow("Git Worktree 可以让同一个仓库同时检出多个独立目录，各自切在不同分支上。", "is-first", { workTitle: "关于 Worktree" })}
+        ${renderAgentBubbleRow("在 Eidos 里很实用：你自己在当前分支写代码时，让后台工作开独立工作树并行改 Bug，两边完全不打架。", "is-last", { workTitle: "关于 Worktree" })}
+      </div>
+
+      <div class="time-divider">今天 09:03</div>
+
+      <!-- Parallel Project Work + In-Bubble Approval Slip (Images 6-7 style!) -->
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("看看 Eidos 昨天构建为什么失败", "", { workId: "w-build" })}
+        <div class="turn-receipt">
+          <span>已交给</span>
+          <button class="receipt-link" type="button" onclick="openWorkDetail('w-build')">构建检查 · Eidos 本地</button>
+        </div>
+      </div>
+
+      ${renderInBubbleApproval()}
+
+      <div class="time-divider">今天 09:05</div>
+
+      <!-- User sends standalone reference image bubble + text bubble (Image 8 top!) -->
+      <div class="turn-group turn-group--user">
+        <div class="bubble-row">
+          <button class="media-bubble media-bubble--user" type="button" onclick="openLightbox('user')" aria-label="查看发送的参考图">
+            ${getUserUploadThumbSvg()}
+            <span class="media-bubble-badge">预览</span>
+          </button>
+          <div class="whisper-actions">
+            <button class="whisper-btn" type="button" title="更多" onclick="openBubbleMenu(this, 'user', 'w-research', '架构速览参考图')">${ICONS.more}</button>
+          </div>
+        </div>
+        ${renderUserBubbleRow("表做好顺便照这个风格，帮我画一张核心差异图发群里用", "", { workId: "w-research" })}
+      </div>
+
+      <!-- Agent delivers Document Card + Standalone Image Bubble + Copyable Draft (Image 8!) -->
+      <div class="turn-group turn-group--agent">
+        <button class="agent-eyebrow" type="button" onclick="openWorkDetail('w-research')">
+          <span class="agent-eyebrow-dot"></span>产品调研 · 已有结果
+        </button>
+        ${renderAgentBubbleRow("对比表和分享图都做好了，先把完整文档发你：", "is-first", { workId: "w-research", workTitle: "产品调研" })}
+        ${renderCompareArtifactCard()}
+        ${renderAgentBubbleRow("这张速览图直接突出了云端 VM 和本地执行的区别，发群里一眼能看懂：", "is-mid", { workId: "w-research", workTitle: "产品调研" })}
+        <div class="bubble-row">
+          <button class="media-bubble media-bubble--agent" type="button" onclick="openLightbox('agent')" aria-label="放大查看生成的速览图">
+            ${getAgentPosterSvg()}
+            <span class="media-bubble-badge">点击放大</span>
+          </button>
+          <div class="whisper-actions">
+            <button class="whisper-btn" type="button" title="引用此图继续" onclick="attachReply('产品差异速览图.png')">${ICONS.reply}</button>
+            <button class="whisper-btn" type="button" title="下载原图" onclick="showToast('已下载 产品差异速览图.png')">${ICONS.download}</button>
+          </div>
+        </div>
+        ${renderAgentBubbleRow(`
+          <p>顺手配了一段群同步文案，直接复制就能发：</p>
+          <div class="copy-snippet-box">
+            <div class="copy-snippet-tools">
+              <button class="icon-btn" style="width:24px;height:24px" type="button" title="复制文案" onclick="copyText('${escapeHtml(shareCopyText).replace(/\n/g, "\\n")}')">${ICONS.copy}</button>
+              <button class="icon-btn" style="width:24px;height:24px" type="button" title="保存为文本" onclick="showToast('已保存同步文案.txt')">${ICONS.download}</button>
+            </div>
+            <div class="copy-snippet-text">${escapeHtml(shareCopyText)}</div>
+          </div>
+        `, "is-last", { workId: "w-research", workTitle: "产品调研", wide: true })}
+      </div>
+
+      <!-- Ongoing follow-up + Held supplement -->
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("把第二个产品再展开写细一点，原表保留", "", { workId: "w-research" })}
+      </div>
+      <div class="turn-group turn-group--agent">${resPill}</div>
+
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("构建检查先别跑构建命令，只看已有日志就行", "", { workId: "w-build" })}
+        ${heldReceiptHtml}
+      </div>
+
+      ${renderLiveTurnsHtml()}`;
+  } else if (state.scene === "disambig") {
+    /* SCENE 3: Disambiguation + Route Confirmation + Structured Clarification (ALL Image 6-7 In-Bubble Slips!) */
+    col.innerHTML = `
+      <div class="time-divider">场景演示 · 统一气泡内选项条（参考图 6–7）</div>
+
+      <!-- 1. Disambiguation -->
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("把第二个展开写一下", "")}
+      </div>
+      <div class="turn-group turn-group--agent">
+        ${renderAgentBubbleRow(`
+          <p>你刚才拿到两张相关的表，指的是哪一张？</p>
+          ${renderBubbleSlips(
+            [
+              { id: "个人助理对比表", label: "个人助理对比表", desc: "来自「产品调研」 · 今天 09:05" },
+              { id: "模型价格表", label: "模型价格表", desc: "来自「产品调研」 · 昨天 18:20" },
+              { id: "新开一项活动", label: "都不是，新开一项活动" },
+            ],
+            state.disambigResolved,
+            (id) => `resolveDisambig('${id}')`,
+          )}
+        `, "", { wide: true })}
+      </div>
+      ${state.disambigResolved ? `
+        <div class="turn-group turn-group--user">${renderUserBubbleRow(escapeHtml(state.disambigResolved), "")}</div>
+        <div class="turn-group turn-group--agent">${renderAgentBubbleRow(`好，我接着「${escapeHtml(state.disambigResolved)}」把第二项展开写细。`, "")}</div>
+      ` : ""}
+
+      <!-- 2. High-privilege route confirmation -->
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("把今天合并的 PR 也一起补进周报里", "", { workId: "w-weekly" })}
+      </div>
+      <div class="turn-group turn-group--agent">
+        ${renderAgentBubbleRow(`
+          <p>要发给 <strong>Eidos · 周报素材整理</strong> 吗？这项活动已开启 <code>替我审批</code>，你点一下确认我再投递。</p>
+          ${renderBubbleSlips(
+            [
+              { id: "confirm", label: "确认发送给「周报素材整理」" },
+              { id: "redirect", label: "改选其他活动" },
+            ],
+            state.fullAccessChoice,
+            (id) => `pickFullAccess('${id}')`,
+          )}
+        `, "", { workId: "w-weekly", workTitle: "周报素材整理", wide: true })}
+      </div>
+      ${state.fullAccessChoice === "confirm" ? `
+        <div class="turn-group turn-group--user">${renderUserBubbleRow("确认发送给「周报素材整理」", "")}</div>
+      ` : ""}
+
+      <!-- 3. Structured Clarification (waiting_input) -->
+      <div class="turn-group turn-group--agent">
+        <button class="agent-eyebrow" type="button" onclick="openWorkDetail('w-weekly')">
+          <span class="agent-eyebrow-dot" style="background:var(--accent)"></span>周报素材整理 · 需要回答
+        </button>
+        ${renderAgentBubbleRow(`
+          <p>整理前想确认一下，这份周报主要面向谁看？</p>
+          ${renderBubbleSlips(
+            [
+              { id: "team", label: "团队同步版（推荐）", desc: "按模块汇总进展、风险与下周计划，保留关键 PR 链接" },
+              { id: "exec", label: "高层速览版", desc: "提炼 3 条结果导向结论，不展开实现细节" },
+            ],
+            state.clarifyPicked,
+            (id) => `pickClarify('${id}')`,
+          )}
+          <div class="bubble-slip-hint">
+            <span>${state.clarifyPicked ? "回答已提交，活动已恢复执行" : "普通聊天里的「可以」不会代答结构化问题"}</span>
+          </div>
+        `, "", { workId: "w-weekly", workTitle: "周报素材整理", wide: true })}
+      </div>
+      ${state.clarifyPicked ? `
+        <div class="turn-group turn-group--user">${renderUserBubbleRow(state.clarifyPicked === "team" ? "团队同步版（推荐）" : "高层速览版", "")}</div>
+        <div class="turn-group turn-group--agent">${renderAgentBubbleRow("收到，我按这个颗粒度把 PR 列表和风险项补完整。", "", { workId: "w-weekly", workTitle: "周报素材整理" })}</div>
+      ` : ""}
+
+      ${renderLiveTurnsHtml()}`;
+  } else if (state.scene === "nextday") {
+    /* SCENE 4: Next-Day Return + Stale File Check via In-Bubble Slip! */
+    col.innerHTML = `
+      <div class="time-divider">昨天 09:05</div>
+      <div class="turn-group turn-group--agent" style="opacity:0.75">
+        <button class="agent-eyebrow" type="button" onclick="openWorkDetail('w-research')">
+          <span class="agent-eyebrow-dot"></span>产品调研
+        </button>
+        ${renderAgentBubbleRow("昨天已交付《个人助理对比表.md》与速览图。", "", { workId: "w-research", workTitle: "产品调研" })}
+      </div>
+
+      <div class="time-divider">今天 09:15</div>
+      <div class="turn-group turn-group--user">
+        ${renderUserBubbleRow("昨天那张对比表在哪？", "is-first")}
+        ${renderUserBubbleRow("我想把本地执行那列再细化一下", "is-last")}
+      </div>
+
+      <div class="turn-group turn-group--agent">
+        <button class="agent-eyebrow" type="button" onclick="openWorkDetail('w-research')">
+          <span class="agent-eyebrow-dot"></span>产品调研
+        </button>
+        ${renderAgentBubbleRow("找到了，就是这份《个人助理对比表.md》。", "is-first", { workId: "w-research", workTitle: "产品调研" })}
+        ${renderCompareArtifactCard()}
+        ${renderAgentBubbleRow(`
+          <p>不过我核对了一下，这份文件在你昨晚离开后有过本地修改。先确认一下怎么接着改，避免覆盖你手改的内容：</p>
+          ${renderBubbleSlips(
+            [
+              { id: "diff", label: "先查看本地改动差异", desc: "对比上次交付版本与当前磁盘版本" },
+              { id: "continue", label: "直接按当前磁盘版本继续修改" },
+            ],
+            state.fileActionPicked,
+            (id) => `pickFileAction('${id}')`,
+          )}
+        `, "is-last", { workId: "w-research", workTitle: "产品调研", wide: true })}
+      </div>
+      ${state.fileActionPicked === "continue" ? `
+        <div class="turn-group turn-group--user">${renderUserBubbleRow("直接按当前磁盘版本继续修改", "")}</div>
+        <div class="turn-group turn-group--agent">${renderAgentBubbleRow("好，已锁定当前版本，正在把「本地执行」一列补细。", "", { workId: "w-research", workTitle: "产品调研" })}</div>
+      ` : ""}
+
+      ${renderLiveTurnsHtml()}`;
+  }
+
+  renderDrawer();
+  renderComposerDock();
+  syncChrome();
+}
+
+function renderLiveTurnsHtml() {
+  if (!state.liveTurns.length) return "";
+  return state.liveTurns.map((turn) => {
+    if (turn.role === "user") {
+      const bubbles = turn.messages.map((item, i, arr) => {
+        if (typeof item === "object" && item.type === "image") {
+          return `
+            <div class="bubble-row">
+              <button class="media-bubble media-bubble--user" type="button" onclick="openLightbox('user')">
+                ${getUserUploadThumbSvg()}
+                <span class="media-bubble-badge">预览</span>
+              </button>
+            </div>`;
+        }
+        const cls = arr.length === 1 ? "" : i === 0 ? "is-first" : i === arr.length - 1 ? "is-last" : "is-mid";
+        return renderUserBubbleRow(escapeHtml(item), cls, { workId: turn.workId });
+      }).join("");
+      return `
+        <div class="turn-group turn-group--user">
+          ${turn.quote ? `<div class="bubble-quote">引用 · ${escapeHtml(turn.quote)}</div>` : ""}
+          ${bubbles}
+          ${turn.receipt ? `<div class="turn-receipt">${escapeHtml(turn.receipt)}</div>` : ""}
+        </div>`;
+    }
+    const bubbles = turn.messages.map((msg, i, arr) => {
+      const cls = arr.length === 1 ? "" : i === 0 ? "is-first" : i === arr.length - 1 ? "is-last" : "is-mid";
+      return renderAgentBubbleRow(msg, cls, { workTitle: turn.workTitle || state.agentName });
+    }).join("");
+    return `<div class="turn-group turn-group--agent">${bubbles}</div>`;
+  }).join("");
+}
+
+/* ==========================================================================
+   Right Drawer: Works (Dots Image 1) + Approvals (Muse Image 3) + Artifacts
+   ========================================================================== */
+function renderDrawer() {
+  const scroll = document.getElementById("drawerScroll");
+  const pendingCount = getPendingApprovalsCount();
+  const runningCount = getRunningCount();
+
+  document.getElementById("drawerWorkCount").textContent = state.works.filter((w) => !w.completed).length;
+  const apBadge = document.getElementById("drawerApprovalCount");
+  apBadge.textContent = pendingCount ? String(pendingCount) : "";
+  apBadge.style.display = pendingCount ? "inline-flex" : "none";
+
+  const statusParts = ["已连接"];
+  if (pendingCount) statusParts.push(`${pendingCount} 项待审批`);
+  else if (runningCount) statusParts.push(`${runningCount} 项进行中`);
+  else statusParts.push("本地 Runtime");
+  document.getElementById("drawerStatusText").textContent = statusParts.join(" · ");
+
+  if (state.drawerTab === "approvals") {
+    /* TAB 2: Muse Image 3 Inspired Approvals & Approval History! */
+    const pending = state.approvals.filter((a) => a.status === "pending");
+    const history = state.approvals.filter((a) => a.status !== "pending");
+
+    const renderApRow = (a) => {
+      const isPending = a.status === "pending";
+      const statusText = a.status === "approved" ? "已允许" : a.status === "rejected" ? "已拒绝" : "等待审批";
+      const iconBg = a.tone === "amber" ? "activity-icon--amber" : a.tone === "sky" ? "activity-icon--sky" : a.tone === "violet" ? "activity-icon--violet" : "activity-icon--neutral";
+      const iconSvg = a.tone === "amber" ? ICONS.shield : a.tone === "sky" ? ICONS.doc : a.tone === "violet" ? ICONS.spark : ICONS.key;
+      return `
+        <div class="approval-log-item${isPending ? " approval-log-item--pending" : ""}">
+          <div class="approval-log-top">
+            <div class="activity-icon ${iconBg}" style="width:32px;height:32px;border-radius:9px">${iconSvg}</div>
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px">
+                <div class="approval-log-title">${escapeHtml(a.title)}</div>
+                <button class="icon-btn" style="width:22px;height:22px;flex:none" type="button" aria-label="展开详情" onclick="toggleApprovalExpand('${a.id}')">
+                  <span style="display:inline-flex;transform:${a.expanded ? "rotate(180deg)" : "none"};transition:transform 160ms var(--apple-spring)">${ICONS.chevronDown}</span>
+                </button>
+              </div>
+              <div class="approval-log-desc">${escapeHtml(a.actorDesc)}</div>
+              ${a.expanded || isPending ? `<div class="approval-log-details">${escapeHtml(a.command)}</div>` : ""}
+              ${isPending ? `
+                <div class="approval-log-actions">
+                  <button class="btn btn--primary btn--xs" type="button" onclick="handleApproval('approved')">批准执行</button>
+                  <button class="btn btn--secondary btn--xs" type="button" onclick="handleApproval('rejected')">拒绝</button>
+                  <button class="btn btn--ghost btn--xs" style="margin-left:auto" type="button" onclick="openWorkDetail('${a.workId}')">过程</button>
+                </div>
+              ` : `
+                <div class="approval-log-meta">
+                  <span style="color:${a.status === "approved" ? "var(--status-success)" : "var(--status-danger)"};font-weight:540">${statusText}</span>
+                  <span>·</span>
+                  <span>${a.time}</span>
+                </div>
+              `}
+            </div>
+          </div>
+        </div>`;
+    };
+
+    scroll.innerHTML = `
+      ${pending.length ? `
+        <section class="drawer-group">
+          <div class="drawer-group-title"><span>待你批准</span><span>${pending.length}</span></div>
+          ${pending.map(renderApRow).join("")}
+        </section>
+      ` : ""}
+      <section class="drawer-group">
+        <div class="drawer-group-title"><span>批准记录</span><span>${history.length}</span></div>
+        ${history.map(renderApRow).join("")}
+      </section>`;
+    return;
+  }
+
+  if (state.drawerTab === "artifacts") {
+    /* TAB 3: Delivered Artifacts (Docs + Images) */
+    scroll.innerHTML = `
+      <section class="drawer-group">
+        <div class="drawer-group-title"><span>最近交付</span><span>${state.artifacts.length}</span></div>
+        ${state.artifacts.map((a) => `
+          <div class="activity-row" tabindex="0" onclick="${a.kind === "img" ? "openLightbox('agent')" : `openFilePreview('${a.id}')`}">
+            <div class="artifact-badge" style="width:32px;height:34px;border-radius:9px">${a.ext}</div>
+            <div class="activity-body">
+              <div class="activity-title">${a.name}</div>
+              <div class="activity-desc">${a.workTitle} · ${a.updated} · ${a.size}</div>
+            </div>
+            <div class="work-item-hover-actions" onclick="event.stopPropagation()">
+              <button class="icon-btn" style="width:24px;height:24px" type="button" title="引用此成果" onclick="attachReply('${a.name}')">${ICONS.reply}</button>
+            </div>
+          </div>
+        `).join("")}
+      </section>`;
+    return;
+  }
+
+  /* TAB 1: Dots Image 1 + Image 4 Filterable Activity Stream (活动) */
+  const hasFilter = state.activityFilter !== "all" || state.showScheduled;
+  const filterLabels = { running: "进行中", attention: "需要处理", completed: "已完成" };
+
+  let filteredWorks = state.works.slice();
+  if (state.activityFilter === "running") {
+    filteredWorks = filteredWorks.filter((w) => !w.completed && w.status === "running");
+  } else if (state.activityFilter === "attention") {
+    filteredWorks = filteredWorks.filter((w) => !w.completed && (w.status === "waiting_approval" || w.status === "waiting_input"));
+  } else if (state.activityFilter === "completed") {
+    filteredWorks = filteredWorks.filter((w) => w.completed);
+  }
+
+  const activeToday = filteredWorks.filter((w) => !w.completed && w.timeGroup === "today");
+  const yesterday = filteredWorks.filter((w) => !w.completed && w.timeGroup === "yesterday");
+  const completed = filteredWorks.filter((w) => w.completed);
+
+  const renderActivityRow = (w) => {
+    const toneCls = `activity-icon--${w.tone || "neutral"}`;
+    const iconSvg = w.status === "running"
+      ? `<span class="orbital-triad" style="width:14px;height:14px"><i></i><i></i><i></i></span>`
+      : (ICONS[w.icon] || ICONS.doc);
+    const prefix = w.status === "waiting_approval"
+      ? `<span class="activity-prefix--warn">需要审批</span> · `
+      : w.status === "running"
+        ? `<span class="activity-prefix--run">进行中</span> · `
+        : w.completed
+          ? `已完成 · `
+          : `已有结果 · `;
+    return `
+      <div class="activity-row" tabindex="0" onclick="openWorkDetail('${w.id}')" onkeydown="if(event.key==='Enter')openWorkDetail('${w.id}')">
+        <div class="activity-icon ${toneCls}">${iconSvg}</div>
+        <div class="activity-body">
+          <div class="activity-title">${escapeHtml(w.title)}</div>
+          <div class="activity-desc">${prefix}${w.project ? `${escapeHtml(w.project)} · ` : ""}${escapeHtml(w.summary)}</div>
+        </div>
+        <div class="work-item-hover-actions" onclick="event.stopPropagation()">
+          <button class="icon-btn" style="width:24px;height:24px" type="button" title="补充到此活动" onclick="attachTargetWork('${w.id}')">${ICONS.plusChat}</button>
+          ${w.status === "running"
+            ? `<button class="icon-btn" style="width:24px;height:24px" type="button" title="停止本轮" onclick="stopWorkById('${w.id}')">${ICONS.stop}</button>`
+            : w.status !== "waiting_approval"
+              ? `<button class="icon-btn" style="width:24px;height:24px" type="button" title="${w.completed ? "重新打开" : "标记完成"}" onclick="toggleWorkComplete('${w.id}')">${ICONS.check}</button>`
+              : ""}
+        </div>
+      </div>`;
+  };
+
+  const scheduledHtml = state.showScheduled ? `
+    <section class="drawer-group">
+      <div class="drawer-group-title"><span>已安排的活动</span><span>${state.scheduledActivities.length}</span></div>
+      ${state.scheduledActivities.map((s) => `
+        <div class="activity-row" tabindex="0" onclick="showToast('已安排的活动：${escapeHtml(s.title)}（${escapeHtml(s.schedule)}）')">
+          <div class="activity-icon activity-icon--sky">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <div class="activity-body">
+            <div class="activity-title">${escapeHtml(s.title)}</div>
+            <div class="activity-desc">${escapeHtml(s.schedule)} · ${escapeHtml(s.summary)}</div>
+          </div>
+        </div>
+      `).join("")}
+    </section>` : "";
+
+  const toolbarHtml = `
+    <div class="drawer-toolbar">
+      <div class="drawer-toolbar-left">
+        <span class="drawer-toolbar-title">活动</span>
+        ${state.activityFilter !== "all" ? `<button class="filter-active-chip" type="button" onclick="setActivityFilter('all')" title="清除筛选">${filterLabels[state.activityFilter]} ×</button>` : ""}
+      </div>
+      <button class="filter-trigger-btn${hasFilter ? " is-filtered" : ""}" id="activityFilterBtn" type="button" aria-label="筛选活动" title="筛选条件" onclick="openActivityFilter(this)">
+        <!-- Lucide list-filter (Image 4) -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>
+        <span class="filter-active-dot" aria-hidden="true"></span>
+      </button>
+    </div>`;
+
+  const listBody = (activeToday.length || yesterday.length || completed.length || state.showScheduled)
+    ? `
+      ${scheduledHtml}
+      ${activeToday.length ? `<section class="drawer-group"><div class="drawer-group-title"><span>今天</span><span>${activeToday.length}</span></div>${activeToday.map(renderActivityRow).join("")}</section>` : ""}
+      ${yesterday.length ? `<section class="drawer-group"><div class="drawer-group-title"><span>昨天</span><span>${yesterday.length}</span></div>${yesterday.map(renderActivityRow).join("")}</section>` : ""}
+      ${completed.length ? (
+        state.activityFilter === "completed"
+          ? `<section class="drawer-group"><div class="drawer-group-title"><span>已完成</span><span>${completed.length}</span></div>${completed.map(renderActivityRow).join("")}</section>`
+          : `<details class="drawer-completed" open>
+              <summary>
+                <span style="display:inline-flex;align-items:center;gap:4px">
+                  <svg class="summary-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m6 4 4 4-4 4"/></svg>
+                  已完成
+                </span>
+                <span>${completed.length}</span>
+              </summary>
+              <div style="margin-top:4px">${completed.map(renderActivityRow).join("")}</div>
+            </details>`
+      ) : ""}`
+    : `<div class="drawer-empty">当前筛选条件下没有匹配的活动</div>`;
+
+  scroll.innerHTML = toolbarHtml + listBody;
+}
+
+function renderFilterPopoverContent() {
+  const pop = document.getElementById("activityFilterPopover");
+  const rows = [
+    { id: "running", label: "进行中" },
+    { id: "attention", label: "需要处理" },
+    { id: "completed", label: "已完成" },
+  ];
+  pop.innerHTML = `
+    <div class="menu-label" style="padding:5px 11px 4px;font-size:12px;font-weight:500">筛选条件</div>
+    ${rows.map((r) => {
+      const sel = state.activityFilter === r.id;
+      return `
+        <button class="filter-item-row${sel ? " is-selected" : ""}" type="button" onclick="setActivityFilter('${sel ? "all" : r.id}')">
+          <span>${r.label}</span>
+          ${sel ? ICONS.check : ""}
+        </button>`;
+    }).join("")}
+    <div class="menu-sep"></div>
+    <button class="filter-item-row${state.showScheduled ? " is-selected" : ""}" type="button" onclick="toggleScheduledFilter()">
+      <span>显示已安排的活动</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><polyline points="12 7 12 12 15.5 14"/></svg>
+    </button>`;
+}
+
+function openActivityFilter(trigger) {
+  renderFilterPopoverContent();
+  const pop = document.getElementById("activityFilterPopover");
+  const r = trigger.getBoundingClientRect();
+  pop.style.position = "fixed";
+  pop.style.left = "auto";
+  pop.style.right = `${Math.max(12, window.innerWidth - r.right)}px`;
+  pop.style.top = `${r.bottom + 6}px`;
+  pop.style.bottom = "auto";
+  pop.showPopover();
+}
+
+function setActivityFilter(mode) {
+  state.activityFilter = mode;
+  try { document.getElementById("activityFilterPopover").hidePopover(); } catch {}
+  renderDrawer();
+}
+
+function toggleScheduledFilter() {
+  state.showScheduled = !state.showScheduled;
+  renderFilterPopoverContent();
+  renderDrawer();
+}
+
+/* ==========================================================================
+   Work Session Detail View
+   ========================================================================== */
+function renderDetailView() {
+  const w = state.works.find((x) => x.id === state.detailWorkId) || state.works[0];
+  document.getElementById("detailBackName").textContent = state.agentName;
+  document.getElementById("detailWorkTitle").textContent = w.title;
+  document.getElementById("detailWorkLoc").textContent = w.project ? `${w.project} · ${w.location}` : "无项目会话";
+  const badge = document.getElementById("detailWorkBadge");
+  if (w.status === "waiting_approval") {
+    badge.className = "status-badge status-badge--warning";
+    badge.innerHTML = `<span class="status-badge-dot"></span>需要审批`;
+  } else if (w.status === "running") {
+    badge.className = "status-badge status-badge--info";
+    badge.innerHTML = `<span class="status-badge-dot"></span>进行中`;
+  } else {
+    badge.className = "status-badge status-badge--success";
+    badge.innerHTML = `<span class="status-badge-dot"></span>${w.completed ? "已完成" : "已有结果"}`;
+  }
+
+  document.getElementById("detailColumn").innerHTML = `
+    <div style="display:flex;justify-content:flex-end">
+      <div class="bubble bubble--user">${w.id === "w-build" ? "看看 Eidos 昨天构建为什么失败" : "帮我对比四款个人助理产品，做成一张表"}</div>
+    </div>
+    <div class="tool-group-list">
+      <div class="tool-step-row"><span style="width:13px;height:13px;display:inline-flex">${ICONS.check}</span> <span>已读取工作区构建日志</span> <code>.eidos/logs/build-2026-12-12.log</code></div>
+      <div class="tool-step-row"><span style="width:13px;height:13px;display:inline-flex">${ICONS.check}</span> <span>已检索失败断言</span> <code>runtime-client-personal.test.ts:44</code></div>
+      <div class="tool-step-row"><span style="width:13px;height:13px;display:inline-flex">${ICONS.check}</span> <span>已核对协议白名单</span> <code>desktop/main/runtime-client.ts</code></div>
+    </div>
+    <div style="font-size:14px;line-height:1.68;color:var(--text)">
+      已定位昨天构建失败原因：<code>personal/replyDelta</code> 尚未登记到主进程 <code>isNotification</code> 白名单，导致集成测试触发协议断开。
+    </div>
+    ${w.status === "waiting_approval" ? `
+      <div class="bubble bubble--agent" style="width:100%;max-width:100%">
+        <p><strong>等待审批 · 允许执行终端命令？</strong></p>
+        <pre class="bubble-cmd">pnpm --filter desktop build &amp;&amp; node --test dist/main/runtime-client-personal.test.js</pre>
+        ${renderBubbleSlips(
+          [
+            { id: "approved", label: "批准执行本次命令", desc: "仅放行这一步，返回聊天后状态自动同步" },
+            { id: "rejected", label: "拒绝，暂不执行", danger: true },
+          ],
+          null,
+          (id) => `handleApproval('${id}');renderDetailView()`,
+        )}
+      </div>
+    ` : `
+      <div class="live-work-pill" style="width:fit-content">
+        <span class="orbital-triad" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="live-work-shimmer">正在整理验证证据并同步回主聊天…</span>
+      </div>
+    `}`;
+}
+
+/* ==========================================================================
+   Composer Dynamic Context Dock & Chrome Sync
+   ========================================================================== */
+function renderComposerDock() {
+  const dock = document.getElementById("composerDockTop");
+  const { project, targetWork, replyTo, excerpt, newWork } = state.context;
+  const hasAnything = Boolean(project || targetWork || replyTo || excerpt || newWork);
+  dock.classList.toggle("has-items", hasAnything);
+  if (!hasAnything) { dock.innerHTML = ""; return; }
+
+  const chips = [];
+  if (targetWork) {
+    const modeMap = { manual: "请求审批", auto_review: "替我审批", full_access: "完全访问" };
+    const label = [targetWork.title, targetWork.project, modeMap[targetWork.approvalMode]].filter(Boolean).join(" · ");
+    chips.push(`<span class="ctx-chip">补充到 ${escapeHtml(label)} <button type="button" aria-label="移除目标" onclick="clearCtx('targetWork')">×</button></span>`);
+  }
+  if (replyTo) chips.push(`<span class="ctx-chip">引用 ${escapeHtml(replyTo.title)} <button type="button" aria-label="移除引用" onclick="clearCtx('replyTo')">×</button></span>`);
+  if (newWork && !targetWork) chips.push(`<span class="ctx-chip">新开一项活动 <button type="button" aria-label="取消新活动" onclick="clearCtx('newWork')">×</button></span>`);
+  if (project && !targetWork) chips.push(`<span class="ctx-chip ctx-chip--neutral">${ICONS.folder} ${escapeHtml(project.name)} · ${project.worktree ? "独立工作树" : "本地"} <button type="button" aria-label="移除项目" onclick="clearCtx('project')">×</button></span>`);
+
+  let html = chips.length ? `<div class="context-chips-row">${chips.join("")}</div>` : "";
+  if (project && project.name === "Eidos" && !project.worktree && !targetWork) {
+    html += `<div class="shared-dir-hint"><span>Eidos 当前还有活动在本地运行，并行修改建议隔离工作树</span><button class="btn btn--secondary btn--xs" style="height:22px;font-size:11px" type="button" onclick="switchToWorktree()">使用独立工作树</button></div>`;
+  }
+  if (excerpt) {
+    html += `
+      <div class="excerpt-box">
+        <div class="excerpt-box-content">
+          <div class="excerpt-box-label">摘录来源 · ${escapeHtml(excerpt.workTitle)}（发送前可删减）</div>
+          <textarea aria-label="将要发送的摘录">${escapeHtml(excerpt.text)}</textarea>
+        </div>
+        <button class="icon-btn" style="width:22px;height:22px" type="button" aria-label="移除摘录" onclick="clearCtx('excerpt')">×</button>
+      </div>`;
+  }
+  dock.innerHTML = html;
+}
+
+function syncChrome() {
+  const isOnboarding = state.scene === "onboarding";
+  const isOnboardingFresh = isOnboarding && !state.onboardingPickedName;
+  const shownName = isOnboardingFresh ? "个人助理" : state.agentName;
+  document.getElementById("sidebarAgentName").textContent = shownName;
+  document.getElementById("headerAgentName").textContent = shownName;
+  document.getElementById("drawerAgentName").textContent = shownName;
+  document.getElementById("detailBackName").textContent = shownName;
+
+  const pending = isOnboarding ? 0 : getPendingApprovalsCount();
+  const busy = isOnboarding ? false : getRunningCount() > 0;
+
+  const sideCount = document.getElementById("sidebarAttentionCount");
+  const headApBadge = document.getElementById("headerApprovalBadge");
+  const headActDot = document.getElementById("headerActivityDot");
+  sideCount.textContent = pending ? String(pending) : "";
+  sideCount.dataset.zero = String(pending === 0);
+  headApBadge.textContent = pending ? String(pending) : "";
+  headApBadge.dataset.zero = String(pending === 0);
+  if (headActDot) headActDot.dataset.active = String(busy);
+
+  document.getElementById("approvalsQuickBtn").setAttribute("aria-pressed", String(state.drawerOpen && state.drawerTab === "approvals"));
+  document.getElementById("workDrawerToggle").setAttribute("aria-pressed", String(state.drawerOpen && state.drawerTab !== "approvals"));
+  document.getElementById("workDrawerToggle").setAttribute("aria-expanded", String(state.drawerOpen));
+
+  document.getElementById("headerOrb").classList.toggle("is-busy", busy);
+  document.getElementById("drawerOrb").classList.toggle("is-busy", busy);
+  document.getElementById("composerTextarea").placeholder = isOnboardingFresh
+    ? "直接输入你想取的名字，或点上方选项…"
+    : `给 ${shownName} 发消息…`;
+}
+
+/* ==========================================================================
+   Interactive Handlers
+   ========================================================================== */
+function setScene(scene) {
+  state.scene = scene;
+  document.querySelectorAll("#scenarioTabs [role='tab']").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.scene === scene));
+  });
+  renderScene();
+  scrollToBottom(false);
+}
+
+function toggleDrawer(force) {
+  state.drawerOpen = typeof force === "boolean" ? force : !state.drawerOpen;
+  document.getElementById("workDrawer").classList.toggle("is-closed", !state.drawerOpen);
+  document.getElementById("drawerScrim").classList.toggle("is-open", state.drawerOpen);
+  syncChrome();
+}
+
+function openDrawerTab(tab) {
+  state.drawerTab = tab;
+  document.querySelectorAll("#drawerTabs [role='tab']").forEach((t) => {
+    t.setAttribute("aria-selected", String(t.dataset.dtab === tab));
+  });
+  toggleDrawer(true);
+  renderDrawer();
+}
+
+function pickAgentName(name) {
+  const clean = name.trim();
+  if (!clean) return;
+  state.agentName = clean;
+  state.onboardingPickedName = clean;
+  renderScene();
+  scrollToBottom(true);
+  showToast(`已将个人助理命名为「${clean}」`);
+}
+
+function pickOnboardingNext(id) {
+  state.onboardingNextPick = id;
+  renderScene();
+  scrollToBottom(true);
+}
+
+function openWorkDetail(workId) {
+  state.detailWorkId = workId;
+  state.prevScene = state.scene === "detail" ? "main" : state.scene;
+  setScene("detail");
+}
+
+function handleApproval(decision) {
+  state.approvalStatus = decision;
+  const w = state.works.find((x) => x.id === "w-build");
+  if (w) {
+    w.status = decision === "approved" ? "running" : "stopped";
+    w.summary = decision === "approved" ? "已批准命令，正在本地复现构建并跑测试。" : "已拒绝原命令，等待是否开启只读日志排查。";
+  }
+  const ap = state.approvals.find((a) => a.id === "ap-build");
+  if (ap) {
+    ap.status = decision;
+    ap.time = "刚刚";
+  }
+  if (decision === "rejected" && state.heldSupplementState === "held") {
+    state.heldSupplementState = "ready_next";
+  }
+  renderScene();
+  showToast(decision === "approved" ? "已批准执行「构建检查」命令" : "已拒绝原操作，记录已同步到「审批」页签");
+}
+
+function resolveHeldNext(choice) {
+  state.heldSupplementState = choice;
+  if (choice === "sent") {
+    const w = state.works.find((x) => x.id === "w-build");
+    if (w) { w.status = "running"; w.summary = "正在只读排查已有构建日志。"; }
+    showToast("已按补充开启新一轮只读排查");
+  } else {
+    showToast("已撤回待投递补充");
+  }
+  renderScene();
+}
+
+function toggleApprovalExpand(id) {
+  const ap = state.approvals.find((a) => a.id === id);
+  if (ap) { ap.expanded = !ap.expanded; renderDrawer(); }
+}
+
+function stopResearchWork() {
+  state.researchStatus = "stopping";
+  renderScene();
+  setTimeout(() => {
+    state.researchStatus = "stopped";
+    const w = state.works.find((x) => x.id === "w-research");
+    if (w) { w.status = "stopped"; w.summary = "已停止，保留已交付的对比表与速览图。"; }
+    renderScene();
+    showToast("已停止「产品调研」本轮执行");
+  }, 550);
+}
+
+function stopWorkById(id) {
+  if (id === "w-research") return stopResearchWork();
+  const w = state.works.find((x) => x.id === id);
+  if (w) { w.status = "stopped"; renderScene(); showToast(`已停止「${w.title}」`); }
+}
+
+function toggleWorkComplete(id) {
+  const w = state.works.find((x) => x.id === id);
+  if (!w) return;
+  w.completed = !w.completed;
+  w.status = w.completed ? "completed" : "succeeded";
+  renderDrawer();
+  showToast(w.completed ? `已将「${w.title}」标记完成` : `已重新打开「${w.title}」`);
+}
+
+function resolveDisambig(id) { state.disambigResolved = id; renderScene(); }
+function pickFullAccess(id) {
+  state.fullAccessChoice = id;
+  if (id === "redirect") showToast("已打开改选活动菜单");
+  renderScene();
+}
+function pickClarify(id) { state.clarifyPicked = id; renderScene(); showToast("回答已提交"); }
+function pickFileAction(id) {
+  if (id === "diff") { document.getElementById("diffDialog").showModal(); return; }
+  state.fileActionPicked = id;
+  renderScene();
+  showToast("已确认按当前版本继续");
+}
+
+function attachReply(title) { state.context.replyTo = { title }; renderComposerDock(); textarea.focus(); }
+function attachExcerpt(workTitle, text) {
+  state.context.excerpt = { workTitle, text };
+  renderComposerDock();
+  openDrawerTab("works");
+  showToast("已加入摘录，可在右侧点选目标活动「+」带过去");
+}
+function attachTargetWork(workId) {
+  const w = state.works.find((x) => x.id === workId);
+  if (!w) return;
+  state.context.targetWork = w;
+  state.context.newWork = false;
+  if (state.scene === "detail") setScene(state.prevScene || "main");
+  renderComposerDock();
+  textarea.focus();
+}
+function clearCtx(key) { state.context[key] = key === "newWork" ? false : null; renderComposerDock(); }
+function switchToWorktree() {
+  if (state.context.project) {
+    state.context.project.worktree = true;
+    state.context.newWork = true;
+    renderComposerDock();
+    showToast("已切换为独立工作树");
+  }
+}
+
+function openFilePreview(id) {
+  const dialog = document.getElementById("filePreviewDialog");
+  const title = document.getElementById("fileDialogTitle");
+  const body = document.getElementById("fileDialogBody");
+  title.textContent = id === "a-pricing" ? "模型价格表.md" : id === "a-buildlog" ? "build-failure-trace.log" : "个人助理对比表.md";
+  body.innerHTML = `
+    <table class="spec-table">
+      <thead><tr><th>产品</th><th>执行环境</th><th>记忆架构</th><th>审批机制</th><th>本地运行</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Meta Muse</strong></td><td>每用户独立云端 VM</td><td>Active Memory.md</td><td>Sentinel 五档授权</td><td>不支持</td></tr>
+        <tr><td><strong>ChatGPT Dots</strong></td><td>独立持久化云电脑</td><td>全局记忆 + Working Notes</td><td>后台只读 + Auto-review</td><td>Codex 桥接</td></tr>
+        <tr><td><strong>Claude Duet</strong></td><td>云 VM + 本地 Cowork</td><td>双向继承 Memory</td><td>prepare-and-propose</td><td>目录沙箱</td></tr>
+        <tr><td><strong>Grok Bot</strong></td><td>共享 Linux VM</td><td>按 Bot 隔离记忆</td><td>Checkpoint 闸门</td><td>不支持</td></tr>
+      </tbody>
+    </table>`;
+  document.getElementById("fileDialogReplyBtn").onclick = () => { dialog.close(); attachReply(title.textContent); };
+  document.getElementById("fileDialogExcerptBtn").onclick = () => { dialog.close(); attachExcerpt("产品调研", "ChatGPT Dots 采用独立云电脑与读写分离机制，支持通过 Codex 桥接本地执行。"); };
+  dialog.showModal();
+}
+
+function openLightbox(which) {
+  const dialog = document.getElementById("imageLightboxDialog");
+  document.getElementById("lightboxTitle").textContent = which === "user" ? "用户发送的参考图" : "产品差异速览图.png";
+  document.getElementById("lightboxSub").textContent = which === "user" ? "独立媒体气泡 · 点击放大预览" : `由「${state.agentName}」生成 · 260×318 矢量速览`;
+  document.getElementById("lightboxBody").innerHTML = which === "user"
+    ? `<div style="width:360px;max-width:100%;border-radius:14px;overflow:hidden;box-shadow:var(--shadow-md)">${getUserUploadThumbSvg()}</div>`
+    : `<div style="width:320px;max-width:100%;border-radius:16px;overflow:hidden;box-shadow:var(--shadow-md)">${getAgentPosterSvg()}</div>`;
+  dialog.showModal();
+}
+
+function positionPopover(pop, trigger) {
+  const r = trigger.getBoundingClientRect();
+  pop.style.position = "fixed";
+  pop.style.left = `${Math.min(window.innerWidth - 208, Math.max(12, r.left))}px`;
+  if (window.innerHeight - r.bottom < 180) {
+    pop.style.top = "auto";
+    pop.style.bottom = `${window.innerHeight - r.top + 6}px`;
+  } else {
+    pop.style.bottom = "auto";
+    pop.style.top = `${r.bottom + 6}px`;
+  }
+}
+
+function openBubbleMenu(trigger, role, workId, text) {
+  const menu = document.getElementById("bubbleMenu");
+  if (role === "user") {
+    menu.innerHTML = `
+      <div class="menu-label">改投或重新交办</div>
+      ${state.works.filter((w) => !w.completed).map((w) => `<button class="menu-item" type="button" onclick="document.getElementById('bubbleMenu').hidePopover();showToast('已准备转交给「${escapeHtml(w.title)}」')">转给「${escapeHtml(w.title)}」</button>`).join("")}
+      <div class="menu-sep"></div>
+      ${workId ? `<button class="menu-item" type="button" onclick="document.getElementById('bubbleMenu').hidePopover();openWorkDetail('${workId}')">查看活动过程</button>` : ""}
+      <button class="menu-item" type="button" onclick="copyText('${text}')">复制原话</button>`;
+  } else {
+    menu.innerHTML = `
+      ${workId ? `<button class="menu-item" type="button" onclick="document.getElementById('bubbleMenu').hidePopover();openWorkDetail('${workId}')">查看执行过程</button>` : ""}
+      <button class="menu-item" type="button" onclick="document.getElementById('bubbleMenu').hidePopover();attachReply('此条回复')">引用并继续</button>
+      <button class="menu-item" type="button" onclick="document.getElementById('bubbleMenu').hidePopover();attachExcerpt('对话回复', '${text}')">摘录到其他活动</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item" type="button" onclick="copyText('${text}')">复制全文</button>`;
+  }
+  positionPopover(menu, trigger);
+  menu.showPopover();
+}
+
+function copyText(text) {
+  try { document.getElementById("bubbleMenu").hidePopover(); } catch {}
+  navigator.clipboard?.writeText(text).catch(() => {});
+  showToast("已复制到剪贴板");
+}
+
+function scrollToBottom(smooth = false) {
+  const feed = document.getElementById("personalFeed");
+  if (smooth) requestAnimationFrame(() => feed.scrollTo({ top: feed.scrollHeight, behavior: "smooth" }));
+  else {
+    feed.scrollTop = feed.scrollHeight;
+    requestAnimationFrame(() => { feed.scrollTop = feed.scrollHeight; });
+  }
+}
+
+/* Live Multi-Bubble Chat (Including Custom Naming in Onboarding!) */
+const textarea = document.getElementById("composerTextarea");
+function updateSendButton() {
+  document.getElementById("sendBtn").classList.toggle("is-ready", textarea.value.trim().length > 0);
+  textarea.style.height = "auto";
+  textarea.style.height = `${Math.min(132, Math.max(24, textarea.scrollHeight))}px`;
+}
+
+let replyTimer = null;
+function submitMessage() {
+  const text = textarea.value.trim();
+  if (!text) return;
+
+  // In fresh onboarding scene, typing a custom name directly names the assistant!
+  if (state.scene === "onboarding" && !state.onboardingPickedName) {
+    const extracted = text.replace(/^(你好[，, ]*)?(以后就)?(叫你|叫|取名|名字叫)/, "").replace(/[吧!！。.~～]+$/g, "").trim() || text.slice(0, 8);
+    textarea.value = "";
+    updateSendButton();
+    pickAgentName(extracted);
+    return;
+  }
+
+  const now = Date.now();
+  const lastTurn = state.liveTurns[state.liveTurns.length - 1];
+  const { targetWork, replyTo, project, newWork } = state.context;
+
+  if (lastTurn && lastTurn.role === "user" && now - state.lastSendTs < 8000 && !targetWork && !replyTo) {
+    lastTurn.messages.push(text);
+  } else {
+    const receipt = targetWork
+      ? `已投递到 ${targetWork.title}`
+      : newWork
+        ? `已新开活动${project ? ` · ${project.name}${project.worktree ? " 工作树" : ""}` : ""}`
+        : null;
+    state.liveTurns.push({ role: "user", messages: [text], quote: replyTo ? replyTo.title : null, receipt });
+  }
+
+  state.lastSendTs = now;
+  textarea.value = "";
+  state.context = { project: null, targetWork: null, replyTo: null, excerpt: null, newWork: false };
+  updateSendButton();
+  renderScene();
+  scrollToBottom(true);
+
+  clearTimeout(replyTimer);
+  replyTimer = setTimeout(() => {
+    state.liveTurns.push({ role: "agent", messages: ["收到，我记下来了。"] });
+    renderScene();
+    scrollToBottom(true);
+    setTimeout(() => {
+      const latest = state.liveTurns[state.liveTurns.length - 1];
+      if (latest && latest.role === "agent") {
+        latest.messages.push("有需要补充的直接接着发就行，后台推进完我会把结果发回这里。");
+        renderScene();
+        scrollToBottom(true);
+      }
+    }, 620);
+  }, 850);
+}
+
+/* ==========================================================================
+   Event Wiring
+   ========================================================================== */
+document.getElementById("scenarioTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-scene]");
+  if (!btn) return;
+  state.liveTurns = [];
+  setScene(btn.dataset.scene);
+});
+
+document.getElementById("drawerTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-dtab]");
+  if (!btn) return;
+  openDrawerTab(btn.dataset.dtab);
+});
+
+document.getElementById("workDrawerToggle").addEventListener("click", () => {
+  if (state.drawerOpen && state.drawerTab === "works") toggleDrawer(false);
+  else openDrawerTab("works");
+});
+document.getElementById("approvalsQuickBtn").addEventListener("click", () => {
+  if (state.drawerOpen && state.drawerTab === "approvals") toggleDrawer(false);
+  else openDrawerTab("approvals");
+});
+document.getElementById("companionHeaderBtn").addEventListener("click", () => toggleDrawer());
+document.getElementById("closeDrawerBtn").addEventListener("click", () => toggleDrawer(false));
+document.getElementById("drawerScrim").addEventListener("click", () => toggleDrawer(false));
+
+document.getElementById("renameAgentBtn").addEventListener("click", () => {
+  const input = document.getElementById("renameInput");
+  input.value = state.agentName;
+  document.getElementById("renameDialog").showModal();
+  input.select();
+});
+document.getElementById("renameForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const val = document.getElementById("renameInput").value.trim();
+  if (val) {
+    state.agentName = val;
+    if (state.onboardingPickedName) state.onboardingPickedName = val;
+    renderScene();
+    showToast(`已改名为「${val}」`);
+  }
+  document.getElementById("renameDialog").close();
+});
+
+document.getElementById("backToPersonalBtn").addEventListener("click", () => setScene(state.prevScene || "main"));
+document.getElementById("detailSupplementBtn").addEventListener("click", () => attachTargetWork(state.detailWorkId));
+document.getElementById("navPersonalBtn").addEventListener("click", () => { if (state.scene === "detail") setScene(state.prevScene || "main"); });
+
+document.getElementById("collapseSidebarBtn").addEventListener("click", () => {
+  document.getElementById("eidosWindow").classList.add("sidebar-collapsed");
+  document.getElementById("expandSidebarBtn").style.display = "inline-flex";
+});
+document.getElementById("expandSidebarBtn").addEventListener("click", () => {
+  document.getElementById("eidosWindow").classList.remove("sidebar-collapsed");
+  document.getElementById("expandSidebarBtn").style.display = "none";
+});
+
+textarea.addEventListener("input", updateSendButton);
+textarea.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitMessage(); }
+});
+document.getElementById("composerForm").addEventListener("submit", (e) => { e.preventDefault(); submitMessage(); });
+
+const feedEl = document.getElementById("personalFeed");
+feedEl.addEventListener("scroll", () => {
+  const dist = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight;
+  document.getElementById("jumpBottomBtn").classList.toggle("is-visible", dist > 120);
+}, { passive: true });
+document.getElementById("jumpBottomBtn").addEventListener("click", () => scrollToBottom(true));
+
+["composerPlusMenu", "modelPopover"].forEach((id) => {
+  const pop = document.getElementById(id);
+  const trigger = document.querySelector(`[popovertarget="${id}"]`);
+  pop.addEventListener("beforetoggle", (e) => { if (e.newState === "open" && trigger) positionPopover(pop, trigger); });
+});
+
+document.getElementById("composerPlusMenu").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-plus-act]");
+  if (!btn) return;
+  document.getElementById("composerPlusMenu").hidePopover();
+  const act = btn.dataset.plusAct;
+  if (act === "project") document.getElementById("projectDialog").showModal();
+  else if (act === "newwork") { state.context.newWork = true; state.context.targetWork = null; renderComposerDock(); textarea.focus(); }
+  else if (act === "sendimg") {
+    state.liveTurns.push({ role: "user", messages: [{ type: "image" }, "帮我按这张参考图改一下配色"] });
+    renderScene();
+    scrollToBottom(true);
+    setTimeout(() => {
+      state.liveTurns.push({ role: "agent", messages: ["收到这张图了，我先按深青+柔白的层次出一版草图发你。"] });
+      renderScene();
+      scrollToBottom(true);
+    }, 650);
+  }
+});
+
+document.getElementById("modelPopover").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-model]");
+  if (!btn) return;
+  state.model = btn.dataset.model;
+  document.getElementById("modelSelectorBtn").textContent = state.model;
+  document.getElementById("modelPopover").hidePopover();
+});
+
+document.getElementById("projectDialog").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-pick-project]");
+  if (!btn) return;
+  state.context.project = { name: btn.dataset.pickProject, git: btn.dataset.pickGit === "true", worktree: false, approvalMode: "manual" };
+  state.context.targetWork = null;
+  document.getElementById("projectDialog").close();
+  renderComposerDock();
+  textarea.focus();
+});
+
+document.getElementById("confirmCurrentFileBtn").addEventListener("click", () => {
+  document.getElementById("diffDialog").close();
+  state.fileActionPicked = "continue";
+  renderScene();
+  showToast("已确认按当前磁盘版本继续");
+});
+
+document.querySelectorAll(".accent-dot").forEach((dot) => {
+  dot.addEventListener("click", () => {
+    document.documentElement.dataset.accent = dot.dataset.accent;
+    document.querySelectorAll(".accent-dot").forEach((d) => d.setAttribute("aria-pressed", String(d === dot)));
+  });
+});
+
+function currentResolvedScheme() {
+  const meta = document.querySelector('meta[name="color-scheme"]').content;
+  if (meta === "light" || meta === "dark") return meta;
+  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+function syncThemeLabel() {
+  document.getElementById("themeToggleBtn").textContent = currentResolvedScheme() === "dark" ? "浅色模式" : "深色模式";
+}
+document.getElementById("themeToggleBtn").addEventListener("click", () => {
+  const target = currentResolvedScheme() === "dark" ? "light" : "dark";
+  const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (target === system) {
+    try { localStorage.removeItem("eidos-personal-mockup-scheme"); } catch {}
+    meta.content = "light dark";
+  } else {
+    try { localStorage.setItem("eidos-personal-mockup-scheme", target); } catch {}
+    meta.content = target;
+  }
+  syncThemeLabel();
+});
+
+document.getElementById("openSpecBtn").addEventListener("click", () => document.getElementById("specDialog").showModal());
+document.getElementById("immersiveBtn").addEventListener("click", () => document.getElementById("protoShell").classList.add("is-immersive"));
+document.getElementById("exitImmersiveBtn").addEventListener("click", () => document.getElementById("protoShell").classList.remove("is-immersive"));
+
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const outside = (e, d) => {
+    const r = d.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  document.querySelectorAll('dialog[closedby="any"]').forEach((d) => {
+    let downOut = false;
+    d.addEventListener("pointerdown", (e) => { downOut = outside(e, d); });
+    d.addEventListener("pointerup", (e) => { if (downOut && outside(e, d)) d.close(); });
+  });
+}
+
+// Initial Boot with optional query params (?scene=...&drawer=1&dtab=works|approvals|artifacts&theme=light|dark&accent=sky|blue&picked=1&scroll=mid)
+const params = new URLSearchParams(location.search);
+if (params.get("theme") === "dark" || params.get("theme") === "light") {
+  document.querySelector('meta[name="color-scheme"]').content = params.get("theme");
+}
+if (params.get("accent")) {
+  const acc = params.get("accent");
+  document.documentElement.dataset.accent = acc;
+  document.querySelectorAll(".accent-dot").forEach((d) => d.setAttribute("aria-pressed", String(d.dataset.accent === acc)));
+}
+if (params.get("immersive") === "1") document.getElementById("protoShell").classList.add("is-immersive");
+if (params.get("scene") && ["main", "onboarding", "disambig", "nextday", "detail"].includes(params.get("scene"))) {
+  state.scene = params.get("scene");
+  document.querySelectorAll("#scenarioTabs [role='tab']").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.scene === state.scene));
+  });
+}
+if (params.get("picked") === "1") {
+  state.onboardingPickedName = "小耀";
+  state.disambigResolved = "个人助理对比表";
+  state.clarifyPicked = "team";
+}
+if (params.get("dtab") && ["works", "approvals", "artifacts"].includes(params.get("dtab"))) {
+  state.drawerTab = params.get("dtab");
+  document.querySelectorAll("#drawerTabs [role='tab']").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.dtab === state.drawerTab)));
+}
+if (params.get("filter") && ["running", "attention", "completed"].includes(params.get("filter"))) {
+  state.activityFilter = params.get("filter");
+}
+if (params.get("scheduled") === "1") state.showScheduled = true;
+if (params.get("drawer") === "1") toggleDrawer(true);
+
+syncThemeLabel();
+renderScene();
+if (params.get("filteropen") === "1") {
+  requestAnimationFrame(() => {
+    const fBtn = document.getElementById("activityFilterBtn");
+    if (fBtn) openActivityFilter(fBtn);
+  });
+}
+if (params.get("scroll") === "top") {
+  feedEl.scrollTop = 0;
+} else if (params.get("scroll") === "approval") {
+  feedEl.scrollTop = Math.round(feedEl.scrollHeight * 0.25);
+} else if (params.get("scroll") === "mid") {
+  feedEl.scrollTop = Math.round(feedEl.scrollHeight * 0.42);
+} else {
+  scrollToBottom(false);
+}
+</script>
+</body>
+</html>

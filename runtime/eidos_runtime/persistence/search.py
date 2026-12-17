@@ -208,7 +208,8 @@ class SearchRepository(Repository):
             ):
                 raise ResourceNotFoundError("session not found")
             # Only IDs and a bounded excerpt cross the SQLite boundary.
-            message = f"SELECT s.id AS session_id,COALESCE(s.title,'新会话') AS title,COALESCE(p.name,'无项目') AS project_name,d.item_id,d.id AS document_id,0 AS rank,d.source_kind,d.position,s.updated_at AS activity {join} JOIN search_documents d ON d.session_id=s.id WHERE {candidate}instr(d.folded,?)>0 AND {scope}"
+            activity_sql = "MAX(s.created_at,COALESCE((SELECT MAX(r.updated_at) FROM runs r WHERE r.session_id=s.id),s.created_at))"
+            message = f"SELECT s.id AS session_id,COALESCE(s.title,'新会话') AS title,COALESCE(p.name,'无项目') AS project_name,d.item_id,d.id AS document_id,0 AS rank,d.source_kind,d.position,{activity_sql} AS activity {join} JOIN search_documents d ON d.session_id=s.id WHERE {candidate}instr(d.folded,?)>0 AND {scope}"
             if request.session_id:
                 sql = (
                     message
@@ -218,7 +219,7 @@ class SearchRepository(Repository):
                     sql, [*params, *values, request.limit + 1, offset]
                 ).fetchall()
             else:
-                titles = f"SELECT s.id AS session_id,COALESCE(s.title,'新会话') AS title,COALESCE(p.name,'无项目') AS project_name,NULL AS item_id,NULL AS document_id,CASE WHEN eidos_search_fold(s.title)=? THEN 3 WHEN instr(eidos_search_fold(s.title),?)=1 THEN 2 ELSE 1 END AS rank,'item' AS source_kind,0 AS position,s.updated_at AS activity {join} WHERE instr(eidos_search_fold(s.title),?)>0 AND {scope}"
+                titles = f"SELECT s.id AS session_id,COALESCE(s.title,'新会话') AS title,COALESCE(p.name,'无项目') AS project_name,NULL AS item_id,NULL AS document_id,CASE WHEN eidos_search_fold(s.title)=? THEN 3 WHEN instr(eidos_search_fold(s.title),?)=1 THEN 2 ELSE 1 END AS rank,'item' AS source_kind,0 AS position,{activity_sql} AS activity {join} WHERE instr(eidos_search_fold(s.title),?)>0 AND {scope}"
                 sql = f"WITH hits AS ({titles} UNION ALL {message}), grouped AS (SELECT *,row_number() OVER(PARTITION BY session_id ORDER BY rank DESC,CASE source_kind WHEN 'item' THEN 1 ELSE 0 END DESC,position DESC) AS n FROM hits) SELECT * FROM grouped WHERE n=1 ORDER BY rank DESC,activity DESC,session_id LIMIT ? OFFSET ?"
                 rows = connection.execute(
                     sql,
