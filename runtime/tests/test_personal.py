@@ -159,6 +159,54 @@ def test_approval_parks_only_one_work_and_delivers_after_resolution(server):
     assert server.store.approval_user_evidence(w.run_id) == ("A", "Add the comparison")
 
 
+def test_confirmed_stop_from_chat_cancels_that_run(server):
+    server.model.responses = [
+        ModelResponse(
+            tool_calls=(ModelToolCall("ask", "request_permissions", {"permissions": {"network": {"enabled": True}}}),)
+        ),
+        route(action="stop", target="W1"),
+        route(action="stop", target="W1"),
+    ]
+    send(server, "查新闻", intent="new", approvalMode="manual")
+    w = wait(server, lambda s: s.works and s.works[0].status == "waiting_approval").works[0]
+    send(server, "先停掉新闻那个")
+    ask = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
+    assert ask.choices[0].id == "stop:" + w.id
+    rpc(server, "personal/resolve", operationId=str(uuid4()), messageId=ask.id,
+        choiceId=ask.choices[0].id, expectedRevision=ask.revision)
+    snap = wait(server, lambda s: any(e.text == "已停止「查新闻」。" for e in s.entries))
+    assert server.store.read_run(w.run_id)["status"] in {"canceled", "interrupted"}
+    assert snap.works[0].status not in {"running", "waiting_approval"}
+
+    # The run is already over when the user asks again: nothing to stop, no new run.
+    send(server, "停掉它")
+    snap = wait(server, lambda s: s.entries[-1].kind == "reply" and s.entries[-1].text != "已停止「查新闻」。")
+    assert snap.entries[-1].text == "这项工作当前没有在执行。"
+    assert server.store.connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
+
+
+def test_stop_confirmed_after_the_run_finished_reports_it_and_keeps_the_result(server):
+    server.model.responses = [
+        ModelResponse(
+            tool_calls=(ModelToolCall("ask", "request_permissions", {"permissions": {"network": {"enabled": True}}}),)
+        ),
+        route(action="stop", target="W1"),
+        ModelResponse(text="新闻结果"),
+    ]
+    send(server, "查新闻", intent="new", approvalMode="manual")
+    w = wait(server, lambda s: s.works and s.works[0].status == "waiting_approval").works[0]
+    send(server, "先停掉新闻那个")
+    ask = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
+    (req,) = server.supervisor.pending_approvals
+    server.dispatch({"jsonrpc": "2.0", "id": req, "result": {"decision": "approve"}})
+    wait(server, lambda s: any(e.text == "新闻结果" for e in s.entries))
+    rpc(server, "personal/resolve", operationId=str(uuid4()), messageId=ask.id,
+        choiceId=ask.choices[0].id, expectedRevision=ask.revision)
+    snap = wait(server, lambda s: any(e.id == ask.id and e.state == "answered" for e in s.entries))
+    assert snap.entries[-1].text == "「查新闻」已经结束了。"
+    assert server.store.read_run(w.run_id)["status"] == "succeeded"
+
+
 def test_auto_review_continues_without_extra_confirmation_and_blocks_invalid_target(server):
     server.model.responses = [
         ModelResponse(text="初版"),
@@ -174,9 +222,44 @@ def test_auto_review_continues_without_extra_confirmation_and_blocks_invalid_tar
     assert snap.works[0].approval_mode == "auto_review"
     assert all(not entry.choices for entry in snap.entries)
     send(server, "不确定")
-    snap = wait(server, lambda s: s.entries[-1].state == "failed")
+    # An unknown target asks which one; it never fails the message or reaches a work.
+    snap = wait(server, lambda s: s.entries[-1].kind == "reply")
+    assert snap.entries[-1].text == "你指的是哪一项？" and snap.entries[-1].work_id is None
     assert len(snap.works) == 1
     assert server.store.connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 2
+
+
+def test_router_repairs_or_retries_a_broken_proposal_instead_of_failing(server):
+    server.model.responses = [
+        ModelResponse(text="不是提案"),  # Broken format: asked once more.
+        route(action="answer", text="是闭源的。", relatesTo="H9"),  # Unknown reference is dropped.
+        route(action="new_work", title="翻译和请假", parts=["把行程翻译成英文", "写一封请假邮件"]),
+        route(action="answer", text=""),  # An empty answer is written out as a streamed one.
+        ModelResponse(text="RAG 先检索再回答。"),
+        ModelResponse(text="还是不是提案"),
+        ModelResponse(text="依然不是"),
+    ]
+    send(server, "Obsidian 开源吗？")
+    assert wait(server, lambda s: len(s.entries) == 2).entries[-1].text == "是闭源的。"
+    send(server, "把行程翻译成英文，另外写一封请假邮件")
+    ask = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
+    assert [c.label for c in ask.choices] == ["把行程翻译成英文", "写一封请假邮件"]
+    send(server, "解释一下 RAG")
+    wait(server, lambda s: s.entries[-1].text == "RAG 先检索再回答。")
+    send(server, "随便说说")
+    snap = wait(server, lambda s: s.entries[-1].state == "failed")
+    assert snap.entries[-1].prompt == "未能处理这条消息，请重试。"
+    assert server.store.connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 0
+
+
+def test_new_work_aimed_at_an_existing_work_asks_first(server):
+    server.model.responses = [ModelResponse(text="初稿"), route(action="new_work", title="改稿", target="W1")]
+    send(server, "写周报", intent="new")
+    wait(server, lambda s: len(s.entries) == 2)
+    send(server, "再弄一下")
+    snap = wait(server, lambda s: len(s.entries) == 4)
+    assert snap.entries[-1].text == "你是想改已有的内容，还是另做一份新的？"
+    assert server.store.connection.execute("SELECT count(*) FROM runs").fetchone()[0] == 1
 
 
 def test_cancel_wins_over_late_proposal(server):
@@ -640,6 +723,24 @@ def test_snapshot_includes_work_summary_approvals_and_attachment_items(server):
     assert len(done.approvals) == 1
     assert done.approvals[0].status == "rejected"
     assert done.approvals[0].decided_at is not None
+
+
+def test_result_keeps_the_answer_written_before_a_closing_note(server):
+    follow_up = ModelToolCall(
+        "ask", "suggest_follow_up", dict(question="要导出吗？", options=["导出 Markdown"], title="对比", summary="对比表"),
+    )
+    server.model.responses = [
+        ModelResponse(text="我先看看资料。", tool_calls=(ModelToolCall("read-1", "read_file", {"path": "notes.md"}),)),
+        ModelResponse(text="| 软件 | 价格 |\n|---|---|\n| A | 免费 |", tool_calls=(follow_up,)),
+        ModelResponse(text="对比表已经完成，内容见上文。"),
+    ]
+    send(server, "做个对比表", intent="new")
+    snap = wait(server, lambda s: any(e.kind == "result" for e in s.entries))
+    text = snap.entries[-1].text
+    # The table and its closing note both reach the chat; narration before the last tool does not.
+    assert text.startswith("| 软件 | 价格 |") and text.endswith("对比表已经完成，内容见上文。")
+    assert "我先看看资料" not in text
+    assert server.personal.repo.source(snap.entries[-1].id)[1] == text
 
 
 def test_recovered_create_confirmation_reuses_bound_work(server):
@@ -1176,6 +1277,44 @@ def test_rename_not_written_by_the_user_is_refused(server):
     send(server, "帮我写周报")
     wait(server, lambda s: any(e.kind == "result" for e in s.entries))
     assert saved_names(server) == ("", "")
+
+
+def test_unsaved_name_claim_is_not_shown_and_a_picked_name_is_saved(server):
+    server.model.responses = [
+        route(action="answer", text="好，我叫「小简」。以后叫我小简就行。", options=["叫你「小简」", "叫你「阿办」"]),
+        route(action="answer", text="好的，以后我就叫小简。"),
+        route(action="answer", text="以后你可以叫我小星。"),
+    ]
+    send(server, "给自己起个名字")
+    ask = wait(server, lambda s: len(s.entries) == 2).entries[-1]
+    # Nothing saved the name, so the reply cannot say it was chosen. The options stay.
+    assert ask.text == "名字还没定。你可以从下面挑一个，或者直接告诉我想叫什么。"
+    assert [o.label for o in ask.question.options] == ["叫你「小简」", "叫你「阿办」"]
+    assert saved_names(server) == ("", "")
+    # The user picks an option; the reply confirms it without setting the field. Runtime saves it.
+    rpc(server, "personal/send", **click_params(ask))
+    assert wait(server, lambda s: len(s.entries) == 4).entries[-1].text == "好的，以后我就叫小简。"
+    assert saved_names(server) == ("小简", "")
+    # A new name nobody asked for is refused.
+    send(server, "今天天气不错")
+    assert wait(server, lambda s: len(s.entries) == 6).entries[-1].text.startswith("我还没改名字")
+    assert saved_names(server) == ("小简", "")
+
+
+def test_remember_request_runs_as_work_instead_of_a_reply_that_claims_it(server):
+    server.model.responses = [
+        route(action="answer", text="我记住了：你对花生过敏。"),
+        ModelResponse(text="已经记下：你对花生过敏。"),
+        route(action="answer", text="记得，你对花生过敏。"),
+    ]
+    send(server, "记住：我对花生过敏")
+    snap = wait(server, lambda s: any(e.kind == "result" for e in s.entries))
+    assert snap.entries[-1].text == "已经记下：你对花生过敏。" and len(snap.works) == 1
+    assert all(e.text != "我记住了：你对花生过敏。" for e in snap.entries)
+    # Asking whether something is remembered is an ordinary question.
+    send(server, "你记住了吗？")
+    snap = wait(server, lambda s: s.entries[-1].kind == "reply")
+    assert snap.entries[-1].text == "记得，你对花生过敏。" and len(snap.works) == 1
 
 
 def test_onboarding_ends_after_the_first_turns(server):

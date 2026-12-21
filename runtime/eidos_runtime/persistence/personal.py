@@ -40,7 +40,30 @@ def changed(db, key):
     append_event(db, EventType.PERSONAL_CHANGED, now_ms(), {"id": key})
 
 
+# Tools that only present an answer. Text written before them is still part of the answer.
+_PRESENTATION_TOOLS = ("suggest_follow_up", "declare_outputs")
+
+
 def _result(db, run_id):
+    """The run's answer: every assistant message after its last piece of work.
+
+    A model may write the deliverable, then attach a follow-up question, then close
+    with a short note that points back to it. The note alone would hide the deliverable.
+    """
+    answer = []
+    for row in db.execute(
+        "SELECT i.kind,i.status,t.tool_name,"
+        "CASE WHEN i.kind='assistant_message' THEN substr(i.content,1,16000) END content "
+        "FROM items i LEFT JOIN tool_calls t ON t.item_id=i.id WHERE i.run_id=? ORDER BY i.creation_seq",
+        (run_id,),
+    ):
+        if row["kind"] == "assistant_message":
+            if row["status"] == "completed" and row["content"]:
+                answer.append(row["content"])
+        elif row["kind"] != "tool_call" or row["tool_name"] not in _PRESENTATION_TOOLS:
+            answer = []
+    if answer:
+        return "\n\n".join(answer)[:16000]
     row = db.execute(
         "SELECT substr(content,1,16000) FROM items WHERE run_id=? AND kind='assistant_message' "
         "AND status='completed' AND content<>'' ORDER BY creation_seq DESC LIMIT 1",
