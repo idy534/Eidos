@@ -878,6 +878,40 @@ def test_general_web_access_applies_only_to_public_reads(runtime, monkeypatch, d
     assert intents[1]["authorization"] == ("public_web_access" if automatic else "run_host_grant")
 
 
+@pytest.mark.parametrize("mode", ["manual", "auto_review"])
+def test_query_page_is_reviewed_like_other_reads_and_action_links_ask_the_user(runtime, monkeypatch, dns, mode):
+    store, session_id, kernel = runtime
+    run, _ = store.create_run(
+        session_id, "查上海天气", interactive_web=True, approval_mode=mode,
+        extension_snapshot=SkillCatalog(PluginCatalog(store)).extension_snapshot(),
+    )
+    weather, action = "https://example.com/weather?format=j1", "https://example.com/confirm?format=j1"
+    asked, reviewed = [], []
+
+    def approve(request, _cancel):
+        asked.append((request["target"], request.get("grantScope"), "reviewFallback" in request))
+        return ApprovalDecision("approve")
+
+    def review(_model, evidence, _cancel, **kwargs):
+        reviewed.append(json.loads(evidence)["arguments"])
+        return ApprovalReview(source="model", decision="approve", risk="low",
+                              reason_code="auto_review_approved", rationale="Fixture decision.")
+
+    _mock_fetch(monkeypatch, lambda _: _response(body=b"page"))
+    monkeypatch.setattr("eidos_runtime.runtime.approval.review_approval", review)
+    RuntimeEngine(store, _fetch_model([weather, action]), lambda _: None, approve, async_kernel=kernel).run(
+        run["id"], Event()
+    )
+    assert store.read_run(run["id"])["status"] == "succeeded"
+    if mode == "manual":
+        # Neither page grants its host for the rest of the run.
+        assert asked == [(weather, None, False), (action, None, False)] and reviewed == []
+    else:
+        # A page that only adds a query is still a read: the review decides, not the user.
+        assert len(reviewed) == 1 and weather in json.dumps(reviewed[0])
+        assert asked == [(action, None, True)]
+
+
 def test_tightening_web_access_during_authorization_prevents_connection(runtime, monkeypatch, dns):
     from eidos_runtime.persistence.web_search import WebSearchRepository
 

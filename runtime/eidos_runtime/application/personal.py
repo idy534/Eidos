@@ -53,15 +53,21 @@ Never execute, claim delivery, grant permission, approve tools or infer permissi
 Use only supplied short keys for target. For ordinary questions use answer (short plain text in text)
 or explain (longer free-form answer will follow separately). Use lookup with a target for status or results.
 Use follow_up for clear changes to an existing work, even after an unrelated question. Follow the user's
-focus and explicit reply. Notifications never change focus. Use new_work for a distinct deliverable or
-a request requiring tools, with a brief title. Set needsProject for work on an unspecified project.
-Use stop only to suggest stopping one existing work. Prefer clarify with a concise question when ambiguous.
+focus and explicit reply. named, when set, is the candidate whose title the message itself mentions; a
+change, lookup or stop of that work targets it, not the focus. Notifications never change focus. Use
+new_work for a distinct deliverable or a request requiring tools, with a brief title. Set needsProject
+for work on an unspecified project. For new_work and follow_up, text is one short sentence telling the
+user what you will do now, such as 我去查一下，好了告诉你, with no results and no claim that anything is done.
+Use stop only to suggest stopping one existing work. A bare 停一下 or 等等 with several works is unclear.
+Prefer clarify with a concise question when ambiguous.
 Ask about the user's goal, never which session or work to route to. A clarification is a normal reply:
 put the question in text and leave options empty for open questions, even when the question lists examples.
 Only for a concrete choice, provide short, distinct possible user replies in options. Never offer routing,
 session creation or permission controls. Use recent questions and answers to interpret short replies.
-For a goal the user may refine (recommendations, planning a trip, drafting, comparing, producing something),
-use new_work on the first substantive request even without tools. Prefer a useful first draft with stated
+Answer recommendations, facts, explanations and advice from your own knowledge with answer or explain,
+even when the user may follow up. Use new_work when the request needs current information (weather, news,
+prices, a web page), files or tools, or asks for a deliverable to keep or build on (planning a trip,
+drafting, comparing, producing something), even without tools. Prefer a useful first draft with stated
 assumptions over a questionnaire. Give each new_work or follow_up a short title for this turn.
 A direct answer may include an optional next step in question and zero to five user replies in options.
 Use relatesTo with an H key when this request depends on a previous explanation, question or selection.
@@ -176,6 +182,43 @@ def _ambiguous_works(text, works):
     if len(descriptions) < 2:
         return []
     return [w for w, _ in descriptions[:5]]
+
+
+def _named(text, targets):
+    """The key of the one candidate the message mentions by a part of its title no other title shares."""
+    text = text[:512]
+    named = []
+    for key, work in targets.items():
+        title, others = work.title, [w.title for k, w in targets.items() if k != key]
+        fragments = (title[i:j] for i in range(len(title)) for j in range(i + 2, min(len(title), i + 24) + 1))
+        if any(
+            # Two Latin letters, as in AI or UI, are too common to name a work.
+            fragment.strip() == fragment and (len(fragment) > 2 or not fragment.isascii())
+            and fragment in text and not any(fragment in other for other in others)
+            for fragment in fragments
+        ):
+            named.append(key)
+    return named[0] if len(named) == 1 else None
+
+
+# A stop request with no object. With several works it may only mean "wait".
+_BARE_STOP = re.compile(r"(?:先|请|你)?(?:停|停下|暂停|等|等等|打住|别动|stop|wait)(?:一下|一会儿?|下)?(?:吧|啊|哈)?", re.I)
+_ACK_CLAIM = re.compile(
+    r"已经|已(?:完成|做|查|写|整理|保存|记|安排|设|改|停)|(?:完成|[做写查改弄办记设]好|记住|记下|保存|安排好)了"
+)
+_ACKS = {"new_work": "好，我这就去办，有结果了告诉你。", "follow_up": "好，我接着处理，有结果了告诉你。"}
+
+
+def _ack(action, text=""):
+    """One sentence saying what starts now. It may never report a result."""
+    if action not in _ACKS:
+        return ""
+    text = " ".join((text or "").split())
+    # A question here would go unanswered: the work has already started.
+    if (2 <= len(text) <= 60 and not text.endswith(("？", "?"))
+            and not _ACK_CLAIM.search(text) and not _NAME_CLAIM.search(text)):
+        return text
+    return _ACKS[action]
 
 
 def _parse(result):
@@ -482,6 +525,8 @@ class PersonalApplication:
             raise _Canceled()
 
     def _route(self, mid, attempt, req, works, source, shutdown, stop, following=(), origin_id=None):
+        if source:
+            works = [w for w in works if w.id == source]  # A reply to a work is about that work.
         recent = self.repo.recent(mid, req.model_id, req.project_id)
         focus = next((r["work"] for r in recent if r["work"] and r["kind"] == "user"), None)
         history = {f"H{i}": r for i, r in enumerate(recent, 1)}
@@ -504,6 +549,7 @@ class PersonalApplication:
             "W" + str(i + 1): w.model_copy(update={"files": self.repo.files(w)}) for i, w in enumerate(candidates)
         }
         keys = {w.id: key for key, w in targets.items()}
+        named = None if source else _named(req.text, targets)
         prefs = PersonalizationRepository(self.store.database).read().preferences
         context = {
             "today": datetime.now().astimezone().date().isoformat(),
@@ -516,6 +562,7 @@ class PersonalApplication:
             "userName": prefs.preferred_name or None,
             "onboarding": self.turns.user_turns() <= _ONBOARDING_TURNS,
             "focus": keys.get(focus),
+            "named": named,
             "reply": keys.get(source),
             "replyEntry": next((key for key, entry in history.items() if entry["id"] == origin_id), None),
             "recent": [
@@ -547,6 +594,19 @@ class PersonalApplication:
         else:
             raise ValueError("未能处理这条消息，请重试。")
         proposal = _repair(proposal, targets, history, following)
+        action, target = proposal.action, proposal.target
+        if named and target and target != named:
+            if action in {"lookup", "stop"}:
+                # Reading or confirming a stop is safe to aim at the work the user named.
+                proposal = proposal.model_copy(update={"target": named})
+            elif action == "follow_up":
+                # The named title may only be a reference. Ask instead of changing either work.
+                proposal = RouteProposal(action="clarify", ambiguous_targets=[target, named])
+        elif action == "stop" and target and not source and not named:
+            active = [key for key, w in targets.items() if w.status in ACTIVE]
+            bare = _BARE_STOP.fullmatch(re.sub(r"[\s，,。.！!？?…~～]", "", req.text))
+            if len(active) > 1 and (bare or targets[target].id != focus):
+                return RouteProposal(action="clarify", text="你想停下哪一项？"), None, context
         related = history.get(proposal.relates_to, {}).get("id")
         if (not related and not req.reply_to_entry_id and proposal.action == "new_work"
                 and recent and recent[0]["kind"] == "reply" and not recent[0]["work"]
@@ -590,6 +650,7 @@ class PersonalApplication:
         decision = next(iter(json.loads(row["options_json"])), {})
         choice = decision.get("id", "").split(":")[0]
         extra = []
+        ack = ""
         works = self.repo.works()
         by_id = {w.id: w for w in works}
         binding = self.turns.binding(mid)
@@ -651,6 +712,7 @@ class PersonalApplication:
                 mid, attempt, req, auto, source, shutdown, stop, following, origin_id=origin_id,
             )
             action = proposal.action
+            ack = _ack(action, proposal.text)
             if proposal.additional_messages:
                 extra = following[:proposal.additional_messages]
                 req = req.model_copy(update={"text": "\n".join([req.text, *(m["text"] for m in extra)])})
@@ -869,6 +931,8 @@ class PersonalApplication:
                 raise ValueError("当前工作有完全访问权限，请等本轮结束后再发送。")
             self.repo.supplement(mid, attempt, work, req.text, references, independent=explicit)
             return
+        if not ack and req.intent == "auto":
+            ack = _ack(action)  # Sending to a work the user picked in the list needs no reply.
         outcome = self.runs.start(
             RunStartRequestDto(
                 sessionId=work.session_id,
@@ -879,7 +943,7 @@ class PersonalApplication:
                 approvalMode=req.approval_mode,
                 fullAccessConfirmation=req.full_access_confirmation,
             ),
-            personal=(mid, attempt, work, extra),
+            personal=(mid, attempt, work, extra, self.scan(ack)),
         )
         outcome.release_after_commit()
 

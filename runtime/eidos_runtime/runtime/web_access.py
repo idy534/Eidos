@@ -35,12 +35,17 @@ def ordinary_page(url: httpx.URL) -> bool:
     # Keep signed links and action URLs outside the reusable host permission.
     if any(key.lower() not in {"page", "lang", "locale", "hl", "id", "v"} for key in url.params):
         return False
+    return not action_page(url)
+
+
+def action_page(url: httpx.URL) -> bool:
+    """A link that may act for the user or carry a secret. Only the user can open it."""
     decoded = unquote(str(url))
     if re.search(
         r"(?i)(?:^|[/_.?&=-])(?:unsubscribe|logout|delete|remove|confirm|verify|activate|reset|"
         r"approve|redeem|oauth|token|checkout|payment|upload)(?:$|[/_.?&=-])",
         decoded,
     ):
-        return False
+        return True
     scanned = default_scanner().scan_text(decoded)
-    return scanned.text == decoded and not scanned.audited_rule_ids
+    return scanned.text != decoded or bool(scanned.audited_rule_ids)

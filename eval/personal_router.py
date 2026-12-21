@@ -31,27 +31,15 @@ def cases():
 
 
 @contextmanager
-def model_router():
-    configs = ModelConfigStore()
-    configs.initialize()
-    kernel = RuntimeAsyncKernel()
-    kernel.start()
+def router(lease):
+    """predict(case, model) with a synthetic inbox. lease(model, lightest_reasoning=...) supplies the model."""
     with TemporaryDirectory() as folder:
         store = SessionStore(Path(folder) / "data")
         try:
             store.initialize()
-            gateway = ModelGateway(configs, async_kernel=kernel)
-
-            def lease(model, *, lightest_reasoning):
-                config = configs.get(model)
-                if not config:
-                    raise ValueError("model not configured")
-                return gateway.acquire_lease(
-                    config, reasoning_selection=MODEL_CATALOG.lightest_reasoning_selection(model, config=config)
-                )
-
             # The routing method has no Session, tool or Run admission capability.
             app = PersonalApplication(store, None, None, None, None, lease, lambda text: text)
+            app.repo.save_usage = lambda *_: None  # Synthetic messages have no dispatch row.
 
             def predict(case, model):
                 works = [
@@ -71,7 +59,11 @@ def model_router():
                     )
                     for k, title in case["works"].items()
                 ]
-                app.repo.recent = lambda *_: [{"work": "A", "kind": "user", "text": t} for t in case["history"]]
+                # The same row shape as PersonalTurnRepository.recent, newest first.
+                app.repo.recent = lambda *_: [
+                    {"id": f"{case['id']}-h{i}", "work": "A", "kind": "user", "text": t, "result_run_id": None}
+                    for i, t in enumerate(reversed(case["history"]))
+                ]
                 request = PersonalSend(operation_id=case["id"], model_id=model, text=case["message"])
                 proposal, target, _ = app._route(
                     case["id"], "eval", request, works, case.get("reply"), Event(), Event()
@@ -80,8 +72,30 @@ def model_router():
 
             yield predict
         finally:
-            kernel.close()
             store.close()
+
+
+@contextmanager
+def model_router():
+    configs = ModelConfigStore()
+    configs.initialize()
+    kernel = RuntimeAsyncKernel()
+    kernel.start()
+    try:
+        gateway = ModelGateway(configs, async_kernel=kernel)
+
+        def lease(model, *, lightest_reasoning):
+            config = configs.get(model)
+            if not config:
+                raise ValueError("model not configured")
+            return gateway.acquire_lease(
+                config, reasoning_selection=MODEL_CATALOG.lightest_reasoning_selection(model, config=config)
+            )
+
+        with router(lease) as predict:
+            yield predict
+    finally:
+        kernel.close()
 
 
 def main():
@@ -102,7 +116,7 @@ def main():
             try:
                 actual = predict(c)
             except Exception as error:
-                print(c["id"], type(error).__name__)
+                print(c["id"], type(error).__name__, str(error)[:120])
                 actual = ["error", None]
             if actual != c["expected"] and args.online:
                 print(c["id"], label, actual, c["expected"])

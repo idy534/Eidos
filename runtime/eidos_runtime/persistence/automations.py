@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 import sqlite3
 from uuid import uuid4
 
@@ -213,9 +214,16 @@ class AutomationRepository(Repository):
                 append_event(connection, EventType.AUTOMATION_CHANGED, now_ms(), {"id": task.id})
 
     def prepared_session(self, occurrence_id: str, session_id: str) -> None:
+        from eidos_runtime.persistence.personal import report_scheduled_session
+
         with self.lock, self._connection() as connection:
-            connection.execute("UPDATE scheduled_occurrences SET session_id=? WHERE id=? AND status='preparing'", (session_id, occurrence_id))
+            updated = connection.execute("UPDATE scheduled_occurrences SET session_id=? WHERE id=? AND status='preparing'", (session_id, occurrence_id))
             occurrence = self.occurrence(occurrence_id)
+            task = occurrence.snapshot
+            if updated.rowcount:
+                day = datetime.now().astimezone()  # Tells one day's execution from the next in the work list.
+                report_scheduled_session(connection, task.created_from_session_id, session_id,
+                                         f"{task.session_title()} · {day.month}月{day.day}日")
             append_event(connection, EventType.AUTOMATION_CHANGED, now_ms(), {"id": occurrence.automation_id})
 
     def recover(self) -> None:

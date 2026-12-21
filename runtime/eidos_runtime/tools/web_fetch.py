@@ -145,14 +145,16 @@ class WebFetchRuntime(AdapterToolRuntime):
         host = url.raw_host.decode("ascii")
         preconditions: dict[str, object] = {"url": target, "method": "GET"}
         store = runtime.store
-        from eidos_runtime.runtime.web_access import ordinary_page, web_access
+        from eidos_runtime.runtime.web_access import action_page, ordinary_page, web_access
 
         access = web_access(store, run_id)
         pending = store.typed_runtime_repository().read_pending_approval(run_id)
         pending_request = json.loads(pending.request_json) if pending is not None else None
         manual = store.read_run(run_id).get("approvalMode", "manual") == "manual"
         ordinary = ordinary_page(url) if access is not None else True
-        ask_user = access is not None and (not access.automatic or not ordinary)
+        # With general web access on, a page that only adds query parameters, such as
+        # ?format=j1, is still a read. Automatic review judges it; action links go to the user.
+        ask_user = access is not None and (not access.automatic or action_page(url))
         grant_host = ordinary and (manual or ask_user)
         if pending_request is not None:
             grant_host = pending_request.get("grantScope") == "run"

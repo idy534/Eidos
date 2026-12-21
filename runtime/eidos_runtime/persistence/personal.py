@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from eidos_runtime.db.database import Repository, now_ms
 from eidos_runtime.db.events import append_event
@@ -353,6 +353,23 @@ def work_transition(db, session_id, run_id, status, stamp):
     changed(db, work_id)
 
 
+def report_scheduled_session(db, origin_session_id, session_id, title):
+    """A task scheduled from a personal work brings each execution back to the personal chat.
+
+    Each execution keeps its own Session, so a busy work never skips one. As a personal work,
+    its result enters the chat and its approvals reach the personal approval list.
+    """
+    if not origin_session_id or not db.execute(
+        "SELECT 1 FROM personal_work WHERE session_id=?", (origin_session_id,)
+    ).fetchone():
+        return
+    work_id = str(uuid5(NAMESPACE_URL, "personal-scheduled:" + session_id))
+    if db.execute(
+        "INSERT OR IGNORE INTO personal_work(id,session_id,title) VALUES(?,?,?)", (work_id, session_id, title[:80])
+    ).rowcount:
+        changed(db, work_id)
+
+
 def change_queued(db, run_id, text, target, input_id):
     rows = db.execute(
         "SELECT d.id, a.message_id FROM personal_dispatches d "
@@ -598,7 +615,7 @@ class PersonalRepository(Repository):
         if work.needs_check:
             raise ValueError("请先核对上次操作的结果")
 
-    def accept(self, mid, attempt, work, extra, create):
+    def accept(self, mid, attempt, work, extra, ack, create):
         with self.database.transaction() as db:
             self._check(db, mid, attempt, work)
             for message in extra:
@@ -612,6 +629,8 @@ class PersonalRepository(Repository):
                 (created["id"], work.id, mid, mid, work.title if not work.run_id else (item.get("content") or "")[:60] or work.title),
             )
             _move(db, mid, "sent", work_id=work.id, run_id=created["id"])
+            if ack:
+                _save_reply(db, mid, ack)  # Said with the start, so it cannot follow the result.
             for message in extra:
                 _move(db, message["id"], "sent", work_id=work.id, run_id=created["id"])
             return created, item

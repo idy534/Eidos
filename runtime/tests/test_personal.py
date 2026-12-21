@@ -1,3 +1,4 @@
+from datetime import datetime
 from io import StringIO
 import json
 import sqlite3
@@ -217,7 +218,7 @@ def test_auto_review_continues_without_extra_confirmation_and_blocks_invalid_tar
     send(server, "调查", intent="new", approvalMode="auto_review")
     wait(server, lambda s: len(s.entries) == 2)
     send(server, "修改要求")
-    snap = wait(server, lambda s: len(s.entries) == 4)
+    snap = wait(server, lambda s: len(s.entries) == 5)
     assert snap.entries[-1].text == "改完"
     assert snap.works[0].approval_mode == "auto_review"
     assert all(not entry.choices for entry in snap.entries)
@@ -948,21 +949,22 @@ def test_travel_suggestions_and_historical_activity(server):
         ModelResponse(text="这是五天的新行程。"),
     ]
     send(server, "想去日本玩，推荐一下")
-    first = wait(server, lambda s: len(s.entries) == 2)
+    # Each round opens with a one-line reply before its result.
+    first = wait(server, lambda s: len(s.entries) == 3)
     params = click_params(first.entries[-1])
     receipt = rpc(server, "personal/send", **params)
     assert rpc(server, "personal/send", **params) == receipt
-    snap = wait(server, lambda s: len(s.entries) == 4)
-    assert snap.entries[1].question.selected_id == params["optionId"]
-    assert snap.entries[1].question.closed and snap.entries[2].text == "经典线"
+    snap = wait(server, lambda s: len(s.entries) == 6)
+    assert snap.entries[2].question.selected_id == params["optionId"]
+    assert snap.entries[2].question.closed and snap.entries[3].text == "经典线"
     assert "东京、京都、大阪" in json.dumps(server.model.contexts[-1], ensure_ascii=False)
     send(server, "第一条，别太赶")
-    snap = wait(server, lambda s: len(s.entries) == 6)
-    assert snap.entries[3].question.selected_id == snap.entries[3].question.options[0].id
+    snap = wait(server, lambda s: len(s.entries) == 9)
+    assert snap.entries[5].question.selected_id == snap.entries[5].question.options[0].id
     assert "就按 7 天排" in json.dumps(server.model.contexts[-1], ensure_ascii=False)
     assert server.store.approval_user_evidence(snap.works[0].run_id)[-1] == "第一条，别太赶"
     send(server, "改成五天")
-    snap = wait(server, lambda s: len(s.entries) == 8)
+    snap = wait(server, lambda s: len(s.entries) == 12)
     (work,) = snap.works
     page = rpc(server, "personal/listActivities", limit=2)
     rest = rpc(server, "personal/listActivities", before=page["before"])
@@ -1202,7 +1204,8 @@ def test_queue_change_applies_to_every_grouped_message(server, monkeypatch, acti
     repo.change(work.session_id, work.run_id, "\n".join(texts), "只去东京" if action == "edit" else None,
                 operation_id=str(uuid4()), target_run_id=target)
     entries = server.personal.dispatch(PersonalRead()).entries
-    assert len(entries) == 3
+    assert [e.kind for e in entries] == ["user", "user", "user", "reply"]
+    entries = entries[:3]
     if action == "delete":
         assert all(e.state == "canceled" and e.run_id is None for e in entries)
     elif action == "edit":
@@ -1362,3 +1365,146 @@ def test_work_run_knows_the_assistant_name(server):
     wait(server, lambda s: any(e.kind == "result" for e in s.entries))
     run_context = json.dumps(server.model.contexts[-1], ensure_ascii=False)
     assert 'Your name is \\"阿福\\"' in run_context and "The user is new to you" in run_context
+
+
+def test_starting_work_says_one_line_before_the_result(server):
+    server.model.responses = [
+        route(action="new_work", title="查天气", text="我去查一下上海的天气，好了告诉你。"),
+        ModelResponse(text="上海晴，12 度。"),
+        # A reply that already claims the result is never shown.
+        route(action="new_work", title="查新闻", text="已经帮你查好了：今天没有大新闻。"),
+        ModelResponse(text="今天的三条新闻。"),
+        ModelResponse(text="补充后的新闻。"),
+    ]
+    send(server, "上海今天天气怎么样")
+    snap = wait(server, lambda s: len(s.entries) == 3)
+    assert [e.kind for e in snap.entries] == ["user", "reply", "result"]
+    assert snap.entries[1].text == "我去查一下上海的天气，好了告诉你。"
+    assert snap.entries[1].work_id == snap.entries[2].work_id == snap.works[0].id
+    send(server, "今天有什么新闻")
+    snap = wait(server, lambda s: len(s.entries) == 6)
+    assert snap.entries[4].text == "好，我这就去办，有结果了告诉你。"
+    assert "已经帮你查好了" not in json.dumps([e.text for e in snap.entries], ensure_ascii=False)
+    # Sending to a work picked in the list needs no reply.
+    news = next(w for w in snap.works if w.title == "查新闻")
+    send(server, "再加一条", targetWorkId=news.id, intent="follow")
+    snap = wait(server, lambda s: len(s.entries) == 8)
+    assert [e.kind for e in snap.entries[-2:]] == ["user", "result"]
+
+
+def test_start_reply_never_reports_a_result_or_asks():
+    from eidos_runtime.application.personal import _ack
+
+    assert _ack("new_work", "我去查一下，好了告诉你。") == "我去查一下，好了告诉你。"
+    for text in ("已经帮你查好了。", "我记住了。", "你想去几天？", "好" * 80, ""):
+        assert _ack("new_work", text) == "好，我这就去办，有结果了告诉你。"
+    assert _ack("follow_up") == "好，我接着处理，有结果了告诉你。" and _ack("answer", "好的") == ""
+
+def _route_once(server, text, works, response, *, source=None, focus=None):
+    from threading import Event
+
+    from eidos_runtime.domain.personal import PersonalSend, PersonalWork
+
+    app = server.personal
+    app.repo.recent = lambda *_: [] if focus is None else [
+        {"id": "h1", "work": focus, "kind": "user", "text": "上一条", "result_run_id": None}
+    ]
+    server.model.responses, server.model._index = [response], 0
+    request = PersonalSend(operationId=str(uuid4()), modelId=DEFAULT_MODEL_ID, text=text)
+    candidates = [
+        PersonalWork(id=key, session_id=key, title=title, location="", revision=1, status="running", updated_at=0,
+                     approval_mode="auto_review", completed=False, needs_check=False, worktree=False, files=[])
+        for key, title in works.items()
+    ]
+    proposal, target, context = app._route("eval", "eval", request, candidates, source, Event(), Event())
+    return proposal, target.id if target else None, context
+
+
+def test_router_aims_at_the_work_the_message_names(server, monkeypatch):
+    monkeypatch.setattr(server.personal.repo, "save_usage", lambda *_: None)
+    works = {"A": "开源项目调研", "B": "演示文稿"}
+    keys = lambda context: {c["title"]: c["key"] for c in context["candidates"]}  # noqa: E731
+    # Order of candidates puts the named work first, so the focus is W2.
+    _, _, context = _route_once(server, "调研结果出来了吗？", works, route(action="answer", text="x"), focus="B")
+    assert context["named"] == keys(context)["开源项目调研"] == "W1"
+    # A lookup or stop aimed at the focus goes to the named work instead.
+    for action in ("lookup", "stop"):
+        proposal, target, _ = _route_once(
+            server, "调研结果出来了吗？", works, route(action=action, target="W2"), focus="B")
+        assert (proposal.action, target) == (action, "A")
+    # A change might only cite the named work. Ask which one instead of editing either.
+    proposal, target, _ = _route_once(
+        server, "按调研里的格式再加一页", works, route(action="follow_up", target="W2"), focus="B")
+    assert proposal.action == "clarify" and target is None
+    assert set(proposal.ambiguous_targets) == {"A", "B"}
+    # Titles that share a word name neither work.
+    proposal, target, context = _route_once(
+        server, "把周报的数字对齐", {"A": "上周周报", "B": "本周周报"}, route(action="follow_up", target="W1"))
+    assert context["named"] is None and (proposal.action, target) == ("follow_up", "A")
+
+
+def test_unclear_stop_with_several_works_asks_which(server, monkeypatch):
+    monkeypatch.setattr(server.personal.repo, "save_usage", lambda *_: None)
+    works = {"A": "开源项目调研", "B": "演示文稿"}
+    proposal, target, _ = _route_once(server, "停一下。", works, route(action="stop", target="W1"), focus="A")
+    assert proposal.action == "clarify" and proposal.text == "你想停下哪一项？" and target is None
+    # Stopping something other than the current work needs it named.
+    proposal, target, _ = _route_once(server, "算了，三款就好", works, route(action="stop", target="W1"), focus="A")
+    keyed = {c["key"]: c["title"] for c in _route_once(
+        server, "算了，三款就好", works, route(action="answer", text="x"), focus="A")[2]["candidates"]}
+    assert keyed["W1"] == "开源项目调研" and (proposal.action, target) == ("stop", "A")
+    proposal, target, _ = _route_once(server, "算了，三款就好", works, route(action="stop", target="W2"), focus="A")
+    assert proposal.action == "clarify" and target is None
+    # The current work may be stopped in plain words.
+    proposal, target, _ = _route_once(server, "先别查了", works, route(action="stop", target="W1"), focus="A")
+    assert (proposal.action, target) == ("stop", "A")
+    # With one active work, a bare stop is clear enough to confirm.
+    proposal, target, _ = _route_once(server, "停一下", {"A": "开源项目调研"}, route(action="stop", target="W1"))
+    assert (proposal.action, target) == ("stop", "A")
+
+
+def test_reply_to_a_work_offers_only_that_work(server, monkeypatch):
+    monkeypatch.setattr(server.personal.repo, "save_usage", lambda *_: None)
+    _, _, context = _route_once(
+        server, "这篇写完了吗？", {"A": "上周周报", "B": "本周周报"}, route(action="answer", text="x"), source="B")
+    assert [c["title"] for c in context["candidates"]] == ["本周周报"] and context["reply"] == "W1"
+
+
+def test_task_scheduled_from_a_work_reports_back_to_the_chat(server, tmp_path):
+    from eidos_runtime.protocol.automations import AutomationDesktopRequest
+
+    server.model.responses = [
+        ModelResponse(text="已经安排好每天的简报。"),
+        ModelResponse(text="今日简报：晴，12 度。"),
+        ModelResponse(text="普通会话里的检查结果。"),
+    ]
+    send(server, "每天早上给我一份简报", intent="new")
+    origin = wait(server, lambda s: any(e.kind == "result" for e in s.entries)).works[0]
+    app = server._automation_application()
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    def run_now(session_id, name):
+        task = app.execute(AutomationDesktopRequest.model_validate({
+            "mode": "create", "kind": "cron", "name": name, "prompt": "整理今天的简报。",
+            "schedule": {"expression": "0 8 * * *"}, "model": {"modelId": DEFAULT_MODEL_ID},
+        }), context_session_id=session_id, operation_id=str(uuid4())).automation
+        occurrence = app.run_now(task.id, str(uuid4())).occurrence_id
+        for _ in range(500):
+            record = app.repository.occurrence(occurrence)
+            if record.run_id and server.store.read_run(record.run_id)["status"] == "succeeded":
+                return record
+            time.sleep(0.01)
+        pytest.fail(str(record))
+
+    record = run_now(origin.session_id, "早间简报")
+    snap = wait(server, lambda s: s.entries[-1].text == "今日简报：晴，12 度。")
+    scheduled = next(w for w in snap.works if w.session_id == record.session_id)
+    today = datetime.now().astimezone()
+    assert scheduled.id != origin.id and scheduled.title == f"早间简报 · {today.month}月{today.day}日"
+    assert snap.entries[-1].kind == "result" and snap.entries[-1].work_id == scheduled.id
+    # A task scheduled outside the assistant stays in its own conversation.
+    other = run_now(server.store.create_session(str(plain))["id"], "普通检查")
+    snap = server.personal.dispatch(PersonalRead())
+    assert len(snap.works) == 2 and all(w.session_id != other.session_id for w in snap.works)
+    assert snap.entries[-1].text == "今日简报：晴，12 度。"
