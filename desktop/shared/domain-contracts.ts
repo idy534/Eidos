@@ -850,6 +850,7 @@ export type RuntimeNotification =
   | { method: "memory/changed"; params: import("./memory.generated.js").MemoryChangedNotice }
   | { method: "personal/changed"; params: import("./personal.generated.js").PersonalChanged }
   | { method: "personal/replyDelta"; params: import("./personal.generated.js").PersonalReplyDelta }
+  | { method: "personal/reminder"; params: { text: string } }
   | { method: "personalization/changed"; params: Record<string, never> }
   | { method: "channel/updated"; params: { channel: "dingtalk" | "feishu" | "wecom" } }
   | { method: "context/compactionUpdated"; params: { sessionId: string; activity: ContextCompactionActivity } }

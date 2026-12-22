@@ -1304,20 +1304,158 @@ def test_unsaved_name_claim_is_not_shown_and_a_picked_name_is_saved(server):
     assert saved_names(server) == ("小简", "")
 
 
-def test_remember_request_runs_as_work_instead_of_a_reply_that_claims_it(server):
+def global_notes(app):
+    from eidos_runtime.memory.contracts import MemoryListRequest
+
+    documents = app.store.database.memory.list(MemoryListRequest(scope="global")).documents
+    return {d.title: d for d in documents}
+
+
+def note_body(app, path):
+    from eidos_runtime.memory.contracts import MemoryReadRequest
+
+    return app.store.database.memory.read(MemoryReadRequest(scope="global", path=path)).content
+
+
+def reply_to(app, text, count):
+    send(app, text)
+    return wait(app, lambda s: len(s.entries) == count).entries[-1]
+
+
+def test_remember_saves_a_global_note_and_says_only_what_was_saved(server):
     server.model.responses = [
-        route(action="answer", text="我记住了：你对花生过敏。"),
-        ModelResponse(text="已经记下：你对花生过敏。"),
-        route(action="answer", text="记得，你对花生过敏。"),
+        route(action="answer", text="我记住了。", memory={"op": "save", "title": "花生过敏", "text": "用户对花生过敏"}),
+        route(action="answer", memory={"op": "save", "title": "居住城市", "text": "用户住在上海"}),
+        route(action="answer", memory={"op": "save", "target": "M1", "text": "用户住在北京"}),
+        route(action="answer", text="记得，你对花生过敏，住在北京。"),
     ]
-    send(server, "记住：我对花生过敏")
-    snap = wait(server, lambda s: any(e.kind == "result" for e in s.entries))
-    assert snap.entries[-1].text == "已经记下：你对花生过敏。" and len(snap.works) == 1
-    assert all(e.text != "我记住了：你对花生过敏。" for e in snap.entries)
-    # Asking whether something is remembered is an ordinary question.
-    send(server, "你记住了吗？")
-    snap = wait(server, lambda s: s.entries[-1].kind == "reply")
-    assert snap.entries[-1].text == "记得，你对花生过敏。" and len(snap.works) == 1
+    reply = reply_to(server, "记住我对花生过敏", 2)
+    # Runtime words the reply from the write, not the model's claim.
+    assert reply.text == "记下了：你对花生过敏。" and reply.work_id is None
+    note = global_notes(server)["花生过敏"]
+    assert (note.path, note.kind, note.user_owned) == ("about-me/花生过敏.md", "user", True)
+    assert note_body(server, note.path) == "用户对花生过敏\n"
+    assert reply_to(server, "我搬到上海了，记一下", 4).text == "记下了：你住在上海。"
+    # M1 is the newest note. Saving to it updates the note instead of adding one.
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    assert [m["title"] for m in context["memories"]] == ["花生过敏"]
+    assert reply_to(server, "记住，我又搬到北京了", 6).text == "更新了：你住在北京。"
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    assert [(m["key"], m["title"]) for m in context["memories"]] == [("M1", "居住城市"), ("M2", "花生过敏")]
+    assert set(global_notes(server)) == {"花生过敏", "居住城市"}
+    assert note_body(server, global_notes(server)["居住城市"].path) == "用户住在北京\n"
+    # Asking whether something is remembered is an ordinary question, answered from the notes.
+    assert reply_to(server, "你记住了吗？", 8).text == "记得，你对花生过敏，住在北京。"
+    assert not server.personal.dispatch(PersonalRead()).works
+
+
+def test_remember_without_a_memory_field_keeps_the_users_own_words(server):
+    server.model.responses = [route(action="answer", text="我记住了：你对花生过敏。")]
+    assert reply_to(server, "记住：我对花生过敏", 2).text == "记下了：你对花生过敏。"
+    (note,) = global_notes(server).values()
+    assert note_body(server, note.path) == "用户对花生过敏\n"
+
+
+def test_memory_changes_only_when_the_message_asks_for_them(server):
+    server.model.responses = [
+        route(action="answer", memory={"op": "save", "title": "花生过敏", "text": "用户对花生过敏"}),
+        route(action="answer", memory={"op": "save", "title": "口味", "text": "用户爱吃辣"}),
+        # Quoted or recent material never authorizes a change.
+        route(action="answer", text="可以试试清蒸鱼。", memory={"op": "forget", "target": "M1"}),
+        route(action="answer", text="好的。", memory={"op": "save", "title": "偏好", "text": "用户喜欢甜食"}),
+        route(action="answer", memory={"op": "forget", "target": "M9"}),
+        route(action="answer", text="好的，我忘了。"),
+        route(action="answer", memory={"op": "forget", "target": "M2"}),
+    ]
+    reply_to(server, "记住我对花生过敏", 2)
+    reply_to(server, "记一下，我爱吃辣", 4)
+    assert reply_to(server, "今晚吃什么？", 6).text == "可以试试清蒸鱼。"
+    assert reply_to(server, "这篇文章说要记住多喝水", 8).text == "好的。"
+    assert set(global_notes(server)) == {"花生过敏", "口味"}
+    # A forget aimed at no supplied note, or with no note named, asks which one.
+    ask = reply_to(server, "忘掉那条", 10)
+    assert ask.text == "你想让我忘掉哪一条？"
+    assert [o.label for o in ask.question.options] == ["忘掉「口味」", "忘掉「花生过敏」"]
+    assert reply_to(server, "忘掉吧", 12).text == "你想让我忘掉哪一条？"
+    assert reply_to(server, "把花生过敏那条忘掉", 14).text == "好，已经忘掉「花生过敏」了。"
+    assert set(global_notes(server)) == {"口味"}
+
+
+def test_forget_clarification_offers_only_notes_kept_now(server):
+    server.model.responses = [
+        route(action="answer", memory={"op": "save", "title": "花生过敏", "text": "用户对花生过敏"}),
+        route(action="answer", memory={"op": "forget", "target": "M1"}),
+        # The model's question repeats a note from chat history that is already forgotten.
+        route(action="clarify", text="我只记了「花生过敏」，你指的是哪一条？"),
+        route(action="clarify", text="你说的是哪个草稿？"),
+    ]
+    reply_to(server, "记住我对花生过敏", 2)
+    assert reply_to(server, "把花生过敏那条忘掉", 4).text == "好，已经忘掉「花生过敏」了。"
+    assert reply_to(server, "忘掉我养猫这件事", 6).text == "我还没有记过关于你的事。"
+    # 删掉 may be about something else, so the model's question stands.
+    assert reply_to(server, "删掉那个草稿", 8).text == "你说的是哪个草稿？"
+
+
+def test_memory_off_or_hidden_characters_save_nothing(server):
+    rpc(server, "memory/policy", scope="global", mode="off")
+    server.model.responses = [
+        route(action="answer", memory={"op": "save", "title": "花生过敏", "text": "用户对花生过敏"}),
+        route(action="answer", memory={"op": "save", "title": "暗号", "text": "用户的暗号是\u202e反向"}),
+    ]
+    assert reply_to(server, "记住我对花生过敏", 2).text == "记忆功能已经关闭，可以在设置里打开。"
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    assert context["memories"] is None
+    rpc(server, "memory/policy", scope="global", mode="read")
+    assert reply_to(server, "记住我的暗号", 4).text == "这里面有看不见的特殊字符，我不会记下来。"
+    assert not global_notes(server)
+
+
+def test_stop_before_the_memory_write_saves_nothing(server):
+    import threading
+
+    started, resume = threading.Event(), threading.Event()
+
+    def complete(*args, **kwargs):
+        started.set()
+        resume.wait(3)
+        return route(action="answer", memory={"op": "save", "title": "花生过敏", "text": "用户对花生过敏"})
+
+    server.model.complete = complete
+    try:
+        receipt = send(server, "记住我对花生过敏")
+        assert started.wait(3)
+        e = server.personal.dispatch(PersonalRead()).entries[-1]
+        rpc(server, "personal/cancel", operationId=str(uuid4()), messageId=receipt["messageId"], attemptId=e.attempt_id)
+    finally:
+        resume.set()
+    snap = wait(server, lambda s: not server.personal._running)
+    assert snap.entries[-1].state == "canceled" and not global_notes(server)
+
+
+def test_a_memory_write_interrupted_before_its_reply_is_saved_once(server, monkeypatch):
+    from threading import Event
+
+    from eidos_runtime.domain.personal import MemoryProposal, PersonalSend
+
+    app = server.personal
+    # Received but not yet routed: this test drives only the write.
+    mid = app.repo.receive(PersonalSend(operationId=str(uuid4()), modelId=DEFAULT_MODEL_ID, text="记住我对花生过敏"))[
+        "messageId"]
+    attempt = server.store.database.connection().execute(
+        "SELECT attempt FROM personal_dispatches WHERE id=?", (mid,)).fetchone()[0]
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("crash")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(app.repo, "answer", crash)
+        with pytest.raises(RuntimeError):
+            app._remember(mid, attempt, MemoryProposal(op="save", title="花生过敏", text="用户对花生过敏"),
+                          Event(), Event())
+    # The retry may carry another proposal. It reports the committed write instead of writing again.
+    app._remember(mid, attempt, MemoryProposal(op="save", title="过敏", text="用户对芒果过敏"), Event(), Event())
+    assert server.personal.dispatch(PersonalRead()).entries[-1].text == "记下了。"
+    assert set(global_notes(server)) == {"花生过敏"}
 
 
 def test_onboarding_ends_after_the_first_turns(server):
@@ -1508,3 +1646,256 @@ def test_task_scheduled_from_a_work_reports_back_to_the_chat(server, tmp_path):
     snap = server.personal.dispatch(PersonalRead())
     assert len(snap.works) == 2 and all(w.session_id != other.session_id for w in snap.works)
     assert snap.entries[-1].text == "今日简报：晴，12 度。"
+
+
+def tomorrow_at(hour, minute=0):
+    from datetime import timedelta
+
+    day = datetime.now().astimezone() + timedelta(days=1)
+    return day.replace(hour=hour, minute=minute, second=0, microsecond=0).isoformat()
+
+
+def personal_tasks(app):
+    return [task for _, task in app._automation_application().repository.list(0, 100)]
+
+
+def deliver(app, task, when=None):
+    """Claim the reminder's planned time, as the scheduler does when it is due, and deliver it."""
+    occurrence = app._automation_application().repository.claim(task.id, when or task.schedule.run_at)
+    app._launch_automation(occurrence.id)
+    return occurrence
+
+
+def test_reminder_is_saved_from_chat_and_delivered_without_a_model(server):
+    server.model.responses = [
+        route(action="answer", text="好的，我会提醒你。", reminder={"text": "交房租", "at": tomorrow_at(9)}),
+        route(action="answer", text="好的。"),
+    ]
+    reply = reply_to(server, "明天上午9点提醒我交房租", 2)
+    # The reply comes from the saved schedule, not the model's claim.
+    assert reply.text == "好，明天 9:00 提醒你交房租。Eidos 开着才能准时提醒。"
+    (task,) = personal_tasks(server)
+    assert (task.delivery, task.kind, task.prompt, task.status) == ("message", "at", "交房租", "ACTIVE")
+    assert not server.personal.dispatch(PersonalRead()).works
+    calls = len(server.model.contexts)
+    occurrence = deliver(server, task)
+    snap = wait(server, lambda s: s.entries[-1].text == "提醒你：交房租")
+    assert snap.entries[-1].kind == "reply" and len(server.model.contexts) == calls
+    notices = [json.loads(line) for line in server.output.getvalue().splitlines()]
+    assert {"method": "personal/reminder", "params": {"text": "提醒你：交房租"}, "jsonrpc": "2.0"} in notices
+    # A second delivery of the same occurrence, even after a restart, writes nothing.
+    repository = server._automation_application().repository
+    assert repository.claim(task.id, task.schedule.run_at) is None
+    assert not repository.deliver(occurrence.id, lambda *_: pytest.fail("delivered twice"))
+    assert repository.occurrence(occurrence.id).status == "submitted"
+    # The next turn can refer to the reminder just shown.
+    reply_to(server, "十分钟后再提醒我", 5)
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    assert context["reminders"] == ["交房租"]
+
+
+def test_reminder_needs_the_users_words_and_a_future_time(server):
+    from datetime import timedelta
+
+    past = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
+    server.model.responses = [
+        route(action="answer", text="今晚可以吃清蒸鱼。", reminder={"text": "吃饭", "at": tomorrow_at(18)}),
+        route(action="answer", reminder={"text": "交房租", "at": past}),
+        route(action="answer", text="好的，我会按时提醒你喝水。"),
+        route(action="answer", text="可以，告诉我时间和要提醒的事。"),
+    ]
+    assert reply_to(server, "今晚吃什么", 2).text == "今晚可以吃清蒸鱼。"
+    assert reply_to(server, "提醒我交房租", 4).text == "你想让我几点提醒？"
+    assert reply_to(server, "提醒我喝水", 6).text == "你想让我几点提醒你什么？"
+    assert reply_to(server, "你能提醒我事情吗？", 8).text == "可以，告诉我时间和要提醒的事。"
+    assert not personal_tasks(server)
+
+
+def test_schedule_is_changed_and_removed_from_chat_with_a_confirmation(server):
+    server.model.responses = [
+        route(action="answer", reminder={"text": "交周报", "cron": "0 9 * * 1"}),
+        route(action="answer", schedule={"op": "update", "target": "S1", "cron": "0 10 * * 1"}),
+        route(action="answer", schedule={"op": "delete", "target": "S1"}),
+        route(action="answer", schedule={"op": "update", "target": "S9", "text": "交月报"}),
+    ]
+    assert reply_to(server, "每周一早上9点提醒我交周报", 2).text.startswith("好，每周一 9:00 提醒你交周报。")
+    assert reply_to(server, "周报提醒改到10点", 4).text == "好，改成每周一 10:00 提醒你交周报。"
+    context = json.loads(server.model.contexts[-1][0]["content"])
+    assert context["schedules"] == [{"key": "S1", "title": "交周报", "when": "每周一 9:00", "kind": "reminder"}]
+    send(server, "不用提醒周报了")
+    ask = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
+    assert ask.prompt == "要删除「交周报」吗？"
+    rpc(server, "personal/resolve", operationId=str(uuid4()), messageId=ask.id,
+        choiceId=ask.choices[0].id, expectedRevision=ask.revision)
+    wait(server, lambda s: s.entries[-1].text == "已删除「交周报」。")
+    (task,) = personal_tasks(server)
+    assert task.deleted_at is not None
+    # A target the router was not given is never changed.
+    assert reply_to(server, "把那个改成交月报", 8).text == "你指的是哪一项安排？"
+
+
+def test_confirmed_removal_of_a_schedule_edited_since_is_refused(server):
+    from eidos_runtime.protocol.automations import AutomationDesktopRequest
+
+    server.model.responses = [
+        route(action="answer", reminder={"text": "交周报", "cron": "0 9 * * 1"}),
+        route(action="answer", schedule={"op": "pause", "target": "S1"}),
+    ]
+    reply_to(server, "每周一9点提醒我交周报", 2)
+    send(server, "先别提醒周报了")
+    ask = wait(server, lambda s: s.entries[-1].state == "choice").entries[-1]
+    (task,) = personal_tasks(server)
+    server._automation_application().execute(AutomationDesktopRequest.model_validate({
+        "mode": "update", "id": task.id, "expectedRevision": task.revision, "changes": {"name": "交月报"},
+    }), context_session_id=None, operation_id=str(uuid4()))
+    rpc(server, "personal/resolve", operationId=str(uuid4()), messageId=ask.id,
+        choiceId=ask.choices[0].id, expectedRevision=ask.revision)
+    snap = wait(server, lambda s: s.entries[-1].kind == "reply" and s.entries[-1].id != ask.id)
+    assert snap.entries[-1].text == "任务已被修改，请重新查看后再更新。"
+    assert personal_tasks(server)[0].status == "ACTIVE"
+
+
+def test_a_reminder_deleted_as_it_comes_due_is_never_delivered(server):
+    from eidos_runtime.protocol.automations import AutomationDesktopRequest
+
+    server.model.responses = [route(action="answer", reminder={"text": "交房租", "at": tomorrow_at(9)})]
+    reply_to(server, "明天9点提醒我交房租", 2)
+    (task,) = personal_tasks(server)
+    app = server._automation_application()
+    occurrence = app.repository.claim(task.id, task.schedule.run_at)
+    app.execute(AutomationDesktopRequest.model_validate({
+        "mode": "delete", "id": task.id, "expectedRevision": task.revision,
+    }), context_session_id=None, operation_id=str(uuid4()))
+    server._launch_automation(occurrence.id)
+    assert app.repository.occurrence(occurrence.id).status == "skipped"
+    assert server.personal.dispatch(PersonalRead()).entries[-1].text.startswith("好，明天 9:00")
+
+
+def test_a_reminder_missed_while_closed_arrives_late_within_twelve_hours(server):
+    from datetime import timedelta
+
+    from eidos_runtime.runtime.automation_scheduler import AutomationScheduler
+
+    server.model.responses = [
+        route(action="answer", reminder={"text": "交房租", "at": tomorrow_at(9)}),
+        route(action="answer", reminder={"text": "取快递", "at": tomorrow_at(23)}),
+    ]
+    reply_to(server, "明天9点提醒我交房租", 2)
+    reply_to(server, "明天23点提醒我取快递", 4)
+    rent, parcel = personal_tasks(server)
+    app = server._automation_application()
+    later = datetime.fromisoformat(rent.schedule.run_at) + timedelta(hours=2)
+    app.clock = lambda: later
+    # Each tick sees a reminder whose time has passed; only the one under 12 hours old is delivered.
+    AutomationScheduler(app.repository, server._launch_automation, lambda: True, lambda: None).tick(later)
+    entries = server.personal.dispatch(PersonalRead()).entries
+    assert entries[-1].text == "提醒你：交房租（原定 9:00）"
+    AutomationScheduler(app.repository, server._launch_automation, lambda: True, lambda: None).tick(
+        datetime.fromisoformat(parcel.schedule.run_at) + timedelta(hours=13))
+    assert server.personal.dispatch(PersonalRead()).entries[-1].text == "提醒你：交房租（原定 9:00）"
+    assert {t.prompt: t.status for t in personal_tasks(server)} == {"交房租": "PAUSED", "取快递": "PAUSED"}
+
+
+class FakeWeb:
+    """Search with canned results: no provider, key or network."""
+
+    def __init__(self, sources=(), available=True, error=None, hold=None):
+        self.sources_list, self.is_available, self.error, self.hold = list(sources), available, error, hold
+        self.queries = []
+
+    def available(self):
+        return self.is_available
+
+    def sources(self, queries, cancel):
+        self.queries.append(queries)
+        if self.hold is not None:
+            self.hold.set()
+            while not cancel.is_set():
+                time.sleep(0.01)
+            return None
+        if self.error:
+            raise self.error
+        return self.sources_list, {"provider": "langsearch", "queries": len(queries), "answered": len(queries)}
+
+
+WEATHER = [
+    {"n": 1, "title": "上海天气预报", "url": "https://weather.example/sh", "date": "2026-12-22",
+     "excerpt": "上海今天多云，8 到 14 度。"},
+    {"n": 2, "title": "中央气象台", "url": "https://nmc.example/sh", "excerpt": "上海多云转阴。"},
+]
+
+
+def usage_of(app, kind):
+    rows = app.store.connection.execute("SELECT usage_json FROM personal_dispatches").fetchall()
+    return [item for row in rows for item in json.loads(row[0] or "[]") if item.get("kind") == kind]
+
+
+def test_live_question_is_answered_from_search_results_with_its_sources(server):
+    server.personal.web = FakeWeb(WEATHER)
+    server.model.responses = [
+        route(action="explain", search=["上海 今天 天气"]),
+        ModelResponse(text="上海今天多云，8 到 14 度 [1]。"),
+    ]
+    reply = reply_to(server, "上海今天天气怎么样", 2)
+    assert reply.text == "上海今天多云，8 到 14 度 [1]。\n\n[1] [上海天气预报](<https://weather.example/sh>)"
+    route_context, answer_context = (json.loads(c[0]["content"]) for c in server.model.contexts[-2:])
+    assert route_context["searchAvailable"] is True and "sources" not in route_context
+    assert answer_context["sources"] == WEATHER
+    assert server.personal.web.queries == [["上海 今天 天气"]]
+    assert usage_of(server, "search")[0]["status"] == "complete"
+
+
+def test_live_question_without_search_becomes_a_work(server):
+    server.personal.web = FakeWeb(available=False)
+    server.model.responses = [
+        route(action="explain", title="上海天气", search=["上海 今天 天气"]),
+        ModelResponse(text="上海今天多云。"),
+        route(action="answer", text="好的。", search=["新闻"]),
+    ]
+    send(server, "上海今天天气怎么样")
+    snap = wait(server, lambda s: s.works and s.works[0].status not in {"queued", "running"})
+    assert snap.works[0].title == "上海天气"
+    assert not server.personal.web.queries
+    # Search only answers; it never rides on another action.
+    server.personal.web.is_available = True
+    send(server, "谢谢")
+    assert wait(server, lambda s: s.entries[-1].text == "好的。")
+    assert server.personal.web.queries == []
+
+
+def test_failed_or_secret_searches_answer_without_inventing_facts(server):
+    from eidos_runtime.infrastructure.web_search import SearchFailure
+
+    server.personal.web = FakeWeb(error=SearchFailure("web_search_timeout", "timeout", sent=True))
+    server.model.responses = [
+        route(action="explain", search=["上海 今天 天气"]),
+        route(action="explain", search=["sk-abcdefghijklmnopqrst 能用吗", "token=abc123 能用吗"]),
+    ]
+    miss = reply_to(server, "上海今天天气怎么样", 2)
+    assert miss.text == "这次没搜到可靠的结果。要我开一项工作仔细查吗？"
+    assert miss.suggestions == ["开一项工作仔细查"]
+    assert len(server.model.contexts) == 1  # No answer is written without sources.
+    assert usage_of(server, "search")[0] == {
+        "kind": "search", "status": "failed", "code": "web_search_timeout",
+        "durationMs": usage_of(server, "search")[0]["durationMs"],
+    }
+    server.personal.web = FakeWeb(WEATHER)
+    reply = reply_to(server, "这个 key 还能用吗", 4)
+    assert reply.text == "这个问题里有密码或密钥之类的内容，我不会拿去搜索。"
+    assert not server.personal.web.queries
+
+
+def test_stop_during_search_gives_no_reply(server):
+    import threading
+
+    held = threading.Event()
+    server.personal.web = FakeWeb(WEATHER, hold=held)
+    server.model.responses = [route(action="explain", search=["上海 今天 天气"]), ModelResponse(text="迟到的回答")]
+    send(server, "上海今天天气怎么样")
+    assert held.wait(3)
+    entry = server.personal.dispatch(PersonalRead()).entries[0]
+    rpc(server, "personal/cancel", messageId=entry.id, attemptId=entry.attempt_id, operationId=str(uuid4()))
+    snap = wait(server, lambda s: s.entries[0].state == "canceled")
+    time.sleep(0.2)
+    snap = server.personal.dispatch(PersonalRead())
+    assert len(snap.entries) == 1 and len(server.model.contexts) == 1  # The answer was never requested.

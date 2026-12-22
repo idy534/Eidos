@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import sys
@@ -34,13 +35,30 @@ class _Oracle:
         context = json.loads(messages[0]["content"])
         case = self.cases[context["message"]]
         action, work = case["expected"]
+        if action in {"remember", "forget"}:
+            notes = {m["title"]: m["key"] for m in context["memories"]}
+            target = notes[case["notes"][work]] if work else None
+            memory = {"op": "save" if action == "remember" else "forget", "title": "新笔记", "text": "用户的新习惯"}
+            route = {"action": "answer", "memory": {k: v for k, v in {**memory, "target": target}.items() if v}}
+            return ModelResponse(tool_calls=(ModelToolCall("eval", "submit_route", route),))
+        if action == "remind":
+            at = (datetime.now().astimezone() + timedelta(days=1)).isoformat()
+            return _route({"action": "answer", "reminder": {"text": "交房租", "at": at}})
+        if action in {"reschedule", "unschedule"}:
+            target = next(s["key"] for s in context["schedules"] if s["title"] == case["schedules"][work])
+            change = {"op": "update", "cron": "0 10 * * *"} if action == "reschedule" else {"op": "delete"}
+            return _route({"action": "answer", "schedule": {**change, "target": target}})
+        if action == "search":
+            return _route({"action": "explain", "search": [case["message"]]})
         keys = {c["title"]: c["key"] for c in context["candidates"]}
         route = {"action": action, "text": "好的。" if action in {"answer", "clarify"} else None,
                  "title": "新工作" if action == "new_work" else None,
                  "target": keys[case["works"][work]] if work else None}
-        return ModelResponse(tool_calls=(
-            ModelToolCall("eval", "submit_route", {k: v for k, v in route.items() if v is not None}),
-        ))
+        return _route({k: v for k, v in route.items() if v is not None})
+
+
+def _route(arguments):
+    return ModelResponse(tool_calls=(ModelToolCall("eval", "submit_route", arguments),))
 
 
 def test_router_eval_scores_offline_and_keeps_every_correct_route():

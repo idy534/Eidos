@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 import json
 import threading
+from typing import Literal
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from eidos_runtime.db.database import now_ms
@@ -39,6 +40,7 @@ class AutomationApplication:
         cancel: threading.Event | None = None,
         prepare_only: bool = False,
         full_access_confirmation: str | None = None,
+        delivery: Literal["run", "message"] = "run",
     ) -> AutomationResponse:
         origin = self.repository.origin(run_id) if run_id else None
         if run_id:
@@ -94,7 +96,7 @@ class AutomationApplication:
                 kind=request.kind, schedule=schedule, model=model, target=binding,
                 status=request.status or "ACTIVE", approval_mode=request.approval_mode or "auto_review",
                 full_access_confirmation=FULL_ACCESS_WARNING_VERSION if request.approval_mode == "full_access" else None,
-                created_from_session_id=context_session_id, created_at=now, updated_at=now)
+                created_from_session_id=context_session_id, delivery=delivery, created_at=now, updated_at=now)
             expected = None
         else:
             assert request.id and request.expected_revision
@@ -203,7 +205,7 @@ class AutomationApplication:
                 continue
             if request.query and request.query.casefold() not in task.name.casefold():
                 continue
-            values = task.model_dump(exclude={"prompt", "created_from_session_id", "deleted_at", "created_at", "updated_at", "full_access_confirmation"})
+            values = task.model_dump(exclude={"prompt", "deleted_at", "created_at", "updated_at", "full_access_confirmation"})
             values["next_run_at"] = self.detail(task).next_run_at
             items.append(AutomationSummary.model_validate(values))
             if len(items) >= (request.limit or 10):

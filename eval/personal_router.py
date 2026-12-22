@@ -13,10 +13,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
+from types import SimpleNamespace
 
 from eidos_runtime.application.personal import PersonalApplication
 from eidos_runtime.db.storage import SessionStore
+from eidos_runtime.domain.automation import Schedule
 from eidos_runtime.domain.personal import PersonalSend, PersonalWork
+from eidos_runtime.memory.contracts import MemoryDocument
 from eidos_runtime.model.config import MODEL_CATALOG, ModelConfigStore
 from eidos_runtime.model.gateway import ModelGateway
 from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel
@@ -26,8 +29,35 @@ def cases():
     path = Path(__file__).parent / "cases" / "personal-router.jsonl"
     for line in path.read_text().splitlines():
         case = json.loads(line)
-        assert case["expected"][1] is None or case["expected"][1] in case["works"]
+        keys = {**case["works"], **case.get("notes", {}), **case.get("schedules", {})}
+        assert case["expected"][1] is None or case["expected"][1] in keys
         yield case
+
+
+def _note(key, title, order):
+    return MemoryDocument(id=key, scope_id="global", path=f"about-me/{title}.md", revision=1, title=title,
+                          summary=title, kind="user", user_owned=True, created_at=0, updated_at=order)
+
+
+def _schedule(key, title):
+    return SimpleNamespace(id=key, revision=1, name=title, kind="cron", delivery="message",
+                           schedule=Schedule(expression="0 9 * * *"))
+
+
+def outcome(case, proposal, target):
+    """[action, key]. Beyond routes: remember or forget a note, remind, reschedule or unschedule a
+    schedule, and search to answer a live question, each with the key it changes."""
+    if proposal.memory:
+        notes = {f"about-me/{title}.md": key for key, title in case.get("notes", {}).items()}
+        return ["remember" if proposal.memory.op == "save" else "forget", notes.get(proposal.memory.target)]
+    if proposal.reminder:
+        return ["remind", None]
+    if proposal.schedule:
+        return ["reschedule" if proposal.schedule.op == "update" else "unschedule",
+                proposal.schedule.target.split("@")[0]]
+    if proposal.action == "explain" and proposal.search:
+        return ["search", None]
+    return [proposal.action, target.id if target else None]
 
 
 @contextmanager
@@ -64,11 +94,20 @@ def router(lease):
                     {"id": f"{case['id']}-h{i}", "work": "A", "kind": "user", "text": t, "result_run_id": None}
                     for i, t in enumerate(reversed(case["history"]))
                 ]
+                notes = list(case.get("notes", {}).items())
+                app._notes = lambda: (True, {
+                    f"M{i}": _note(key, title, len(notes) - i) for i, (key, title) in enumerate(notes, 1)
+                })
+                schedules = list(case.get("schedules", {}).items())
+                app._schedules = lambda: {
+                    f"S{i}": (_schedule(key, title), None) for i, (key, title) in enumerate(schedules, 1)
+                }
+                app.web = SimpleNamespace(available=lambda: case.get("search", True))
                 request = PersonalSend(operation_id=case["id"], model_id=model, text=case["message"])
                 proposal, target, _ = app._route(
                     case["id"], "eval", request, works, case.get("reply"), Event(), Event()
                 )
-                return [proposal.action, target.id if target else None]
+                return outcome(case, proposal, target)
 
             yield predict
         finally:
@@ -107,8 +146,8 @@ def main():
     if bool(args.model) != args.online:
         parser.error("--online and --model must be specified together")
     examples = list(cases())
-    assert len({c["id"] for c in examples}) == 60
-    assert set(Counter(c["group"] for c in examples).values()) == {10}
+    groups = Counter(c["group"] for c in examples)
+    assert len({c["id"] for c in examples}) == 10 * len(groups) and set(groups.values()) == {10}
 
     def score(label, predict):
         totals = Counter()

@@ -11,6 +11,7 @@ import { Button } from "../Button.js";
 import { EmptyState } from "../EmptyState.js";
 import { ImageLightbox } from "../ImageLightbox.js";
 import { CheckmarkIcon, CloseIcon, EditIcon, TrashIcon } from "../MenuIcons.js";
+import { MemorySettingsIcon } from "../settings/SettingsIcons.js";
 import { StatusBadge } from "../StatusBadge.js";
 import { WorkspaceFileIcon } from "../WorkspaceFileIcon.js";
 import {
@@ -108,6 +109,25 @@ function formatAutomationSchedule(item: AutomationSummary): string {
     parts.push(item.schedule.expression);
   }
   return parts.join(" · ") || "定时活动";
+}
+
+/** When an upcoming reminder or task runs: 今天 9:00, 明天 9:00, 12/24 9:00. */
+export function formatUpcoming(iso: string, now = new Date()): string {
+  const dt = new Date(iso);
+  const day = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round((day(dt) - day(now)) / 86_400_000);
+  const date = days === 0 ? "今天" : days === 1 ? "明天" : `${dt.getMonth() + 1}/${dt.getDate()}`;
+  return `${date} ${dt.getHours()}:${String(dt.getMinutes()).padStart(2, "0")}`;
+}
+
+/** The assistant's own reminders and recurring tasks, soonest first. */
+export function upcomingAutomations(items: AutomationSummary[], works: PersonalWork[], limit = 5): AutomationSummary[] {
+  const sessions = new Set(works.map((work) => work.sessionId));
+  return items
+    .filter((item) => item.status === "ACTIVE" && item.nextRunAt
+      && (item.delivery === "message" || (item.createdFromSessionId && sessions.has(item.createdFromSessionId))))
+    .sort((a, b) => Date.parse(a.nextRunAt!) - Date.parse(b.nextRunAt!))
+    .slice(0, limit);
 }
 
 function DrawerArtifactRow({
@@ -215,6 +235,7 @@ export function PersonalDrawer({
   onStopRun,
   onToggleCompleted,
   onOpenAutomation,
+  onOpenMemory,
   canReset = false,
   resetting = false,
   onRequestReset,
@@ -240,6 +261,7 @@ export function PersonalDrawer({
   onStopRun: (work: PersonalWork) => void;
   onToggleCompleted: (work: PersonalWork) => void;
   onOpenAutomation?: ((id: string) => void) | undefined;
+  onOpenMemory?: (() => void) | undefined;
   canReset?: boolean;
   resetting?: boolean;
   onRequestReset?: (() => void) | undefined;
@@ -291,7 +313,7 @@ export function PersonalDrawer({
   }, [filterMenuOpen]);
 
   useEffect(() => {
-    if (!open || !showScheduled || !ready) return;
+    if (!open || !ready) return;
     if (typeof window.eidosRuntime?.automation !== "function") return;
     let live = true;
     setLoadingAutomations(true);
@@ -309,9 +331,11 @@ export function PersonalDrawer({
     return () => {
       live = false;
     };
-  }, [open, showScheduled, ready]);
+    // A reminder set or changed in chat adds an entry, which refreshes the list.
+  }, [open, showScheduled, ready, entries.length]);
 
   const workById = useMemo(() => new Map(works.map((w) => [w.id, w])), [works]);
+  const upcoming = useMemo(() => upcomingAutomations(automations, works), [automations, works]);
   const workByRunId = useMemo(
     () => new Map(works.filter((w) => w.runId).map((w) => [w.runId!, w])),
     [works],
@@ -769,6 +793,31 @@ export function PersonalDrawer({
                 </div>
               </div>
 
+              {!showScheduled && upcoming.length > 0 && (
+                <section className="personal-drawer-group" aria-label="即将进行">
+                  <div className="personal-drawer-group-title">
+                    <span>即将进行</span>
+                  </div>
+                  {upcoming.map((item) => (
+                    <div className="personal-activity-row" key={item.id}>
+                      <button
+                        type="button"
+                        className="personal-activity-open"
+                        onClick={() => onOpenAutomation?.(item.id)}
+                      >
+                        <span className="personal-activity-icon personal-activity-icon--sky" aria-hidden="true">
+                          <ClockIcon width={16} height={16} />
+                        </span>
+                        <span className="personal-activity-body">
+                          <span className="personal-activity-title">{item.name}</span>
+                          <span className="personal-activity-desc">{formatUpcoming(item.nextRunAt!)}</span>
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
+
               {showScheduled && (
                 <section className="personal-drawer-group" aria-label="已安排的活动">
                   <div className="personal-drawer-group-title">
@@ -799,7 +848,7 @@ export function PersonalDrawer({
                 </section>
               )}
 
-              {filteredWorks.length === 0 && !showScheduled && !history.loading && !history.error ? (
+              {filteredWorks.length === 0 && !showScheduled && upcoming.length === 0 && !history.loading && !history.error ? (
                 <EmptyState
                   icon={<ListChecksIcon width={20} height={20} />}
                   title={filterKind === "all" ? "还没有活动" : `没有${FILTER_LABELS[filterKind]}的活动`}
@@ -936,9 +985,15 @@ export function PersonalDrawer({
           )}
         </div>
 
-        {onRequestReset && (
+        {(onOpenMemory || onRequestReset) && (
           <div className="personal-drawer-footer">
-            <button
+            {onOpenMemory && (
+              <button type="button" className="personal-drawer-memory-btn" onClick={onOpenMemory}>
+                <MemorySettingsIcon width={14} height={14} />
+                <span>记忆</span>
+              </button>
+            )}
+            {onRequestReset && <button
               type="button"
               className="personal-drawer-reset-btn"
               disabled={!ready || resetting || !canReset}
@@ -946,7 +1001,7 @@ export function PersonalDrawer({
             >
               <TrashIcon width={14} height={14} />
               <span>清空记录并重置</span>
-            </button>
+            </button>}
           </div>
         )}
       </aside>

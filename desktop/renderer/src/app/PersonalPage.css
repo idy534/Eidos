@@ -1966,10 +1966,18 @@
 
 .personal-drawer-footer {
   flex: none;
+  display: flex;
+  gap: 4px;
   padding: 10px 12px;
   border-top: 0.5px solid var(--line);
 }
 
+.personal-drawer-memory-btn:hover {
+  background: var(--hover-fill);
+  color: var(--text);
+}
+
+.personal-drawer-memory-btn,
 .personal-drawer-reset-btn {
   display: inline-flex;
   align-items: center;

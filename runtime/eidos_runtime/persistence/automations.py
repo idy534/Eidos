@@ -226,6 +226,26 @@ class AutomationRepository(Repository):
                                          f"{task.session_title()} · {day.month}月{day.day}日")
             append_event(connection, EventType.AUTOMATION_CHANGED, now_ms(), {"id": occurrence.automation_id})
 
+    def deliver(self, occurrence_id: str, write: Callable[[sqlite3.Connection, AutomationOccurrence], None]) -> bool:
+        """Settle a message occurrence and write its chat entry in one transaction.
+
+        A reminder deleted, paused or edited after the claim is skipped, so a removed reminder never shows up.
+        """
+        with self.lock, self._connection() as connection:
+            occurrence = self.occurrence(occurrence_id)
+            task = self.read_in(connection, occurrence.automation_id)
+            if occurrence.status != "preparing":
+                return False
+            current = task.revision == occurrence.revision and task.status == "ACTIVE" and task.deleted_at is None
+            connection.execute(
+                "UPDATE scheduled_occurrences SET status=?,reason=? WHERE id=? AND status='preparing'",
+                ("submitted" if current else "skipped", "已提醒" if current else "提醒已修改或删除", occurrence_id),
+            )
+            if current:
+                write(connection, occurrence)
+            append_event(connection, EventType.AUTOMATION_CHANGED, now_ms(), {"id": task.id})
+            return current
+
     def recover(self) -> None:
         with self.lock, self._connection() as connection:
             ids = [row[0] for row in connection.execute("SELECT DISTINCT task_id FROM scheduled_occurrences WHERE status='preparing'")]

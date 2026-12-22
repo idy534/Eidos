@@ -23,6 +23,7 @@ import type {
 import type { ApprovalMode, ModelOption, Project, ResponseFeedbackValue, Run, Session, SessionCheckpoint, Item } from "../contracts.js";
 import type { StructuredReviewFinding } from "../components/review-findings.js";
 import { SettingsPage } from "../components/settings/SettingsPage.js";
+import { showGlobalMemory } from "../components/settings/useMemoryLocation.js";
 import { ExecutionFeed } from "../components/ExecutionFeed.js";
 import { WelcomeMessage } from "../components/WelcomeMessage.js";
 import { BrowserGrantIndicator } from "../components/BrowserGrantIndicator.js";
@@ -2351,7 +2352,9 @@ export function AppShell({ runtime }: AppShellProps) {
     [currentSnapshot?.session.roots],
   );
   const handleInputSettings = useCallback((section?: string) => {
-    setSettingsCategory(section === "agents" ? "agents" : section === "mcp" ? "mcp" : section === "skills" ? "skills" : "plugins");
+    if (section === "memory") showGlobalMemory();
+    setSettingsCategory(section === "agents" ? "agents" : section === "mcp" ? "mcp" : section === "skills" ? "skills"
+      : section === "memory" ? "memory" : "plugins");
     setSettingsOpen(true);
     setDockOpen(false);
   }, [setDockOpen]);

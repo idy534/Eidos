@@ -398,6 +398,13 @@ function publishNotification(notification: RuntimeNotification): void {
       }
     }
   }
+  if (notification.method === "personal/reminder" && !quitFlowController.getState().quitCommitted
+      && Notification.isSupported()) {
+    // A reminder is due now, so it shows even while the window is focused.
+    const reminder = new Notification({ title: "Eidos 个人助理", body: notification.params.text });
+    reminder.on("click", showMainWindow);
+    reminder.show();
+  }
   if (notification.method === "run/completed") {
     for (const [id, pending] of pendingApprovals) {
       if (pending.request.runId === notification.params.run.id) {

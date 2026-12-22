@@ -2380,6 +2380,22 @@ class RuntimeServer:
         items, cursor = repository.history(request.id, after)
         return AutomationResponse(kind="history", occurrences=items, next_cursor=cursor)
 
+    def _deliver_reminder(self, application: AutomationApplication, occurrence_id: str) -> None:
+        """A reminder needs no model: write it into the personal chat and ask Desktop to show it."""
+        from datetime import datetime
+
+        from eidos_runtime.persistence.personal import record_notice
+
+        occurrence = application.repository.occurrence(occurrence_id)
+        planned = datetime.fromisoformat(occurrence.scheduled_for)
+        text = "提醒你：" + occurrence.snapshot.prompt
+        if (application.clock() - planned).total_seconds() > 120:
+            local = planned.astimezone()
+            text += f"（原定 {local.hour}:{local.minute:02d}）"
+        if application.repository.deliver(occurrence_id, lambda db, item: record_notice(db, item.id, text)):
+            self.supervisor.events.publish_transient("personal/reminder", {"text": text})
+        self.supervisor.events.deliver_pending()
+
     def _refresh_automation_schedule(self) -> AutomationResponse:
         if self.automation_scheduler is not None:
             self.automation_scheduler.refresh()
@@ -2387,6 +2403,9 @@ class RuntimeServer:
 
     def _launch_automation(self, occurrence_id: str) -> None:
         application = self._automation_application()
+        if application.repository.occurrence(occurrence_id).snapshot.delivery == "message":
+            self._deliver_reminder(application, occurrence_id)
+            return
         def execute(cancel: threading.Event) -> None:
             occurrence = application.repository.occurrence(occurrence_id)
             task = occurrence.snapshot
@@ -2770,7 +2789,8 @@ class RuntimeServer:
         if self.store.health_state == "ready":
             applications = self._applications_or_error()
             self.personal = PersonalApplication(self.store, applications.sessions, applications.runs,
-                                                self._input_application(), self.supervisor, self._model_lease_for, self._scan_text)
+                                                self._input_application(), self.supervisor, self._model_lease_for, self._scan_text,
+                                                self._automation_application)
             self.personal.recover()
             with startup_phase("pending_events"):
                 self.supervisor.events.deliver_pending()

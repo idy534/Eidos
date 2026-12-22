@@ -48,6 +48,7 @@ export type Kind4 = "existing_session" | "new_session";
 export type Sessionid2 = string | null;
 export type Projectid2 = string | null;
 export type Createdfromsessionid = string | null;
+export type Delivery = "run" | "message";
 export type Deletedat = number | null;
 export type Pausereason = string | null;
 export type Createdat = number;
@@ -60,6 +61,8 @@ export type Kind5 = "at" | "cron";
 export type Approvalmode3 = "manual" | "auto_review" | "full_access";
 export type Nextrunat = string | null;
 export type Pausereason1 = string | null;
+export type Delivery1 = "run" | "message";
+export type Createdfromsessionid1 = string | null;
 export type Items = AutomationSummary[];
 export type Id5 = string;
 export type Automationid = string;
@@ -199,6 +202,7 @@ export interface Automation {
   fullAccessConfirmation?: Fullaccessconfirmation1;
   target: AutomationBinding;
   createdFromSessionId?: Createdfromsessionid;
+  delivery?: Delivery;
   deletedAt?: Deletedat;
   pauseReason?: Pausereason;
   createdAt: Createdat;
@@ -222,6 +226,8 @@ export interface AutomationSummary {
   approvalMode: Approvalmode3;
   nextRunAt?: Nextrunat;
   pauseReason?: Pausereason1;
+  delivery?: Delivery1;
+  createdFromSessionId?: Createdfromsessionid1;
 }
 export interface AutomationOccurrence {
   id: Id5;

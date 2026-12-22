@@ -2,20 +2,21 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 import threading
 import time
 
 import anyio
 
-from eidos_runtime.domain.automation import AutomationError
+from eidos_runtime.domain.automation import Automation, AutomationError
 from eidos_runtime.infrastructure.automation_time import future_times
 from eidos_runtime.persistence.automations import AutomationRepository
 
 logger = logging.getLogger(__name__)
 MAX_WAIT_SECONDS = 300.0
 CLOCK_TOLERANCE_SECONDS = 30.0
+LATE_REMINDER = timedelta(hours=12)
 
 
 class AutomationScheduler:
@@ -80,6 +81,22 @@ class AutomationScheduler:
             with self._wake_lock:
                 self._wake = None
 
+    def _late_reminder(self, task: Automation, now: datetime) -> None:
+        """A one-time reminder missed while Eidos was closed still arrives if it is under 12 hours old.
+
+        The claim is keyed by the planned time, so a reminder already delivered on time is not repeated.
+        """
+        if task.delivery != "message" or task.kind != "at" or not task.schedule.run_at:
+            return
+        due = datetime.fromisoformat(task.schedule.run_at)
+        if timedelta(0) <= now - due <= LATE_REMINDER:
+            try:
+                occurrence = self.repository.claim(task.id, due.isoformat())
+                if occurrence and occurrence.status == "preparing":
+                    self.launch(occurrence.id)
+            except AutomationError:
+                logger.exception("Late reminder could not be delivered: %s", task.id)
+
     def next_delay(self, now: datetime) -> float:
         if not self._next:
             return MAX_WAIT_SECONDS
@@ -119,6 +136,7 @@ class AutomationScheduler:
                 if cached is None or cached[0] != task.revision:
                     times = future_times(task.kind, task.schedule, now, 1)
                     if not times:
+                        self._late_reminder(task, now)
                         self.repository.pause_expired(task)
                         continue
                     self._next[task.id] = (task.revision, datetime.fromisoformat(times[0]))

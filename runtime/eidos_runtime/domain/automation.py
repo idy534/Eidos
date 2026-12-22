@@ -172,6 +172,8 @@ class Automation(EidosFrozenStrictModel):
     full_access_confirmation: Literal["full-access-v1"] | None = Field(default=None, exclude_if=lambda value: value is None)
     target: AutomationBinding
     created_from_session_id: str | None = None
+    # message: a reminder the personal assistant writes into its chat at the time, with no Run.
+    delivery: Literal["run", "message"] = Field(default="run", exclude_if=lambda value: value == "run")
     deleted_at: int | None = None
     pause_reason: str | None = None
     created_at: int
@@ -224,6 +226,8 @@ class AutomationSummary(EidosFrozenStrictModel):
     approval_mode: ApprovalMode
     next_run_at: str | None = None
     pause_reason: str | None = None
+    delivery: Literal["run", "message"] = Field(default="run", exclude_if=lambda value: value == "run")
+    created_from_session_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class AutomationResponse(EidosFrozenStrictModel):

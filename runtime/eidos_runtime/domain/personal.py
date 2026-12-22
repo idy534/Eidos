@@ -260,6 +260,35 @@ class PersonalSnapshot(Model):
     before: int | None = None
 
 
+class MemoryProposal(Model):
+    """A note the user asked to keep or drop. Runtime writes it and words the reply itself."""
+
+    op: Literal["save", "forget"]
+    # An M key from the supplied memories. Runtime replaces it with that note's path.
+    target: str | None = Field(default=None, max_length=200)
+    title: str = Field(default="", max_length=60)
+    text: str = Field(default="", max_length=300)
+
+
+class ReminderProposal(Model):
+    """A reminder the user asked for. Runtime saves it as a message-only scheduled task."""
+
+    text: str = Field(min_length=1, max_length=200)
+    # One of: a local time with offset for one reminder, or a five-field local cron for a repeating one.
+    at: str | None = Field(default=None, max_length=64)
+    cron: str | None = Field(default=None, max_length=64)
+
+
+class ScheduleProposal(Model):
+    """A change to one supplied reminder or recurring task. Runtime replaces target with its id."""
+
+    op: Literal["update", "pause", "delete"]
+    target: str = Field(min_length=1, max_length=64)
+    at: str | None = Field(default=None, max_length=64)
+    cron: str | None = Field(default=None, max_length=64)
+    text: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class RouteProposal(Model):
     action: Literal["answer", "explain", "lookup", "new_work", "follow_up", "stop", "clarify"]
     target: str | None = None
@@ -278,3 +307,11 @@ class RouteProposal(Model):
     # Only for an explicit rename in the current message. Runtime saves it with the reply.
     assistant_name: str | None = Field(default=None, max_length=24)
     preferred_name: str | None = Field(default=None, max_length=100)
+    # Only for an explicit remember or forget in the current message.
+    memory: MemoryProposal | None = None
+    # Only for a reminder the current message asks for.
+    reminder: ReminderProposal | None = None
+    # A change to one of the supplied schedules.
+    schedule: ScheduleProposal | None = None
+    # Only with explain: short web search queries for current facts. Runtime searches before answering.
+    search: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=3)

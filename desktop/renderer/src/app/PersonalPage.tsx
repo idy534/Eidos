@@ -945,6 +945,7 @@ export function PersonalPage(page: Props) {
             onStopRun={(w) => void stopRun(w)}
             onToggleCompleted={toggleCompleted}
             onOpenAutomation={onOpenAutomation}
+            onOpenMemory={() => page.settings("memory")}
             canReset={canResetPersonal}
             resetting={resetting}
             onRequestReset={() => {

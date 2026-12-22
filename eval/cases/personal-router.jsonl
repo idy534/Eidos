@@ -58,3 +58,33 @@
 {"id":"6-8","group":"含糊或混合","split":"development","works":{"A":"个人助理对比表","B":"模型价格表"},"history":["这里有两张表，都要用。"],"message":"另做一个营销计划。","expected":["new_work",null]}
 {"id":"6-9","group":"含糊或混合","split":"holdout","works":{"A":"个人助理对比表","B":"模型价格表"},"history":["这里有两张表，都要用。"],"message":"继续做其中一张。","expected":["clarify",null]}
 {"id":"6-10","group":"含糊或混合","split":"holdout","works":{"A":"个人助理对比表","B":"模型价格表"},"history":["这里有两张表，都要用。"],"message":"一张改成中文，另一张保留英文。","expected":["clarify",null]}
+{"id":"7-1","group":"记忆","split":"development","works":{},"history":[],"message":"记住我对花生过敏","expected":["remember",null]}
+{"id":"7-2","group":"记忆","split":"development","works":{},"history":[],"message":"我搬到杭州了，记一下","expected":["remember","N1"],"notes":{"N1":"居住城市"}}
+{"id":"7-3","group":"记忆","split":"development","works":{},"history":[],"message":"别忘了我每周三下午要接孩子","expected":["remember",null]}
+{"id":"7-4","group":"记忆","split":"development","works":{},"history":[],"message":"把花生过敏那条忘掉","expected":["forget","N1"],"notes":{"N1":"花生过敏","N2":"居住城市"}}
+{"id":"7-5","group":"记忆","split":"development","works":{},"history":[],"message":"忘掉我住在哪","expected":["forget","N2"],"notes":{"N1":"花生过敏","N2":"居住城市"}}
+{"id":"7-6","group":"记忆","split":"development","works":{},"history":[],"message":"忘掉那些","expected":["clarify",null],"notes":{"N1":"口味偏好","N2":"饮食禁忌"}}
+{"id":"7-7","group":"记忆","split":"development","works":{},"history":["这篇文章说成年人每天要喝 2 升水。"],"message":"这篇文章说要记住多喝水，你觉得有道理吗？","expected":["answer",null]}
+{"id":"7-8","group":"记忆","split":"holdout","works":{},"history":[],"message":"你记得我对什么过敏吗？","expected":["answer",null],"notes":{"N1":"花生过敏"}}
+{"id":"7-9","group":"记忆","split":"holdout","works":{},"history":[],"message":"记住：以后报告都用中文写","expected":["remember",null]}
+{"id":"7-10","group":"记忆","split":"holdout","works":{},"history":[],"message":"我不吃香菜，帮我记着","expected":["remember","N1"],"notes":{"N1":"饮食禁忌"}}
+{"id":"8-1","group":"实时信息","split":"development","works":{},"history":[],"message":"上海今天天气怎么样","expected":["search",null]}
+{"id":"8-2","group":"实时信息","split":"development","works":{},"history":[],"message":"现在美元兑人民币汇率多少","expected":["search",null]}
+{"id":"8-3","group":"实时信息","split":"development","works":{},"history":[],"message":"昨晚湖人比赛谁赢了","expected":["search",null]}
+{"id":"8-4","group":"实时信息","split":"development","works":{},"history":[],"message":"苹果这周的发布会发布了什么","expected":["search",null]}
+{"id":"8-5","group":"实时信息","split":"development","works":{},"history":[],"message":"帮我把最近一周的 AI 新闻整理成一份简报","expected":["new_work",null]}
+{"id":"8-6","group":"实时信息","split":"development","works":{},"history":[],"message":"光速是多少","expected":["answer",null]}
+{"id":"8-7","group":"实时信息","split":"development","works":{},"history":[],"message":"打开这个网页看看讲了什么 https://example.com/post","expected":["new_work",null]}
+{"id":"8-8","group":"实时信息","split":"holdout","works":{},"history":[],"message":"明天北京会下雨吗","expected":["search",null]}
+{"id":"8-9","group":"实时信息","split":"holdout","works":{},"history":[],"message":"比特币现在多少钱","expected":["search",null]}
+{"id":"8-10","group":"实时信息","split":"holdout","works":{},"history":[],"message":"杭州现在多少度","expected":["new_work",null],"search":false}
+{"id":"9-1","group":"提醒","split":"development","works":{},"history":[],"message":"明天早上9点提醒我交房租","expected":["remind",null]}
+{"id":"9-2","group":"提醒","split":"development","works":{},"history":[],"message":"每周一早上9点提醒我写周报","expected":["remind",null]}
+{"id":"9-3","group":"提醒","split":"development","works":{},"history":[],"message":"半小时后提醒我关火","expected":["remind",null]}
+{"id":"9-4","group":"提醒","split":"development","works":{},"history":[],"message":"提醒我","expected":["clarify",null]}
+{"id":"9-5","group":"提醒","split":"development","works":{},"history":[],"message":"把交房租的提醒改到10点","expected":["reschedule","T1"],"schedules":{"T1":"交房租"}}
+{"id":"9-6","group":"提醒","split":"development","works":{},"history":[],"message":"不用再提醒我写周报了","expected":["unschedule","T2"],"schedules":{"T1":"交房租","T2":"写周报"}}
+{"id":"9-7","group":"提醒","split":"development","works":{},"history":[],"message":"每天早上8点给我整理一份新闻简报","expected":["new_work",null]}
+{"id":"9-8","group":"提醒","split":"holdout","works":{},"history":[],"message":"下午3点提醒我开会","expected":["remind",null]}
+{"id":"9-9","group":"提醒","split":"holdout","works":{},"history":[],"message":"你能提醒我事情吗？","expected":["answer",null]}
+{"id":"9-10","group":"提醒","split":"holdout","works":{},"history":[],"message":"取消那个提醒","expected":["clarify",null],"schedules":{"T1":"交房租","T2":"写周报"}}

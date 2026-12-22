@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { EidosRuntimeAPI } from "../contracts.js";
 import { PERSONAL_NAME_KEY } from "../components/personal/personal-name.js";
 import { PersonalPage } from "./PersonalPage.js";
@@ -126,8 +126,7 @@ const personal = vi.fn(async (method: string, params?: { activityId?: string; op
   return method === "personal/read" ? currentSnapshot : { id: "w" };
 });
 const cancelRun = vi.fn();
-const automation = vi.fn(async () => ({
-  items: [
+const defaultAutomations = [
     {
       id: "auto-1",
       revision: 1,
@@ -140,8 +139,10 @@ const automation = vi.fn(async () => ({
       approvalMode: "manual",
       nextRunAt: Date.now() + 3_600_000,
     },
-  ],
-}));
+];
+let scheduled: unknown[] = defaultAutomations;
+const automation = vi.fn(async () => ({ items: scheduled }));
+const openSettings = vi.fn();
 
 function Harness({ pendingApprovals = [request] }: { pendingApprovals?: unknown[] }) {
   const controller = usePersonal(true, true);
@@ -152,7 +153,7 @@ function Harness({ pendingApprovals = [request] }: { pendingApprovals?: unknown[
     sessions: [],
     openSession,
     onOpenAutomation: openAutomation,
-    settings: vi.fn(),
+    settings: openSettings,
     modelSettings: vi.fn(),
     createProject: vi.fn(),
     approval: {
@@ -174,6 +175,7 @@ function Harness({ pendingApprovals = [request] }: { pendingApprovals?: unknown[
 
 beforeEach(() => {
   vi.clearAllMocks();
+  scheduled = defaultAutomations;
   window.localStorage.removeItem(PERSONAL_NAME_KEY);
   currentSnapshot = baseSnapshot;
   savedPersonalization = { revision: 0, preferences: {} };
@@ -522,6 +524,29 @@ describe("Personal desktop", () => {
     const scheduledBtn = await screen.findByText("每日构建巡检");
     fireEvent.click(scheduledBtn);
     expect(openAutomation).toHaveBeenCalledWith("auto-1");
+  });
+
+  it("lists the assistant's own upcoming reminders and opens the memory page", async () => {
+    const nine = new Date();
+    nine.setDate(nine.getDate() + 1);
+    nine.setHours(9, 0, 0, 0);
+    scheduled = [...defaultAutomations, {
+      id: "rem-1", revision: 1, name: "交房租", status: "ACTIVE", kind: "at",
+      schedule: { runAt: nine.toISOString() }, target: { kind: "new_session" },
+      model: { modelId: "deepseek-flash" }, approvalMode: "auto_review",
+      nextRunAt: nine.toISOString(), delivery: "message",
+    }];
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "活动 · 1" }));
+    const group = await screen.findByRole("region", { name: "即将进行" });
+    expect(within(group).getByText("交房租")).toBeInTheDocument();
+    expect(within(group).getByText("明天 9:00")).toBeInTheDocument();
+    // A task scheduled outside the assistant is not listed here.
+    expect(within(group).queryByText("每日构建巡检")).toBeNull();
+    fireEvent.click(within(group).getByText("交房租"));
+    expect(openAutomation).toHaveBeenCalledWith("rem-1");
+    fireEvent.click(screen.getByRole("button", { name: "记忆" }));
+    expect(openSettings).toHaveBeenCalledWith("memory");
   });
 
   it("supports first-entry conversational naming and updates header without blocking chat", async () => {

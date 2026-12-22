@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from eidos_runtime.db.database import Repository, now_ms
@@ -368,6 +369,28 @@ def report_scheduled_session(db, origin_session_id, session_id, title):
         "INSERT OR IGNORE INTO personal_work(id,session_id,title) VALUES(?,?,?)", (work_id, session_id, title[:80])
     ).rowcount:
         changed(db, work_id)
+
+
+def notice_id(occurrence_id):
+    return str(uuid5(NAMESPACE_URL, "personal-notice:" + occurrence_id))
+
+
+def record_notice(db, occurrence_id, text):
+    """A reminder reaches the chat as the assistant's own line. One per occurrence, even after a restart."""
+    entry = notice_id(occurrence_id)
+    if db.execute(
+        "INSERT OR IGNORE INTO personal_entries(id,kind,text,created_at,source_id) VALUES(?,'reply',?,?,?)",
+        (entry, text, now_ms(), occurrence_id),
+    ).rowcount:
+        changed(db, entry)
+
+
+def recent_notices(db, since):
+    """Reminders shown since a time, newest first, so a reply such as 10 分钟后再提醒我 has a referent."""
+    return [re.sub(r"（原定 [^）]*）$", "", row[0].removeprefix("提醒你：")) for row in db.execute(
+        "SELECT e.text FROM personal_entries e JOIN scheduled_occurrences o ON o.id=e.source_id "
+        "WHERE e.kind='reply' AND e.created_at>=? ORDER BY e.seq DESC LIMIT 3", (since,),
+    )]
 
 
 def change_queued(db, run_id, text, target, input_id):
@@ -824,6 +847,14 @@ class PersonalRepository(Repository):
             ).fetchall():
                 _record_result(db, row[0], row[1])
                 changed(db, row[0])
+
+    def work_sessions(self):
+        with self.database.read_transaction() as db:
+            return {row[0] for row in db.execute("SELECT session_id FROM personal_work")}
+
+    def notices_since(self, moment):
+        with self.database.read_transaction() as db:
+            return recent_notices(db, int(moment.timestamp() * 1000))
 
     def recent(self, mid, model_id, project_id=None):
         return PersonalTurnRepository(self.database).recent(mid, model_id, project_id)

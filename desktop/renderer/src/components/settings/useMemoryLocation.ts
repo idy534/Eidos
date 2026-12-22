@@ -17,6 +17,12 @@ function readSelection(): Selection {
   return { projectId: null, scope: "global" };
 }
 
+/** Open the memory page on the global notes, which the personal assistant reads and writes. */
+export function showGlobalMemory() {
+  try { localStorage.removeItem(STORAGE_KEY); }
+  catch { /* Without storage the page already starts on the global notes. */ }
+}
+
 export function useMemoryLocation() {
   const [selection, setSelection] = useState(readSelection);
   const [projects, setProjects] = useState<Project[]>([]);
