@@ -121,6 +121,7 @@ from eidos_runtime.sandbox.permissions import (
 )
 from eidos_runtime.sandbox.windows_mxc import current_mxc_helper
 from eidos_runtime.model.instructions import StepPermissionPolicy
+from eidos_runtime.i18n import t
 
 
 
@@ -1315,7 +1316,7 @@ class RuntimeEngine:
                     resources.shell_process_manager.cleanup(close=False)
                     self.store.complete_current_step(run.run_id, "completed")
                     assistant = self.store.create_assistant_item(run.run_id, step.step_index)
-                    plan_message = f"计划已保存：{ready.title}。请审阅计划，确认或修改后再执行。"
+                    plan_message = t("计划已保存：{title}。请审阅计划，确认或修改后再执行。", title=ready.title)
                     self.store.append_item_content(str(assistant["id"]), plan_message)
                     if resources.hooks is not None:
                         checked = resources.hooks.before_completion(str(assistant["id"]), plan_message, cancel)

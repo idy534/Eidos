@@ -10,6 +10,7 @@ from eidos_runtime.domain.automation import Automation, AutomationRequest, Autom
 from eidos_runtime.runtime.errors import tool_result
 from eidos_runtime.runtime.state_machine import EventType
 from eidos_runtime.tools.automation import AutomationData
+from eidos_runtime.i18n import t
 
 
 def recover_automation_results(connection: sqlite3.Connection, now: int) -> None:
@@ -47,11 +48,11 @@ def recover_automation_results(connection: sqlite3.Connection, now: int) -> None
             except ValueError:
                 continue
             response = AutomationResponse(kind="mutation", automation=task, replayed=True)
-            result = tool_result("automation", "success", "automation_recovered", "计划已保存，结果已恢复。",
+            result = tool_result("automation", "success", "automation_recovered", t("计划已保存，结果已恢复。"),
                 {"response": response.to_wire_dict()}, data_model=AutomationData,
                 side_effects_may_exist=True, reconciliation_required=False)
         else:
-            result = tool_result("automation", "error", "automation_interrupted", "执行被中断，计划没有修改。",
+            result = tool_result("automation", "error", "automation_interrupted", t("执行被中断，计划没有修改。"),
                 data_model=AutomationData, side_effects_may_exist=False, reconciliation_required=False)
         status = "canceled" if row["cancel_requested_at"] is not None else "completed"
         encoded = json.dumps(result, ensure_ascii=False, separators=(",", ":"))

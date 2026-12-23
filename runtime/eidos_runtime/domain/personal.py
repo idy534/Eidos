@@ -21,6 +21,10 @@ class PersonalRefused(ValueError):
         super().__init__(message)
 
 
+class PersonalError(ValueError):
+    """Why a message did not finish, in words the chat shows the user."""
+
+
 class PersonalSend(Model):
     operation_id: Id
     text: str = Field(max_length=32768)

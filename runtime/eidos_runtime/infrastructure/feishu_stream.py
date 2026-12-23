@@ -19,6 +19,7 @@ from pydantic import JsonValue, TypeAdapter
 import websockets
 
 from eidos_runtime.domain.channels import ChannelError
+from eidos_runtime.i18n import t
 
 _JSON = TypeAdapter(dict[str, JsonValue])
 _LOGGER = logging.getLogger("eidos.feishu")
@@ -57,17 +58,17 @@ class FeishuStream(Client):
         data = endpoint.get("data")
         url = data.get("URL") if isinstance(data, dict) else None
         if not isinstance(url, str):
-            raise ChannelError("飞书没有返回长连接地址，请检查长连接配置。")
+            raise ChannelError(t("飞书没有返回长连接地址，请检查长连接配置。"))
         parsed = urlparse(url)
         self._validate_conn_url(parsed, url)
         # The discovery result is a signed connection capability. Permit only
         # TLS on Feishu-owned hosts; do not persist or log its query string.
         if parsed.scheme != "wss" or not parsed.hostname or not parsed.hostname.endswith((".feishu.cn", ".larksuite.com")) or parsed.username or parsed.password:
-            raise ChannelError("飞书返回的长连接地址无效。")
+            raise ChannelError(t("飞书返回的长连接地址无效。"))
         query = parse_qs(parsed.query)
         self._service_id = query.get("service_id", [""])[0]
         if not self._service_id.isdigit():
-            raise ChannelError("飞书返回的长连接身份无效。")
+            raise ChannelError(t("飞书返回的长连接身份无效。"))
         config = data.get("ClientConfig")
         if isinstance(config, dict):
             self._configure(JSON.unmarshal(JSON.marshal(config), ClientConfig))
@@ -80,7 +81,7 @@ class FeishuStream(Client):
                     try:
                         async for frame in socket:
                             if not isinstance(frame, bytes):
-                                raise ChannelError("飞书消息帧格式无效。")
+                                raise ChannelError(t("飞书消息帧格式无效。"))
                             await self._handle_message(frame)
                     finally:
                         group.cancel_scope.cancel()
@@ -89,4 +90,4 @@ class FeishuStream(Client):
                 with anyio.CancelScope(shield=True):
                     with anyio.move_on_after(4):
                         await socket.close()
-        raise ChannelError("飞书连接已关闭，系统将重新连接。")
+        raise ChannelError(t("飞书连接已关闭，系统将重新连接。"))

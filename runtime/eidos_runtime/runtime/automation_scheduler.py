@@ -12,6 +12,7 @@ import anyio
 from eidos_runtime.domain.automation import Automation, AutomationError
 from eidos_runtime.infrastructure.automation_time import future_times
 from eidos_runtime.persistence.automations import AutomationRepository
+from eidos_runtime.i18n import t
 
 logger = logging.getLogger(__name__)
 MAX_WAIT_SECONDS = 300.0
@@ -90,7 +91,7 @@ class AutomationScheduler:
             try:
                 planned = self.repository.occurrence(occurrence_id).scheduled_for
                 if not planned.startswith("manual:") and self.clock() - datetime.fromisoformat(planned) > LATE_REMINDER:
-                    self.repository.finish(occurrence_id, "提醒时间已过去太久。")
+                    self.repository.finish(occurrence_id, t("提醒时间已过去太久。"))
                 else:
                     self.launch(occurrence_id)
             except Exception:

@@ -20,6 +20,7 @@ from eidos_runtime.runtime.events import RuntimeEvents
 from eidos_runtime.runtime.state_machine import RuntimePhaseTracker, RuntimeState
 from eidos_runtime.runtime.fault_injection import hit_fault
 from eidos_runtime.sandbox.sensitive import default_scanner
+from eidos_runtime.i18n import t
 
 logger = logging.getLogger("eidos.runtime")
 
@@ -189,7 +190,7 @@ class ApprovalCoordinator:
             if hook.permission_decision == "allow" and not human_confirmation and not web_confirmation:
                 self.check_cancel(run_id, cancel)
                 self.last_review = ApprovalReview(source="hook", decision="approve",
-                    reason_code="hook_permission_allowed", rationale="用户信任的 Hook 允许本次普通请求。")
+                    reason_code="hook_permission_allowed", rationale=t("用户信任的 Hook 允许本次普通请求。"))
         if pending is not None:
             if pending.item_id != str(item["id"]) or json.loads(pending.request_json).get(
                 "permissionBlockFingerprint"
@@ -270,8 +271,8 @@ class ApprovalCoordinator:
                 if mode == "auto_review":
                     self.last_review = ApprovalReview(source="manual", decision=result.decision,
                         reason_code="dangerous_permission_confirmed", risk="high",
-                        rationale="用户批准了本次高危操作。" if result.decision == "approve"
-                        else "用户拒绝了本次高危操作。")
+                        rationale=t("用户批准了本次高危操作。") if result.decision == "approve"
+                        else t("用户拒绝了本次高危操作。"))
             elif mode == "auto_review" and self.last_review is None:
                 # A review interrupted by a restart has no side effect; run it
                 # again. One that had already handed the request to the user
@@ -282,11 +283,11 @@ class ApprovalCoordinator:
                 elif web_confirmation:
                     self.last_review = ApprovalReview(
                         source="mode", decision="reject", reason_code="auto_review_requires_human",
-                        rationale="联网权限需要你确认本次访问。",
+                        rationale=t("联网权限需要你确认本次访问。"),
                     )
                 elif self.reviewer is None:
                     self.last_review = ApprovalReview(source="model", decision="reject",
-                        reason_code="auto_review_unavailable", rationale="自动审批模型不可用，操作没有执行。")
+                        reason_code="auto_review_unavailable", rationale=t("自动审批模型不可用，操作没有执行。"))
                 else:
                     action_title, preview = self._approval_progress_meta(human_description, tool_call)
                     try:
@@ -319,7 +320,7 @@ class ApprovalCoordinator:
                             and self.last_review.risk == "unknown"):
                         self.last_review = self.last_review.model_copy(update={
                             "reason_code": "auto_review_unresolved",
-                            "rationale": self.last_review.rationale[:1400] + " 补充说明后仍无法判断，交给你决定。",
+                            "rationale": self.last_review.rationale[:1400] + t(" 补充说明后仍无法判断，交给你决定。"),
                         })
             fallback_review = self.last_review if (
                 mode == "auto_review" and self.last_review is not None
@@ -340,7 +341,7 @@ class ApprovalCoordinator:
                 result = self._validated(result)
                 self.last_review = fallback_review.model_copy(update={
                     "source": "manual", "decision": result.decision,
-                    "rationale": fallback_review.rationale[:1470] + (" 用户手动批准。" if result.decision == "approve" else " 用户未批准。"),
+                    "rationale": fallback_review.rationale[:1470] + (t(" 用户手动批准。") if result.decision == "approve" else t(" 用户未批准。")),
                 })
             elif self.last_review is not None and self.last_review.source != "manual":
                 # Model and Hook decisions explain themselves. A human decision
@@ -398,39 +399,39 @@ class ApprovalCoordinator:
         raw_preview: str | None = None
         if kind == "command_execution":
             intent = description.get("displayIntent") or tool_call.get("displayIntent")
-            title = intent.strip() if isinstance(intent, str) and intent.strip() else "执行命令"
+            title = intent.strip() if isinstance(intent, str) and intent.strip() else t("执行命令")
             if description.get("executionMode") == "unsandboxed":
-                if "沙盒外" not in title:
-                    title += "（沙盒外）"
-            elif description.get("networkEnabled") and "联网" not in title:
-                title += "（联网）"
+                if "沙盒外" not in title and t("沙盒外").lower() not in title.lower():
+                    title += t("（沙盒外）")
+            elif description.get("networkEnabled") and "联网" not in title and t("联网").lower() not in title.lower():
+                title += t("（联网）")
             cmd = description.get("command")
             if isinstance(cmd, str) and cmd.strip():
                 raw_preview = " ".join(cmd.strip().splitlines())
         elif kind == "file_change":
-            title = "文件变更"
+            title = t("文件变更")
             access = description.get("additionalFileSystemAccess")
             if isinstance(access, list) and access and isinstance(access[0], dict):
                 path = access[0].get("path")
                 if isinstance(path, str) and path.strip():
                     raw_preview = path.strip()
         elif kind == "permission_request":
-            title = "权限申请"
+            title = t("权限申请")
             cmd = description.get("command")
             if isinstance(cmd, str) and cmd.strip():
                 raw_preview = " ".join(cmd.strip().splitlines())
         elif kind == "browser_access":
-            title = "浏览器访问"
+            title = t("浏览器访问")
         elif kind == "network_access":
-            title = "网络访问"
+            title = t("网络访问")
             target = description.get("target")
             if isinstance(target, str) and target.strip():
                 raw_preview = target.strip()
         else:
             tool_name = description.get("toolName") or tool_call.get("toolName")
-            title = f"外部工具 · {tool_name}" if isinstance(tool_name, str) and tool_name.strip() else "外部工具调用"
+            title = t("外部工具 · {tool_name}", tool_name=tool_name) if isinstance(tool_name, str) and tool_name.strip() else t("外部工具调用")
 
-        redacted_title = " ".join(scanner.redact_for_presentation(title).text.split())[:80] or "操作"
+        redacted_title = " ".join(scanner.redact_for_presentation(title).text.split())[:80] or t("操作")
         redacted_preview: str | None = None
         if raw_preview:
             cleaned = scanner.redact_for_presentation(raw_preview).text.strip()

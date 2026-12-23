@@ -16,6 +16,7 @@ from eidos_runtime.domain.web_search import (
     SearchProvider,
 )
 from eidos_runtime.models import EidosFrozenStrictModel
+from eidos_runtime.i18n import t
 
 PROVIDER_HOSTS: dict[SearchProvider, str] = {
     "deepseek": "api.deepseek.com",
@@ -169,19 +170,19 @@ def request_payload(
 
 def _status_error(status: int) -> SearchFailure:
     code, message = {
-        401: ("web_search_auth_failed", "搜索服务拒绝了 API Key。请检查网页搜索设置。"),
-        403: ("web_search_access_denied", "搜索服务拒绝访问。请检查账号权限或额度。"),
+        401: ("web_search_auth_failed", t("搜索服务拒绝了 API Key。请检查网页搜索设置。")),
+        403: ("web_search_access_denied", t("搜索服务拒绝访问。请检查账号权限或额度。")),
         429: (
             "web_search_rate_limited",
-            "搜索服务当前限流或额度不足。请稍后重试或检查服务控制台。",
+            t("搜索服务当前限流或额度不足。请稍后重试或检查服务控制台。"),
         ),
     }.get(
         status,
-        ("web_search_unavailable", "搜索服务暂时不可用。请稍后重试。")
+        ("web_search_unavailable", t("搜索服务暂时不可用。请稍后重试。"))
         if status >= 500
         else (
             "web_search_request_failed",
-            "搜索服务未接受请求。请检查查询和服务设置。",
+            t("搜索服务未接受请求。请检查查询和服务设置。"),
         ),
     )
     return SearchFailure(code, message, sent=True)
@@ -196,11 +197,11 @@ def _doubao_failure(error: _DoubaoError, status: int) -> SearchFailure:
     if code == "700429":
         return _status_error(429)
     access_messages = {
-        "10406": "豆包搜索免费额度已用尽。请检查是否已开通付费调用。",
-        "10408": "豆包搜索尚未开通付费服务。请检查服务开通状态。",
-        "10409": "豆包搜索当前套餐 Key 不支持该搜索类型。请检查 API Key 类型。",
-        "10410": "豆包搜索没有可用订阅套餐。请检查套餐是否开通或已到期。",
-        "10412": "豆包搜索订阅套餐剩余额度不足。请检查套餐额度或更换 API Key。",
+        "10406": t("豆包搜索免费额度已用尽。请检查是否已开通付费调用。"),
+        "10408": t("豆包搜索尚未开通付费服务。请检查服务开通状态。"),
+        "10409": t("豆包搜索当前套餐 Key 不支持该搜索类型。请检查 API Key 类型。"),
+        "10410": t("豆包搜索没有可用订阅套餐。请检查套餐是否开通或已到期。"),
+        "10412": t("豆包搜索订阅套餐剩余额度不足。请检查套餐额度或更换 API Key。"),
     }
     if code in access_messages:
         return SearchFailure(
@@ -243,7 +244,7 @@ async def search(
                         if len(raw) + len(chunk) > MAX_RESPONSE_BYTES:
                             raise SearchFailure(
                                 "web_search_response_too_large",
-                                "搜索响应超过大小限制。请缩小查询范围。",
+                                t("搜索响应超过大小限制。请缩小查询范围。"),
                                 sent=True,
                             )
                         raw.extend(chunk)
@@ -354,16 +355,16 @@ async def search(
     except (TimeoutError, httpx.TimeoutException):
         raise SearchFailure(
             "web_search_timeout",
-            "搜索请求超时。该请求可能已经计费。系统没有自动重试。",
+            t("搜索请求超时。该请求可能已经计费。系统没有自动重试。"),
             sent=True,
         ) from None
     except httpx.RequestError:
         raise SearchFailure(
             "web_search_network_error",
-            "搜索请求未能完成。系统没有自动重试。",
+            t("搜索请求未能完成。系统没有自动重试。"),
             sent=True,
         ) from None
     except (ValidationError, ValueError):
         raise SearchFailure(
-            "web_search_invalid_response", "搜索服务返回了无法识别的结果。", sent=True
+            "web_search_invalid_response", t("搜索服务返回了无法识别的结果。"), sent=True
         ) from None

@@ -36,10 +36,11 @@ from eidos_runtime.protocol.input_context import (
 from eidos_runtime.tools.view_image import (
     MAX_VIEW_IMAGE_PIXELS, ViewImageError, ViewImageRootAuthority, detect_image_mime, read_authorized_image,
 )
+from eidos_runtime.i18n import msg, t
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 # Previews cross the bounded JSON-RPC channel; the stored pasted text stays whole.
-PREVIEW_TRUNCATED_MARKER = '\n[预览已截断，完整内容已保存]'
+PREVIEW_TRUNCATED_MARKER = msg('\n[预览已截断，完整内容已保存]')
 # Formats Pillow decodes without extra dependencies. Only clipboard pastes are
 # re-encoded; a selected file keeps its original bytes and hash.
 CLIPBOARD_CONVERTIBLE_FORMATS = frozenset({'WEBP', 'GIF', 'TIFF', 'BMP'})
@@ -100,10 +101,10 @@ class InputContextApplication:
                     with local_files.scan_directory(descriptor) as entries:
                         for entry in entries:
                             if len(names) >= 200:
-                                names.append('…目录摘要仅包含前 200 项')
+                                names.append(t('…目录摘要仅包含前 200 项'))
                                 break
                             names.append(entry.name + ('/' if entry.is_dir(follow_symlinks=False) else ''))
-                    text = '目录位置；未读取子文件内容，也未授予写权限。\n' + '\n'.join(sorted(names))
+                    text = t('目录位置；未读取子文件内容，也未授予写权限。\n') + '\n'.join(sorted(names))
                     raw = text.encode()
                 else:
                     if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_size > MAX_FILE_BYTES:
@@ -132,7 +133,7 @@ class InputContextApplication:
                         image = base64.b64encode(raw).decode('ascii')
                         with Image.open(io.BytesIO(raw)) as picture:
                             image_tokens = 1024 + math.ceil(picture.width / 512) * math.ceil(picture.height / 512) * 256
-                        text = '图片内容已固定。'
+                        text = t('图片内容已固定。')
                     elif path.suffix.lower() not in {'.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.zip', '.gz', '.tar', '.7z'} and b'\0' not in raw and len(raw) <= 256 * 1024:
                         decoded = from_bytes(raw).best()
                         if decoded is not None:
@@ -145,19 +146,19 @@ class InputContextApplication:
                             full_text = ''.join(lines)
                             text = full_text[:MAX_REFERENCE_TEXT_CHARS - 40]
                             if len(full_text) > len(text):
-                                text += '\n[引用内容已截断]'
+                                text += t('\n[引用内容已截断]')
                         else:
                             status = 'location'
                     else:
                         status = 'location'
                     if status == 'location':
-                        text = '仅提供文件位置和版本；文件未被解析。后续读取仍遵循当前 Run 权限。'
+                        text = t('仅提供文件位置和版本；文件未被解析。后续读取仍遵循当前 Run 权限。')
             finally:
                 os.close(descriptor)
             if request.origin == 'clipboard':
                 if kind != 'image':
                     raise ValueError('clipboard_requires_image')
-                source, label = 'clipboard:image', '粘贴的图片'
+                source, label = 'clipboard:image', t('粘贴的图片')
         elif kind == 'history':
             try:
                 if request.item_ids:
@@ -189,7 +190,7 @@ class InputContextApplication:
             if len(text.encode('utf-8')) > MAX_PASTED_TEXT_BYTES:
                 raise ValueError('text_too_large')
             source = PASTED_TEXT_SOURCE
-            label = request.label or '粘贴文本.txt'
+            label = request.label or t('粘贴文本.txt')
             raw = text.encode()
         else:
             status, selection_id = 'selection', source
@@ -200,8 +201,9 @@ class InputContextApplication:
                     reason = next((value.reason for value in diagnostics.agents if value.name == source), None)
                     raise ApplicationError('INVALID_PARAMS', reason or diagnostics.error or 'Agent 不存在或不可用。')
                 label = agent_definition.name
-                text = (f'名称：{agent_definition.name}\n说明：{agent_definition.description}\n基础职责：{agent_definition.base_role}\n'
-                        f'模型设置：{agent_definition.model.model_dump_json(by_alias=False) if agent_definition.model else "继承父 Run"}\n\n'
+                model = agent_definition.model.model_dump_json(by_alias=False) if agent_definition.model else t('继承父 Run')
+                text = (t('名称：{name}\n说明：{description}\n基础职责：{role}\n模型设置：{model}\n\n', name=agent_definition.name,
+                          description=agent_definition.description, role=agent_definition.base_role, model=model)
                         + agent_definition.instructions)
                 raw = agent_definition.model_dump_json().encode()
             elif kind == 'skill':
@@ -222,7 +224,7 @@ class InputContextApplication:
                 if selected is None:
                     raise ValueError('mcp_unavailable')
                 label = source
-                text = '用户选择此 MCP；工具调用仍需遵循当前权限与审批。'
+                text = t('用户选择此 MCP；工具调用仍需遵循当前权限与审批。')
                 raw = selected.model_dump_json().encode()
         text = self.scan_text(text)
         if comment is not None:
@@ -251,7 +253,8 @@ class InputContextApplication:
                 thumbnail = 'data:image/jpeg;base64,' + base64.b64encode(buffer.getvalue()).decode()
         text = snapshot.text
         if len(text) > MAX_REFERENCE_TEXT_CHARS:
-            text = text[:MAX_REFERENCE_TEXT_CHARS - len(PREVIEW_TRUNCATED_MARKER)] + PREVIEW_TRUNCATED_MARKER
+            marker = t(PREVIEW_TRUNCATED_MARKER)
+            text = text[:MAX_REFERENCE_TEXT_CHARS - len(marker)] + marker
         return InputPreviewResponse(reference=snapshot.reference, text=text, comment=snapshot.comment, thumbnail=thumbnail)
 
     def read_asset(self, request: InputReadAssetRequest) -> InputReadAssetResponse:

@@ -13,6 +13,7 @@ from eidos_runtime.model.config import (
     ModelReasoningConfig, ModelReasoningSelection, normalize_model_base_url,
 )
 from eidos_runtime.models import EidosFrozenStrictModel
+from eidos_runtime.i18n import t
 
 MAX_DISCOVERY_BYTES = 1024 * 1024
 MAX_DISCOVERY_MODELS = 500
@@ -188,7 +189,7 @@ async def discover_custom_models(
         return _failure(error)
     return CustomProviderResult(
         state="canceled" if cancel.is_set() else "error",
-        message="连接测试已取消。" if cancel.is_set() else "连接超时，请检查接口地址和服务状态。",
+        message=t("连接测试已取消。") if cancel.is_set() else t("连接超时，请检查接口地址和服务状态。"),
     )
 
 
@@ -197,21 +198,21 @@ def _failure(error: BaseException) -> CustomProviderResult:
 
     if isinstance(error, APIStatusError):
         if error.status_code in {404, 405}:
-            return CustomProviderResult(state="unavailable", message="此接口未提供模型列表，你可以手动填写模型 ID。")
+            return CustomProviderResult(state="unavailable", message=t("此接口未提供模型列表，你可以手动填写模型 ID。"))
         if error.status_code in {401, 403}:
-            message = "接口拒绝了当前凭据，请检查 API Key 或访问权限。"
+            message = t("接口拒绝了当前凭据，请检查 API Key 或访问权限。")
         elif error.status_code == 429:
-            message = "接口请求过于频繁，请稍后重试。"
+            message = t("接口请求过于频繁，请稍后重试。")
         else:
-            message = "接口暂时无法提供模型列表，请检查服务状态。"
+            message = t("接口暂时无法提供模型列表，请检查服务状态。")
     elif isinstance(error, APITimeoutError):
-        message = "连接超时，请检查接口地址和服务状态。"
+        message = t("连接超时，请检查接口地址和服务状态。")
     elif isinstance(error, APIConnectionError):
-        message = "无法连接该地址，请检查地址、证书和服务状态。"
+        message = t("无法连接该地址，请检查地址、证书和服务状态。")
     elif isinstance(error, ValueError):
-        message = "接口返回的内容无法识别为模型列表，你可以手动填写模型 ID。"
+        message = t("接口返回的内容无法识别为模型列表，你可以手动填写模型 ID。")
     else:
-        message = "连接测试未完成，请稍后重试。"
+        message = t("连接测试未完成，请稍后重试。")
     return CustomProviderResult(state="error", message=message)
 
 
@@ -249,5 +250,5 @@ async def _fetch_models(base_url: str, api_key: str, *, transport: httpx.AsyncBa
         raise ValueError("no valid model IDs")
     return CustomProviderResult(
         state="success", models=models, truncated=len(payload["data"]) > MAX_DISCOVERY_MODELS,
-        message=f"已获取 {len(models)} 个模型" if models else "接口返回了空模型列表，你可以手动填写模型 ID。",
+        message=t("已获取 {count} 个模型", count=len(models)) if models else t("接口返回了空模型列表，你可以手动填写模型 ID。"),
     )

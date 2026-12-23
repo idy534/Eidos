@@ -12,6 +12,7 @@ from eidos_runtime.application.channels import ChannelApplication, accepts_messa
 from eidos_runtime.domain.channels import CHANNEL_NAMES, ChannelError, ChannelKind
 from eidos_runtime.protocol.channels import ChannelResponse
 from eidos_runtime.infrastructure.channel_adapter import ChannelAdapter, ChannelSendError
+from eidos_runtime.i18n import t
 
 _LOGGER = logging.getLogger("eidos.channels")
 
@@ -111,14 +112,14 @@ class ChannelService:
                             if adapter.connected:
                                 self._set_state(channel, "connected", None)
                             elif time.monotonic() - started > 15:
-                                self._set_state(channel, "error", CHANNEL_NAMES[channel] + "连接尚未建立，请检查凭证和网络。")
+                                self._set_state(channel, "error", t("{channel}连接尚未建立，请检查凭证和网络。", channel=t(CHANNEL_NAMES[channel])))
                             else:
                                 self._set_state(channel, "connecting", self.reasons.get(channel))
                             await anyio.sleep(1)
                         group.cancel_scope.cancel()
                 except Exception as error:
                     _LOGGER.warning("Channel service restarting channel=%s exception=%s", channel, type(error).__name__)
-                    self._set_state(channel, "error", "渠道连接失败，请检查凭证、模型和网络。")
+                    self._set_state(channel, "error", t("渠道连接失败，请检查凭证、模型和网络。"))
                     await anyio.sleep(3)
         finally:
             self._set_state(channel, "disabled", None)
@@ -137,7 +138,7 @@ class ChannelService:
                     incoming = await anyio.to_thread.run_sync(self.application.repository.inbound, delivery.inbound_id)
                     current = await anyio.to_thread.run_sync(self.application.repository.connection, incoming.connection.channel)
                     if current is None or current.config.client_id != incoming.connection.config.client_id or not accepts_message(current, incoming.message):
-                        raise ChannelError("渠道已经停用或应用已经改变。")
+                        raise ChannelError(t("渠道已经停用或应用已经改变。"))
                     secret = await anyio.to_thread.run_sync(self.application.secrets.read, current.secret_ref)
                     await self._adapter(current.channel).send(current, secret, incoming.message, delivery.text)
                     await anyio.to_thread.run_sync(self.application.repository.settle, delivery.id, "sent")
@@ -153,7 +154,7 @@ class ChannelService:
                         self._notify_change(incoming.connection.channel)
                 except BaseException:
                     with anyio.CancelScope(shield=True):
-                        await anyio.to_thread.run_sync(self.application.repository.settle, delivery.id, "unknown", "发送被中断，结果未知。")
+                        await anyio.to_thread.run_sync(self.application.repository.settle, delivery.id, "unknown", t("发送被中断，结果未知。"))
                         if incoming is not None:
                             self._notify_change(incoming.connection.channel)
                     raise

@@ -10,6 +10,7 @@ from croniter import croniter
 import tzdata
 
 from eidos_runtime.domain.automation import AutomationError, Schedule
+from eidos_runtime.i18n import t
 
 TIMEZONE_DATA_VERSION = tzdata.__version__
 
@@ -34,7 +35,7 @@ def local_timezone() -> str:
                     return canonical
                 except ZoneInfoNotFoundError:
                     pass
-        raise AutomationError("automation_schedule_not_supported", "TZ 环境变量不受支持，请明确指定地区时区，例如 Asia/Shanghai。")
+        raise AutomationError("automation_schedule_not_supported", t("TZ 环境变量不受支持，请明确指定地区时区，例如 Asia/Shanghai。"))
     candidates: list[str] = []
     resolved = str(Path("/etc/localtime").resolve())
     if "zoneinfo/" in resolved:
@@ -54,7 +55,7 @@ def normalize(kind: str, schedule: Schedule, *, default_timezone: str | None = N
     try:
         ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError):
-        raise AutomationError("automation_schedule_not_supported", "时区无效，请使用地区时区名称。") from None
+        raise AutomationError("automation_schedule_not_supported", t("时区无效，请使用地区时区名称。")) from None
     if kind == "at" and schedule.run_at is not None:
         try:
             value = datetime.fromisoformat(schedule.run_at.replace("Z", "+00:00"))
@@ -62,9 +63,9 @@ def normalize(kind: str, schedule: Schedule, *, default_timezone: str | None = N
                 raise ValueError
             return Schedule(run_at=value.astimezone(timezone.utc).isoformat(), timezone=name)
         except (ValueError, OverflowError):
-            raise AutomationError("automation_schedule_not_supported", "一次性时间需要明确日期和时区偏移。") from None
+            raise AutomationError("automation_schedule_not_supported", t("一次性时间需要明确日期和时区偏移。")) from None
     if kind != "cron" or schedule.expression is None or not schedule.expression.isascii():
-        raise AutomationError("automation_schedule_not_supported", "时间类型与规则不匹配。")
+        raise AutomationError("automation_schedule_not_supported", t("时间类型与规则不匹配。"))
     expression = " ".join(schedule.expression.split())
     parts = expression.split()
     try:
@@ -83,7 +84,7 @@ def normalize(kind: str, schedule: Schedule, *, default_timezone: str | None = N
             if parts[4] != "*" and (parts[2] != "*" or any(char not in "0123456,-" for char in parts[4])):
                 raise ValueError
     except (ValueError, KeyError, TypeError):
-        raise AutomationError("automation_schedule_not_supported", "固定间隔只支持 10 分钟、30 分钟、1 小时；日历任务支持每天、每周或每月的一个时间。") from None
+        raise AutomationError("automation_schedule_not_supported", t("固定间隔只支持 10 分钟、30 分钟、1 小时；日历任务支持每天、每周或每月的一个时间。")) from None
     return Schedule(expression=expression, timezone=name)
 
 

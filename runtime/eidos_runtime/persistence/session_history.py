@@ -37,6 +37,7 @@ from eidos_runtime.model.replay import ModelResponseReplay
 from eidos_runtime.model.response_phase import AssistantMessagePhase
 from eidos_runtime.models import EidosFrozenStrictModel
 from eidos_runtime.protocol.schemas import ItemDto, RunDto
+from eidos_runtime.i18n import t
 
 MAX_HISTORY_ITEMS = 20_000
 MAX_HISTORY_BYTES = 128 * 1024 * 1024
@@ -571,7 +572,7 @@ class SessionHistoryRepository(Repository):
                 workspace_roots=projection.session.roots or None,
                 projectless=projection.project is None,
                 remote_connection_id=projection.session.remote_connection_id,
-                title=projection.session.title or "新会话",
+                title=projection.session.title or t("新会话"),
                 transaction_connection=connection,
             )
             connection.executemany(

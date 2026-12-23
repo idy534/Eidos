@@ -25,6 +25,7 @@ from eidos_runtime.tools.registry import (
     ToolSpec,
 )
 from eidos_runtime.tools.workspace import canonical_tool_result
+from eidos_runtime.i18n import t
 
 
 class WebSearchInput(EidosFrozenStrictModel):
@@ -111,7 +112,7 @@ class WebSearchAdapter:
         except (OSError, ValueError):
             return search_error(
                 "web_search_credentials_unavailable",
-                "搜索凭证不可用。请重新保存 API Key，并启动新任务。",
+                t("搜索凭证不可用。请重新保存 API Key，并启动新任务。"),
             )
         try:
             page = await search(self.snapshot, key, request.query, count)

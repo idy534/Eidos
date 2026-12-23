@@ -7,6 +7,7 @@ import re
 from uuid import uuid4
 
 from eidos_runtime.db.database import Repository
+from eidos_runtime.i18n import t
 from eidos_runtime.domain.personal import (
     PersonalRefused,
     PersonalActivities,
@@ -33,7 +34,7 @@ def publish_question(db, entry_id, work_id, text, suggestions, targets=()):
     ]
     if targets:
         options = [
-            {"id": str(uuid4()), "label": t["label"], "target": t} for t in targets
+            {"id": str(uuid4()), "label": target["label"], "target": target} for target in targets
         ]
     db.execute(
         "INSERT INTO personal_questions(entry_id,work_id,work_revision,question,options_json) VALUES(?,?,?,?,?)",
@@ -119,48 +120,65 @@ def _scope(db, mid, model, project):
     return dict(model=model, project=project, visible=row[0] if row else 0, source=row[1] if row else None)
 
 
+# A reply that turns something down never picks an option. English words must stand alone.
+_NEGATION = re.compile(
+    r"不要|不是|不选|别改|别动|停止|取消|算了|改选|不对"
+    r"|\b(?:no|not|don'?t|do not|stop|cancel|never ?mind|forget it|instead|neither|none|wrong)\b", re.I)
+# Words of a reply that name no option, even when a label contains them.
+_PLAIN_WORDS = {"the", "it", "to", "a", "an", "of", "on", "in", "and", "or", "one", "yes", "ok", "okay", "please"}
+_ORDINAL = re.compile(
+    r"\s*(?:就)?选?第(?P<cjk>[一二三四五1-5])(?:条|项|个|种|份)(?:吧)?(?:[，,。！!].*)?\s*")
+_ENGLISH_ORDINALS = ("first", "second", "third", "fourth", "fifth")
+_ORDINAL_EN = re.compile(
+    r"\s*(?:(?:i'?ll (?:take|go with)|let'?s (?:go with|do|use)|go with|choose|pick|select|use)\s+)?"
+    r"(?:the\s+)?(?:(?P<word>first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th)(?:\s+(?:one|option|item|choice))?"
+    r"|(?:option|number|choice|#)\s*(?P<number>[1-5]))(?:\s+please)?(?:[.!,;:].*)?\s*", re.I)
+
+
+def _mentions(label, text):
+    """Whether the label contains the reply. Latin text must match whole words."""
+    if len(text) < 2 or text.casefold() in _PLAIN_WORDS:
+        return False
+    if not text.isascii():
+        return text in label
+    return bool(re.search(r"(?<![A-Za-z0-9])" + re.escape(text) + r"(?![A-Za-z0-9])", label, re.I))
+
+
+def _ordinal(text, count):
+    """The option a reply such as 第二个 or "the second one" points at."""
+    if match := _ORDINAL.fullmatch(text):
+        index = "一二三四五12345".index(match["cjk"]) % 5
+    elif match := _ORDINAL_EN.fullmatch(text):
+        word = (match["word"] or "").casefold()
+        if word == "last":
+            index = count - 1
+        elif word:
+            index = _ENGLISH_ORDINALS.index(word) if word in _ENGLISH_ORDINALS else int(word[0]) - 1
+        else:
+            index = int(match["number"]) - 1
+    else:
+        return None
+    return index if 0 <= index < count else None
+
+
 def _option_index(text, options):
     for i, opt in enumerate(options):
-        if opt["label"].strip() == text.strip():
+        if opt["label"].strip().casefold() == text.strip().casefold():
             return i
-    if any(
-        word in text
-        for word in (
-            "不要",
-            "不是",
-            "不选",
-            "别改",
-            "别动",
-            "停止",
-            "取消",
-            "算了",
-            "改选",
-            "不对",
-        )
-    ):
+    if _NEGATION.search(text):
         return None
     if options and "target" in options[0]:
-        candidates = [
-            i
-            for i, opt in enumerate(options)
-            if len(text.strip()) >= 2 and text.strip() in opt["label"]
-        ]
+        candidates = [i for i, opt in enumerate(options) if _mentions(opt["label"], text.strip())]
         if len(candidates) == 1:
             return candidates[0]
-    match = re.fullmatch(
-        r"\s*(?:就)?选?第([一二三四五1-5])(?:条|项|个|种|份)(?:吧)?(?:[，,。！!].*)?\s*",
-        text,
-    )
-    if match:
-        index = "一二三四五12345".index(match[1]) % 5
-        if index < len(options):
-            return index
-    return None
+    return _ordinal(text, len(options))
 
 
 _WITHDRAW = re.compile(
-    r"(?:算了[，,\s]*)?(?:取消(?:这次)?(?:修改|调整|操作)?|不用改了|不改了|别改了|不要改了|算了|cancel|never mind)"
-    r"[。！!\s]*", re.I,
+    r"(?:(?:算了|never ?mind)[，,\s]*)?(?:取消(?:这次)?(?:修改|调整|操作)?|不用改了|不改了|别改了|不要改了|算了"
+    r"|cancel(?: (?:that|this|it|the (?:change|edit|update)))?|never ?mind|forget it"
+    r"|don'?t change (?:it|that|anything)|leave it(?: as (?:it )?is)?)"
+    r"[。.！!\s]*", re.I,
 )
 
 
@@ -366,7 +384,7 @@ class PersonalTurnRepository(Repository):
             if row["kind"] == "user":
                 break
             reply = {**dict(row), "question": bool(row["asks"]) or row["text"].rstrip().endswith(("？", "?"))
-                     or "告诉我" in row["text"]}
+                     or bool(re.search(r"告诉我|\b(?:tell me|let me know)\b", row["text"], re.I))}
             if row["message_id"] is None:
                 notice = notice or reply
             elif row["state"] == "answered":
@@ -525,7 +543,7 @@ class PersonalTurnRepository(Repository):
             for index, item in enumerate(rows):
                 text = item["tool_name"] or item["text"] or ""
                 if len(text) > 32768:
-                    text = text[:32768] + "…（完整内容请查看会话）"
+                    text = text[:32768] + t("…（完整内容请查看会话）")
                 step = PersonalStep(
                     id=item["id"], kind=item["kind"], status=item["status"], text=text
                 )

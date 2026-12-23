@@ -2,6 +2,7 @@
 from eidos_runtime.extensions.plugins import PluginCatalog, _content_hash, read_bundled_plugin
 from eidos_runtime.extensions.plugin_package import read_package
 from eidos_runtime.application.errors import ApplicationError
+from eidos_runtime.i18n import t
 from eidos_runtime.models.mcp_connections import BuiltinPlugin, BuiltinPluginRequest, BuiltinPluginsResponse
 
 
@@ -18,7 +19,7 @@ def builtin_plugins(plugins: PluginCatalog, request: BuiltinPluginRequest) -> Bu
     for _name, files, manifest in entries:
         record = plugins.store.plugin_record(manifest.id)
         installed = record is not None and record["status"] == "installed"
-        result.append(BuiltinPlugin(id=manifest.id, name=manifest.name, version=manifest.version,
-            description=manifest.description, installed=installed,
+        result.append(BuiltinPlugin(id=manifest.id, name=t(manifest.name), version=manifest.version,
+            description=t(manifest.description), installed=installed,
             update_available=installed and record["contentHash"] != _content_hash(files)))
     return BuiltinPluginsResponse(plugins=result)

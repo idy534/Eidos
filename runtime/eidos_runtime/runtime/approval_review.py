@@ -20,6 +20,7 @@ from eidos_runtime.model.client import (
 from eidos_runtime.model.context_projection import model_result_json, text_preview
 from eidos_runtime.models import EidosFrozenStrictModel
 from eidos_runtime.sandbox.sensitive import default_scanner
+from eidos_runtime.i18n import t
 
 logger = logging.getLogger("eidos.runtime")
 
@@ -305,7 +306,7 @@ def review_approval(
             **metadata,
             decision="reject",
             reason_code="auto_review_input_too_large",
-            rationale="审批证据超过审查上限，操作没有执行。请把操作拆小后重试。",
+            rationale=t("审批证据超过审查上限，操作没有执行。请把操作拆小后重试。"),
         )
     # The provider client keeps its own connect/read timeouts and the user can
     # cancel. One more attempt covers a malformed or interrupted answer.
@@ -386,7 +387,7 @@ def _review_once(
             else "auto_review_requires_human" if escalated
             else "auto_review_rejected",
             rationale=(
-                rationale + f" 自动审查评估为 {assessment.risk} 风险，需要用户决定。"
+                rationale + t(" 自动审查评估为 {risk} 风险，需要用户决定。", risk=assessment.risk)
                 if escalated else rationale
             ),
             risk=assessment.risk,
@@ -402,6 +403,6 @@ def _review_once(
             **metadata,
             decision="reject",
             reason_code="auto_review_failed",
-            rationale="自动审批暂时没有完成，操作没有执行。这不表示操作有风险。",
+            rationale=t("自动审批暂时没有完成，操作没有执行。这不表示操作有风险。"),
             duration_ms=int((time.monotonic() - started) * 1000),
         )

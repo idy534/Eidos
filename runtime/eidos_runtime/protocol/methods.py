@@ -108,6 +108,16 @@ class _WorkspaceSessionRequest(_ProjectBoundSessionRequest):
     )
 
 
+class InterfaceLanguageRequest(MethodRequestDto):
+    """The language of the desktop interface, used for text the Runtime writes itself."""
+
+    language: Literal["zh-CN", "en"]
+
+
+class InterfaceLanguageResponse(MethodResultDto):
+    language: Literal["zh-CN", "en"]
+
+
 class _OperationRequest(_CanonicalIdRequest):
     operation_id: StrictStr | None = Field(default=None, alias="operationId")
     _canonical_id_fields: ClassVar[tuple[str, ...]] = ("operation_id",)
