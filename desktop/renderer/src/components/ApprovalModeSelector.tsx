@@ -5,6 +5,8 @@ import type { ApprovalMode } from "../contracts.js";
 import { currentOsUserLabel } from "../platform.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { useCapsuleGrow } from "./useCapsuleGrow.js";
+import { t } from "../../../shared/i18n/index.js";
+import { withElements } from "../i18n.js";
 
 export interface ApprovalModeSelectorProps {
   mode: ApprovalMode;
@@ -23,27 +25,27 @@ interface ModeOption {
 const MODE_OPTIONS: readonly ModeOption[] = [
   {
     id: "manual",
-    name: "请求审批",
-    description: "需要审批时由你批准或拒绝。",
+    get name() { return t("请求审批"); },
+    get description() { return t("需要审批时由你批准或拒绝。"); },
   },
   {
     id: "auto_review",
-    name: "替我审批",
-    badge: "推荐",
-    description: "模型处理原本需要审批的操作",
+    get name() { return t("替我审批"); },
+    get badge() { return t("推荐"); },
+    get description() { return t("模型处理原本需要审批的操作"); },
   },
   {
     id: "full_access",
-    name: "完全访问",
-    badge: "风险",
-    description: "完全访问互联网和电脑上的所有文件。",
+    get name() { return t("完全访问"); },
+    get badge() { return t("风险"); },
+    get description() { return t("完全访问互联网和电脑上的所有文件。"); },
   },
 ];
 
 const DEFAULT_OPTION: ModeOption = {
   id: "manual",
-  name: "请求审批",
-  description: "需要审批时由你批准或拒绝。",
+  get name() { return t("请求审批"); },
+  get description() { return t("需要审批时由你批准或拒绝。"); },
 };
 
 export function ApprovalModeSelector({
@@ -121,7 +123,7 @@ export function ApprovalModeSelector({
         className={`approval-mode-selector__trigger${
           mode === "full_access" ? " approval-mode-selector__trigger--danger" : ""
         }`}
-        aria-label={`审批模式：${currentOption.name}`}
+        aria-label={t("审批模式：{{name}}", { name: currentOption.name })}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -137,12 +139,12 @@ export function ApprovalModeSelector({
           ref={panelRef}
           className={`approval-mode-selector__panel${grown ? " approval-mode-selector__panel--grown" : ""}`}
           role="dialog"
-          aria-label="选择审批模式"
+          aria-label={t("选择审批模式")}
         >
           <header className="approval-mode-selector__header">
-            <h2>审批模式</h2>
+            <h2>{t("审批模式")}</h2>
           </header>
-          <fieldset className="approval-mode-selector__list" aria-label="审批模式选项">
+          <fieldset className="approval-mode-selector__list" aria-label={t("审批模式选项")}>
             {MODE_OPTIONS.map((option) => (
               <label
                 key={option.id}
@@ -191,19 +193,20 @@ export function ApprovalModeSelector({
       {/* The composer is a glass layer; the confirm renders at the document level so it covers the whole window. */}
       {createPortal(<ConfirmDialog
         open={showRiskDialog}
-        title="开启完全访问？"
+        title={t("开启完全访问？")}
         description={
           <div>
-            <p style={{ margin: "0 0 0.5rem", fontWeight: 500 }}>Eidos 将不再逐项请求批准</p>
+            <p style={{ margin: "0 0 0.5rem", fontWeight: 500 }}>{t("Eidos 将不再逐项请求批准")}</p>
             <p style={{ margin: 0, color: "var(--muted)" }}>
-              本次任务将以{currentOsUserLabel()}的权限读写文件、运行命令和访问网络。操作可能造成数据丢失、凭据泄露或系统设置变化，也可能修改 Eidos 自身的数据。请仅在信任当前任务时开启。
-              目标模式会把本机权限用于本目标的后续执行。
-              {remoteTarget && <> 当前会话也能以 <strong className="approval-mode-selector__remote-target">{remoteTarget.username}@{remoteTarget.host} · {remoteTarget.port}</strong> 的账号权限直接执行远端命令。本次打开 Eidos 期间，此会话会沿用该设置。</>}
+              {t("本次任务将以{{user}}的权限读写文件、运行命令和访问网络。操作可能造成数据丢失、凭据泄露或系统设置变化，也可能修改 Eidos 自身的数据。请仅在信任当前任务时开启。 目标模式会把本机权限用于本目标的后续执行。", { user: currentOsUserLabel() })}
+              {remoteTarget && <> {withElements(t("当前会话也能以 <target/> 的账号权限直接执行远端命令。本次打开 Eidos 期间，此会话会沿用该设置。"), {
+                    target: <strong className="approval-mode-selector__remote-target">{remoteTarget.username}@{remoteTarget.host} · {remoteTarget.port}</strong>,
+                  })}</>}
             </p>
           </div>
         }
-        confirmLabel="开启完全访问"
-        cancelLabel="取消"
+        confirmLabel={t("开启完全访问")}
+        cancelLabel={t("取消")}
         isDestructive
         onConfirm={() => {
           onChange("full_access");

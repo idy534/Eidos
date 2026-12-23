@@ -3,6 +3,7 @@ import type { McpToolDetail } from "../../../../shared/mcp-details.js";
 import { CodeBlock } from "../CodeBlock.js";
 import { CloseIcon } from "../MenuIcons.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface McpSchemaDialogProps {
   serverName: string;
@@ -56,7 +57,7 @@ export function McpSchemaDialog({ serverName, tool, onClose }: McpSchemaDialogPr
             ref={closeRef}
             type="button"
             className="mcp-detail-close"
-            aria-label={`关闭 ${tool.name} 详情`}
+            aria-label={t("关闭 {{name}} 详情", { name: tool.name })}
             onClick={onClose}
           >
             <CloseIcon />

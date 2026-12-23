@@ -8,13 +8,14 @@ import { Select } from "../Select.js";
 import { Tooltip } from "../Tooltip.js";
 import { Toggle } from "../settings/Toggle.js";
 import { MEMBER_ROLE_LABELS, memberRolePillClass } from "./team-labels.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 type ApprovalMode = RosterDecision["approvalMode"];
 
 const APPROVAL_LABELS: Record<NonNullable<ApprovalMode>, string> = {
-  manual: "手动审批",
-  auto_review: "自动审查",
-  full_access: "完全访问",
+  get manual() { return t("手动审批"); },
+  get auto_review() { return t("自动审查"); },
+  get full_access() { return t("完全访问"); },
 };
 
 /**
@@ -85,7 +86,7 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
   });
 
   return (
-    <section className="team-roster" aria-label="团队编制">
+    <section className="team-roster" aria-label={t("团队编制")}>
       <header className="team-roster__header">
         <span className="team-roster__icon" aria-hidden="true"><TeamIcon /></span>
         <Tooltip content={plan.objective} placement="top">
@@ -103,12 +104,12 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
             {plan.summary}
           </p>
           {(summaryOverflow || summaryExpanded) && (
-            <Tooltip content={summaryExpanded ? "收起方案说明" : "展开完整方案说明"} placement="top">
+            <Tooltip content={summaryExpanded ? t("收起方案说明") : t("展开完整方案说明")} placement="top">
               <button
                 type="button"
                 className="team-roster__summary-toggle"
                 aria-expanded={summaryExpanded}
-                aria-label={summaryExpanded ? "收起方案说明" : "展开方案说明"}
+                aria-label={summaryExpanded ? t("收起方案说明") : t("展开方案说明")}
                 onClick={() => setSummaryExpanded((previous) => !previous)}
               >
                 <ChevronDownIcon className={`user-message-expand-icon${summaryExpanded ? " is-expanded" : ""}`} />
@@ -142,7 +143,7 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
                     className="team-roster__checkbox-input"
                     checked={!off}
                     disabled={busy}
-                    aria-label={`保留 ${member.name}`}
+                    aria-label={t("保留 {{name}}", { name: member.name })}
                     onChange={() => toggle(member.name)}
                   />
                   <span className={`clarification-checkbox${!off ? " checked" : ""}`} aria-hidden="true">
@@ -155,7 +156,7 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
                   className="team-roster__member-toggle"
                   disabled={!hasDetails}
                   aria-expanded={hasDetails ? expanded : undefined}
-                  aria-label={`${expanded ? "收起" : "展开"} ${member.name} 详情`}
+                  aria-label={t("{{value}} {{name}} 详情", { value: expanded ? t("收起") : t("展开"), name: member.name })}
                   onClick={() => hasDetails && toggleExpanded(member.name)}
                 >
                   <span className="team-roster__identity">
@@ -174,7 +175,7 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
                   {worktreeAvailable && (
                     <Select
                       className="team-roster__workspace"
-                      aria-label={`${member.name} 的工作区`}
+                      aria-label={t("{{name}} 的工作区", { name: member.name })}
                       disabled={busy || off}
                       value={workspaces[member.name] ?? "shared"}
                       onChange={(event) => setWorkspaces((previous) => ({
@@ -182,8 +183,8 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
                         [member.name]: event.target.value === "worktree" ? "worktree" : "shared",
                       }))}
                     >
-                      <option value="shared">共享工作区</option>
-                      <option value="worktree">独立 Worktree</option>
+                      <option value="shared">{t("共享工作区")}</option>
+                      <option value="worktree">{t("独立 Worktree")}</option>
                     </Select>
                   )}
                   {hasDetails && (
@@ -191,7 +192,7 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
                       type="button"
                       className="team-roster__expand-btn"
                       aria-expanded={expanded}
-                      aria-label={`${expanded ? "收起" : "查看"} ${member.name} 详细职责`}
+                      aria-label={t("{{value}} {{name}} 详细职责", { value: expanded ? t("收起") : t("查看"), name: member.name })}
                       onClick={() => toggleExpanded(member.name)}
                     >
                       <ChevronDownIcon className={`user-message-expand-icon${expanded ? " is-expanded" : ""}`} />
@@ -204,7 +205,7 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
                 <div className="team-roster__drawer">
                   {member.brief && <p className="team-roster__brief">{member.brief}</p>}
                   {tasks.length > 0 && (
-                    <ul className="team-roster__tasks" aria-label={`${member.name} 的初始任务`}>
+                    <ul className="team-roster__tasks" aria-label={t("{{name}} 的初始任务", { name: member.name })}>
                       {tasks.map((task) => {
                         const isGate = task.kind === "gate";
                         return (
@@ -213,7 +214,7 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
                               className={`team-roster__subtask-dot${isGate ? " team-roster__subtask-dot--gate" : ""}`}
                               aria-hidden="true"
                             />
-                            {isGate && <span className="team-roster__gate-tag">关口</span>}
+                            {isGate && <span className="team-roster__gate-tag">{t("关口")}</span>}
                             <span className="team-roster__subtask-title">{task.title}</span>
                             {task.milestone && <span className="team-roster__subtask-milestone">{task.milestone}</span>}
                             <code className="team-roster__subtask-key">#{task.key}</code>
@@ -230,8 +231,8 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
       </ul>
 
       {openTasks.length > 0 && (
-        <div className="team-roster__lead-strip" aria-label="待领取任务">
-          <span className="team-roster__lead-badge">未指派 / Lead</span>
+        <div className="team-roster__lead-strip" aria-label={t("待领取任务")}>
+          <span className="team-roster__lead-badge">{t("未指派 / Lead")}</span>
           <ul className="team-roster__lead-list">
             {openTasks.map((task) => (
               <li key={task.key} className="team-roster__lead-item">
@@ -250,17 +251,17 @@ export function TeamRoster({ proposal, approvalMode, modelLabel, worktreeAvailab
           <span className={`team-roster__setting-chip${approvalMode === "full_access" ? " team-roster__setting-chip--warn" : ""}`}>
             {APPROVAL_LABELS[approvalMode]}
           </span>
-          <Tooltip content="成员汇报结果或完成任务时自动唤醒 Lead 继续推进" placement="top">
+          <Tooltip content={t("成员汇报结果或完成任务时自动唤醒 Lead 继续推进")} placement="top">
             <span className="team-roster__toggle-wrap">
-              <Toggle checked={autoWake} disabled={busy} label="自动续跑" onChange={setAutoWake} />
-              <span className="team-roster__toggle-text">自动续跑</span>
+              <Toggle checked={autoWake} disabled={busy} label={t("自动续跑")} onChange={setAutoWake} />
+              <span className="team-roster__toggle-text">{t("自动续跑")}</span>
             </span>
           </Tooltip>
         </span>
         <span className="team-roster__actions">
-          <Button variant="ghost" size="small" disabled={busy} onClick={() => decide(false)}>拒绝</Button>
+          <Button variant="ghost" size="small" disabled={busy} onClick={() => decide(false)}>{t("拒绝")}</Button>
           <Button variant="primary" size="small" disabled={busy || kept.length === 0} onClick={() => decide(true)}>
-            {busy ? "提交中…" : "组建团队"}
+            {busy ? t("提交中…") : t("组建团队")}
           </Button>
         </span>
       </footer>

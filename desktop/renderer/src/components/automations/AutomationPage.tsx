@@ -7,6 +7,7 @@ import { AutomationForm, type InitialAutomationValues } from "./AutomationForm.j
 import { AutomationTaskList } from "./AutomationTaskList.js";
 import { userFacingError } from "../../session-state.js";
 import { formatAutomationTime } from "./automation-time.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface Props {
   projects: Project[];
@@ -35,54 +36,54 @@ const TEMPLATES: AutomationTemplate[] = [
   {
     id: "daily-why",
     icon: "💡",
-    title: "每日一个为什么",
-    desc: "随机挑选一个有趣的冷知识或生活百科问题，并给出详细、有趣、通俗易懂的解答...",
-    prompt: "随机挑选一个有趣的冷知识或生活百科问题，并给出详细、有趣、通俗易懂的解答。每次问题尽量不重复，覆盖科学、生活、历史、自然、食物、文化、动物、人体等多个领域；先抛出问题再揭晓答案；语气轻松有趣；答案控制在 200-300 字。",
+    get title() { return t("每日一个为什么"); },
+    get desc() { return t("随机挑选一个有趣的冷知识或生活百科问题，并给出详细、有趣、通俗易懂的解答..."); },
+    get prompt() { return t("随机挑选一个有趣的冷知识或生活百科问题，并给出详细、有趣、通俗易懂的解答。每次问题尽量不重复，覆盖科学、生活、历史、自然、食物、文化、动物、人体等多个领域；先抛出问题再揭晓答案；语气轻松有趣；答案控制在 200-300 字。"); },
     scheduleKind: "cron",
     expression: "0 9 * * *",
   },
   {
     id: "ai-news",
     icon: "📰",
-    title: "每日 AI 新闻推送",
-    desc: "关注当天 AI 领域的重要动态，侧重 AI coding 与具身智能方向。筛选 3-5 条有价值的信息...",
-    prompt: "关注当天 AI 领域的重要动态，侧重 AI coding 与具身智能方向。筛选 3-5 条有价值的信息，简要说明事件内容及值得关注的原因。结合 memory.md 里之前推送过的内容，尽量不要重复。",
+    get title() { return t("每日 AI 新闻推送"); },
+    get desc() { return t("关注当天 AI 领域的重要动态，侧重 AI coding 与具身智能方向。筛选 3-5 条有价值的信息..."); },
+    get prompt() { return t("关注当天 AI 领域的重要动态，侧重 AI coding 与具身智能方向。筛选 3-5 条有价值的信息，简要说明事件内容及值得关注的原因。结合 memory.md 里之前推送过的内容，尽量不要重复。"); },
     scheduleKind: "cron",
     expression: "0 9 * * *",
   },
   {
     id: "email-monitor",
     icon: "✉️",
-    title: "监控电子邮箱",
-    desc: "查看我的邮件，并告知我需要关注的事项。",
-    prompt: "查看我的待处理邮件，总结重要发件人的核心诉求与待办事项，并告知我需要立即关注的事项。",
+    get title() { return t("监控电子邮箱"); },
+    get desc() { return t("查看我的邮件，并告知我需要关注的事项。"); },
+    get prompt() { return t("查看我的待处理邮件，总结重要发件人的核心诉求与待办事项，并告知我需要立即关注的事项。"); },
     scheduleKind: "cron",
     expression: "0 9 * * *",
   },
   {
     id: "weekly-report",
     icon: "📋",
-    title: "每周工作周报",
-    desc: "梳理本周仓库中的 PR 与 Issue 情况，包括新增、已关闭及重点讨论。输出主要进展与待关注事项。",
-    prompt: "梳理本周仓库中的 PR 与 Issue 情况，包括新增、已关闭及重点讨论。输出一份周报，涵盖主要进展、关键变更和待关注事项。",
+    get title() { return t("每周工作周报"); },
+    get desc() { return t("梳理本周仓库中的 PR 与 Issue 情况，包括新增、已关闭及重点讨论。输出主要进展与待关注事项。"); },
+    get prompt() { return t("梳理本周仓库中的 PR 与 Issue 情况，包括新增、已关闭及重点讨论。输出一份周报，涵盖主要进展、关键变更和待关注事项。"); },
     scheduleKind: "cron",
     expression: "0 18 * * 5",
   },
   {
     id: "diet-plan",
     icon: "🥗",
-    title: "每周饮食计划",
-    desc: "规划一周的餐食，并列出食材采购清单。",
-    prompt: "规划未来一周的健康餐食搭配与营养建议，并生成详细的周度食材采购清单。",
+    get title() { return t("每周饮食计划"); },
+    get desc() { return t("规划一周的餐食，并列出食材采购清单。"); },
+    get prompt() { return t("规划未来一周的健康餐食搭配与营养建议，并生成详细的周度食材采购清单。"); },
     scheduleKind: "cron",
     expression: "0 18 * * 0",
   },
   {
     id: "travel-flights",
     icon: "✈️",
-    title: "为旅行搜索航班",
-    desc: "为即将启程的旅行寻找最划算的机票。",
-    prompt: "为即将启程的旅行目的地搜索航线与比价信息，分析不同日期和航空公司的价格走势，寻找最划算的机票方案。",
+    get title() { return t("为旅行搜索航班"); },
+    get desc() { return t("为即将启程的旅行寻找最划算的机票。"); },
+    get prompt() { return t("为即将启程的旅行目的地搜索航线与比价信息，分析不同日期和航空公司的价格走势，寻找最划算的机票方案。"); },
     scheduleKind: "cron",
     expression: "0 10 * * *",
   },
@@ -396,11 +397,11 @@ export function AutomationPage({
             onClick={onClose}
             icon={<svg viewBox="0 0 20 20"><path d="M12.5 5L7.5 10L12.5 15" /></svg>}
           >
-            返回
+            {t("返回")}
           </Button>
         </div>
         <div className="header-center">
-          <span className="settings-header-title">定时任务</span>
+          <span className="settings-header-title">{t("定时任务")}</span>
         </div>
         <div className="header-right">
           <span className="version-pill">Eidos {runtimeVersion ?? "0.x"}</span>
@@ -409,14 +410,14 @@ export function AutomationPage({
 
       <main className="automation-page-body">
         <div className="automation-container">
-          <aside className="automation-sidebar-col" aria-label="定时任务列表">
+          <aside className="automation-sidebar-col" aria-label={t("定时任务列表")}>
             <div className="automation-sidebar-header">
-              <h2 className="automation-sidebar-title">定时任务</h2>
+              <h2 className="automation-sidebar-title">{t("定时任务")}</h2>
               <button
                 type="button"
                 className={`automation-icon-btn${showSearch ? " active" : ""}`}
-                aria-label="搜索任务"
-                title="搜索任务"
+                aria-label={t("搜索任务")}
+                title={t("搜索任务")}
                 onClick={() => {
                   setShowSearch((prev) => !prev);
                   if (showSearch) setSearchQuery("");
@@ -431,8 +432,8 @@ export function AutomationPage({
                 <input
                   type="search"
                   className="automation-search-input"
-                  placeholder="搜索任务..."
-                  aria-label="搜索定时任务"
+                  placeholder={t("搜索任务...")}
+                  aria-label={t("搜索定时任务")}
                   value={searchQuery}
                   autoFocus
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -455,12 +456,12 @@ export function AutomationPage({
               }}
             >
               <PlusIcon />
-              <span>新建任务</span>
+              <span>{t("新建任务")}</span>
             </button>
 
             <div className="automation-list-scroll">
               {loading ? (
-                <p className="automation-status-text" role="status">正在读取任务…</p>
+                <p className="automation-status-text" role="status">{t("正在读取任务…")}</p>
               ) : (
                 <AutomationTaskList items={items} searchQuery={searchQuery}
                   selectedId={creating ? undefined : selected?.id} busy={busy} hasMore={Boolean(cursor)}
@@ -469,14 +470,14 @@ export function AutomationPage({
               {cursor && (
                 <div className="automation-more-wrap">
                   <Button size="small" variant="secondary" onClick={() => void refresh(cursor)}>
-                    加载更多任务
+                    {t("加载更多任务")}
                   </Button>
                 </div>
               )}
             </div>
           </aside>
 
-          <section className="automation-content-col" aria-label="任务详情">
+          <section className="automation-content-col" aria-label={t("任务详情")}>
             {creating || (editing && selected) ? (
               <div className="automation-form-view">
                 <AutomationForm
@@ -504,25 +505,25 @@ export function AutomationPage({
                   <div className="automation-detail-title-group">
                     <h2>{selected.name}</h2>
                     <span className={`automation-status-badge automation-status-badge--${selected.status === "ACTIVE" ? "active" : selected.pauseReason === "one_shot_fired" ? "ended" : "paused"}`}>
-                      {selected.status === "ACTIVE" ? "已启用" : selected.pauseReason === "one_shot_fired" ? "已结束" : "已暂停"}
+                      {selected.status === "ACTIVE" ? t("已启用") : selected.pauseReason === "one_shot_fired" ? t("已结束") : t("已暂停")}
                     </span>
                   </div>
                   <div className="automation-detail-actions">
                     {selected.deletedAt ? (
-                      <span className="automation-deleted-notice">任务已删除，执行历史仍然保留。</span>
+                      <span className="automation-deleted-notice">{t("任务已删除，执行历史仍然保留。")}</span>
                     ) : (
                       <>
                         <Button variant="secondary" size="small" disabled={busy} onClick={() => setEditing(true)}>
-                          编辑
+                          {t("编辑")}
                         </Button>
                         <Button variant="secondary" size="small" disabled={busy} onClick={() => void mutate("update")}>
-                          {selected.status === "ACTIVE" ? "暂停" : "恢复"}
+                          {selected.status === "ACTIVE" ? t("暂停") : t("恢复")}
                         </Button>
                         <Button variant="primary" size="small" disabled={busy || selected.status !== "ACTIVE"} onClick={() => void runNow()}>
-                          立即执行
+                          {t("立即执行")}
                         </Button>
                         <Button variant="danger" size="small" disabled={busy} onClick={() => void mutate("delete")}>
-                          删除计划
+                          {t("删除计划")}
                         </Button>
                       </>
                     )}
@@ -532,80 +533,80 @@ export function AutomationPage({
                 {selected.pauseReason && (
                   <p role="status" className="automation-pause-banner">
                     {({
-                      one_shot_fired: "这个一次性任务已经结束。",
-                      guardrail_tokens_exceeded: "本轮 Token 已达到护栏上限，任务已暂停。恢复后将从 0 重新计算。",
-                      guardrail_cost_exceeded: "本轮 Credits 已达到护栏上限，任务已暂停。恢复后将从 0 重新计算。",
-                      guardrail_idle_runs: "连续多次执行未成功，任务已暂停。恢复后将重新计数。",
+                      one_shot_fired: t("这个一次性任务已经结束。"),
+                      guardrail_tokens_exceeded: t("本轮 Token 已达到护栏上限，任务已暂停。恢复后将从 0 重新计算。"),
+                      guardrail_cost_exceeded: t("本轮 Credits 已达到护栏上限，任务已暂停。恢复后将从 0 重新计算。"),
+                      guardrail_idle_runs: t("连续多次执行未成功，任务已暂停。恢复后将重新计数。"),
                     } as Record<string, string>)[selected.pauseReason] ?? selected.pauseReason}
                   </p>
                 )}
 
                 <div className="automation-detail-card">
-                  <h3 className="automation-card-title">任务内容</h3>
+                  <h3 className="automation-card-title">{t("任务内容")}</h3>
                   <p className="automation-prompt">{selected.prompt}</p>
                 </div>
 
                 <div className="automation-detail-card">
-                  <h3 className="automation-card-title">配置信息</h3>
+                  <h3 className="automation-card-title">{t("配置信息")}</h3>
                   <dl className="automation-facts">
-                    <dt>时间规则</dt>
+                    <dt>{t("时间规则")}</dt>
                     <dd>{selected.schedule.runAt ? formatAutomationTime(selected.schedule.runAt, selected.schedule.timezone)
                       : `${selected.schedule.expression} · ${selected.schedule.timezone}`}</dd>
-                    <dt>执行位置</dt>
+                    <dt>{t("执行位置")}</dt>
                     <dd>
-                      {selected.target.kind === "existing_session" ? "已有会话" : "每次新建会话"} ·{" "}
-                      {projects.find((project) => project.id === selected.target.projectId)?.name ?? (selected.target.projectId ? "项目不可用" : "无项目")}
+                      {selected.target.kind === "existing_session" ? t("已有会话") : t("每次新建会话")} ·{" "}
+                      {projects.find((project) => project.id === selected.target.projectId)?.name ?? (selected.target.projectId ? t("项目不可用") : t("无项目"))}
                     </dd>
-                    <dt>模型</dt>
+                    <dt>{t("模型")}</dt>
                     <dd>{models.find((model) => model.id === selected.model.modelId)?.name ?? selected.model.modelId}</dd>
-                    <dt>审批模式</dt>
-                    <dd>{selected.approvalMode === "full_access" ? "完全访问" : selected.approvalMode === "auto_review" ? "替我审批" : "请求审批"}</dd>
+                    <dt>{t("审批模式")}</dt>
+                    <dd>{selected.approvalMode === "full_access" ? t("完全访问") : selected.approvalMode === "auto_review" ? t("替我审批") : t("请求审批")}</dd>
                   </dl>
                 </div>
 
                 <div className="automation-detail-card">
-                  <h3 className="automation-card-title">执行历史</h3>
+                  <h3 className="automation-card-title">{t("执行历史")}</h3>
                   {!history.length ? (
-                    <p className="automation-empty-hint">还没有执行记录。</p>
+                    <p className="automation-empty-hint">{t("还没有执行记录。")}</p>
                   ) : (
                     <ul className="automation-history">
                       {history.map((record) => (
                         <li key={record.id} className="automation-history-item">
                           <div className="automation-history-meta">
                             <span>
-                              {record.scheduledFor.startsWith("manual:") ? "手动执行" : formatAutomationTime(record.scheduledFor, record.snapshot.schedule.timezone)} ·{" "}
+                              {record.scheduledFor.startsWith("manual:") ? t("手动执行") : formatAutomationTime(record.scheduledFor, record.snapshot.schedule.timezone)} ·{" "}
                               {(record.reconciliationRequired
-                                ? "操作结果未知"
+                                ? t("操作结果未知")
                                 : record.runStatus
                                 ? ({
-                                    queued: "等待执行",
-                                    running: "执行中",
-                                    waiting_input: "等待回答",
-                                    waiting_approval: "等待审批",
-                                    waiting_agents: "等待子任务",
-                                    finalizing: "正在结束",
-                                    succeeded: "已完成",
-                                    stopped: "已结束",
-                                    failed: "执行失败",
-                                    canceled: "已取消",
-                                    interrupted: "执行已中断",
+                                    queued: t("等待执行"),
+                                    running: t("执行中"),
+                                    waiting_input: t("等待回答"),
+                                    waiting_approval: t("等待审批"),
+                                    waiting_agents: t("等待子任务"),
+                                    finalizing: t("正在结束"),
+                                    succeeded: t("已完成"),
+                                    stopped: t("已结束"),
+                                    failed: t("执行失败"),
+                                    canceled: t("已取消"),
+                                    interrupted: t("执行已中断"),
                                   } as Record<string, string>)[record.runStatus]
                                 : null) ??
                                 ({
-                                  preparing: "准备中",
-                                  submitted: record.snapshot.delivery === "message" ? "已提醒" : "已提交执行",
-                                  skipped: "已跳过",
-                                  failed: "准备失败",
-                                  interrupted: "准备已中断",
+                                  preparing: t("准备中"),
+                                  submitted: record.snapshot.delivery === "message" ? t("已提醒") : t("已提交执行"),
+                                  skipped: t("已跳过"),
+                                  failed: t("准备失败"),
+                                  interrupted: t("准备已中断"),
                                 })[record.status]}
                             </span>
-                            {record.reason && record.reason !== "已提醒" && (
+                            {record.reason && !(record.status === "submitted" && record.snapshot.delivery === "message") && (
                               <p className="automation-history-reason">{record.reason}</p>
                             )}
                           </div>
                           {record.sessionId && (
                             <Button size="small" variant="secondary" onClick={() => onOpenSession(record.sessionId!)}>
-                              查看执行结果
+                              {t("查看执行结果")}
                             </Button>
                           )}
                         </li>
@@ -615,7 +616,7 @@ export function AutomationPage({
                   {historyCursor && (
                     <div className="automation-more-wrap">
                       <Button size="small" variant="secondary" onClick={() => void moreHistory()}>
-                        加载更多记录
+                        {t("加载更多记录")}
                       </Button>
                     </div>
                   )}
@@ -625,8 +626,8 @@ export function AutomationPage({
               <div className="automation-hero">
                 <div className="automation-hero-center">
                   <ClockGraphic />
-                  <h1 className="automation-hero-title">安排任务</h1>
-                  <p className="automation-hero-subtitle">Eidos 可以帮你处理持续性任务，让你不必亲自动手。</p>
+                  <h1 className="automation-hero-title">{t("安排任务")}</h1>
+                  <p className="automation-hero-subtitle">{t("Eidos 可以帮你处理持续性任务，让你不必亲自动手。")}</p>
 
                   <div className="automation-templates-grid">
                     {TEMPLATES.map((tmpl) => (

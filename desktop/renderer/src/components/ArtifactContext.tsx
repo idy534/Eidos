@@ -4,6 +4,7 @@ import { isAbsoluteFilesystemPath, isWindowsDrivePath, joinWorkspacePath } from 
 import { getOfficialFileIcon } from "./FileIcons.js";
 import type { ToastType } from "./ToastContainer.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface WorkspaceFilePosition {
   rootId?: string;
@@ -163,13 +164,13 @@ export function usePreviewUrl(path: string | undefined, version?: string, root?:
       actions.projectId,
     ).then((url) => {
       if (url === null) {
-        if (current) setState({ key, error: "暂无预览" });
+        if (current) setState({ key, error: t("暂无预览") });
         return;
       }
       created = url;
       if (current) setState({ key, url });
       else if (typeof window.eidosRuntime?.releaseWorkspacePreview === "function") void window.eidosRuntime.releaseWorkspacePreview(url).catch(() => {});
-    }).catch(() => { if (current) setState({ key, error: "暂无预览" }); });
+    }).catch(() => { if (current) setState({ key, error: t("暂无预览") }); });
     return () => {
       current = false;
       if (created && typeof window.eidosRuntime?.releaseWorkspacePreview === "function") {
@@ -241,7 +242,7 @@ export function ArtifactImage({ path, alt, version, root, rootId }: { path: stri
         type="button"
         className="artifact-image-button"
         onClick={() => { if (rootId === undefined) actions?.openFile(path); else actions?.openFile(path, { rootId }); }}
-        aria-label={`打开 ${label}`}
+        aria-label={t("打开 {{label}}", { label })}
         title={path}
       >
         <img
@@ -256,12 +257,12 @@ export function ArtifactImage({ path, alt, version, root, rootId }: { path: stri
       </button>
     );
   } else if (error || (url && failedUrl === url)) {
-    body = <span className="artifact-image-fallback" role="status" title={path}>{error || `${label}：图片加载失败，请刷新文件。`}</span>;
+    body = <span className="artifact-image-fallback" role="status" title={path}>{error || t("{{label}}：图片加载失败，请刷新文件。", { label })}</span>;
   } else if (!near && size) {
     // Keep the measured box while the grant is released so history does not shift.
     body = <span className="artifact-image-placeholder" style={{ width: size.width, height: size.height }} aria-label={label} role="img" />;
   } else {
-    body = <span className="artifact-image-loading" role="status">{`正在读取 ${label}…`}</span>;
+    body = <span className="artifact-image-loading" role="status">{t("正在读取 {{label}}…", { label })}</span>;
   }
   return <span ref={ref} className="artifact-image">{body}</span>;
 }

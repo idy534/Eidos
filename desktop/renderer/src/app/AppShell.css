@@ -258,6 +258,7 @@
   font-weight: 560;
   line-height: 1.45;
   letter-spacing: -0.02em;
+  text-wrap: balance;
   animation: welcome-greeting-enter 320ms var(--apple-spring) both;
 }
 .welcome-project-token {

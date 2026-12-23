@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ProjectGitContext, Session } from "../contracts.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
 import { switchDraftGitBranch } from "./git-workspace-client.js";
+import { t } from "../../../shared/i18n/index.js";
 
 interface DraftSwitch {
   key: symbol;
@@ -143,33 +144,33 @@ export function useDraftGit(session: Session | undefined, ready: boolean) {
 
   async function prepareSubmission(): Promise<{ baseRef?: string; includeLocalChanges?: boolean }> {
     if (!key) return {};
-    if (switchInProgress.current || requestedSwitch) throw new Error("请先完成或取消分支切换。");
+    if (switchInProgress.current || requestedSwitch) throw new Error(t("请先完成或取消分支切换。"));
     const fresh = await refresh();
-    if (activeKey.current !== key) throw new Error("项目目录已变化。请确认后重新发送。");
+    if (activeKey.current !== key) throw new Error(t("项目目录已变化。请确认后重新发送。"));
     if (!fresh) {
       if (!isWorktree && !(context?.gitAvailable ?? session?.project?.gitAvailable)) return {};
-      throw new Error("无法确认当前 Git 状态。请刷新后重试。");
+      throw new Error(t("无法确认当前 Git 状态。请刷新后重试。"));
     }
     if (!isWorktree) {
       if ((!context && fresh.gitAvailable) || (context && (context.gitAvailable !== fresh.gitAvailable
         || context.currentBranch !== fresh.currentBranch || context.head !== fresh.head))) {
-        throw new Error("本地分支或提交已变化。请确认当前分支后重新发送。");
+        throw new Error(t("本地分支或提交已变化。请确认当前分支后重新发送。"));
       }
       return {};
     }
-    if (!fresh.gitAvailable || !fresh.head) throw new Error("项目需要先有一个 Git 提交，才能新建工作树。");
+    if (!fresh.gitAvailable || !fresh.head) throw new Error(t("项目需要先有一个 Git 提交，才能新建工作树。"));
     if (selected?.branch && !fresh.branches.includes(selected.branch)) {
-      throw new Error("所选起点分支已不存在。请选择其他分支后重新发送。");
+      throw new Error(t("所选起点分支已不存在。请选择其他分支后重新发送。"));
     }
     if (copyChanges && (selected?.copyHead !== fresh.head || (selected?.branch && selected.branch !== fresh.currentBranch))) {
       setSelection({ key, branch: selected?.branch });
-      throw new Error("源目录的提交已变化。请重新确认是否复制未提交改动。");
+      throw new Error(t("源目录的提交已变化。请重新确认是否复制未提交改动。"));
     }
     if (copyChanges && (fresh.switchBlockedReason === "operation" || fresh.switchBlockedReason === "busy")) {
-      throw new Error("源目录正在使用。请等待任务或 Git 操作完成后再复制未提交改动。");
+      throw new Error(t("源目录正在使用。请等待任务或 Git 操作完成后再复制未提交改动。"));
     }
     if (!selected?.branch && (context?.currentBranch !== fresh.currentBranch || context?.head !== fresh.head)) {
-      throw new Error("当前分支或提交已变化。请确认工作树起点后重新发送。");
+      throw new Error(t("当前分支或提交已变化。请确认工作树起点后重新发送。"));
     }
     return {
       ...(selected?.branch ? { baseRef: `refs/heads/${selected.branch}` } : {}),

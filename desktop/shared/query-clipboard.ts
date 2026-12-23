@@ -11,6 +11,7 @@ import {
   replaceInlineReferenceTokenWithPlainText,
   sanitizeInlineReferenceLabel,
 } from "./inline-references.js";
+import { t } from "./i18n/index.js";
 
 export const QUERY_CLIPBOARD_MIME = "application/x-eidos-query-clipboard";
 export const MAX_DRAFT_REFERENCES = 20;
@@ -76,13 +77,13 @@ export function formatShelfReferencePlainText(reference: InputReference): string
   const safeLabel = sanitizeInlineReferenceLabel(reference.label) || reference.kind;
   switch (reference.kind) {
     case "file":
-      return `[文件: ${safeLabel}]`;
+      return t("[文件: {{safeLabel}}]", { safeLabel });
     case "directory":
-      return `[文件夹: ${safeLabel}]`;
+      return t("[文件夹: {{safeLabel}}]", { safeLabel });
     case "image":
-      return `[图片: ${safeLabel}]`;
+      return t("[图片: {{safeLabel}}]", { safeLabel });
     case "excerpt":
-      return `[引用: ${safeLabel}]`;
+      return t("[引用: {{safeLabel}}]", { safeLabel });
     default:
       return `[${safeLabel}]`;
   }
@@ -305,13 +306,13 @@ export function formatDegradationNotice(
   overflowDegradedCount: number,
 ): string | undefined {
   if (degradedCount > 0 && overflowDegradedCount > 0) {
-    return "部分引用已更新、不可用或超过 20 个上限，已降级为纯文本。";
+    return t("部分引用已更新、不可用或超过 20 个上限，已降级为纯文本。");
   }
   if (degradedCount > 0) {
-    return "部分引用已更新或不可用，已降级为纯文本。";
+    return t("部分引用已更新或不可用，已降级为纯文本。");
   }
   if (overflowDegradedCount > 0) {
-    return "每轮最多添加 20 个引用，超出部分已降级为纯文本。";
+    return t("每轮最多添加 20 个引用，超出部分已降级为纯文本。");
   }
   return undefined;
 }

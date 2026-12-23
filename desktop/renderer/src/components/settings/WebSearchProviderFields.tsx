@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DeepSeekSearchOptions, DoubaoSearchOptions, LangSearchOptions, Provider } from "../../../../shared/web-search.generated.js";
 import { Select } from "../Select.js";
 import { Toggle } from "./Toggle.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export const searchOptionDefaults = {
   defaultCount: 5,
@@ -11,12 +12,12 @@ export const searchOptionDefaults = {
 };
 
 export const FRESHNESS_PRESETS = [
-  { value: "noLimit", label: "不限时间" },
-  { value: "oneDay", label: "过去 24 小时（一天内）" },
-  { value: "oneWeek", label: "过去 1 周" },
-  { value: "oneMonth", label: "过去 1 个月" },
-  { value: "oneYear", label: "过去 1 年" },
-  { value: "custom", label: "指定日期范围..." },
+  { value: "noLimit", get label() { return t("不限时间"); } },
+  { value: "oneDay", get label() { return t("过去 24 小时（一天内）"); } },
+  { value: "oneWeek", get label() { return t("过去 1 周"); } },
+  { value: "oneMonth", get label() { return t("过去 1 个月"); } },
+  { value: "oneYear", get label() { return t("过去 1 年"); } },
+  { value: "custom", get label() { return t("指定日期范围..."); } },
 ] as const;
 
 type FreshnessPreset = (typeof FRESHNESS_PRESETS)[number]["value"];
@@ -155,26 +156,26 @@ export function WebSearchProviderFields({
   return (
     <div className="web-search-options">
       <label className="web-search-option">
-        <span className="web-search-option-label">默认结果条数</span>
+        <span className="web-search-option-label">{t("默认结果条数")}</span>
         <SearchNumberInput min={1} max={50} value={values.defaultCount} onChange={(value) => update({ defaultCount: value })} />
       </label>
       <label className="web-search-option">
-        <span className="web-search-option-label">请求超时（秒）</span>
+        <span className="web-search-option-label">{t("请求超时（秒）")}</span>
         <SearchNumberInput min={5} max={120} value={values.timeoutSeconds} onChange={(value) => update({ timeoutSeconds: value })} />
       </label>
       <label className="web-search-option">
-        <span className="web-search-option-label">每条结果最多字符数</span>
+        <span className="web-search-option-label">{t("每条结果最多字符数")}</span>
         <SearchNumberInput min={100} max={10000} value={values.maxExcerptCharacters} onChange={(value) => update({ maxExcerptCharacters: value })} />
       </label>
       <div className="web-search-option">
         <span className="web-search-option-text">
-          <span className="web-search-option-label">返回网页正文</span>
+          <span className="web-search-option-label">{t("返回网页正文")}</span>
           <span className="web-search-hint">{provider === "doubao"
-            ? "Eidos 会优先使用服务返回的正文；正文缺失时仍使用摘要。正文会占用更多上下文。"
-            : "提取完整正文有助于理解复杂页面，但会消耗更多上下文 Token。"}</span>
+            ? t("Eidos 会优先使用服务返回的正文；正文缺失时仍使用摘要。正文会占用更多上下文。")
+            : t("提取完整正文有助于理解复杂页面，但会消耗更多上下文 Token。")}</span>
         </span>
         <Toggle
-          label="返回网页正文"
+          label={t("返回网页正文")}
           checked={values.includePageContent}
           onChange={(checked) => update({ includePageContent: checked })}
         />
@@ -183,10 +184,10 @@ export function WebSearchProviderFields({
       {(provider === "langsearch" || provider === "doubao") && (
         <>
           <div className="web-search-option">
-            <span className="web-search-option-label">时间范围</span>
+            <span className="web-search-option-label">{t("时间范围")}</span>
             <div className="model-select-control web-search-option-select">
               <Select
-                aria-label="时间范围"
+                aria-label={t("时间范围")}
                 value={freshnessPreset}
                 onChange={(event) => handlePresetChange(event.target.value as FreshnessPreset)}
               >
@@ -202,25 +203,25 @@ export function WebSearchProviderFields({
           {freshnessPreset === "custom" && (
             <div className="web-search-option web-search-option--sub">
               <span className="web-search-option-text">
-                <span className="web-search-option-label">日期范围</span>
+                <span className="web-search-option-label">{t("日期范围")}</span>
                 <span className="web-search-hint">
                   {provider === "doubao"
-                    ? "用户只填写起始日期时，系统搜索当天发布的内容。用户也可以填写起止日期范围。"
-                    : "支持指定单个起始日期或起止区间（例如 2026-01-01 至 2026-10-21）。"}
+                    ? t("用户只填写起始日期时，系统搜索当天发布的内容。用户也可以填写起止日期范围。")
+                    : t("支持指定单个起始日期或起止区间（例如 2026-01-01 至 2026-10-21）。")}
                 </span>
               </span>
               <span className="web-search-date-range">
                 <input
                   type="date"
-                  aria-label="起始日期"
+                  aria-label={t("起始日期")}
                   required
                   value={customStart}
                   onChange={(event) => handleStartChange(event.target.value)}
                 />
-                <span className="web-search-date-sep">至</span>
+                <span className="web-search-date-sep">{t("至")}</span>
                 <input
                   type="date"
-                  aria-label="截止日期（可选）"
+                  aria-label={t("截止日期（可选）")}
                   value={customEnd}
                   min={customStart || undefined}
                   onChange={(event) => handleEndChange(event.target.value)}
@@ -229,10 +230,10 @@ export function WebSearchProviderFields({
             </div>
           )}
           <label className="web-search-option">
-            <span className="web-search-option-label">仅搜索这些域名</span>
+            <span className="web-search-option-label">{t("仅搜索这些域名")}</span>
             <input
               className="web-search-option-wide"
-              aria-label="仅搜索这些域名（可选）"
+              aria-label={t("仅搜索这些域名（可选）")}
               value={includeText}
               placeholder="github.com, python.org"
               onChange={(event) => {
@@ -248,12 +249,12 @@ export function WebSearchProviderFields({
           </label>
           <label className="web-search-option">
             <span className="web-search-option-text">
-              <span className="web-search-option-label">排除这些域名</span>
-              {provider === "doubao" && <span className="web-search-hint">豆包搜索最多支持排除 5 个域名。</span>}
+              <span className="web-search-option-label">{t("排除这些域名")}</span>
+              {provider === "doubao" && <span className="web-search-hint">{t("豆包搜索最多支持排除 5 个域名。")}</span>}
             </span>
             <input
               className="web-search-option-wide"
-              aria-label="排除这些域名（可选）"
+              aria-label={t("排除这些域名（可选）")}
               value={excludeText}
               placeholder="adsite.com, spam.org"
               onChange={(event) => {

@@ -10,6 +10,7 @@ import {
   isImageFileName,
 } from "./personal-helpers.js";
 import type { OpenPersonalFile } from "./PersonalFilePreview.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface ExcerptLine { text: string; heading: boolean }
 
@@ -114,7 +115,7 @@ export function PersonalFileBubble({
           type="button"
           className="personal-media-bubble personal-media-bubble--agent"
           title={file.path}
-          aria-label={`查看图片 ${label}`}
+          aria-label={t("查看图片 {{label}}", { label })}
           onClick={() => {
             if (imageUrl) setLightboxOpen(true);
             else onOpenFile(file, work);
@@ -127,12 +128,12 @@ export function PersonalFileBubble({
               <WorkspaceFileIcon name={file.path} size={22} />
               <span className="personal-media-fallback-name">{label}</span>
               <span className="personal-media-fallback-meta">
-                {imageFailed ? "图片预览不可用" : "正在加载图片…"}
+                {imageFailed ? t("图片预览不可用") : t("正在加载图片…")}
               </span>
             </span>
           )}
           <span className="personal-media-badge" aria-hidden="true">
-            查看大图
+            {t("查看大图")}
           </span>
         </button>
         {lightboxOpen && (
@@ -141,7 +142,7 @@ export function PersonalFileBubble({
               {
                 name: label,
                 url: imageUrl ?? undefined,
-                status: imageFailed ? "无法预览图片" : "正在加载图片…",
+                status: imageFailed ? t("无法预览图片") : t("正在加载图片…"),
                 failed: imageFailed,
               },
             ]}
@@ -233,7 +234,7 @@ export function PersonalAttachmentBubble({ attachment }: { attachment: PersonalA
       <button
         type="button"
         className="personal-media-bubble personal-media-bubble--user"
-        aria-label={`查看已发送图片 ${attachment.label}`}
+        aria-label={t("查看已发送图片 {{label}}", { label: attachment.label })}
         onClick={() => {
           if (imageUrl) setLightboxOpen(true);
         }}
@@ -244,12 +245,12 @@ export function PersonalAttachmentBubble({ attachment }: { attachment: PersonalA
           <span className="personal-media-fallback">
             <WorkspaceFileIcon name={attachment.path ?? attachment.label} size={20} />
             <span className="personal-media-fallback-name">{attachment.label}</span>
-            {failed && <span className="personal-media-fallback-meta">图片预览不可用</span>}
+            {failed && <span className="personal-media-fallback-meta">{t("图片预览不可用")}</span>}
           </span>
         )}
         {imageUrl && (
           <span className="personal-media-badge" aria-hidden="true">
-            查看大图
+            {t("查看大图")}
           </span>
         )}
       </button>
@@ -259,7 +260,7 @@ export function PersonalAttachmentBubble({ attachment }: { attachment: PersonalA
             {
               name: attachment.label,
               url: imageUrl ?? undefined,
-              status: failed ? "无法加载原图预览" : "正在读取图片预览…",
+              status: failed ? t("无法加载原图预览") : t("正在读取图片预览…"),
               failed,
             },
           ]}

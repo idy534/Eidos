@@ -10,6 +10,7 @@ import { PreviewIcon, ExternalLinkIcon, FinderIcon, ChevronDownIcon } from "./Me
 import { ImageLightbox } from "./ImageLightbox.js";
 import { WorkspaceFileIcon } from "./WorkspaceFileIcon.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
 
 type ChangeState = "committed" | "partial" | "planned";
 type ArtifactKind = "document" | "pdf" | "presentation" | "spreadsheet" | "image" | "html" | "file";
@@ -364,7 +365,7 @@ export function useCompleteSessionItems(
           setOlderRuns([...uniqueRuns.values()]);
         }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "更早的结果暂时无法读取。");
+        if (active) setError(cause instanceof Error ? cause.message : t("更早的结果暂时无法读取。"));
       } finally {
         if (active) setLoading(false);
       }
@@ -408,7 +409,7 @@ function artifactOpenItems(
   if (!isOfficeArtifact(artifact.path) && actions?.openFile) {
     items.push({
       key: "preview",
-      label: artifact.kind === "file" ? "打开文件" : artifact.kind === "spreadsheet" ? "文本预览" : "内置预览",
+      label: artifact.kind === "file" ? t("打开文件") : artifact.kind === "spreadsheet" ? t("文本预览") : t("内置预览"),
       icon: <PreviewIcon />,
       onClick: openBuiltInPreview,
     });
@@ -416,7 +417,7 @@ function artifactOpenItems(
   if (actions?.openExternal) {
     items.push({
       key: "external",
-      label: "系统应用打开",
+      label: t("系统应用打开"),
       icon: <ExternalLinkIcon />,
       onClick: openExternal,
     });
@@ -424,7 +425,7 @@ function artifactOpenItems(
   if (actions?.showInFinder && showInFinder) {
     items.push({
       key: "finder",
-      label: revealFileLabel,
+      label: t(revealFileLabel),
       icon: <FinderIcon />,
       onClick: showInFinder,
     });
@@ -477,11 +478,11 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
       const preview = await window.eidosRuntime.readWorkspaceFilePreview(actions.sessionId, artifact.path);
       if (sequence !== openSequence.current) return;
       if (preview.version && preview.version !== artifact.version) {
-        actions.showToast?.("文件已在声明后变化，打开的是当前版本。", "warning");
+        actions.showToast?.(t("文件已在声明后变化，打开的是当前版本。"), "warning");
       }
       setPreviewVersion(preview.version);
       if (external || isOfficeArtifact(artifact.path) || preview.kind === "unavailable") {
-        if (!actions.openExternal) throw new Error("当前没有系统应用打开入口。");
+        if (!actions.openExternal) throw new Error(t("当前没有系统应用打开入口。"));
         await actions.openExternal(artifact.path);
       } else if (preview.kind === "image") {
         setImageOpen(true);
@@ -493,7 +494,7 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
       }
     } catch (error) {
       if (sequence === openSequence.current) setOpenError(
-        `无法打开文件。${error instanceof Error ? error.message : "文件可能已删除或无法访问。"}`,
+        t("无法打开文件。{{message}}", { message: error instanceof Error ? error.message : t("文件可能已删除或无法访问。") }),
       );
     } finally {
       if (sequence === openSequence.current) setOpening(false);
@@ -505,11 +506,11 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
     setOpening(true);
     setOpenError(undefined);
     try {
-      if (!actions.showInFinder) throw new Error(`当前没有${revealFileLabel}入口。`);
+      if (!actions.showInFinder) throw new Error(t("当前没有{{revealFileLabel}}入口。", { revealFileLabel: t(revealFileLabel) }));
       await actions.showInFinder(artifact.path);
     } catch (error) {
       if (sequence === openSequence.current) setOpenError(
-        `无法${revealFileLabel}文件。${error instanceof Error ? error.message : "文件可能已删除或无法访问。"}`
+        t("无法{{revealFileLabel}}文件。{{message}}", { revealFileLabel: t(revealFileLabel), message: error instanceof Error ? error.message : t("文件可能已删除或无法访问。") })
       );
     } finally {
       if (sequence === openSequence.current) setOpening(false);
@@ -527,9 +528,9 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
   const compactUnavailable = compact && Boolean(openError);
   const compactWrongWorkspace = compact && !compactUnavailable && wrongWorkspace;
   const buttonTitle = compactUnavailable
-    ? `${displayPath}（文件已删除或无法访问）`
+    ? t("{{displayPath}}（文件已删除或无法访问）", { displayPath })
     : compactWrongWorkspace
-      ? `${displayPath}（此产物属于其他执行目录）`
+      ? t("{{displayPath}}（此产物属于其他执行目录）", { displayPath })
       : displayPath;
   return (
     <>
@@ -543,7 +544,7 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
             disabled={!actions || wrongWorkspace || opening || compactUnavailable}
             onClick={() => { void open(); }}
             title={buttonTitle}
-            aria-label={`打开 ${displayName}`}
+            aria-label={t("打开 {{displayName}}", { displayName })}
           >
             <span className="artifact-result-card__icon" aria-hidden="true">
               <WorkspaceFileIcon name={artifact.path} size={compact ? 15 : 16} />
@@ -556,7 +557,7 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
               compactUnavailable
                 ? null
                 : compactWrongWorkspace
-                  ? <span className="environment-popover__tag environment-popover__tag--warning">其他目录</span>
+                  ? <span className="environment-popover__tag environment-popover__tag--warning">{t("其他目录")}</span>
                   : (
                     <svg className="environment-popover__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="m6 3.5 4.5 4.5L6 12.5" />
@@ -567,19 +568,19 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
         </Tooltip>
         {!compact && !wrongWorkspace && !opening && openItems.length > 0 && (
           <DropdownMenu
-            trigger="打开方式"
-            label={`${fileName(artifact.path)} 的打开方式`}
+            trigger={t("打开方式")}
+            label={t("{{fileName}} 的打开方式", { fileName: fileName(artifact.path) })}
             className="artifact-result-card__menu"
             items={openItems}
           />
         )}
       </article>
       {!compact && (wrongWorkspace || openError) && <p className="turn-result-card__note" role={openError ? "alert" : "status"}>
-        {wrongWorkspace ? "此产物属于其他执行目录，当前工作区无法打开。" : openError}
+        {wrongWorkspace ? t("此产物属于其他执行目录，当前工作区无法打开。") : openError}
       </p>}
       {imageOpen && (
         <ImageLightbox
-          images={[{ name: displayName, url: previewUrl, status: previewError || "正在读取图片预览…", failed: Boolean(previewError) }]}
+          images={[{ name: displayName, url: previewUrl, status: previewError || t("正在读取图片预览…"), failed: Boolean(previewError) }]}
           onClose={() => setImageOpen(false)}
         />
       )}
@@ -589,9 +590,9 @@ function ArtifactCard({ artifact, compact = false }: { artifact: TurnArtifact; c
 
 function ChangeStats({ additions, deletions }: { additions: number | undefined; deletions: number | undefined }) {
   return additions === undefined || deletions === undefined
-    ? <span className="turn-result__stats turn-result__stats--unknown">行数未完整统计</span>
-    : <Tooltip content="本轮开始到结束的净变化。">
-        <span className="turn-result__stats" title="本轮开始到结束的净变化。"><ins className="git-review-stat">+{additions}</ins><del className="git-review-stat">-{deletions}</del></span>
+    ? <span className="turn-result__stats turn-result__stats--unknown">{t("行数未完整统计")}</span>
+    : <Tooltip content={t("本轮开始到结束的净变化。")}>
+        <span className="turn-result__stats" title={t("本轮开始到结束的净变化。")}><ins className="git-review-stat">+{additions}</ins><del className="git-review-stat">-{deletions}</del></span>
       </Tooltip>;
 }
 
@@ -609,8 +610,8 @@ function TextChangeCard({ projection }: { projection: TurnResultProjection }) {
   const first = projection.textChanges[0];
   if (!first) return null;
   const isSingle = projection.textChanges.length === 1;
-  const title = isSingle ? `已编辑 ${fileName(first.path)}` : `已编辑 ${projection.textChanges.length} 个文件`;
-  const undoReason = "当前会话没有可精确恢复本轮修改的检查点。";
+  const title = isSingle ? t("已编辑 {{fileName}}", { fileName: fileName(first.path) }) : t("已编辑 {{count}} 个文件", { count: projection.textChanges.length });
+  const undoReason = t("当前会话没有可精确恢复本轮修改的检查点。");
   const review = (change?: TurnTextChange) => {
     if (!actions?.openReview) return;
     actions.openReview({ runId: projection.runId, ...(change ? { path: change.path, itemId: change.itemId } : {}) });
@@ -619,13 +620,13 @@ function TextChangeCard({ projection }: { projection: TurnResultProjection }) {
   return (
     <article className={`turn-result-card turn-result-card--changes${isSingle ? " turn-result-card--single" : ""}`}>
       <header className="turn-result-card__header">
-        <Tooltip content="打开文本修改审查">
+        <Tooltip content={t("打开文本修改审查")}>
           <button
             type="button"
             className="turn-result-card__main"
             disabled={!canReview}
             onClick={() => review(isSingle ? first : undefined)}
-            title="打开文本修改审查"
+            title={t("打开文本修改审查")}
             aria-label={title}
           >
             <span className="turn-result-card__icon" aria-hidden="true"><WorkspaceFileIcon name={first.path} /></span>
@@ -637,18 +638,18 @@ function TextChangeCard({ projection }: { projection: TurnResultProjection }) {
         </Tooltip>
         <div className="turn-result-card__actions">
           <Tooltip content={undoReason}>
-            <Button variant="ghost" size="small" className="turn-result-card__undo" disabled title={undoReason}>撤销</Button>
+            <Button variant="ghost" size="small" className="turn-result-card__undo" disabled title={undoReason}>{t("撤销")}</Button>
           </Tooltip>
-          <Tooltip content={canReview ? "在右侧打开本轮修改" : "当前会话没有可用的文本审查面板。"}>
+          <Tooltip content={canReview ? t("在右侧打开本轮修改") : t("当前会话没有可用的文本审查面板。")}>
             <Button
               variant="secondary"
               size="small"
               className="turn-result-card__review"
               disabled={!canReview}
-              title={canReview ? "在右侧打开本轮修改" : "当前会话没有可用的文本审查面板。"}
+              title={canReview ? t("在右侧打开本轮修改") : t("当前会话没有可用的文本审查面板。")}
               onClick={() => review()}
             >
-              审核
+              {t("审核")}
             </Button>
           </Tooltip>
         </div>
@@ -657,8 +658,8 @@ function TextChangeCard({ projection }: { projection: TurnResultProjection }) {
         <>
           <div className="turn-result-card__files">
             {files.map((change) => (
-              <Tooltip key={`${change.path}:${change.itemId}`} content={`审核 ${change.path}`}>
-                <button type="button" className="turn-result-file" onClick={() => review(change)} title={`审核 ${change.path}`} aria-label={`审核 ${change.path}`}>
+              <Tooltip key={`${change.path}:${change.itemId}`} content={t("审核 {{path}}", { path: change.path })}>
+                <button type="button" className="turn-result-file" onClick={() => review(change)} title={t("审核 {{path}}", { path: change.path })} aria-label={t("审核 {{path}}", { path: change.path })}>
                   <ChangePath path={change.path} />
                   <ChangeStats additions={change.additions} deletions={change.deletions} />
                 </button>
@@ -667,13 +668,13 @@ function TextChangeCard({ projection }: { projection: TurnResultProjection }) {
           </div>
           {(hidden > 0 || expanded) && (
             <button type="button" className="turn-result-card__more" onClick={() => setExpanded((value) => !value)}>
-              {expanded ? "收起文件" : `再显示 ${hidden} 个文件`}
+              {expanded ? t("收起文件") : t("再显示 {{count}} 个文件", { count: hidden })}
             </button>
           )}
         </>
       )}
       {projection.textChanges.some((change) => change.state !== "committed") && (
-        <p className="turn-result-card__note">本轮包含未完整提交或结果未知的文件修改。</p>
+        <p className="turn-result-card__note">{t("本轮包含未完整提交或结果未知的文件修改。")}</p>
       )}
     </article>
   );
@@ -704,7 +705,7 @@ export function TurnResults({
   const hiddenArtifactsCount = projection.artifacts.length - displayedArtifacts.length;
 
   return (
-    <section className={`turn-results${className ? ` ${className}` : ""}`} aria-label="本轮结果">
+    <section className={`turn-results${className ? ` ${className}` : ""}`} aria-label={t("本轮结果")}>
       {projection.artifacts.length > 0 && (
         <div
           className={`turn-results__artifacts${
@@ -718,7 +719,7 @@ export function TurnResults({
               className="turn-results__more-artifacts"
               onClick={() => setArtifactsExpanded(true)}
             >
-              <span>{`展开其余 ${hiddenArtifactsCount} 个产物`}</span>
+              <span>{t("展开其余 {{count}} 个产物", { count: hiddenArtifactsCount })}</span>
               <ChevronDownIcon
                 className="turn-results__more-artifacts-icon"
                 aria-hidden="true"
@@ -750,15 +751,15 @@ export function OutputContent({ artifacts, loading = false, error }: {
 
   if (artifacts.length === 0) {
     return (
-      <section className="environment-popover__section environment-output" aria-label="输出内容">
+      <section className="environment-popover__section environment-output" aria-label={t("输出内容")}>
         {loading ? (
           <div className="environment-popover__status" role="status">
             <OutputLoadingSpinner />
-            <span>正在读取更早的输出…</span>
+            <span>{t("正在读取更早的输出…")}</span>
           </div>
         ) : (
           <div className="environment-popover__status environment-popover__status--error" role="alert">
-            更早的输出暂时无法读取：{error}
+            {t("更早的输出暂时无法读取：{{error}}", { error })}
           </div>
         )}
       </section>
@@ -766,9 +767,9 @@ export function OutputContent({ artifacts, loading = false, error }: {
   }
 
   return (
-    <section className="environment-popover__section environment-output" aria-label="输出内容">
+    <section className="environment-popover__section environment-output" aria-label={t("输出内容")}>
       <div className="environment-popover__eyebrow">
-        <span className="environment-popover__eyebrow-label">输出内容</span>
+        <span className="environment-popover__eyebrow-label">{t("输出内容")}</span>
         <span className="environment-popover__eyebrow-meta">
           {loading && <OutputLoadingSpinner />}
           <span className="environment-popover__count">{artifacts.length}</span>
@@ -776,7 +777,7 @@ export function OutputContent({ artifacts, loading = false, error }: {
       </div>
       {error && (
         <div className="environment-popover__status environment-popover__status--error" role="alert">
-          更早的输出暂时无法读取：{error}
+          {t("更早的输出暂时无法读取：{{error}}", { error })}
         </div>
       )}
       <div className="environment-output__list">

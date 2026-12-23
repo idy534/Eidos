@@ -6,6 +6,7 @@ import { SettingSection } from "../SettingSection.js";
 import { Toggle } from "../Toggle.js";
 import { AlertBanner } from "../AlertBanner.js";
 import { Spinner } from "../Spinner.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface WorktreeSettingsProps {
   onShowToast?: (message: string, type?: "success" | "info" | "error") => void;
@@ -21,8 +22,8 @@ function clampLimit(value: number): number {
 function PanelHeader() {
   return (
     <div className="settings-panel-header">
-      <h1>Git 工作树</h1>
-      <p className="settings-panel-subtitle">管理 Eidos 为会话创建的工作树目录。</p>
+      <h1>{t("Git 工作树")}</h1>
+      <p className="settings-panel-subtitle">{t("管理 Eidos 为会话创建的工作树目录。")}</p>
     </div>
   );
 }
@@ -43,7 +44,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
     try {
       applyLoaded(await window.eidosRuntime.readWorktreeSettings());
     } catch {
-      setError("无法读取工作树设置。");
+      setError(t("无法读取工作树设置。"));
     }
   }, [applyLoaded]);
 
@@ -54,7 +55,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
         if (active) applyLoaded(value);
       })
       .catch(() => {
-        if (active) setError("无法读取工作树设置。");
+        if (active) setError(t("无法读取工作树设置。"));
       });
     return () => { active = false; };
   }, [applyLoaded]);
@@ -64,11 +65,11 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
     setError(undefined);
     try {
       applyLoaded(await window.eidosRuntime.updateWorktreeSettings(next));
-      onShowToast?.("工作树设置已更新", "success");
+      onShowToast?.(t("工作树设置已更新"), "success");
     } catch {
       if (settings) setInputVal(String(settings.managedWorktreeLimit));
-      setError("工作树设置保存失败。");
-      onShowToast?.("工作树设置保存失败", "error");
+      setError(t("工作树设置保存失败。"));
+      onShowToast?.(t("工作树设置保存失败"), "error");
     } finally {
       setSaving(false);
     }
@@ -111,7 +112,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
             tone="error"
             action={
               <Button variant="secondary" size="small" onClick={() => void loadSettings()}>
-                重试
+                {t("重试")}
               </Button>
             }
           >
@@ -119,7 +120,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
           </AlertBanner>
         ) : (
           <div className="worktree-loading-state">
-            <Spinner size="md" tone="muted" ariaLabel="正在读取工作树设置…" />
+            <Spinner size="md" tone="muted" ariaLabel={t("正在读取工作树设置…")} />
           </div>
         )}
       </div>
@@ -136,22 +137,22 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
 
       {error && <AlertBanner tone="error">{error}</AlertBanner>}
 
-      <SettingSection title="清理策略">
+      <SettingSection title={t("清理策略")}>
         <SettingRow
-          title="自动清理旧工作树"
-          description="清理前保存改动，可在会话中恢复。"
+          title={t("自动清理旧工作树")}
+          description={t("清理前保存改动，可在会话中恢复。")}
           action={(
             <Toggle
               checked={settings.automaticCleanup}
               disabled={saving}
-              label="自动清理旧工作树"
+              label={t("自动清理旧工作树")}
               onChange={(checked) => void update({ automaticCleanup: checked, managedWorktreeLimit: limit })}
             />
           )}
         />
 
         <SettingRow
-          title="保留上限"
+          title={t("保留上限")}
           disabled={limitLocked}
           action={(
             <div className="field-shell worktree-stepper">
@@ -160,7 +161,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
                 className="worktree-stepper-btn"
                 disabled={limitLocked || limit <= LIMIT_MIN}
                 onClick={() => updateLimit(limit - 1)}
-                aria-label="减少 1 个"
+                aria-label={t("减少 1 个")}
               >
                 −
               </button>
@@ -171,7 +172,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
                 className="worktree-stepper-input"
                 value={inputVal}
                 disabled={limitLocked}
-                aria-label="保留上限"
+                aria-label={t("保留上限")}
                 onChange={(event) => setInputVal(event.target.value)}
                 onBlur={commitInput}
                 onKeyDown={handleKeyDown}
@@ -181,7 +182,7 @@ export function WorktreeSettings({ onShowToast }: WorktreeSettingsProps = {}) {
                 className="worktree-stepper-btn"
                 disabled={limitLocked || limit >= LIMIT_MAX}
                 onClick={() => updateLimit(limit + 1)}
-                aria-label="增加 1 个"
+                aria-label={t("增加 1 个")}
               >
                 +
               </button>

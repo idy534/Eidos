@@ -12,6 +12,7 @@ import {
   setPreferredTerminalShell,
   unregisterTerminalDisposer,
 } from "./terminal-shell-preference.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export {
   DEFAULT_TERMINAL_SHELL_KEY,
@@ -177,8 +178,8 @@ function getOrCreateLiveTerminal(
     if (event.terminalId !== entry.terminalId) return;
     entry.terminalId = null;
     entry.exitMessage = event.signal
-      ? `终端已退出（信号 ${event.signal}）`
-      : `终端已退出（状态 ${event.exitCode}）`;
+      ? t("终端已退出（信号 {{signal}}）", { signal: event.signal })
+      : t("终端已退出（状态 {{exitCode}}）", { exitCode: event.exitCode });
     notifyEntryListeners(entry);
   });
 
@@ -215,7 +216,7 @@ function getOrCreateLiveTerminal(
     notifyEntryListeners(entry);
   }).catch((cause: unknown) => {
     if (entry.disposed) return;
-    entry.error = cause instanceof Error ? cause.message : "终端启动失败";
+    entry.error = cause instanceof Error ? cause.message : t("终端启动失败");
     notifyEntryListeners(entry);
   });
 
@@ -329,8 +330,8 @@ export function TerminalPanel({
       if (event.terminalId !== terminalIdRef.current) return;
       terminalIdRef.current = null;
       setExitMessage(event.signal
-        ? `终端已退出（信号 ${event.signal}）`
-        : `终端已退出（状态 ${event.exitCode}）`);
+        ? t("终端已退出（信号 {{signal}}）", { signal: event.signal })
+        : t("终端已退出（状态 {{exitCode}}）", { exitCode: event.exitCode }));
     });
     const resizeObserver = typeof ResizeObserver === "undefined"
       ? undefined
@@ -353,7 +354,7 @@ export function TerminalPanel({
       }
       if (activeRef.current) terminal.focus();
     }).catch((cause: unknown) => {
-      if (!disposed) setError(cause instanceof Error ? cause.message : "终端启动失败");
+      if (!disposed) setError(cause instanceof Error ? cause.message : t("终端启动失败"));
     });
 
     return () => {
@@ -387,10 +388,10 @@ export function TerminalPanel({
   }, [active]);
 
   return (
-    <section className="terminal-panel" aria-label="终端">
+    <section className="terminal-panel" aria-label={t("终端")}>
       {error && <p className="terminal-panel__message" role="alert">{error}</p>}
       {exitMessage && <p className="terminal-panel__message" role="status">{exitMessage}</p>}
-      <div ref={hostRef} className="terminal-panel__host" aria-label="终端输出" />
+      <div ref={hostRef} className="terminal-panel__host" aria-label={t("终端输出")} />
     </section>
   );
 }

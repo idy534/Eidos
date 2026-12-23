@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
 import { appUpdateProgressPercent, type AppUpdateState } from "../shared/app-update.js";
+import { t } from "../shared/i18n/index.js";
 
 export const DEFAULT_WINDOW_WIDTH = 1180;
 export const DEFAULT_WINDOW_HEIGHT = 800;
@@ -122,12 +123,12 @@ export function buildViewMenuSubmenu(isPackaged: boolean): MenuItemConstructorOp
 export function buildRunCompletedNotification(status: string): { title: string; body: string } | null {
   switch (status) {
     case "succeeded":
-      return { title: "Eidos 任务已完成", body: "运行已成功完成，点击查看结果。" };
+      return { title: t("Eidos 任务已完成"), body: t("运行已成功完成，点击查看结果。") };
     case "failed":
-      return { title: "Eidos 任务失败", body: "运行遇到错误，点击查看详情。" };
+      return { title: t("Eidos 任务失败"), body: t("运行遇到错误，点击查看详情。") };
     case "stopped":
     case "paused":
-      return { title: "Eidos 任务已暂停", body: "运行已暂停，点击恢复或查看状态。" };
+      return { title: t("Eidos 任务已暂停"), body: t("运行已暂停，点击恢复或查看状态。") };
     default:
       return null;
   }
@@ -140,8 +141,8 @@ export function buildApprovalNotification(request: {
 }): { title: string; body: string } {
   const detail = request.summary?.trim() || request.title?.trim() || request.toolName?.trim();
   return {
-    title: "Eidos 需要审批",
-    body: detail || "有一项操作正在等待你的确认。",
+    title: t("Eidos 需要审批"),
+    body: detail || t("有一项操作正在等待你的确认。"),
   };
 }
 
@@ -213,7 +214,7 @@ export function formatTraySessionLabel(
   status?: "running" | "waiting_approval",
   platform?: NodeJS.Platform,
 ): string {
-  const normalized = (title ?? "").replace(/\s+/g, " ").trim() || "未命名会话";
+  const normalized = (title ?? "").replace(/\s+/g, " ").trim() || t("未命名会话");
   const chars = Array.from(normalized);
   const clipped = chars.length > MAX_TRAY_SESSION_TITLE_CHARS
     ? `${chars.slice(0, MAX_TRAY_SESSION_TITLE_CHARS).join("")}…`
@@ -230,22 +231,22 @@ function buildTrayUpdateMenuItem(
 ): MenuItemConstructorOptions {
   switch (updateState.status) {
     case "disabled":
-      return { label: "检查更新...", enabled: false };
+      return { label: t("检查更新..."), enabled: false };
     case "idle":
     case "error":
-      return { label: "检查更新...", click: onUpdateAction };
+      return { label: t("检查更新..."), click: onUpdateAction };
     case "checking":
-      return { label: "正在检查更新...", enabled: false };
+      return { label: t("正在检查更新..."), enabled: false };
     case "available":
-      return { label: `下载更新 v${updateState.version}`, click: onUpdateAction };
+      return { label: t("下载更新 v{{version}}", { version: updateState.version }), click: onUpdateAction };
     case "downloading":
-      return { label: `正在下载更新 (${appUpdateProgressPercent(updateState)}%)`, enabled: false };
+      return { label: t("正在下载更新 ({{appUpdateProgressPercent}}%)", { appUpdateProgressPercent: appUpdateProgressPercent(updateState) }), enabled: false };
     case "verifying":
-      return { label: `正在校验更新 v${updateState.version}...`, enabled: false };
+      return { label: t("正在校验更新 v{{version}}...", { version: updateState.version }), enabled: false };
     case "ready":
-      return { label: `重启并安装 v${updateState.version}`, click: onUpdateAction };
+      return { label: t("重启并安装 v{{version}}", { version: updateState.version }), click: onUpdateAction };
     case "manual":
-      return { label: `查看更新 v${updateState.version}...`, click: onUpdateAction };
+      return { label: t("查看更新 v{{version}}...", { version: updateState.version }), click: onUpdateAction };
   }
 }
 
@@ -254,10 +255,10 @@ export function buildTrayMenuTemplate(options: BuildTrayMenuOptions): MenuItemCo
 
   if (options.runningCount > 0 || options.pendingApprovalCount > 0) {
     const statusLabel = options.pendingApprovalCount > 0 && options.runningCount > 0
-      ? `◆ ${options.runningCount} 个任务运行中 · ${options.pendingApprovalCount} 项待审批`
+      ? t("◆ {{count}} 个任务运行中 · {{pendingApprovalCount}} 项待审批", { count: options.runningCount, pendingApprovalCount: options.pendingApprovalCount })
       : options.pendingApprovalCount > 0
-        ? `◆ ${options.pendingApprovalCount} 项操作待审批`
-        : `● ${options.runningCount} 个任务运行中`;
+        ? t("◆ {{count}} 项操作待审批", { count: options.pendingApprovalCount })
+        : t("● {{count}} 个任务运行中", { count: options.runningCount });
     const targetSessionId = options.prioritySessionId;
     items.push(
       {
@@ -272,9 +273,9 @@ export function buildTrayMenuTemplate(options: BuildTrayMenuOptions): MenuItemCo
   }
 
   items.push(
-    { label: "显示 Eidos", click: options.actions.onShowMainWindow },
+    { label: t("显示 Eidos"), click: options.actions.onShowMainWindow },
     {
-      label: "新建任务",
+      label: t("新建任务", { context: "menu" }),
       accelerator: "CmdOrCtrl+N",
       click: options.actions.onNewTask,
     },
@@ -284,7 +285,7 @@ export function buildTrayMenuTemplate(options: BuildTrayMenuOptions): MenuItemCo
   if (recent.length > 0) {
     items.push(
       { type: "separator" },
-      { label: "最近会话", enabled: false },
+      { label: t("最近会话", { context: "menu" }), enabled: false },
       ...recent.map((session): MenuItemConstructorOptions => ({
         label: formatTraySessionLabel(session.title, session.status, options.platform),
         click: () => options.actions.onOpenSession(session.id),
@@ -295,7 +296,7 @@ export function buildTrayMenuTemplate(options: BuildTrayMenuOptions): MenuItemCo
   items.push(
     { type: "separator" },
     {
-      label: "运行期间保持唤醒",
+      label: t("运行期间保持唤醒"),
       type: "checkbox",
       checked: options.keepAwakeEnabled,
       click: (menuItem) => options.actions.onToggleKeepAwake(Boolean(menuItem.checked)),
@@ -303,7 +304,7 @@ export function buildTrayMenuTemplate(options: BuildTrayMenuOptions): MenuItemCo
     buildTrayUpdateMenuItem(options.updateState, options.actions.onUpdateAction),
     { type: "separator" },
     {
-      label: "退出 Eidos",
+      label: t("退出 Eidos"),
       accelerator: "CmdOrCtrl+Q",
       click: options.actions.onQuit,
     },

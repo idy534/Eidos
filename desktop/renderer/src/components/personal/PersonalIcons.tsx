@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type SVGProps } from "react";
+import { t } from "../../../../shared/i18n/index.js";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -322,7 +323,7 @@ export function CompanionOrb({
       data-mood={activeMood}
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-label={interactive ? "轻戳互动" : undefined}
+      aria-label={interactive ? t("轻戳互动") : undefined}
       aria-hidden={interactive ? undefined : "true"}
       onClick={interactive ? handlePoke : undefined}
       onKeyDown={

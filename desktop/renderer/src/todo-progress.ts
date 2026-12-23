@@ -2,6 +2,7 @@
 // own declaration: it is shown as written, in any order, and never corrected.
 import { isTodoListData, TODO_TOOL_NAME, type TodoItem, type TodoListSnapshot } from "../../shared/todos.js";
 import type { Item, Run, SessionSnapshot } from "./contracts.js";
+import { t } from "../../shared/i18n/index.js";
 
 export type TodoDisplayStatus = TodoItem["status"] | "interrupted";
 
@@ -99,13 +100,13 @@ function keyed(items: readonly TodoItem[], stopped: boolean): TodoDisplayItem[] 
 export function todoSummary(items: readonly TodoDisplayItem[], ended: boolean): TodoSummary {
   if (ended) {
     const stoppedAt = items.find((item) => item.status === "interrupted") ?? items.find((item) => item.status !== "completed");
-    if (stoppedAt) return { text: `停在 ${stoppedAt.content}`, status: stoppedAt.status, more: 0 };
+    if (stoppedAt) return { text: t("停在 {{content}}", { content: stoppedAt.content }), status: stoppedAt.status, more: 0 };
   }
   const active = items.filter((item) => item.status === "in_progress");
   if (active.length > 0) return { text: active[0]!.content, status: "in_progress", more: active.length - 1 };
   const next = items.find((item) => item.status === "pending");
   if (next) return { text: next.content, status: "pending", more: 0 };
-  return { text: "全部完成", status: "completed", more: 0 };
+  return { text: t("全部完成"), status: "completed", more: 0 };
 }
 
 /**

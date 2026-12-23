@@ -68,6 +68,7 @@
     "ajv": "8.20.0",
     "diff": "9.0.0",
     "electron-updater": "6.8.11",
+    "i18next": "^27.2.16",
     "katex": "0.18.10",
     "mermaid": "^11.17.2",
     "node-pty": "1.1.0",

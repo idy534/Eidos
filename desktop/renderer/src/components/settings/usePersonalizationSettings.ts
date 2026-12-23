@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PersonalizationPreferences, PersonalizationResponse } from "../../../../shared/personalization.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 // This is unsaved form input for the current renderer lifetime, not configuration.
 let interruptedDraft: { saved: PersonalizationResponse; draft: PersonalizationPreferences } | undefined;
@@ -58,7 +59,7 @@ export function usePersonalizationSettings({ ready, paused, onShowToast, onDirty
       if (mounted.current) {
         if (same(draftRef.current, preferences)) replaceSaved(value);
         else { savedRef.current = value; setSaved(value); cacheDraft(); }
-        onShowToast?.("个性化设置已保存，将用于新任务。", "success");
+        onShowToast?.(t("个性化设置已保存，将用于新任务。"), "success");
       } else if (interruptedDraft?.saved.revision === expectedRevision) {
         interruptedDraft = same(interruptedDraft.draft, value.preferences) ? undefined : { saved: value, draft: interruptedDraft.draft };
       }
@@ -67,10 +68,10 @@ export function usePersonalizationSettings({ ready, paused, onShowToast, onDirty
       if (mounted.current) {
         const code = cause instanceof Error ? cause.message : "";
         setError(code.includes("PERSONALIZATION_CONFLICT")
-          ? "个性化设置已在其他位置更新。当前修改已保留，请重新读取后再编辑。"
+          ? t("个性化设置已在其他位置更新。当前修改已保留，请重新读取后再编辑。")
           : code.includes("SENSITIVE_CONTENT_REJECTED")
-            ? "内容包含凭据等敏感信息。当前修改已保留，请移除后再保存。"
-            : "个性化设置保存失败。当前修改已保留，请重试。");
+            ? t("内容包含凭据等敏感信息。当前修改已保留，请移除后再保存。")
+            : t("个性化设置保存失败。当前修改已保留，请重试。"));
       }
     } finally {
       if (pendingSave === ticket) pendingSave = undefined;
@@ -96,13 +97,13 @@ export function usePersonalizationSettings({ ready, paused, onShowToast, onDirty
             savedRef.current = value; setSaved(value); cacheDraft();
           } else if (value.revision !== savedRef.current.revision) {
             blocked.current = true;
-            setError("个性化设置已在其他位置更新。当前修改已保留，请重新读取后再编辑。");
+            setError(t("个性化设置已在其他位置更新。当前修改已保留，请重新读取后再编辑。"));
           }
         } else replaceSaved(value);
       }
     } catch {
       blocked.current = true;
-      if (mounted.current) setError("个性化设置无法读取。请重新读取。");
+      if (mounted.current) setError(t("个性化设置无法读取。请重新读取。"));
     } finally {
       working.current = false;
       if (mounted.current) {

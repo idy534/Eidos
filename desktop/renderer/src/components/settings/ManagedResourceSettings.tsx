@@ -3,15 +3,16 @@ import type { ResourceProgress, ResourceStatus } from "../../../../shared/manage
 import { userFacingError } from "../../session-state.js";
 import { SettingSection } from "../SettingSection.js";
 import { Toggle } from "../Toggle.js";
+import { t, wordSpace } from "../../../../shared/i18n/index.js";
 
 const PHASES: Record<ResourceProgress["phase"], string> = {
   missing: "",
-  checking: "检查中",
-  downloading: "下载中",
-  verifying: "校验中",
-  extracting: "安装中",
-  ready: "已就绪",
-  failed: "准备失败",
+  get checking() { return t("检查中"); },
+  get downloading() { return t("下载中"); },
+  get verifying() { return t("校验中"); },
+  get extracting() { return t("安装中"); },
+  get ready() { return t("已就绪"); },
+  get failed() { return t("准备失败"); },
 };
 
 interface ResourceCategoryDef {
@@ -21,15 +22,15 @@ interface ResourceCategoryDef {
 
 const RESOURCE_CATEGORIES: ResourceCategoryDef[] = [
   {
-    title: "基础文档引擎",
+    get title() { return t("基础文档引擎"); },
     packIds: ["document-python", "document-node", "node", "office"],
   },
   {
-    title: "高级渲染与扩展",
+    get title() { return t("高级渲染与扩展"); },
     packIds: ["data", "images", "pdf", "fonts"],
   },
   {
-    title: "OCR 识别与语言包",
+    get title() { return t("OCR 识别与语言包"); },
     packIds: ["ocr", "ocr-chi-sim", "ocr-eng"],
   },
 ];
@@ -141,7 +142,7 @@ export function ManagedResourceSettings({ onShowToast }: {
     setPending(packId);
     try {
       const response = await window.eidosRuntime.retryResource({ packId });
-      if (!response.accepted) throw new Error("Runtime 暂时无法下载组件，请稍后重试。");
+      if (!response.accepted) throw new Error(t("Runtime 暂时无法下载组件，请稍后重试。"));
       const next = await window.eidosRuntime.getResourceStatus();
       cachedStatus = next;
       if (mounted.current) { setStatus(next); setError(undefined); }
@@ -173,7 +174,7 @@ export function ManagedResourceSettings({ onShowToast }: {
     } catch {}
     if (next) {
       autoTriggeredPacks.current.clear();
-      onShowToast?.("已开启自动预下载，缺失组件将自动在后台下载", "info");
+      onShowToast?.(t("已开启自动预下载，缺失组件将自动在后台下载"), "info");
     }
   }
 
@@ -190,10 +191,10 @@ export function ManagedResourceSettings({ onShowToast }: {
         setError(undefined);
       }
       if (result.removedCount === 0) {
-        onShowToast?.("未发现可清理的旧版组件缓存", "info");
+        onShowToast?.(t("未发现可清理的旧版组件缓存"), "info");
       } else {
         const mb = (result.freedBytes / (1024 * 1024)).toFixed(1);
-        onShowToast?.(`已清理 ${result.removedCount} 个旧版缓存（释放 ${mb} MB）`, "success");
+        onShowToast?.(t("已清理 {{count}} 个旧版缓存（释放 {{mb}} MB）", { count: result.removedCount, mb }), "success");
       }
     } catch (cause) {
       const message = userFacingError(cause);
@@ -221,26 +222,26 @@ export function ManagedResourceSettings({ onShowToast }: {
   const unassigned = packs.filter((p) => !assigned.has(p.id));
   if (unassigned.length > 0) {
     groupedPacks.push({
-      title: "其他组件",
+      title: t("其他组件"),
       packs: unassigned,
     });
   }
 
   return (
     <SettingSection
-      title="运行时组件与依赖"
+      title={t("运行时组件与依赖")}
       headerAction={
         <div className="managed-resources-auto-toggle">
           <span
             className="managed-resources-auto-toggle-label"
             onClick={() => handleToggleAutoDownload(!autoDownload)}
           >
-            自动预下载
+            {t("自动预下载")}
           </span>
           <Toggle
             checked={autoDownload}
             onChange={handleToggleAutoDownload}
-            label="自动预下载"
+            label={t("自动预下载")}
           />
         </div>
       }
@@ -249,23 +250,23 @@ export function ManagedResourceSettings({ onShowToast }: {
       <details className="managed-resources-mac">
         <summary className="managed-resources-summary">
           <div className="managed-resources-summary-left">
-            <span className="managed-resources-title">文档组件</span>
+            <span className="managed-resources-title">{t("文档组件")}</span>
             <span className="managed-resources-desc">
-              Word、Excel、PPT 与 PDF 处理所需的运行依赖与本地离线资源
+              {t("Word、Excel、PPT 与 PDF 处理所需的运行依赖与本地离线资源")}
             </span>
           </div>
           <div className="managed-resources-summary-right">
             <span className={`managed-resources-badge ${ready === packs.length && packs.length > 0 ? "managed-resources-badge--ready" : ""}`}>
               <span className="managed-resources-dot" aria-hidden="true" />
               <span className="managed-resources-status-count">
-                {status ? `${ready}/${packs.length} 已就绪` : "检查中…"}
+                {status ? t("{{ready}}/{{count}} 已就绪", { ready, count: packs.length }) : t("检查中…")}
               </span>
             </span>
             <span className="managed-resources-chevron" aria-hidden="true">›</span>
           </div>
         </summary>
 
-        <div className="managed-resources-content" aria-label="文档组件状态">
+        <div className="managed-resources-content" aria-label={t("文档组件状态")}>
           {error && <p role="status" className="managed-resources-error">{error}</p>}
           {typeof window !== "undefined" && typeof window.eidosRuntime?.cleanupResources === "function" && (
             <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "0.5rem" }}>
@@ -275,7 +276,7 @@ export function ManagedResourceSettings({ onShowToast }: {
                 disabled={cleaning || Boolean(pending)}
                 onClick={() => void handleCleanupLegacy()}
               >
-                {cleaning ? "正在清理…" : "清理旧版缓存"}
+                {cleaning ? t("正在清理…") : t("清理旧版缓存")}
               </button>
             </div>
           )}
@@ -289,7 +290,7 @@ export function ManagedResourceSettings({ onShowToast }: {
                   <div className="managed-resource-group-header">
                     <span className="managed-resource-group-title">{group.title}</span>
                     <span className="managed-resource-group-stat">
-                      {groupReady}/{group.packs.length} 已就绪
+                      {t("{{groupReady}}/{{count}} 已就绪", { groupReady, count: group.packs.length })}
                     </span>
                   </div>
                   <ul className="managed-resource-list">
@@ -298,8 +299,8 @@ export function ManagedResourceSettings({ onShowToast }: {
                       const phaseText = PHASES[pack.phase];
                       const progress = pack.phase === "downloading" && pack.totalBytes
                         ? ` ${Math.floor((pack.downloadedBytes ?? 0) / pack.totalBytes * 100)}%` : "";
-                      const buttonLabel = pending === pack.id ? "下载中…" : pack.phase === "failed" ? "重试" : "下载";
-                      const ariaLabel = `${pack.phase === "failed" ? "重试" : "下载"}${pack.title}`;
+                      const buttonLabel = pending === pack.id ? t("下载中…") : pack.phase === "failed" ? t("重试") : t("下载");
+                      const ariaLabel = `${pack.phase === "failed" ? t("重试") : t("下载")}${wordSpace()}${pack.title}`;
 
                       return (
                         <li key={pack.id} className="managed-resource-item">
@@ -326,7 +327,7 @@ export function ManagedResourceSettings({ onShowToast }: {
                             </button>
                           )}
                           {pack.errorCode === "resource_disk_full" && (
-                            <small className="managed-resource-error-hint">磁盘空间不足，请清理后重试。</small>
+                            <small className="managed-resource-error-hint">{t("磁盘空间不足，请清理后重试。")}</small>
                           )}
                         </li>
                       );

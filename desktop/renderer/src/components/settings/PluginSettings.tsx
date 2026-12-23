@@ -21,6 +21,7 @@ import { PluginsSettingsIcon, githubIcon } from "./SettingsIcons.js";
 import { ChevronDownIcon } from "./MemoryIcons.js";
 import { mcpCommandLabel } from "./mcpCommand.js";
 import { hookCommandText } from "./hook-command.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface PluginSettingsProps {
   sessionId?: string | undefined;
@@ -88,7 +89,7 @@ export function PluginSettings({
   const importMenuItems: DropdownMenuItem[] = [
     {
       key: "import-local",
-      label: "导入本地 Plugin",
+      label: t("导入本地 Plugin"),
       icon: <FinderIcon width={14} height={14} />,
       disabled: isImporting,
       onClick: () => void handleImport(),
@@ -101,10 +102,10 @@ export function PluginSettings({
       if (imported) {
         const previous = plugins.find(plugin => plugin.id === imported.id);
         const updated = previous && previous.version !== imported.version;
-        onShowToast(updated ? `Plugin 已更新至 v${imported.version}，请重新启用并审阅授权。` : "Plugin 导入成功", "success");
+        onShowToast(updated ? t("Plugin 已更新至 v{{version}}，请重新启用并审阅授权。", { version: imported.version }) : t("Plugin 导入成功"), "success");
       }
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "导入 Plugin 失败";
+      const msg = cause instanceof Error ? cause.message : t("导入 Plugin 失败");
       onShowToast(msg, "error");
     }
   }
@@ -114,8 +115,8 @@ export function PluginSettings({
     await onActivatePlugin(plugin.id, plugin.contentHash);
     const remote = mcpServers.filter((server) => server.pluginId === plugin.id && server.remote && !server.available);
     onShowToast(remote.length > 0
-      ? `Plugin “${plugin.name}” 已启用，${remote.map((server) => server.serverId).join("、")} 需要在插件详情中连接账号。`
-      : `Plugin “${plugin.name}” 已启用`, "info");
+      ? t("Plugin “{{name}}” 已启用，{{map}} 需要在插件详情中连接账号。", { name: plugin.name, map: remote.map((server) => server.serverId).join(t("、")) })
+      : t("Plugin “{{name}}” 已启用", { name: plugin.name }), "info");
   }
 
   async function handleToggle(plugin: PluginRecord, nextState: boolean) {
@@ -128,10 +129,10 @@ export function PluginSettings({
         await enablePlugin(plugin);
       } else {
         await onTogglePlugin(plugin.id, false);
-        onShowToast(`Plugin “${plugin.name}” 已停用`, "info");
+        onShowToast(t("Plugin “{{name}}” 已停用", { name: plugin.name }), "info");
       }
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "更新 Plugin 状态失败";
+      const msg = cause instanceof Error ? cause.message : t("更新 Plugin 状态失败");
       onShowToast(msg, "error");
     }
   }
@@ -145,11 +146,11 @@ export function PluginSettings({
       } else {
         if (!onTrustPluginHooks || !review.plugin.hookReview) return;
         await onTrustPluginHooks(review.plugin.id, review.plugin.hookReview.contentHash, true);
-        onShowToast("Hook 已信任，将在后续任务中自动运行。", "success");
+        onShowToast(t("Hook 已信任，将在后续任务中自动运行。"), "success");
       }
       setReview(null);
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : review.enable ? "启用 Plugin 失败" : "保存 Hook 信任失败";
+      const msg = cause instanceof Error ? cause.message : review.enable ? t("启用 Plugin 失败") : t("保存 Hook 信任失败");
       onShowToast(msg, "error");
     } finally {
       setReviewBusy(false);
@@ -160,9 +161,9 @@ export function PluginSettings({
     if (!onTrustPluginHooks) return;
     try {
       await onTrustPluginHooks(plugin.id, plugin.contentHash, false);
-      onShowToast("Hook 信任已撤销，后续调用将跳过。", "info");
+      onShowToast(t("Hook 信任已撤销，后续调用将跳过。"), "info");
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "撤销 Hook 信任失败";
+      const msg = cause instanceof Error ? cause.message : t("撤销 Hook 信任失败");
       onShowToast(msg, "error");
     }
   }
@@ -171,10 +172,10 @@ export function PluginSettings({
     if (!pluginToRemove) return;
     try {
       await onRemovePlugin(pluginToRemove.id);
-      onShowToast(`Plugin “${pluginToRemove.name}” 已移除`, "info");
+      onShowToast(t("Plugin “{{name}}” 已移除", { name: pluginToRemove.name }), "info");
       setPluginToRemove(null);
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "移除 Plugin 失败";
+      const msg = cause instanceof Error ? cause.message : t("移除 Plugin 失败");
       onShowToast(msg, "error");
     }
   }
@@ -185,9 +186,9 @@ export function PluginSettings({
       <div className="settings-panel-header">
         <div className="header-title-with-stats">
           <div>
-            <h1>插件</h1>
+            <h1>{t("插件", { context: "section" })}</h1>
             <p className="settings-panel-subtitle">
-              导入本地Eidos插件(兼容Codex)，也可以导入新版本完成更新。
+              {t("导入本地Eidos插件(兼容Codex)，也可以导入新版本完成更新。")}
             </p>
           </div>
           <div className="plugin-header-actions">
@@ -201,12 +202,12 @@ export function PluginSettings({
                 loading={isImporting}
                 onClick={() => setMarketplaceOpen(true)}
               >
-                插件市场
+                {t("插件市场")}
               </Button>
               <DropdownMenu
                 className="split-button-dropdown"
                 triggerClassName="split-button-caret"
-                triggerAriaLabel="更多插件选项"
+                triggerAriaLabel={t("更多插件选项")}
                 align="right"
                 trigger={<ChevronDownIcon width={13} height={13} className="split-button-caret-icon" />}
                 items={importMenuItems}
@@ -217,15 +218,15 @@ export function PluginSettings({
       </div>
 
       <div className="plugin-stats-summary">
-        <div className="stat-badge">已导入 {plugins.length} 项</div>
-        <div className="stat-badge stat-badge--active">已启用 {enabledCount} 项</div>
+        <div className="stat-badge">{t("已导入 {{count}} 项", { count: plugins.length })}</div>
+        <div className="stat-badge stat-badge--active">{t("已启用 {{count}} 项", { count: enabledCount })}</div>
       </div>
 
-      <SettingSection title="已安装的插件">
+      <SettingSection title={t("已安装的插件")}>
         {plugins.length === 0 ? (
           <EmptyState
-            title="尚未导入任何插件"
-            description="您可以在插件市场查看随应用提供的官方内置插件，也可以导入本地开发的插件包。"
+            title={t("尚未导入任何插件")}
+            description={t("您可以在插件市场查看随应用提供的官方内置插件，也可以导入本地开发的插件包。")}
             action={
               <div className="empty-state-actions">
                 <Button
@@ -233,7 +234,7 @@ export function PluginSettings({
                   size="medium"
                   onClick={() => setMarketplaceOpen(true)}
                 >
-                  浏览插件市场
+                  {t("浏览插件市场")}
                 </Button>
                 <Button
                   variant="secondary"
@@ -242,7 +243,7 @@ export function PluginSettings({
                   loading={isImporting}
                   onClick={() => void handleImport()}
                 >
-                  导入本地 Plugin
+                  {t("导入本地 Plugin")}
                 </Button>
               </div>
             }
@@ -266,40 +267,40 @@ export function PluginSettings({
                 title={
                   <div className="plugin-row-header">
                     {iconSrc && <img className="plugin-icon" src={iconSrc} alt={plugin.name} />}
-                    <button type="button" className="plugin-name plugin-name-button" aria-label={`查看 ${plugin.name} 的资源`} disabled={isRowPending} onClick={() => setSelectedId(plugin.id)}>{plugin.name}</button>
-                    <span className="plugin-version">{plugin.compatibility && !plugin.compatibility.declaredVersion ? "未声明版本" : `v${plugin.version}`}</span>
+                    <button type="button" className="plugin-name plugin-name-button" aria-label={t("查看 {{name}} 的资源", { name: plugin.name })} disabled={isRowPending} onClick={() => setSelectedId(plugin.id)}>{plugin.name}</button>
+                    <span className="plugin-version">{plugin.compatibility && !plugin.compatibility.declaredVersion ? t("未声明版本") : `v${plugin.version}`}</span>
                     {plugin.enabled ? (
-                      <StatusBadge tone="success" dot>已启用</StatusBadge>
+                      <StatusBadge tone="success" dot>{t("已启用")}</StatusBadge>
                     ) : (
-                      <StatusBadge tone="neutral" dot={false}>已停用</StatusBadge>
+                      <StatusBadge tone="neutral" dot={false}>{t("已停用")}</StatusBadge>
                     )}
                   </div>
                 }
                 description={<>
-                  <span>{plugin.description || "未提供描述"}</span>
+                  <span>{plugin.description || t("未提供描述")}</span>
                   {plugin.hookReview && (plugin.hookReview.definitions?.length ?? 0) > 0 && <div className="plugin-hook-status">
-                    Hook：{plugin.hookReview.trusted ? "已信任" : "等待审阅"} · {(plugin.hookReview.definitions?.length ?? 0)} 项
-                    {plugin.hookReview.latest && <span> · 最近执行：{(plugin.hookReview.latest.status ?? "completed") === "completed" ? "已完成" : "未完成"}{plugin.hookReview.latest.errorCode ? `（${plugin.hookReview.latest.errorCode}）` : ""}</span>}
+                    {t("Hook：{{status}} · {{count}} 项", { status: plugin.hookReview.trusted ? t("已信任") : t("等待审阅"), count: plugin.hookReview.definitions?.length ?? 0 })}
+                    {plugin.hookReview.latest && <span>{t(" · 最近执行：{{value}}{{value2}}", { value: (plugin.hookReview.latest.status ?? "completed") === "completed" ? t("已完成") : t("未完成"), value2: plugin.hookReview.latest.errorCode ? t("（{{errorCode}}）", { errorCode: plugin.hookReview.latest.errorCode }) : "" })}</span>}
                   </div>}
-                  {Boolean(plugin.compatibility?.issues?.length) && <div className="plugin-hook-status">此插件包含当前版本暂不支持的能力，请查看兼容信息。</div>}
+                  {Boolean(plugin.compatibility?.issues?.length) && <div className="plugin-hook-status">{t("此插件包含当前版本暂不支持的能力，请查看兼容信息。")}</div>}
                 </>}
                 action={
                   <div className="plugin-actions-group">
-                    {plugin.hookReview && (plugin.hookReview.definitions?.length ?? 0) > 0 && <Button variant="secondary" size="small" disabled={isRowPending} onClick={() => setReview({ plugin, enable: false })}>审阅 Hook</Button>}
+                    {plugin.hookReview && (plugin.hookReview.definitions?.length ?? 0) > 0 && <Button variant="secondary" size="small" disabled={isRowPending} onClick={() => setReview({ plugin, enable: false })}>{t("审阅 Hook")}</Button>}
                     <Toggle
                       checked={plugin.enabled}
                       disabled={isRowPending}
-                      label={`启用或停用 ${plugin.name}`}
+                      label={t("启用或停用 {{name}}", { name: plugin.name })}
                       onChange={(next) => void handleToggle(plugin, next)}
                     />
                     <DropdownMenu
                       trigger="⋯"
-                      label={`${plugin.name} 选项`}
+                      label={t("{{name}} 选项", { name: plugin.name })}
                       items={[
-                        ...(plugin.hookReview?.trusted ? [{ key: "revoke-hooks", label: "撤销 Hook 信任", disabled: isRowPending, onClick: () => void revokeHooks(plugin) }] : []),
+                        ...(plugin.hookReview?.trusted ? [{ key: "revoke-hooks", label: t("撤销 Hook 信任"), disabled: isRowPending, onClick: () => void revokeHooks(plugin) }] : []),
                         {
                           key: "remove",
-                          label: "移除 Plugin",
+                          label: t("移除 Plugin"),
                           icon: <TrashIcon />,
                           danger: true,
                           disabled: isRowPending,
@@ -347,44 +348,44 @@ export function PluginSettings({
 
       <ConfirmDialog
         className="plugin-review-dialog"
-        open={Boolean(review)} title={review?.enable ? `启用 ${review.plugin.name}` : `审阅 ${review?.plugin.name ?? ""} 的 Hook`}
+        open={Boolean(review)} title={review?.enable ? t("启用 {{name}}", { name: review.plugin.name }) : t("审阅 {{name}} 的 Hook", { name: review?.plugin.name ?? "" })}
         description={review && <div className="plugin-hook-review">
           {review.enable && reviewServers.map((server) => <div key={server.serverId}>
             <strong>MCP · {server.serverId}</strong>
             <pre className="plugin-hook-command">{mcpCommandLabel(server)}</pre>
-            <p>权限：{server.permissionProfile}{server.envNames.length > 0 ? `；环境变量：${server.envNames.join(", ")}` : ""}</p>
+            <p>{t("权限：{{permissionProfile}}{{value}}", { permissionProfile: server.permissionProfile, value: server.envNames.length > 0 ? t("；环境变量：{{envNames}}", { envNames: server.envNames.join(", ") }) : "" })}</p>
           </div>)}
           {reviewHooks && <>
-            <p>{review.enable ? "启用后，插件会在匹配的任务阶段自动执行以下 Hook 命令。" : "您信任后，插件会在匹配的任务阶段自动执行以下命令。"}</p>
-            <p>脚本使用当前任务的工作区和网络权限。脚本还可以读取本插件的安装目录，并写入本插件的私有数据目录。完全访问任务使用{currentOsUserLabel()}的权限。</p>
-            <p>安装目录：<code>{review.plugin.hookReview?.installedRoot}</code><br />可写数据目录：<code>{review.plugin.hookReview?.dataDirectory}</code></p>
+            <p>{review.enable ? t("启用后，插件会在匹配的任务阶段自动执行以下 Hook 命令。") : t("您信任后，插件会在匹配的任务阶段自动执行以下命令。")}</p>
+            <p>{t("脚本使用当前任务的工作区和网络权限。脚本还可以读取本插件的安装目录，并写入本插件的私有数据目录。完全访问任务使用{{currentOsUserLabel}}的权限。", { currentOsUserLabel: currentOsUserLabel() })}</p>
+            <p>{t("安装目录：")}<code>{review.plugin.hookReview?.installedRoot}</code><br />{t("可写数据目录：")}<code>{review.plugin.hookReview?.dataDirectory}</code></p>
             {review.plugin.hookReview?.definitions?.map((hook) => <div key={hook.key}>
               <strong>{hook.event}{hook.matcher ? ` · ${hook.matcher}` : ""}</strong>
               <pre className="plugin-hook-command">{hookCommandText(hook)}</pre>
             </div>)}
-            {!review.enable && review.plugin.hookReview?.latest && <p>最近结果：{review.plugin.hookReview.latest.systemMessage || review.plugin.hookReview.latest.message || review.plugin.hookReview.latest.errorCode || "脚本已完成。"}</p>}
+            {!review.enable && review.plugin.hookReview?.latest && <p>{t("最近结果：{{systemMessage}}", { systemMessage: review.plugin.hookReview.latest.systemMessage || review.plugin.hookReview.latest.message || review.plugin.hookReview.latest.errorCode || t("脚本已完成。") })}</p>}
           </>}
-          {Boolean(review.plugin.compatibility?.issues?.length) && <div><p>以下能力暂不支持：</p><ul>{review.plugin.compatibility?.issues?.map((issue) => <li key={issue}>{compatibilityIssue(issue)}</li>)}</ul></div>}
+          {Boolean(review.plugin.compatibility?.issues?.length) && <div><p>{t("以下能力暂不支持：")}</p><ul>{review.plugin.compatibility?.issues?.map((issue) => <li key={issue}>{compatibilityIssue(issue)}</li>)}</ul></div>}
         </div>}
-        confirmLabel={review?.enable ? "启用" : hookReviewOnly ? "关闭" : "信任此版本的 Hook"}
-        cancelLabel="取消" isDestructive={Boolean(review && !hookReviewOnly)} busy={reviewBusy}
+        confirmLabel={review?.enable ? t("启用") : hookReviewOnly ? t("关闭") : t("信任此版本的 Hook")}
+        cancelLabel={t("取消")} isDestructive={Boolean(review && !hookReviewOnly)} busy={reviewBusy}
         onConfirm={() => hookReviewOnly ? setReview(null) : void confirmReview()}
         onCancel={() => { if (!reviewBusy) { setReview(null); } }}
       />
 
       <ConfirmDialog
         open={Boolean(pluginToRemove)}
-        title={`移除 Plugin “${pluginToRemove?.name ?? ""}”？`}
+        title={t("移除 Plugin “{{name}}”？", { name: pluginToRemove?.name ?? "" })}
         description={
           <div>
-            <p>确定要从 Eidos 中移除此 Plugin 吗？</p>
+            <p>{t("确定要从 Eidos 中移除此 Plugin 吗？")}</p>
             <p className="dialog-note">
-              注意：移除后相关 Skill 与 MCP Server 将失效，但历史 Task / Run 的来源记录会被保留。
+              {t("注意：移除后相关 Skill 与 MCP Server 将失效，但历史 Task / Run 的来源记录会被保留。")}
             </p>
           </div>
         }
-        confirmLabel="移除"
-        cancelLabel="取消"
+        confirmLabel={t("移除")}
+        cancelLabel={t("取消")}
         isDestructive
         busy={pendingAction?.type === "remove_plugin"}
         onConfirm={() => void confirmRemove()}

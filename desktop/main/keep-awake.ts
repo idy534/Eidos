@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { KeepAwakeSettings } from "../shared/keep-awake.js";
+import { t } from "../shared/i18n/index.js";
 
 const WORKING_STATUSES = new Set(["queued", "running", "finalizing", "waiting_agents"]);
 const MAX_PREFERENCE_BYTES = 4_096;
@@ -141,5 +142,5 @@ export function parseKeepAwakeSaveInput(input: unknown): KeepAwakeSettings {
     && "enabled" in input && typeof input.enabled === "boolean") {
     return { enabled: input.enabled };
   }
-  throw new Error("设置参数无效。");
+  throw new Error(t("设置参数无效。"));
 }

@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { TODO_SEGMENTED_MAX, type TodoDisplayItem, type TodoDisplayStatus, type TodoSummary, type TodoTrayModel } from "../../todo-progress.js";
 import { ChevronDownIcon } from "../MenuIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 const EXIT_MS = 180;
 /** Summary text and announcements stay at least this long, like the live activity line. */
 const DWELL_MS = 1200;
-const LABELS: Record<TodoDisplayStatus, string> = { pending: "待开始", in_progress: "进行中", completed: "已完成", interrupted: "已中断" };
+const LABELS: Record<TodoDisplayStatus, string> = { get pending() { return t("待开始"); }, get in_progress() { return t("进行中"); }, get completed() { return t("已完成"); }, get interrupted() { return t("已中断"); } };
 // Expanded or not is a per-session view preference kept for this window only.
 const expandedBySession = new Map<string, boolean>();
 
@@ -129,7 +130,7 @@ function useCompletionAnnouncement(items: readonly TodoDisplayItem[]): string {
     const done = items.filter((item) => item.status === "completed");
     const fresh = done.filter((item) => !previous.current.has(item.key));
     previous.current = new Set(done.map((item) => item.key));
-    if (fresh.length > 0) setText(`已完成：${fresh.at(-1)!.content}`);
+    if (fresh.length > 0) setText(t("已完成：{{content}}", { content: fresh.at(-1)!.content }));
   }, [items]);
   return useDwell(text, Object.is);
 }
@@ -156,8 +157,8 @@ function TodoTrayCard({ sessionId, model, leaving }: { sessionId: string; model:
     expandedBySession.set(sessionId, !expanded);
     setExpanded(!expanded);
   };
-  const label = `已完成 ${model.completed} / ${model.total} 步，${summary.text}${summary.more ? `，另有 ${summary.more} 步进行中` : ""}`;
-  return <section className="todo-tray" aria-label="步骤进度" data-expanded={open || undefined}
+  const label = t("已完成 {{completed}} / {{count}} 步，{{text}}{{value}}", { completed: model.completed, count: model.total, text: summary.text, value: summary.more ? t("，另有 {{more}} 步进行中", { more: summary.more }) : "" });
+  return <section className="todo-tray" aria-label={t("步骤进度")} data-expanded={open || undefined}
     data-ended={model.ended || undefined} data-current={summary.status} data-leaving={leaving || undefined}>
     <button type="button" className="todo-tray__summary" aria-expanded={open} aria-controls={open ? bodyId : undefined} aria-label={label} onClick={toggle}>
       <TodoStateIcon status={summary.status} still={model.waiting} />
@@ -172,7 +173,7 @@ function TodoTrayCard({ sessionId, model, leaving }: { sessionId: string; model:
         {rows.map((row) => <li key={row.key} data-status={row.status} data-leaving={row.leaving || undefined}>
           <TodoStateIcon status={row.status} still={model.waiting} />
           <span className="todo-list__text">{row.content}</span>
-          <span className="todo-sr">，{LABELS[row.status]}</span>
+          <span className="todo-sr">{t("，{{LABELS}}", { LABELS: LABELS[row.status] })}</span>
         </li>)}
       </ol>
     </div>}

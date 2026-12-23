@@ -35,6 +35,7 @@ import * as nodePty from "node-pty";
 import { buildRuntimeEnvironment, RuntimeClient } from "./runtime-client.js";
 import { clearRuntimeState, trackApprovalWait, updateActiveRunProjection, type RuntimeActiveRunEntry } from "./runtime-process-state.js";
 import { KeepAwakeController, loadKeepAwakePreference, parseKeepAwakeSaveInput, saveKeepAwakePreference } from "./keep-awake.js";
+import { loadLanguagePreference, parseLanguagePreference, saveLanguagePreference } from "./language-preference.js";
 import { desktopLogDirectory, exportDiagnosticBundle, RotatingFileLogger } from "./app-logger.js";
 import { restoreDataBackup } from "./data-restore.js";
 import {
@@ -100,6 +101,8 @@ import type {
 } from "../shared/index.js";
 import { IPC, MAX_APPROVAL_FEEDBACK_BYTES } from "../shared/index.js";
 import { isAgentChangesRequest, isAgentMessageFromUserRequest } from "../shared/collaboration.js";
+import { getLanguage, setLanguage, t } from "../shared/i18n/index.js";
+import { resolveLanguage, type LanguagePreference } from "../shared/i18n/language.js";
 
 // ---------------------------------------------------------------------------
 // Logging helpers — never log API keys, full prompts, or sensitive env vars
@@ -185,6 +188,17 @@ function desktopPreferencesPath(): string {
   return path.join(runtimeDataDirectory(), "desktop-preferences.json");
 }
 
+function languagePreferencePath(): string {
+  return path.join(runtimeDataDirectory(), "language.json");
+}
+
+let languagePreference: LanguagePreference = "zh-CN";
+
+function applyLanguagePreference(preference: LanguagePreference): void {
+  languagePreference = preference;
+  setLanguage(resolveLanguage(preference, app.getPreferredSystemLanguages()));
+}
+
 const activeRunProjection: ActiveRunProjection = {
   runIds: () => Array.from(activeRunProjectionMap.keys()),
   count: () => activeRunProjectionMap.size,
@@ -196,14 +210,14 @@ const quitFlowDeps: QuitFlowDependencies = {
     const window = BrowserWindow.getAllWindows()[0];
     const options: Electron.MessageBoxOptions = {
       type: "question",
-      buttons: ["返回 Eidos", updateInstallRequested ? "停止任务并更新" : "停止任务并退出"],
+      buttons: [t("返回 Eidos"), updateInstallRequested ? t("停止任务并更新") : t("停止任务并退出")],
       defaultId: 0,
       cancelId: 0,
-      title: updateInstallRequested ? "重启并更新 Eidos" : "退出 Eidos",
-      message: "当前有任务正在执行",
+      title: updateInstallRequested ? t("重启并更新 Eidos") : t("退出 Eidos"),
+      message: t("当前有任务正在执行"),
       detail: updateInstallRequested
-        ? `有 ${activeCount} 个活动任务正在运行。\n更新前将请求取消这些任务，数据可能不完整。`
-        : `有 ${activeCount} 个活动任务正在运行。\n退出前将请求取消这些任务，数据可能不完整。`,
+        ? t("有 {{count}} 个活动任务正在运行。\n更新前将请求取消这些任务，数据可能不完整。", { count: activeCount })
+        : t("有 {{count}} 个活动任务正在运行。\n退出前将请求取消这些任务，数据可能不完整。", { count: activeCount }),
     };
     const { response } = window
       ? await dialog.showMessageBox(window, options)
@@ -379,7 +393,7 @@ function notifyPersonalResult(run: { id: string; status: string }): void {
     if (quitFlowController.getState().quitCommitted || !isMainWindowUnfocused()) return;
     const payload = statuses.length === 1
       ? buildRunCompletedNotification(statuses[0]!)
-      : { title: "Eidos 个人助理", body: "有 " + statuses.length + " 项工作返回了结果。" };
+      : { title: t("Eidos 个人助理"), body: t("有 {{count}} 项工作返回了结果。", { count: statuses.length }) };
     if (!payload) return;
     const notice = new Notification(payload);
     notice.on("click", showMainWindow);
@@ -401,7 +415,7 @@ function publishNotification(notification: RuntimeNotification): void {
   if (notification.method === "personal/reminder" && !quitFlowController.getState().quitCommitted
       && Notification.isSupported()) {
     // A reminder is due now, so it shows even while the window is focused.
-    const reminder = new Notification({ title: "Eidos 个人助理", body: notification.params.text });
+    const reminder = new Notification({ title: t("Eidos 个人助理"), body: notification.params.text });
     reminder.on("click", showMainWindow);
     reminder.show();
   }
@@ -455,7 +469,7 @@ function requestApproval(request: ApprovalRequest): Promise<ApprovalDecision> {
 
 function clientOrThrow(): RuntimeClient {
   if (!runtimeClient || runtimeStatus.state !== "ready") {
-    throw new Error("Runtime 尚未就绪。");
+    throw new Error(t("Runtime 尚未就绪。"));
   }
   return runtimeClient;
 }
@@ -464,7 +478,7 @@ const terminalManager = new TerminalManager({
   readSession: (sessionId) => clientOrThrow().readSession(sessionId),
   resolveProjectRoot: async (projectId) => {
     const project = (await clientOrThrow().listProjects()).items.find((item) => item.id === projectId);
-    if (!project) throw new Error("Project 当前不可用。");
+    if (!project) throw new Error(t("Project 当前不可用。"));
     return project.workspaceRoot;
   },
   spawn: (file, args, options) => nodePty.spawn(file, args, options),
@@ -568,8 +582,8 @@ function handleTrayUpdateAction(): void {
     void appUpdate.check({ background: false }).then((next) => {
       if (next.status === "idle" && Notification.isSupported()) {
         const notice = new Notification({
-          title: "Eidos 已是最新版本",
-          body: `当前版本 v${next.currentVersion}`,
+          title: t("Eidos 已是最新版本"),
+          body: t("当前版本 v{{currentVersion}}", { currentVersion: next.currentVersion }),
         });
         notice.show();
       }
@@ -733,6 +747,7 @@ function createWindow(): BrowserWindow {
         }),
     webPreferences: {
       preload: path.join(currentDirectory, "preload.cjs"),
+      additionalArguments: [`--eidos-language=${getLanguage()}`],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -746,18 +761,18 @@ function createWindow(): BrowserWindow {
   window.webContents.on("context-menu", (_event, params) => {
     if (!params.isEditable && !params.selectionText) return;
     const template: Electron.MenuItemConstructorOptions[] = params.isEditable ? [
-      { role: "undo", label: "撤销", enabled: params.editFlags.canUndo },
-      { role: "redo", label: "重做", enabled: params.editFlags.canRedo },
+      { role: "undo", label: t("撤销"), enabled: params.editFlags.canUndo },
+      { role: "redo", label: t("重做"), enabled: params.editFlags.canRedo },
       { type: "separator" },
-      { role: "cut", label: "剪切", enabled: params.editFlags.canCut },
-      { role: "copy", label: "复制", enabled: params.editFlags.canCopy },
-      { role: "paste", label: "粘贴", enabled: params.editFlags.canPaste },
-      { role: "pasteAndMatchStyle", label: "粘贴并匹配样式", enabled: params.editFlags.canPaste },
-      { role: "selectAll", label: "全选" },
-    ] : [{ role: "copy", label: "复制", enabled: params.editFlags.canCopy }];
+      { role: "cut", label: t("剪切"), enabled: params.editFlags.canCut },
+      { role: "copy", label: t("复制"), enabled: params.editFlags.canCopy },
+      { role: "paste", label: t("粘贴"), enabled: params.editFlags.canPaste },
+      { role: "pasteAndMatchStyle", label: t("粘贴并匹配样式"), enabled: params.editFlags.canPaste },
+      { role: "selectAll", label: t("全选") },
+    ] : [{ role: "copy", label: t("复制"), enabled: params.editFlags.canCopy }];
     if (params.selectionText && !params.isEditable) template.push(
       { type: "separator" },
-      { label: "引用到输入框", enabled: params.selectionText.length <= 65536,
+      { label: t("引用到输入框"), enabled: params.selectionText.length <= 65536,
         click: () => window.webContents.send(IPC.INPUT_QUOTE, params.selectionText) },
     );
     Menu.buildFromTemplate(template).popup({ window });
@@ -845,15 +860,15 @@ function buildMenu(): void {
       ],
     }] : []),
     {
-      label: "文件",
+      label: t("文件", { context: "menu" }),
       submenu: [
         {
-          label: "新建任务",
+          label: t("新建任务", { context: "menu" }),
           accelerator: "CmdOrCtrl+N",
           click: () => { void dispatchAppCommand(IPC.APP_NEW_TASK); },
         },
         {
-          label: "打开工作空间...",
+          label: t("打开工作空间..."),
           accelerator: "CmdOrCtrl+O",
           click: () => { void dispatchAppCommand(IPC.APP_OPEN_WORKSPACE); },
         },
@@ -862,7 +877,7 @@ function buildMenu(): void {
       ],
     },
     {
-      label: "编辑",
+      label: t("编辑"),
       submenu: [
         { role: "undo" as const },
         { role: "redo" as const },
@@ -882,11 +897,11 @@ function buildMenu(): void {
       ],
     },
     {
-      label: "视图",
+      label: t("视图"),
       submenu: buildViewMenuSubmenu(app.isPackaged),
     },
     {
-      label: "窗口",
+      label: t("窗口"),
       submenu: [
         { role: "minimize" as const },
         { role: "zoom" as const },
@@ -918,11 +933,13 @@ async function startRuntime(): Promise<void> {
       resourcesPath: process.resourcesPath,
       environment: process.env,
     });
+    const language = getLanguage();
     client = new RuntimeClient({
       pythonExecutable: runtimePaths.pythonExecutable,
       runtimeRoot: runtimePaths.runtimeRoot,
       dataDirectory: runtimeDataDirectory(),
       clientVersion: app.getVersion(),
+      language,
       environmentPolicy: app.isPackaged ? "packaged" : "development",
       onNotification: (notification) => {
         if (startGeneration === runtimeStartGeneration && runtimeClient === client) {
@@ -964,6 +981,8 @@ async function startRuntime(): Promise<void> {
     });
 
     const initialized = await client.initialize();
+    // The interface language may have changed while the Runtime was starting.
+    if (getLanguage() !== language) await client.setInterfaceLanguage(getLanguage());
     const storageHealth = await client.health();
     if (quitFlowController.getState().quitCommitted) {
       return;
@@ -1010,7 +1029,7 @@ async function startRuntime(): Promise<void> {
     });
     publishStatus({
       state: "error",
-      message: "Python Runtime 无法启动，请尝试重新启动或导出诊断包排查。",
+      message: t("Python Runtime 无法启动，请尝试重新启动或导出诊断包排查。"),
     });
   }
 }
@@ -1083,6 +1102,31 @@ handleIpc(IPC.KEEP_AWAKE_SAVE, (event, input: unknown) => {
   refreshSystemTrayMenu();
   return { enabled: keepAwake.isEnabled() };
 });
+handleIpc(IPC.LANGUAGE_READ, (event) => {
+  inputOwner(event);
+  return { preference: languagePreference, language: getLanguage() };
+});
+handleIpc(IPC.LANGUAGE_SAVE, async (event, input: unknown) => {
+  inputOwner(event);
+  const preference = parseLanguagePreference(input);
+  saveLanguagePreference(languagePreferencePath(), preference);
+  const previous = getLanguage();
+  applyLanguagePreference(preference);
+  if (getLanguage() !== previous) {
+    buildMenu();
+    refreshSystemTrayMenu();
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) window.webContents.send(IPC.LANGUAGE_CHANGED, getLanguage());
+    }
+    // Runtime words new records in this language. A Runtime that is not ready gets it at startup.
+    await runtimeClient?.setInterfaceLanguage(getLanguage()).catch((error: unknown) => {
+      log("warn", "runtime", "Failed to change the Runtime language", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
+  return { preference: languagePreference, language: getLanguage() };
+});
 handleIpc(IPC.APP_UPDATE_GET_STATE, (event) => {
   inputOwner(event);
   return appUpdate.getState();
@@ -1122,9 +1166,9 @@ handleIpc(IPC.THEME_SET_SOURCE, (event, input: unknown) => {
 handleIpc(IPC.DIAGNOSTICS_EXPORT, async (event) => {
   inputOwner(event);
   const owner = BrowserWindow.fromWebContents(event.sender);
-  if (!owner) throw new Error("无法打开诊断包保存窗口。");
+  if (!owner) throw new Error(t("无法打开诊断包保存窗口。"));
   const result = await dialog.showSaveDialog(owner, {
-    title: "导出脱敏诊断包",
+    title: t("导出脱敏诊断包"),
     defaultPath: `eidos-diagnostics-${app.getVersion()}.zip`,
     filters: [{ name: "ZIP", extensions: ["zip"] }],
   });
@@ -1147,7 +1191,7 @@ handleIpc(IPC.DIAGNOSTICS_EXPORT, async (event) => {
 
 handleIpc(IPC.WORKSPACE_SELECT, async () => {
   const result = await dialog.showOpenDialog({
-    title: "选择 Eidos Workspace",
+    title: t("选择 Eidos Workspace"),
     properties: ["openDirectory"],
   });
   return result.canceled ? null : result.filePaths[0] ?? null;
@@ -1155,28 +1199,28 @@ handleIpc(IPC.WORKSPACE_SELECT, async () => {
 
 handleIpc(IPC.PROJECT_LIST, () => clientOrThrow().listProjects());
 handleIpc(IPC.PROJECT_CREATE_FOLDERS, (_event, request: unknown) => {
-  if (!isProjectCreateFoldersRequest(request)) throw new Error("项目配置无效。");
+  if (!isProjectCreateFoldersRequest(request)) throw new Error(t("项目配置无效。"));
   return clientOrThrow().createProjectFolders(request);
 });
 handleIpc(IPC.GIT_REPOSITORY_REQUEST, (_event, request: unknown) => {
-  if (!isGitWorkspaceRequest(request)) throw new Error("Git 目标参数无效。");
+  if (!isGitWorkspaceRequest(request)) throw new Error(t("Git 目标参数无效。"));
   return clientOrThrow().repositoryGit(request);
 });
 handleIpc(IPC.PROJECT_READ, (_event, request: unknown) => {
-  if (!isProjectReadRequest(request)) throw new Error("项目参数无效。");
+  if (!isProjectReadRequest(request)) throw new Error(t("项目参数无效。"));
   return clientOrThrow().readProject(request.projectId);
 });
 handleIpc(IPC.PROJECT_UPDATE, (_event, request: unknown) => {
-  if (!isProjectUpdateRequest(request)) throw new Error("项目配置无效。");
+  if (!isProjectUpdateRequest(request)) throw new Error(t("项目配置无效。"));
   return clientOrThrow().updateProject(request);
 });
 handleIpc(IPC.PERSONALIZATION_READ, (_event, request: unknown) => {
   const value = request ?? {};
-  if (!isPersonalizationReadRequest(value)) throw new Error("个性化读取参数无效。");
+  if (!isPersonalizationReadRequest(value)) throw new Error(t("个性化读取参数无效。"));
   return clientOrThrow().readPersonalization(value);
 });
 handleIpc(IPC.PERSONALIZATION_SAVE, (_event, request: unknown) => {
-  if (!isPersonalizationSaveRequest(request)) throw new Error("个性化设置无效，请检查填写内容。");
+  if (!isPersonalizationSaveRequest(request)) throw new Error(t("个性化设置无效，请检查填写内容。"));
   return clientOrThrow().savePersonalization(request);
 });
 handleIpc(IPC.REMOTE_CONNECTIONS_LIST, () => clientOrThrow().listRemoteConnections());
@@ -1194,40 +1238,40 @@ handleIpc(IPC.REMOTE_CONNECTION_TEST, (_event, request: unknown) => {
 });
 handleIpc(IPC.SHELL_ENVIRONMENT_READ, (_event, request: unknown) => {
   const value = request ?? {};
-  if (!isShellEnvironmentReadRequest(value)) throw new Error("沙盒环境读取参数无效。");
+  if (!isShellEnvironmentReadRequest(value)) throw new Error(t("沙盒环境读取参数无效。"));
   return clientOrThrow().readShellEnvironment(value);
 });
 handleIpc(IPC.SHELL_ENVIRONMENT_SAVE, (_event, request: unknown) => {
-  if (!isShellEnvironmentSaveRequest(request)) throw new Error("沙盒环境配置无效，请检查各项参数。");
+  if (!isShellEnvironmentSaveRequest(request)) throw new Error(t("沙盒环境配置无效，请检查各项参数。"));
   return clientOrThrow().saveShellEnvironment(request);
 });
 handleIpc(IPC.SHELL_ENVIRONMENT_REFRESH, (_event, request: unknown) => {
   const value = request ?? {};
-  if (!isShellEnvironmentRefreshRequest(value)) throw new Error("沙盒环境刷新参数无效。");
+  if (!isShellEnvironmentRefreshRequest(value)) throw new Error(t("沙盒环境刷新参数无效。"));
   return clientOrThrow().refreshShellEnvironment(value);
 });
 handleIpc(IPC.GUARDRAILS_READ, (_event, request: unknown) => {
   const value = request ?? {};
-  if (!isGuardrailsReadRequest(value)) throw new Error("后台护栏读取参数无效。");
+  if (!isGuardrailsReadRequest(value)) throw new Error(t("后台护栏读取参数无效。"));
   return clientOrThrow().readGuardrails(value);
 });
 handleIpc(IPC.GUARDRAILS_SAVE, (_event, request: unknown) => {
-  if (!isGuardrailsSaveRequest(request)) throw new Error("后台护栏配置无效，请检查数值范围。");
+  if (!isGuardrailsSaveRequest(request)) throw new Error(t("后台护栏配置无效，请检查数值范围。"));
   return clientOrThrow().saveGuardrails(request);
 });
 
 handleIpc(IPC.WEB_ACCESS_READ, () => clientOrThrow().readWebAccess());
 handleIpc(IPC.WEB_ACCESS_SAVE, (_event, request: unknown) => {
-  if (!isWebAccessSaveRequest(request)) throw new Error("联网权限设置无效。");
+  if (!isWebAccessSaveRequest(request)) throw new Error(t("联网权限设置无效。"));
   return clientOrThrow().saveWebAccess(request);
 });
 handleIpc(IPC.WEB_SEARCH_READ, (_event, request: unknown) => {
   const value = request ?? {};
-  if (!isWebSearchReadRequest(value)) throw new Error("网页搜索读取参数无效。");
+  if (!isWebSearchReadRequest(value)) throw new Error(t("网页搜索读取参数无效。"));
   return clientOrThrow().readWebSearch(value);
 });
 handleIpc(IPC.WEB_SEARCH_SAVE, (_event, request: unknown) => {
-  if (!isWebSearchSaveRequest(request)) throw new Error("网页搜索配置无效，请检查各项参数。");
+  if (!isWebSearchSaveRequest(request)) throw new Error(t("网页搜索配置无效，请检查各项参数。"));
   return clientOrThrow().saveWebSearch(request);
 });
 handleIpc(IPC.WEB_SEARCH_OFFICIAL_PAGE, (event, request: unknown) => {
@@ -1237,20 +1281,20 @@ handleIpc(IPC.WEB_SEARCH_OFFICIAL_PAGE, (event, request: unknown) => {
 
 handleIpc(IPC.CHANNEL_READ, (_event, request: unknown) => {
   const value = request === undefined ? {} : request;
-  if (!isChannelReadRequest(value)) throw new Error("助理类型无效，请刷新后重试。");
+  if (!isChannelReadRequest(value)) throw new Error(t("助理类型无效，请刷新后重试。"));
   return clientOrThrow().readChannel(value);
 });
 handleIpc(IPC.CHANNEL_SAVE, (_event, request: unknown) => {
-  if (!isChannelSaveRequest(request)) throw new Error("渠道配置无效，请检查必填项。 ");
+  if (!isChannelSaveRequest(request)) throw new Error(t("渠道配置无效，请检查必填项。 "));
   return clientOrThrow().saveChannel(request);
 });
 handleIpc(IPC.GOAL_EXECUTE, (_event, request: unknown) => {
-  if (!isGoalRequest(request)) throw new Error("目标参数无效。");
+  if (!isGoalRequest(request)) throw new Error(t("目标参数无效。"));
   return clientOrThrow().goal(request);
 });
 handleIpc(IPC.PERSONAL_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);
-  if (!isPersonalMethod(method) || !isPersonalRequest(method, request)) throw new Error("个人助理请求无效。");
+  if (!isPersonalMethod(method) || !isPersonalRequest(method, request)) throw new Error(t("个人助理请求无效。"));
   return clientOrThrow().personal(method, request).then(result => {
     if (method === "personal/reset") {
       // Runtime deleted these sessions, so close what session/delete would have closed.
@@ -1270,52 +1314,52 @@ handleIpc(IPC.PERSONAL_REQUEST, (event, method: unknown, request: unknown) => {
 });
 handleIpc(IPC.TEAM_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);
-  if (!isTeamMethod(method) || !isTeamRequest(method, request)) throw new Error("团队请求无效。");
+  if (!isTeamMethod(method) || !isTeamRequest(method, request)) throw new Error(t("团队请求无效。"));
   return clientOrThrow().team(method, request);
 });
 handleIpc(IPC.AUTOMATION_EXECUTE, (_event, request: unknown) => {
-  if (!isAutomationRequest(request)) throw new Error("定时任务参数无效。");
+  if (!isAutomationRequest(request)) throw new Error(t("定时任务参数无效。"));
   return clientOrThrow().automation(request);
 });
 handleIpc(IPC.AUTOMATION_HISTORY, (_event, request: unknown) => {
-  if (!isAutomationHistoryRequest(request)) throw new Error("定时任务历史参数无效。");
+  if (!isAutomationHistoryRequest(request)) throw new Error(t("定时任务历史参数无效。"));
   return clientOrThrow().automationHistory(request);
 });
 handleIpc(IPC.AUTOMATION_RUN_NOW, (_event, request: unknown) => {
-  if (!isAutomationRunNowRequest(request)) throw new Error("立即执行参数无效。");
+  if (!isAutomationRunNowRequest(request)) throw new Error(t("立即执行参数无效。"));
   return clientOrThrow().automationRunNow(request);
 });
 handleIpc(IPC.WORKSPACE_READ_FOR_FIND, (_event, request: unknown) => {
-  if (!isFileFindRequest(request)) throw new Error("文件查找参数无效");
+  if (!isFileFindRequest(request)) throw new Error(t("文件查找参数无效"));
   return clientOrThrow().readWorkspaceFileForFind(request);
 });
 handleIpc(IPC.SEARCH_SESSIONS, (_event, request: unknown) => {
-  if (!isSearchRequest(request)) throw new Error("搜索参数无效");
+  if (!isSearchRequest(request)) throw new Error(t("搜索参数无效"));
   return clientOrThrow().searchSessions(request);
 });
 handleIpc(IPC.SESSION_READ_AROUND, (_event, request: unknown) => {
-  if (!isReadAroundRequest(request)) throw new Error("消息定位参数无效");
+  if (!isReadAroundRequest(request)) throw new Error(t("消息定位参数无效"));
   return clientOrThrow().readSessionAround(request);
 });
 handleIpc(IPC.SIDEBAR_LIST_PINS, () => clientOrThrow().listSidebarPins());
 handleIpc(IPC.RUN_UPDATE_QUEUED, (_event, request: unknown) => {
-  if (!isQueuedRunUpdateRequest(request)) throw new Error("排队消息参数无效。");
+  if (!isQueuedRunUpdateRequest(request)) throw new Error(t("排队消息参数无效。"));
   return clientOrThrow().updateQueuedRun(request);
 });
 handleIpc(IPC.RUN_LIST_QUEUED, (_event, request: unknown) => {
-  if (!isQueuedRunListRequest(request)) throw new Error("排队消息参数无效。");
+  if (!isQueuedRunListRequest(request)) throw new Error(t("排队消息参数无效。"));
   return clientOrThrow().listQueuedRuns(request);
 });
 handleIpc(IPC.RUN_STEER_QUEUED, (_event, request: unknown) => {
-  if (!isQueuedRunSteerRequest(request)) throw new Error("引导消息参数无效");
+  if (!isQueuedRunSteerRequest(request)) throw new Error(t("引导消息参数无效"));
   return clientOrThrow().steerQueuedRun(request);
 });
 handleIpc(IPC.RUN_DELETE_QUEUED, (_event, request: unknown) => {
-  if (!isQueuedRunDeleteRequest(request)) throw new Error("排队消息参数无效。");
+  if (!isQueuedRunDeleteRequest(request)) throw new Error(t("排队消息参数无效。"));
   return clientOrThrow().deleteQueuedRun(request);
 });
 handleIpc(IPC.SIDEBAR_SET_PINNED, (_event, request: unknown) => {
-  if (!isSidebarSetPinnedRequest(request)) throw new Error("置顶参数无效。");
+  if (!isSidebarSetPinnedRequest(request)) throw new Error(t("置顶参数无效。"));
   return clientOrThrow().setSidebarPinned(request);
 });
 handleIpc(IPC.PROJECT_CREATE, (_event, name: unknown, workspaceRoot: unknown) => {
@@ -1324,7 +1368,7 @@ handleIpc(IPC.PROJECT_CREATE, (_event, name: unknown, workspaceRoot: unknown) =>
     || typeof workspaceRoot !== "string"
     || workspaceRoot.trim().length === 0
   ) {
-    throw new Error("Project 参数无效。");
+    throw new Error(t("Project 参数无效。"));
   }
   return clientOrThrow().createProject(
     typeof name === "string" ? name.trim() || undefined : undefined,
@@ -1333,13 +1377,13 @@ handleIpc(IPC.PROJECT_CREATE, (_event, name: unknown, workspaceRoot: unknown) =>
 });
 handleIpc(IPC.PROJECT_DELETE, (_event, projectId: unknown) => {
   if (typeof projectId !== "string" || projectId.length === 0 || projectId.length > 256) {
-    throw new Error("Project 参数无效。");
+    throw new Error(t("Project 参数无效。"));
   }
   return clientOrThrow().deleteProject(projectId);
 });
 handleIpc(IPC.SESSION_LIST, (_event, cursor: unknown) => {
   if (cursor !== undefined && (typeof cursor !== "string" || !cursor || cursor.length > 512)) {
-    throw new Error("分页参数无效。");
+    throw new Error(t("分页参数无效。"));
   }
   const promise = clientOrThrow().listSessions(cursor === undefined ? {} : { cursor });
   if (cursor === undefined) {
@@ -1356,27 +1400,27 @@ handleIpc(IPC.TOOL_TEXT_READ, (_event, sessionId: unknown, toolCallId: unknown, 
     || (field !== "diff" && field !== "result" && field !== "content")
     || typeof sha256 !== "string" || !/^[a-f0-9]{64}$/.test(sha256)
     || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) {
-    throw new Error("工具文本读取参数无效。");
+    throw new Error(t("工具文本读取参数无效。"));
   }
   return clientOrThrow().readToolText(sessionId, toolCallId, field, sha256, offset);
 });
 handleIpc(IPC.SESSION_READ, (_event, sessionId: unknown, options: unknown) => {
-  if (typeof sessionId !== "string") throw new Error("Session 参数无效。");
-  if (options !== undefined && (!options || typeof options !== "object" || Object.keys(options).some((key) => !["itemLimit", "beforeItemId"].includes(key)))) throw new Error("分页参数无效。");
+  if (typeof sessionId !== "string") throw new Error(t("Session 参数无效。"));
+  if (options !== undefined && (!options || typeof options !== "object" || Object.keys(options).some((key) => !["itemLimit", "beforeItemId"].includes(key)))) throw new Error(t("分页参数无效。"));
   const itemLimit = options ? Reflect.get(options, "itemLimit") : undefined;
   const beforeItemId = options ? Reflect.get(options, "beforeItemId") : undefined;
-  if (itemLimit !== undefined && (!Number.isInteger(itemLimit) || itemLimit < 1 || itemLimit > 500) || beforeItemId !== undefined && (typeof beforeItemId !== "string" || beforeItemId.length > 256)) throw new Error("分页参数无效。");
+  if (itemLimit !== undefined && (!Number.isInteger(itemLimit) || itemLimit < 1 || itemLimit > 500) || beforeItemId !== undefined && (typeof beforeItemId !== "string" || beforeItemId.length > 256)) throw new Error(t("分页参数无效。"));
   return clientOrThrow().readSession(sessionId, { ...(itemLimit === undefined ? {} : { itemLimit }), ...(beforeItemId === undefined ? {} : { beforeItemId }) });
 });
 handleIpc(IPC.EVENT_LIST, (_event, sessionId: unknown, afterEventId: unknown) => {
   if (typeof sessionId !== "string" || typeof afterEventId !== "number") {
-    throw new Error("Event 参数无效。");
+    throw new Error(t("Event 参数无效。"));
   }
   return clientOrThrow().listEvents(sessionId, afterEventId);
 });
 handleIpc(IPC.SESSION_CREATE, (_event, workspaceRoot: unknown, options: unknown) => {
   if (workspaceRoot !== null && typeof workspaceRoot !== "string") {
-    throw new Error("Workspace 参数无效。");
+    throw new Error(t("Workspace 参数无效。"));
   }
   return clientOrThrow().createSession(workspaceRoot, validateSessionCreateOptions(options)).then((result) => {
     void refreshTrayRecentSessions();
@@ -1384,7 +1428,7 @@ handleIpc(IPC.SESSION_CREATE, (_event, workspaceRoot: unknown, options: unknown)
   });
 });
 handleIpc(IPC.SESSION_FORK, (_event, request: unknown) => {
-  if (!isSessionForkRequest(request)) throw new Error("分叉参数无效。");
+  if (!isSessionForkRequest(request)) throw new Error(t("分叉参数无效。"));
   return clientOrThrow().forkSession(request).then((result) => {
     void refreshTrayRecentSessions();
     return result;
@@ -1397,7 +1441,7 @@ handleIpc(IPC.SESSION_CREATE_BRANCH, (_event, sessionId: unknown, branch: unknow
     || branch.length === 0
     || branch.length > 4096
   ) {
-    throw new Error("Branch 参数无效。");
+    throw new Error(t("Branch 参数无效。"));
   }
   return clientOrThrow().createSessionBranch(sessionId, branch).then((result) => {
     void refreshTrayRecentSessions();
@@ -1409,7 +1453,7 @@ handleIpc(IPC.SESSION_HANDOFF, (_event, sessionId: unknown, target: unknown) => 
     typeof sessionId !== "string"
     || (target !== "local" && target !== "worktree")
   ) {
-    throw new Error("Handoff 参数无效。");
+    throw new Error(t("Handoff 参数无效。"));
   }
   artifactPreview.closeSession(sessionId);
   terminalManager.closeSession(sessionId);
@@ -1421,7 +1465,7 @@ handleIpc(IPC.SESSION_HANDOFF, (_event, sessionId: unknown, target: unknown) => 
   });
 });
 handleIpc(IPC.SESSION_RESTORE_WORKTREE, (_event, sessionId: unknown) => {
-  if (typeof sessionId !== "string") throw new Error("Session 参数无效。");
+  if (typeof sessionId !== "string") throw new Error(t("Session 参数无效。"));
   artifactPreview.closeSession(sessionId);
   terminalManager.closeSession(sessionId);
   return clientOrThrow().restoreSessionWorktree(sessionId).then((result) => {
@@ -1440,20 +1484,20 @@ handleIpc(IPC.WORKTREE_SETTINGS_UPDATE, (_event, input: unknown) => {
     || Number((input as { managedWorktreeLimit: number }).managedWorktreeLimit) < 1
     || Number((input as { managedWorktreeLimit: number }).managedWorktreeLimit) > 100
   ) {
-    throw new Error("Worktree 设置参数无效。");
+    throw new Error(t("Worktree 设置参数无效。"));
   }
   const settings = input as { automaticCleanup: boolean; managedWorktreeLimit: number };
   return clientOrThrow().updateWorktreeSettings(settings);
 });
 handleIpc(IPC.PROJECT_GIT_CONTEXT, (_event, target: unknown) => {
   if (typeof target !== "string" && !isProjectGitContextBinding(target)) {
-    throw new Error("Git 目标参数无效。");
+    throw new Error(t("Git 目标参数无效。"));
   }
   return clientOrThrow().readProjectGitContext(target);
 });
 handleIpc(IPC.SESSION_RENAME, (_event, sessionId: unknown, title: unknown) => {
   if (typeof sessionId !== "string" || typeof title !== "string") {
-    throw new Error("Session 参数无效。");
+    throw new Error(t("Session 参数无效。"));
   }
   return clientOrThrow().renameSession(sessionId, title).then((result) => {
     void refreshTrayRecentSessions();
@@ -1461,7 +1505,7 @@ handleIpc(IPC.SESSION_RENAME, (_event, sessionId: unknown, title: unknown) => {
   });
 });
 handleIpc(IPC.SESSION_DELETE, (_event, sessionId: unknown) => {
-  if (typeof sessionId !== "string") throw new Error("Session 参数无效。");
+  if (typeof sessionId !== "string") throw new Error(t("Session 参数无效。"));
   return clientOrThrow().deleteSession(sessionId).then((result) => {
     artifactPreview.closeSession(sessionId);
     terminalManager.closeSession(sessionId);
@@ -1470,7 +1514,7 @@ handleIpc(IPC.SESSION_DELETE, (_event, sessionId: unknown) => {
   });
 });
 handleIpc(IPC.SESSION_GIT_STATUS, (_event, sessionId: unknown) => {
-  if (typeof sessionId !== "string") throw new Error("Session 参数无效。");
+  if (typeof sessionId !== "string") throw new Error(t("Session 参数无效。"));
   return clientOrThrow().readSessionGitStatus(sessionId);
 });
 handleIpc(IPC.WORKSPACE_LIST_DIRECTORY, (
@@ -1488,7 +1532,7 @@ handleIpc(IPC.WORKSPACE_LIST_DIRECTORY, (
     || (workspaceRoot !== undefined && typeof workspaceRoot !== "string")
     || (projectId !== undefined && typeof projectId !== "string")
   ) {
-    throw new Error("Workspace 目录参数无效。");
+    throw new Error(t("Workspace 目录参数无效。"));
   }
   return clientOrThrow().listWorkspaceDirectory(
     sessionId,
@@ -1515,7 +1559,7 @@ handleIpc(IPC.WORKSPACE_FIND_FILES, (
     || (workspaceRoot !== undefined && typeof workspaceRoot !== "string")
     || (projectId !== undefined && typeof projectId !== "string")
   ) {
-    throw new Error("Workspace 文件搜索参数无效。");
+    throw new Error(t("Workspace 文件搜索参数无效。"));
   }
   return clientOrThrow().findWorkspaceFiles(
     sessionId,
@@ -1539,7 +1583,7 @@ handleIpc(IPC.WORKSPACE_READ_FILE_PREVIEW, (
     || (workspaceRoot !== undefined && typeof workspaceRoot !== "string")
     || (projectId !== undefined && typeof projectId !== "string")
   ) {
-    throw new Error("Workspace 文件参数无效。");
+    throw new Error(t("Workspace 文件参数无效。"));
   }
   return clientOrThrow().readWorkspaceFilePreview(
     sessionId,
@@ -1550,11 +1594,11 @@ handleIpc(IPC.WORKSPACE_READ_FILE_PREVIEW, (
 });
 function previewOwner(event: Electron.IpcMainInvokeEvent): Electron.WebContents {
   const owner = event.sender;
-  if (BrowserWindow.fromWebContents(owner)?.webContents !== owner || event.senderFrame !== owner.mainFrame) throw new Error("预览请求来源无效。");
+  if (BrowserWindow.fromWebContents(owner)?.webContents !== owner || event.senderFrame !== owner.mainFrame) throw new Error(t("预览请求来源无效。"));
   return owner;
 }
 function previewString(value: unknown): string {
-  if (typeof value !== "string" || !value || value.length > 8192 || value.includes("\0")) throw new Error("预览参数无效。");
+  if (typeof value !== "string" || !value || value.length > 8192 || value.includes("\0")) throw new Error(t("预览参数无效。"));
   return value;
 }
 handleIpc(IPC.WORKSPACE_PREVIEW_URL, (
@@ -1565,9 +1609,9 @@ handleIpc(IPC.WORKSPACE_PREVIEW_URL, (
   workspaceRoot: unknown,
   projectId: unknown,
 ) => {
-  if (version !== undefined && (typeof version !== "string" || !/^[a-f0-9]{64}$/.test(version))) throw new Error("文件版本无效。");
-  if (workspaceRoot !== undefined && typeof workspaceRoot !== "string") throw new Error("Workspace 参数无效。");
-  if (projectId !== undefined && typeof projectId !== "string") throw new Error("Project 参数无效。");
+  if (version !== undefined && (typeof version !== "string" || !/^[a-f0-9]{64}$/.test(version))) throw new Error(t("文件版本无效。"));
+  if (workspaceRoot !== undefined && typeof workspaceRoot !== "string") throw new Error(t("Workspace 参数无效。"));
+  if (projectId !== undefined && typeof projectId !== "string") throw new Error(t("Project 参数无效。"));
   return workspacePreviewUrl(() => artifactPreview.prepare(
     previewOwner(event),
     previewString(id),
@@ -1585,7 +1629,7 @@ handleIpc(IPC.BROWSER_OPEN, (
   url: unknown,
   workspaceRoot: unknown,
 ) => {
-  if (workspaceRoot !== undefined && typeof workspaceRoot !== "string") throw new Error("Workspace 参数无效。");
+  if (workspaceRoot !== undefined && typeof workspaceRoot !== "string") throw new Error(t("Workspace 参数无效。"));
   return artifactPreview.open(
     previewOwner(event),
     previewString(id),
@@ -1601,7 +1645,7 @@ handleIpc(IPC.BROWSER_GO_BACK, (event, id: unknown, browserId: unknown) => artif
 handleIpc(IPC.BROWSER_GO_FORWARD, (event, id: unknown, browserId: unknown) => artifactPreview.goForward(previewOwner(event), previewString(id), previewString(browserId)));
 handleIpc(IPC.BROWSER_ANNOTATE, (event, id: unknown, browserId: unknown) => artifactPreview.annotate(previewOwner(event), previewString(id), previewString(browserId)));
 handleIpc(IPC.BROWSER_BOUNDS, (event, id: unknown, browserId: unknown, bounds: unknown) => {
-  if (bounds !== null && (typeof bounds !== "object" || !bounds || !["x", "y", "width", "height"].every((key) => typeof Reflect.get(bounds, key) === "number" && Number.isFinite(Reflect.get(bounds, key))))) throw new Error("页面位置无效。");
+  if (bounds !== null && (typeof bounds !== "object" || !bounds || !["x", "y", "width", "height"].every((key) => typeof Reflect.get(bounds, key) === "number" && Number.isFinite(Reflect.get(bounds, key))))) throw new Error(t("页面位置无效。"));
   artifactPreview.bounds(previewOwner(event), previewString(id), previewString(browserId), bounds as import("../shared/index.js").BrowserBounds | null);
 });
 handleIpc(IPC.WORKSPACE_OPEN_IN_EDITOR, async (
@@ -1611,22 +1655,22 @@ handleIpc(IPC.WORKSPACE_OPEN_IN_EDITOR, async (
   rootId: unknown,
 ) => {
   if (typeof sessionId !== "string" || typeof relativePath !== "string" || (rootId !== undefined && typeof rootId !== "string")) {
-    throw new Error("Workspace 文件参数无效。");
+    throw new Error(t("Workspace 文件参数无效。"));
   }
   const snapshot = await clientOrThrow().readSession(sessionId);
   const selected = snapshot.session.roots?.find((root) => root.id === rootId);
-  if (rootId !== undefined && !selected) throw new Error("文件夹不属于当前聊天。");
+  if (rootId !== undefined && !selected) throw new Error(t("文件夹不属于当前聊天。"));
   const root = selected?.path ?? snapshot.session.roots?.[0]?.path ?? (snapshot.session.executionMode === "worktree"
     ? snapshot.session.worktree?.worktreeRoot : snapshot.session.workspaceRoot);
-  if (!root) throw new Error("Workspace 当前不可用。");
+  if (!root) throw new Error(t("Workspace 当前不可用。"));
   await clientOrThrow().readWorkspaceFilePreview(sessionId, relativePath, root);
   const canonicalTarget = await resolveWorkspaceFileForOpen(root, relativePath);
   const failure = await electronShell.openPath(canonicalTarget);
-  if (failure) throw new Error("无法在编辑器中打开文件。");
+  if (failure) throw new Error(t("无法在编辑器中打开文件。"));
 });
 handleIpc(IPC.WORKSPACE_SHOW_IN_FINDER, async (_event, targetPath: unknown) => {
   if (typeof targetPath !== "string" || !targetPath.trim()) {
-    throw new Error("路径参数无效。");
+    throw new Error(t("路径参数无效。"));
   }
   try {
     const canonicalTarget = await realpath(targetPath);
@@ -1634,21 +1678,21 @@ handleIpc(IPC.WORKSPACE_SHOW_IN_FINDER, async (_event, targetPath: unknown) => {
     electronShell.showItemInFolder(canonicalTarget);
   } catch {
     throw new Error(process.platform === "win32"
-      ? "无法在文件资源管理器中显示该路径。"
-      : "无法在 Finder 中显示该路径。");
+      ? t("无法在文件资源管理器中显示该路径。")
+      : t("无法在 Finder 中显示该路径。"));
   }
 });
 handleIpc(IPC.WORKSPACE_OPEN_PATH, async (_event, targetPath: unknown) => {
   if (typeof targetPath !== "string" || !targetPath.trim()) {
-    throw new Error("路径参数无效。");
+    throw new Error(t("路径参数无效。"));
   }
   try {
     const canonicalTarget = await realpath(targetPath);
     await stat(canonicalTarget);
     const failure = await electronShell.openPath(canonicalTarget);
-    if (failure) throw new Error("无法打开该路径。");
+    if (failure) throw new Error(t("无法打开该路径。"));
   } catch {
-    throw new Error("无法打开该路径。");
+    throw new Error(t("无法打开该路径。"));
   }
 });
 handleIpc(IPC.TERMINAL_CREATE, (
@@ -1663,7 +1707,7 @@ handleIpc(IPC.TERMINAL_CREATE, (
     || (workspaceRoot !== undefined && typeof workspaceRoot !== "string")
     || (projectId !== undefined && typeof projectId !== "string")
     || (preferredShell !== undefined && typeof preferredShell !== "string")
-  ) throw new Error("Terminal 参数无效。");
+  ) throw new Error(t("Terminal 参数无效。"));
   return terminalManager.create(
     event.sender,
     sessionId,
@@ -1674,7 +1718,7 @@ handleIpc(IPC.TERMINAL_CREATE, (
 });
 handleIpc(IPC.TERMINAL_WRITE, (event, terminalId: unknown, data: unknown) => {
   if (typeof terminalId !== "string" || typeof data !== "string") {
-    throw new Error("终端输入参数无效。");
+    throw new Error(t("终端输入参数无效。"));
   }
   terminalManager.write(event.sender, terminalId, data);
 });
@@ -1685,12 +1729,12 @@ handleIpc(IPC.TERMINAL_RESIZE, (
   rows: unknown,
 ) => {
   if (typeof terminalId !== "string" || typeof columns !== "number" || typeof rows !== "number") {
-    throw new Error("终端尺寸参数无效。");
+    throw new Error(t("终端尺寸参数无效。"));
   }
   terminalManager.resize(event.sender, terminalId, columns, rows);
 });
 handleIpc(IPC.TERMINAL_CLOSE, (event, terminalId: unknown) => {
-  if (typeof terminalId !== "string") throw new Error("终端参数无效。");
+  if (typeof terminalId !== "string") throw new Error(t("终端参数无效。"));
   terminalManager.close(event.sender, terminalId);
 });
 handleIpc(IPC.SESSION_GIT_DIFF, (
@@ -1708,7 +1752,7 @@ handleIpc(IPC.SESSION_GIT_DIFF, (
       typeof compareRef !== "string" || !compareRef.trim()
     ))
   ) {
-    throw new Error("Git Diff 参数无效。");
+    throw new Error(t("Git Diff 参数无效。"));
   }
   return clientOrThrow().readSessionGitDiff(
     sessionId,
@@ -1729,7 +1773,7 @@ handleIpc(IPC.SESSION_GIT_SWITCH_BRANCH, (
     || !branch.trim()
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Switch Branch 参数无效。");
+    throw new Error(t("Git Switch Branch 参数无效。"));
   }
   return clientOrThrow().switchSessionGitBranch(sessionId, branch, operationId);
 });
@@ -1745,7 +1789,7 @@ handleIpc(IPC.SESSION_GIT_CREATE_BRANCH, (
     || !branch.trim()
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Create Branch 参数无效。");
+    throw new Error(t("Git Create Branch 参数无效。"));
   }
   return clientOrThrow().createSessionGitBranch(sessionId, branch, operationId);
 });
@@ -1760,7 +1804,7 @@ handleIpc(IPC.SESSION_GIT_STAGE, (
     || !isNonEmptyStringArray(paths)
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Stage 参数无效。");
+    throw new Error(t("Git Stage 参数无效。"));
   }
   return clientOrThrow().stageSessionGit(sessionId, paths, operationId);
 });
@@ -1775,7 +1819,7 @@ handleIpc(IPC.SESSION_GIT_UNSTAGE, (
     || !isNonEmptyStringArray(paths)
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Unstage 参数无效。");
+    throw new Error(t("Git Unstage 参数无效。"));
   }
   return clientOrThrow().unstageSessionGit(sessionId, paths, operationId);
 });
@@ -1790,7 +1834,7 @@ handleIpc(IPC.SESSION_GIT_DISCARD, (
     || !isNonEmptyStringArray(paths)
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Discard 参数无效。");
+    throw new Error(t("Git Discard 参数无效。"));
   }
   return clientOrThrow().discardSessionGit(sessionId, paths, operationId);
 });
@@ -1808,7 +1852,7 @@ handleIpc(IPC.SESSION_GIT_STAGE_HUNK, (
     || typeof reverse !== "boolean"
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Stage Hunk 参数无效。");
+    throw new Error(t("Git Stage Hunk 参数无效。"));
   }
   return clientOrThrow().stageSessionGitHunk(sessionId, patch, reverse, operationId);
 });
@@ -1823,7 +1867,7 @@ handleIpc(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, (
     || (includeUnstaged !== undefined && typeof includeUnstaged !== "boolean")
     || (modelId !== undefined && (typeof modelId !== "string" || !modelId || modelId.length > 256))
   ) {
-    throw new Error("Git Suggest Commit Message 参数无效。");
+    throw new Error(t("Git Suggest Commit Message 参数无效。"));
   }
   return clientOrThrow().suggestSessionGitCommitMessage(
     sessionId,
@@ -1833,7 +1877,7 @@ handleIpc(IPC.SESSION_GIT_SUGGEST_COMMIT_MESSAGE, (
 });
 handleIpc(IPC.CHECKPOINT_LIST, (_event, sessionId: unknown) => {
   if (typeof sessionId !== "string" || !sessionId.trim()) {
-    throw new Error("Checkpoint 列表参数无效。");
+    throw new Error(t("Checkpoint 列表参数无效。"));
   }
   return clientOrThrow().listCheckpoints(sessionId);
 });
@@ -1849,7 +1893,7 @@ handleIpc(IPC.CHECKPOINT_REWIND, (
     || !checkpointId.trim()
     || (operationId !== undefined && typeof operationId !== "string")
   ) {
-    throw new Error("Checkpoint 回退参数无效。");
+    throw new Error(t("Checkpoint 回退参数无效。"));
   }
   return clientOrThrow().rewindCheckpoint(
     sessionId,
@@ -1869,7 +1913,7 @@ handleIpc(IPC.SESSION_GIT_COMMIT, (
     || !message.trim()
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Commit 参数无效。");
+    throw new Error(t("Git Commit 参数无效。"));
   }
   return clientOrThrow().commitSessionGit(sessionId, message, operationId);
 });
@@ -1885,7 +1929,7 @@ handleIpc(IPC.REVIEW_LIST_COMMENTS, (
     || (scope !== undefined && scope !== "head" && scope !== "baseline")
     || ((relativePath === undefined) !== (scope === undefined))
   ) {
-    throw new Error("Review Comment 参数无效。");
+    throw new Error(t("Review Comment 参数无效。"));
   }
   return clientOrThrow().listReviewComments(
     sessionId,
@@ -1904,7 +1948,7 @@ handleIpc(IPC.REVIEW_CREATE_COMMENT, (
     || !isReviewCommentCreateInput(input)
     || typeof operationId !== "string"
   ) {
-    throw new Error("Review Comment 参数无效。");
+    throw new Error(t("Review Comment 参数无效。"));
   }
   return clientOrThrow().createReviewComment(sessionId, input, operationId);
 });
@@ -1919,12 +1963,12 @@ handleIpc(IPC.REVIEW_DELETE_COMMENT, (
     || typeof commentId !== "string"
     || typeof operationId !== "string"
   ) {
-    throw new Error("Review Comment 参数无效。");
+    throw new Error(t("Review Comment 参数无效。"));
   }
   return clientOrThrow().deleteReviewComment(sessionId, commentId, operationId);
 });
 handleIpc(IPC.SESSION_GIT_REMOTE_STATUS, (_event, sessionId: unknown) => {
-  if (typeof sessionId !== "string") throw new Error("Git Remote 参数无效。");
+  if (typeof sessionId !== "string") throw new Error(t("Git Remote 参数无效。"));
   return clientOrThrow().readSessionGitRemoteStatus(sessionId);
 });
 handleIpc(IPC.SESSION_GIT_FETCH, (
@@ -1938,7 +1982,7 @@ handleIpc(IPC.SESSION_GIT_FETCH, (
     || typeof operationId !== "string"
     || (remote !== undefined && typeof remote !== "string")
   ) {
-    throw new Error("Git Fetch 参数无效。");
+    throw new Error(t("Git Fetch 参数无效。"));
   }
   return clientOrThrow().fetchSessionGit(
     sessionId, operationId, remote as string | undefined,
@@ -1950,7 +1994,7 @@ handleIpc(IPC.SESSION_GIT_PULL, (
   operationId: unknown,
 ) => {
   if (typeof sessionId !== "string" || typeof operationId !== "string") {
-    throw new Error("Git Pull 参数无效。");
+    throw new Error(t("Git Pull 参数无效。"));
   }
   return clientOrThrow().pullSessionGit(sessionId, operationId);
 });
@@ -1965,7 +2009,7 @@ handleIpc(IPC.SESSION_GIT_PUSH, (
     || typeof operationId !== "string"
     || (remote !== undefined && typeof remote !== "string")
   ) {
-    throw new Error("Git Push 参数无效。");
+    throw new Error(t("Git Push 参数无效。"));
   }
   return clientOrThrow().pushSessionGit(
     sessionId, operationId, remote as string | undefined,
@@ -1982,7 +2026,7 @@ handleIpc(IPC.SESSION_GIT_MERGE, (
     || typeof target !== "string"
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Merge 参数无效。");
+    throw new Error(t("Git Merge 参数无效。"));
   }
   return clientOrThrow().mergeSessionGit(sessionId, target, operationId);
 });
@@ -1992,7 +2036,7 @@ handleIpc(IPC.SESSION_GIT_MERGE_ABORT, (
   operationId: unknown,
 ) => {
   if (typeof sessionId !== "string" || typeof operationId !== "string") {
-    throw new Error("Git Merge Abort 参数无效。");
+    throw new Error(t("Git Merge Abort 参数无效。"));
   }
   return clientOrThrow().abortSessionGitMerge(sessionId, operationId);
 });
@@ -2007,7 +2051,7 @@ handleIpc(IPC.SESSION_GIT_REBASE, (
     || typeof target !== "string"
     || typeof operationId !== "string"
   ) {
-    throw new Error("Git Rebase 参数无效。");
+    throw new Error(t("Git Rebase 参数无效。"));
   }
   return clientOrThrow().rebaseSessionGit(sessionId, target, operationId);
 });
@@ -2017,7 +2061,7 @@ handleIpc(IPC.SESSION_GIT_REBASE_CONTINUE, (
   operationId: unknown,
 ) => {
   if (typeof sessionId !== "string" || typeof operationId !== "string") {
-    throw new Error("Git Rebase Continue 参数无效。");
+    throw new Error(t("Git Rebase Continue 参数无效。"));
   }
   return clientOrThrow().continueSessionGitRebase(sessionId, operationId);
 });
@@ -2027,32 +2071,32 @@ handleIpc(IPC.SESSION_GIT_REBASE_ABORT, (
   operationId: unknown,
 ) => {
   if (typeof sessionId !== "string" || typeof operationId !== "string") {
-    throw new Error("Git Rebase Abort 参数无效。");
+    throw new Error(t("Git Rebase Abort 参数无效。"));
   }
   return clientOrThrow().abortSessionGitRebase(sessionId, operationId);
 });
 
 function inputOwner(event: Electron.IpcMainInvokeEvent): void {
   if (BrowserWindow.fromWebContents(event.sender)?.webContents !== event.sender || event.senderFrame !== event.sender.mainFrame) {
-    throw new Error("输入请求来源无效。");
+    throw new Error(t("输入请求来源无效。"));
   }
 }
 function inputKey(value: unknown): string {
-  if (typeof value !== "string" || !value || value.length > 128) throw new Error("输入标识无效。");
+  if (typeof value !== "string" || !value || value.length > 128) throw new Error(t("输入标识无效。"));
   return value;
 }
 handleIpc(IPC.INPUT_PICK, async (event, directory: unknown) => {
   inputOwner(event);
-  if (typeof directory !== "boolean") throw new Error("文件选择参数无效。");
+  if (typeof directory !== "boolean") throw new Error(t("文件选择参数无效。"));
   const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender)!, {
     properties: [directory ? "openDirectory" : "openFile", "multiSelections"],
   });
-  if (result.filePaths.length > 20) throw new Error("一次最多添加 20 个引用。");
+  if (result.filePaths.length > 20) throw new Error(t("一次最多添加 20 个引用。"));
   return result.canceled ? [] : result.filePaths;
 });
 handleIpc(IPC.INPUT_PREPARE, (event, request: unknown) => {
   inputOwner(event);
-  if (!isInputPrepareRequest(request)) throw new Error("引用参数无效。");
+  if (!isInputPrepareRequest(request)) throw new Error(t("引用参数无效。"));
   return clientOrThrow().prepareInput(request);
 });
 handleIpc(IPC.INPUT_READ, (event, id: unknown) => {
@@ -2063,7 +2107,7 @@ handleIpc(IPC.TOOL_CONTENT_PREVIEW_URL, (event, sessionId: unknown, toolCallId: 
   if (typeof sessionId !== "string" || !sessionId || sessionId.length > 256
     || typeof toolCallId !== "string" || !toolCallId || toolCallId.length > 256
     || typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || index > 31) {
-    throw new Error("图像参数无效。");
+    throw new Error(t("图像参数无效。"));
   }
   return artifactPreview.prepareToolContent(previewOwner(event), sessionId, toolCallId, index);
 });
@@ -2076,7 +2120,7 @@ handleIpc(IPC.INPUT_DRAFT_READ, (event, key: unknown) => {
 });
 handleIpc(IPC.INPUT_DRAFT_WRITE, (event, key: unknown, draft: unknown) => {
   inputOwner(event);
-  if (!isInputDraft(draft)) throw new Error("草稿参数无效。");
+  if (!isInputDraft(draft)) throw new Error(t("草稿参数无效。"));
   return clientOrThrow().writeInputDraft(inputKey(key), draft);
 });
 function runtimeDataDirectory(): string {
@@ -2102,10 +2146,10 @@ handleIpc(IPC.INPUT_PASTE_IMAGE, async (event, source: unknown) => {
       dataDirectory: runtimeDataDirectory(),
     }));
   }
-  if (bytes.length > MAX_PASTED_IMAGE_BYTES) throw new Error("图片不能超过 10 MiB。");
+  if (bytes.length > MAX_PASTED_IMAGE_BYTES) throw new Error(t("图片不能超过 10 MiB。"));
   const directory = await mkdtemp(path.join(os.tmpdir(), "eidos-input-"));
   try {
-    const filename = path.join(directory, `粘贴的图片${extension}`);
+    const filename = path.join(directory, t("粘贴的图片{{extension}}", { extension }));
     await writeFile(filename, bytes, { mode: 0o600, flag: "wx" });
     return await clientOrThrow().prepareInput({ kind: "image", source: filename, origin: "clipboard" });
   } finally {
@@ -2123,16 +2167,16 @@ handleIpc(IPC.AGENT_DEFINITION_READ, (event, source: unknown) => {
 });
 handleIpc(IPC.AGENT_DEFINITION_SAVE, (event, request: unknown) => {
   inputOwner(event);
-  if (!isAgentDefinitionSaveRequest(request)) throw new Error("智能体配置无效，请检查填写内容。");
+  if (!isAgentDefinitionSaveRequest(request)) throw new Error(t("智能体配置无效，请检查填写内容。"));
   return clientOrThrow().saveAgentDefinition(request);
 });
 handleIpc(IPC.AGENT_DEFINITION_REMOVE, (event, request: unknown) => {
   inputOwner(event);
-  if (!isAgentDefinitionRemoveRequest(request)) throw new Error("智能体配置版本无效，请刷新后重试。");
+  if (!isAgentDefinitionRemoveRequest(request)) throw new Error(t("智能体配置版本无效，请刷新后重试。"));
   return clientOrThrow().removeAgentDefinition(request);
 });
 function boundedAgentSource(source: unknown): string {
-  if (typeof source !== "string" || !source || source.length > 4096) throw new Error("智能体配置路径无效。");
+  if (typeof source !== "string" || !source || source.length > 4096) throw new Error(t("智能体配置路径无效。"));
   return source;
 }
 handleIpc(IPC.AGENT_READ, (event, sessionId: unknown) => {
@@ -2173,19 +2217,19 @@ handleIpc(IPC.AGENT_DISCARD_WORKSPACE, (event, parentRunId: unknown, agentId: un
 handleIpc(IPC.DATA_BACKUP, async (event) => {
   inputOwner(event);
   const owner = BrowserWindow.fromWebContents(event.sender);
-  if (!owner) throw new Error("无法打开备份保存窗口。");
-  const result = await dialog.showSaveDialog(owner, {title: "备份本地数据（明文）", defaultPath: "eidos-data-backup.zip", filters: [{name: "ZIP", extensions: ["zip"]}]});
+  if (!owner) throw new Error(t("无法打开备份保存窗口。"));
+  const result = await dialog.showSaveDialog(owner, {title: t("备份本地数据（明文）"), defaultPath: "eidos-data-backup.zip", filters: [{name: "ZIP", extensions: ["zip"]}]});
   if (!result.canceled && result.filePath) await clientOrThrow().memory("data/backup", {destination: result.filePath});
 });
 handleIpc(IPC.DATA_RESTORE, async (event) => {
   inputOwner(event);
   if (activeRunProjectionMap.size > 0) {
-    throw new Error("当前仍有活动任务正在执行，请先停止任务后再恢复备份。");
+    throw new Error(t("当前仍有活动任务正在执行，请先停止任务后再恢复备份。"));
   }
   const owner = BrowserWindow.fromWebContents(event.sender);
-  if (!owner) throw new Error("无法打开备份文件选择窗口。");
+  if (!owner) throw new Error(t("无法打开备份文件选择窗口。"));
   const picked = await dialog.showOpenDialog(owner, {
-    title: "选择备份压缩包恢复数据",
+    title: t("选择备份压缩包恢复数据"),
     properties: ["openFile"],
     filters: [{ name: "ZIP", extensions: ["zip"] }],
   });
@@ -2234,6 +2278,8 @@ handleIpc(IPC.DATA_RESTORE, async (event) => {
     startRuntime: async () => {
       // The settings page remounts on "ready". Load the installed (or rolled
       // back) directory before the Runtime publishes that status.
+      // A backup carries no interface language, so the current choice is written back.
+      saveLanguagePreference(languagePreferencePath(), languagePreference);
       keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));
       refreshSystemTrayMenu();
       await startRuntime();
@@ -2247,15 +2293,15 @@ handleIpc(IPC.DATA_RESTORE, async (event) => {
 });
 handleIpc(IPC.MEMORY_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);
-  if (!isMemoryMethod(method) || method === "data/backup" || !isMemoryRequest(method, request)) throw new Error("记忆请求无效。");
+  if (!isMemoryMethod(method) || method === "data/backup" || !isMemoryRequest(method, request)) throw new Error(t("记忆请求无效。"));
   return clientOrThrow().memory(method, request);
 });
 handleIpc(IPC.MEMORY_EXPORT, async (event, request: unknown) => {
   inputOwner(event);
-  if (!isMemoryRequest("memory/export", request)) throw new Error("记忆请求无效。");
+  if (!isMemoryRequest("memory/export", request)) throw new Error(t("记忆请求无效。"));
   const owner = BrowserWindow.fromWebContents(event.sender);
-  if (!owner) throw new Error("无法打开保存窗口。");
-  const saved = await dialog.showSaveDialog(owner, { title: "导出记忆", defaultPath: "eidos-memories.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
+  if (!owner) throw new Error(t("无法打开保存窗口。"));
+  const saved = await dialog.showSaveDialog(owner, { title: t("导出记忆"), defaultPath: "eidos-memories.md", filters: [{ name: "Markdown", extensions: ["md"] }] });
   if (!saved.canceled && saved.filePath) await exportMemoryNotes(saved.filePath, { ...request, cursor: 0 }, (page) => clientOrThrow().memory("memory/export", page));
 });
 handleIpc(IPC.PLANNING_READ, (event, sessionId: unknown) => {
@@ -2264,17 +2310,17 @@ handleIpc(IPC.PLANNING_READ, (event, sessionId: unknown) => {
 });
 handleIpc(IPC.PLANNING_ANSWER, (event, request: unknown) => {
   inputOwner(event);
-  if (!isAnswerInputRequest(request)) throw new Error("澄清回答无效。");
+  if (!isAnswerInputRequest(request)) throw new Error(t("澄清回答无效。"));
   return clientOrThrow().answerUserInput(request);
 });
 handleIpc(IPC.PLAN_READ, (event, planId: unknown, reloadFile: unknown) => {
   inputOwner(event);
-  if (typeof reloadFile !== "boolean") throw new Error("计划参数无效。");
+  if (typeof reloadFile !== "boolean") throw new Error(t("计划参数无效。"));
   return clientOrThrow().readPlan(inputKey(planId), reloadFile);
 });
 handleIpc(IPC.PLAN_EDIT, (event, request: unknown) => {
   inputOwner(event);
-  if (!isPlanEditRequest(request)) throw new Error("计划修改无效。");
+  if (!isPlanEditRequest(request)) throw new Error(t("计划修改无效。"));
   return clientOrThrow().editPlan(request);
 });
 handleIpc(IPC.PLAN_OPEN, async (event, planId: unknown) => {
@@ -2318,7 +2364,7 @@ handleIpc(IPC.RUN_START, async (
       approvalMode !== "full_access" || !isRemoteConnectionRequest({ id: remoteFullAccessConnectionId })
     ))
   ) {
-    throw new Error("Run 参数无效。");
+    throw new Error(t("Run 参数无效。"));
   }
   return clientOrThrow().startRun(
     sessionId,
@@ -2334,24 +2380,24 @@ handleIpc(IPC.RUN_START, async (
   );
 });
 handleIpc(IPC.RUN_RESUME, (_event, runId: unknown) => {
-  if (typeof runId !== "string" || !runId || runId.length > 256) throw new Error("任务参数无效");
+  if (typeof runId !== "string" || !runId || runId.length > 256) throw new Error(t("任务参数无效"));
   return clientOrThrow().resumeRun(runId);
 });
 handleIpc(IPC.RUN_CANCEL, (_event, runId: unknown) => {
-  if (typeof runId !== "string") throw new Error("Run 参数无效。");
+  if (typeof runId !== "string") throw new Error(t("Run 参数无效。"));
   log("info", "run", "Cancel requested", { runId });
   return clientOrThrow().cancelRun(runId);
 });
 handleIpc(IPC.CONTEXT_USAGE, (_event, runId: unknown) => {
-  if (typeof runId !== "string") throw new Error("Context Usage 参数无效。");
+  if (typeof runId !== "string") throw new Error(t("Context Usage 参数无效。"));
   return clientOrThrow().readContextUsage(runId);
 });
 handleIpc(IPC.CONTEXT_DETAILS, (_event, runId: unknown) => {
-  if (typeof runId !== "string") throw new Error("上下文参数无效。");
+  if (typeof runId !== "string") throw new Error(t("上下文参数无效。"));
   return clientOrThrow().readContextDetails(runId);
 });
 handleIpc(IPC.CONTEXT_COMPACT, (_event, runId: unknown) => {
-  if (typeof runId !== "string") throw new Error("上下文参数无效。");
+  if (typeof runId !== "string") throw new Error(t("上下文参数无效。"));
   return clientOrThrow().requestContextCompaction(runId);
 });
 handleIpc(IPC.RUN_REVISE, (
@@ -2371,7 +2417,7 @@ handleIpc(IPC.RUN_REVISE, (
       (!userInput.trim() && !(Array.isArray(references) && references.length)) || Buffer.byteLength(userInput, "utf8") > 64 * 1024
     ))
   ) {
-    throw new Error("重新回答参数无效。");
+    throw new Error(t("重新回答参数无效。"));
   }
   log("info", "run", "Run revision requested", {
     sourceRunId,
@@ -2389,7 +2435,7 @@ handleIpc(IPC.RUN_REVISE, (
 });
 
 handleIpc(IPC.RESPONSE_ACTION_STATE, (_event, sessionId: unknown) => {
-  if (typeof sessionId !== "string") throw new Error("回复操作参数无效。");
+  if (typeof sessionId !== "string") throw new Error(t("回复操作参数无效。"));
   return clientOrThrow().readResponseActionState(sessionId);
 });
 handleIpc(IPC.ITEM_SET_FEEDBACK, (_event, itemId: unknown, feedback: unknown) => {
@@ -2397,7 +2443,7 @@ handleIpc(IPC.ITEM_SET_FEEDBACK, (_event, itemId: unknown, feedback: unknown) =>
     typeof itemId !== "string"
     || (feedback !== null && !["up", "down"].includes(String(feedback)))
   ) {
-    throw new Error("回复反馈参数无效。");
+    throw new Error(t("回复反馈参数无效。"));
   }
   log("info", "feedback", "Response feedback requested", { itemId, feedback });
   return clientOrThrow().setItemFeedback(
@@ -2407,39 +2453,39 @@ handleIpc(IPC.ITEM_SET_FEEDBACK, (_event, itemId: unknown, feedback: unknown) =>
 });
 
 handleIpc(IPC.MODEL_QODER, (_event, input: unknown) => {
-  if (!isQoderConnectionRequest(input)) throw new Error("Qoder 参数无效。");
+  if (!isQoderConnectionRequest(input)) throw new Error(t("Qoder 参数无效。"));
   return clientOrThrow().qoderConnection(input);
 });
 handleIpc(IPC.MODEL_DISCOVER_CUSTOM, (_event, input: unknown) => {
-  if (!input || typeof input !== "object") throw new Error("自定义提供商参数无效。");
+  if (!input || typeof input !== "object") throw new Error(t("自定义提供商参数无效。"));
   return clientOrThrow().discoverCustomModels(input as CustomProviderRequest);
 });
 handleIpc(IPC.MODEL_PRESETS, () => clientOrThrow().listModelPresets());
 handleIpc(IPC.MODEL_LIST, () => clientOrThrow().listModels());
 handleIpc(IPC.MODEL_CREATE, (_event, input: unknown) => {
-  if (!input || typeof input !== "object") throw new Error("模型参数无效。");
+  if (!input || typeof input !== "object") throw new Error(t("模型参数无效。"));
   return clientOrThrow().createModel(input as ModelCreateInput);
 });
 handleIpc(IPC.MODEL_UPDATE, (_event, input: unknown) => {
-  if (!input || typeof input !== "object") throw new Error("模型参数无效。");
+  if (!input || typeof input !== "object") throw new Error(t("模型参数无效。"));
   return clientOrThrow().updateModel(input as ModelUpdateInput);
 });
 handleIpc(IPC.MODEL_DELETE, (_event, id: unknown) => {
-  if (typeof id !== "string") throw new Error("模型参数无效。");
+  if (typeof id !== "string") throw new Error(t("模型参数无效。"));
   return clientOrThrow().deleteModel(id);
 });
 handleIpc(IPC.MODEL_REORDER, (_event, modelIds: unknown) => {
   if (!Array.isArray(modelIds) || !modelIds.every((id) => typeof id === "string" && id.length > 0)) {
-    throw new Error("模型顺序参数无效。");
+    throw new Error(t("模型顺序参数无效。"));
   }
   return clientOrThrow().reorderModels(modelIds);
 });
 handleIpc(IPC.HOOK_CONFIGURATION, (_event, request: unknown) => {
-  if (!isHookConfigurationRequest(request)) throw new Error("Hook 配置参数无效。");
+  if (!isHookConfigurationRequest(request)) throw new Error(t("Hook 配置参数无效。"));
   return clientOrThrow().hookConfiguration(request);
 });
 handleIpc(IPC.HOOK_HISTORY, (_event, request: unknown) => {
-  if (!isHookHistoryRequest(request)) throw new Error("Hook 历史参数无效。");
+  if (!isHookHistoryRequest(request)) throw new Error(t("Hook 历史参数无效。"));
   return clientOrThrow().readHookHistory(request);
 });
 handleIpc(IPC.PLUGIN_LIST, () => clientOrThrow().listPlugins());
@@ -2459,14 +2505,14 @@ handleIpc(IPC.MCP_LOGIN_OPEN, async (event, request: unknown) => {
     await electronShell.openExternal("https://github.com/settings/personal-access-tokens");
     return;
   }
-  if (state.status !== "connecting" || !state.authorizationUrl) throw new Error("登录已结束，请重新连接。");
+  if (state.status !== "connecting" || !state.authorizationUrl) throw new Error(t("登录已结束，请重新连接。"));
   const url = new URL(state.authorizationUrl);
-  if (url.protocol !== "https:" || url.username || url.password) throw new Error("登录地址无效。");
+  if (url.protocol !== "https:" || url.username || url.password) throw new Error(t("登录地址无效。"));
   await electronShell.openExternal(url.toString());
 });
 handleIpc(IPC.PLUGIN_IMPORT, async () => {
   const result = await dialog.showOpenDialog({
-    title: "导入本地 Eidos Plugin",
+    title: t("导入本地 Eidos Plugin"),
     properties: ["openDirectory"],
   });
   const sourcePath = result.canceled ? undefined : result.filePaths[0];
@@ -2474,23 +2520,23 @@ handleIpc(IPC.PLUGIN_IMPORT, async () => {
 });
 handleIpc(IPC.PLUGIN_SET_ENABLED, (_event, pluginId: unknown, enabled: unknown) => {
   if (typeof pluginId !== "string" || typeof enabled !== "boolean") {
-    throw new Error("Plugin 参数无效。");
+    throw new Error(t("Plugin 参数无效。"));
   }
   return clientOrThrow().setPluginEnabled(pluginId, enabled);
 });
 handleIpc(IPC.PLUGIN_REMOVE, (_event, pluginId: unknown) => {
-  if (typeof pluginId !== "string") throw new Error("Plugin 参数无效。");
+  if (typeof pluginId !== "string") throw new Error(t("Plugin 参数无效。"));
   return clientOrThrow().removePlugin(pluginId);
 });
 handleIpc(IPC.PLUGIN_SET_HOOK_TRUST, (_event, pluginId: unknown, contentHash: unknown, trusted: unknown) => {
   if (typeof pluginId !== "string" || typeof contentHash !== "string" || !/^[0-9a-f]{64}$/.test(contentHash) || typeof trusted !== "boolean") {
-    throw new Error("Hook 信任参数无效。");
+    throw new Error(t("Hook 信任参数无效。"));
   }
   return clientOrThrow().setPluginHookTrust(pluginId, contentHash, trusted);
 });
 handleIpc(IPC.PLUGIN_ACTIVATE, (_event, pluginId: unknown, contentHash: unknown) => {
   if (typeof pluginId !== "string" || typeof contentHash !== "string" || !/^[0-9a-f]{64}$/.test(contentHash)) {
-    throw new Error("Plugin 参数无效。");
+    throw new Error(t("Plugin 参数无效。"));
   }
   return clientOrThrow().activatePlugin(pluginId, contentHash);
 });
@@ -2505,27 +2551,27 @@ function isSkillListScope(value: unknown): value is SkillListScope {
 }
 handleIpc(IPC.SKILL_LIST, (_event, scope: unknown) => {
   if (scope === undefined) return clientOrThrow().listSkills();
-  if (!isSkillListScope(scope)) throw new Error("Skill 参数无效。");
+  if (!isSkillListScope(scope)) throw new Error(t("Skill 参数无效。"));
   return clientOrThrow().listSkills(scope);
 });
 handleIpc(IPC.RESOURCE_STATUS, () => clientOrThrow().getResourceStatus());
 handleIpc(IPC.RESOURCE_RETRY, (_event, request: unknown) => {
-  if (!isResourceRetryRequest(request)) throw new Error("资源参数无效。");
+  if (!isResourceRetryRequest(request)) throw new Error(t("资源参数无效。"));
   return clientOrThrow().retryResource(request);
 });
 handleIpc(IPC.RESOURCE_CLEANUP, () => clientOrThrow().cleanupResources());
 function skillId(value: unknown): string {
   if (typeof value !== "string" || !value.trim() || value.length > 256) {
-    throw new Error("技能参数无效。");
+    throw new Error(t("技能参数无效。"));
   }
   return value;
 }
 handleIpc(IPC.SKILL_DETAIL, (_event, id: unknown, scope: unknown) => {
-  if (scope !== undefined && !isSkillListScope(scope)) throw new Error("Skill 参数无效。");
+  if (scope !== undefined && !isSkillListScope(scope)) throw new Error(t("Skill 参数无效。"));
   return clientOrThrow().readSkillDetail(skillId(id), scope);
 });
 handleIpc(IPC.SKILL_SET_ENABLED, (_event, id: unknown, enabled: unknown) => {
-  if (typeof enabled !== "boolean") throw new Error("技能状态无效。");
+  if (typeof enabled !== "boolean") throw new Error(t("技能状态无效。"));
   return clientOrThrow().setSkillEnabled(skillId(id), enabled);
 });
 handleIpc(IPC.SKILL_REMOVE, (_event, id: unknown) =>
@@ -2561,29 +2607,29 @@ handleIpc(IPC.BROWSER_AGENT_EXTENSION_STORE, (event) => {
 });
 handleIpc(IPC.EXTENSION_READ, () => clientOrThrow().readExtensions());
 handleIpc(IPC.EXTENSION_READ_EVENTS, (_event, afterEventId: unknown) => {
-  if (typeof afterEventId !== "number") throw new Error("Extension Event 参数无效。");
+  if (typeof afterEventId !== "number") throw new Error(t("Extension Event 参数无效。"));
   return clientOrThrow().readExtensionEvents(afterEventId);
 });
 handleIpc(IPC.MCP_SET_ENABLED, (_event, pluginId: unknown, serverId: unknown, enabled: unknown) => {
   if (typeof pluginId !== "string" || typeof serverId !== "string" || typeof enabled !== "boolean") {
-    throw new Error("MCP Server 参数无效。");
+    throw new Error(t("MCP Server 参数无效。"));
   }
   return clientOrThrow().setMcpEnabled(pluginId, serverId, enabled);
 });
 handleIpc(IPC.MCP_CREATE, (_event, input: unknown) => {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new Error("MCP Server 参数无效。");
+    throw new Error(t("MCP Server 参数无效。"));
   }
   return clientOrThrow().createMcpServer(input as McpCreateInput);
 });
 handleIpc(IPC.MCP_UPDATE, (_event, input: unknown) => {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
-    throw new Error("MCP Server 参数无效。");
+    throw new Error(t("MCP Server 参数无效。"));
   }
   return clientOrThrow().updateMcpServer(input as McpUpdateInput);
 });
 handleIpc(IPC.MCP_REMOVE, (_event, serverId: unknown) => {
-  if (typeof serverId !== "string") throw new Error("MCP Server 参数无效。");
+  if (typeof serverId !== "string") throw new Error(t("MCP Server 参数无效。"));
   return clientOrThrow().removeMcpServer(serverId);
 });
 
@@ -2598,7 +2644,7 @@ handleIpc(IPC.APPROVAL_RESPOND, (_event, id: unknown, decision: unknown, feedbac
     || (typeof feedback === "string" && Buffer.byteLength(feedback, "utf8") > MAX_APPROVAL_FEEDBACK_BYTES)
     || (decision === "approve" && feedback !== undefined)
   ) {
-    throw new Error("审批参数无效。");
+    throw new Error(t("审批参数无效。"));
   }
   const pending = pendingApprovals.get(id);
   if (!pending) return false;
@@ -2646,6 +2692,8 @@ if (!hasSingleInstanceLock) {
       void appUpdate.check({ background: true });
     });
     artifactPreview.install();
+    // Before startRuntime creates the database: its absence marks a new install.
+    applyLanguagePreference(loadLanguagePreference(languagePreferencePath(), path.join(runtimeDataDirectory(), "state.sqlite")));
     buildMenu();
     ensureSystemTray();
     keepAwake.setEnabled(loadKeepAwakePreference(desktopPreferencesPath()));

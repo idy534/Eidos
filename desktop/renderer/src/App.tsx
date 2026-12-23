@@ -6,6 +6,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { useRuntimeLifecycle } from "./app/useRuntimeLifecycle.js";
 import { deriveRuntimePresentation } from "./session-state.js";
 import type { RuntimeStatus } from "./contracts.js";
+import { t } from "../../shared/i18n/index.js";
+import { useLanguage } from "./i18n.js";
 
 /**
  * App is the outermost shell that handles the runtime gate.
@@ -14,6 +16,8 @@ import type { RuntimeStatus } from "./contracts.js";
  * Once the runtime is ready, it renders AppShell.
  */
 export function App() {
+  // The root subscribes so that a language switch re-renders the whole tree.
+  useLanguage();
   const runtime = useRuntimeLifecycle();
   const [hasBeenReady, setHasBeenReady] = useState(runtime.status.state === "ready");
 
@@ -55,8 +59,8 @@ function RuntimeGate({
       <div className="runtime-gate-card">
         <EidosMark className="runtime-logo" variant="hero" />
         <p className="eyebrow">Eidos · Local Agent Runtime</p>
-        <h1>{status.state === "error" ? "启动失败" : "正在启动"}</h1>
-        <p className="runtime-gate-desc">{pres.description ?? "正在建立沙箱，与Runtime协议握手…"}</p>
+        <h1>{status.state === "error" ? t("启动失败") : t("正在启动")}</h1>
+        <p className="runtime-gate-desc">{pres.description ?? t("正在建立沙箱，与Runtime协议握手…")}</p>
         {status.state !== "error" && (
           <div className="runtime-progress-bar">
             <div className="runtime-progress-pulse" />
@@ -69,7 +73,7 @@ function RuntimeGate({
               loading={restarting}
               onClick={() => void onRestart()}
             >
-              {restarting ? "正在重新启动…" : "重新启动 Runtime"}
+              {restarting ? t("正在重新启动…") : t("重新启动 Runtime")}
             </Button>
           </div>
         )}

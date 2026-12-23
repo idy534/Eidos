@@ -9,6 +9,7 @@ import { BackgroundTaskRows, isRunning, useNow } from "./BackgroundTasks.js";
 import { Button, Spinner } from "./Button.js";
 import { LocalIcon, WorktreeIcon } from "./ExecutionModeIcons.js";
 import { OutputContent, type TurnArtifact } from "./TurnResults.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface EnvironmentPopoverProps {
   popoverRef: RefObject<HTMLDetailsElement | null>;
@@ -87,7 +88,7 @@ export function EnvironmentPopover({
   const now = useNow(open && runningTasks.length > 0);
   const showEmpty = !showOutputs && !showPlan && !showAgents && !showTasks && !hasGit;
   const cleanDiff = additions === 0 && deletions === 0 && conflictCount === 0;
-  const detachedLabel = `分离状态 @ ${(head ?? "").slice(0, 7)}`;
+  const detachedLabel = t("分离状态 @ {{head}}", { head: (head ?? "").slice(0, 7) });
 
   return (
     <div className="workspace-header-tools">
@@ -99,7 +100,7 @@ export function EnvironmentPopover({
         <summary
           className="icon-button"
           role="button"
-          aria-label={pendingAgentApprovals > 0 ? `环境信息，${pendingAgentApprovals} 条子任务待审批` : "环境信息"}
+          aria-label={pendingAgentApprovals > 0 ? t("环境信息，{{pendingAgentApprovals}} 条子任务待审批", { pendingAgentApprovals }) : t("环境信息")}
           onClick={(event) => {
             event.preventDefault();
             onToggle();
@@ -120,13 +121,13 @@ export function EnvironmentPopover({
         </summary>
         <section
           className="environment-popover__panel"
-          aria-label="环境信息预览"
+          aria-label={t("环境信息预览")}
           hidden={!open}
         >
           <header className="environment-popover__header">
-            <h2>环境信息</h2>
+            <h2>{t("环境信息")}</h2>
             {pendingAgentApprovals > 0 && (
-              <span className="environment-popover__header-badge">{pendingAgentApprovals} 待审批</span>
+              <span className="environment-popover__header-badge">{t("{{pendingAgentApprovals}} 待审批", { pendingAgentApprovals })}</span>
             )}
           </header>
           <div className="environment-popover__body">
@@ -136,9 +137,9 @@ export function EnvironmentPopover({
               error={outputError}
             />
             {showPlan && (
-              <section className="environment-popover__section" aria-label="计划">
+              <section className="environment-popover__section" aria-label={t("计划")}>
                 <div className="environment-popover__eyebrow">
-                  <span className="environment-popover__eyebrow-label">计划</span>
+                  <span className="environment-popover__eyebrow-label">{t("计划")}</span>
                   {plans.length > 1 && (
                     <span className="environment-popover__count">{plans.length}</span>
                   )}
@@ -152,7 +153,7 @@ export function EnvironmentPopover({
                     <span className="environment-popover__icon-chip environment-popover__icon-chip--plan" aria-hidden="true">
                       <PlanLightbulbIcon />
                     </span>
-                    <span className="environment-popover__row-title plan-title">{plans[0]?.title ?? "计划"}</span>
+                    <span className="environment-popover__row-title plan-title">{plans[0]?.title ?? t("计划")}</span>
                   </span>
                   <span className="environment-popover__row-trailing">
                     <PopoverChevronIcon />
@@ -161,12 +162,12 @@ export function EnvironmentPopover({
               </section>
             )}
             {showAgents && (
-              <section className="environment-popover__section" aria-label="智能体">
+              <section className="environment-popover__section" aria-label={t("智能体")}>
                 <div className="environment-popover__eyebrow">
-                  <span className="environment-popover__eyebrow-label">智能体</span>
+                  <span className="environment-popover__eyebrow-label">{t("智能体")}</span>
                   <span className="environment-popover__eyebrow-meta">
                     {pendingAgentApprovals > 0 && (
-                      <span className="environment-popover__approval-pill">待审批 {pendingAgentApprovals}</span>
+                      <span className="environment-popover__approval-pill">{t("待审批 {{pendingAgentApprovals}}", { pendingAgentApprovals })}</span>
                     )}
                     {agents.length > 0 && (
                       <span className="environment-popover__count">{agents.length}</span>
@@ -190,9 +191,9 @@ export function EnvironmentPopover({
               </section>
             )}
             {showTasks && (
-              <section className="environment-popover__section" aria-label="后台任务">
+              <section className="environment-popover__section" aria-label={t("后台任务")}>
                 <div className="environment-popover__eyebrow">
-                  <span className="environment-popover__eyebrow-label">后台任务</span>
+                  <span className="environment-popover__eyebrow-label">{t("后台任务")}</span>
                   <span className="environment-popover__eyebrow-meta">
                     <span className="environment-popover__count">{backgroundTasks.length}</span>
                   </span>
@@ -206,12 +207,12 @@ export function EnvironmentPopover({
               </section>
             )}
             {hasGit && (
-              <section className="environment-popover__section environment-popover__git" aria-label="工作环境与变更">
+              <section className="environment-popover__section environment-popover__git" aria-label={t("工作环境与变更")}>
                 <div className="environment-popover__workspace-card">
                   <div className="environment-popover__workspace-top">
                     <span className="environment-popover__workspace-mode">
                       {isLocal ? <LocalIcon size={16} /> : <WorktreeIcon size={16} />}
-                      <span>{isLocal ? "本地" : "本地工作树"}</span>
+                      <span>{isLocal ? t("本地") : t("本地工作树")}</span>
                     </span>
                     <Button
                       variant="secondary"
@@ -221,7 +222,7 @@ export function EnvironmentPopover({
                       loading={handoffBusy}
                       onClick={onHandoff}
                     >
-                      更改工作环境
+                      {t("更改工作环境")}
                     </Button>
                   </div>
                   <div className="environment-popover__branch">
@@ -250,15 +251,15 @@ export function EnvironmentPopover({
                     <span className="environment-popover__icon-chip environment-popover__icon-chip--diff" aria-hidden="true">
                       <GitDiffIcon />
                     </span>
-                    <span className="environment-popover__row-title">变更</span>
+                    <span className="environment-popover__row-title">{t("变更")}</span>
                     {conflictCount > 0 && (
-                      <span className="environment-popover__conflict-pill">{conflictCount} 冲突</span>
+                      <span className="environment-popover__conflict-pill">{t("{{count}} 冲突", { count: conflictCount })}</span>
                     )}
                   </span>
                   <span className="environment-popover__row-trailing">
                     <span
                       className={`git-line-summary${cleanDiff ? " git-line-summary--clean" : ""}`}
-                      aria-label="修改行数"
+                      aria-label={t("修改行数")}
                     >
                       <ins>+{additions}</ins>
                       <del>-{deletions}</del>
@@ -271,7 +272,7 @@ export function EnvironmentPopover({
             {showEmpty && (
               <div className="environment-popover__empty">
                 <EmptyEnvironmentIcon />
-                <p>当前会话暂无环境项</p>
+                <p>{t("当前会话暂无环境项")}</p>
               </div>
             )}
           </div>
@@ -284,7 +285,7 @@ export function EnvironmentPopover({
                 onClick={onOpenGitWorkflow}
               >
                 {gitWorkflowBusy ? <Spinner /> : <GitCommitIcon />}
-                <span>提交或推送</span>
+                <span>{t("提交或推送")}</span>
               </button>
             </footer>
           )}

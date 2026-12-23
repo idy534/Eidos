@@ -33,6 +33,7 @@ import {
   TerminalIcon,
 } from "./PersonalIcons.js";
 import {
+  ACTIVITY_DATE_BUCKETS,
   activityDateBucket,
   activityVisualTone,
   fileExtensionLabel,
@@ -49,14 +50,15 @@ import {
   type ActivityDateBucket,
 } from "./personal-helpers.js";
 import type { OpenPersonalFile } from "./PersonalFilePreview.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export type PersonalDrawerTab = "activities" | "approvals" | "artifacts";
 export type ActivityFilterKind = "all" | "running" | "attention" | "completed";
 
 const FILTER_LABELS: Record<Exclude<ActivityFilterKind, "all">, string> = {
-  running: "进行中",
-  attention: "需要处理",
-  completed: "已完成",
+  get running() { return t("进行中"); },
+  get attention() { return t("需要处理"); },
+  get completed() { return t("已完成"); },
 };
 
 function ActivityTopicIcon({ work }: { work: PersonalWork }) {
@@ -104,16 +106,16 @@ function ApprovalKindIcon({ kind }: { kind: string }) {
 
 function formatAutomationSchedule(item: AutomationSummary): string {
   const parts: string[] = [];
-  if (item.status === "PAUSED") parts.push("已暂停");
+  if (item.status === "PAUSED") parts.push(t("已暂停"));
   if (item.nextRunAt) {
     const dt = new Date(item.nextRunAt);
     const hh = String(dt.getHours()).padStart(2, "0");
     const mm = String(dt.getMinutes()).padStart(2, "0");
-    parts.push(`下次 ${dt.getMonth() + 1}/${dt.getDate()} ${hh}:${mm}`);
+    parts.push(t("下次 {{month}}/{{date}} {{hh}}:{{mm}}", { month: dt.getMonth() + 1, date: dt.getDate(), hh, mm }));
   } else if (item.schedule?.expression) {
     parts.push(item.schedule.expression);
   }
-  return parts.join(" · ") || "定时活动";
+  return parts.join(" · ") || t("定时活动");
 }
 
 /** When an upcoming reminder or task runs: 今天 9:00, 明天 9:00, 12/24 9:00. */
@@ -121,7 +123,7 @@ export function formatUpcoming(iso: string, now = new Date()): string {
   const dt = new Date(iso);
   const day = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
   const days = Math.round((day(dt) - day(now)) / 86_400_000);
-  const date = days === 0 ? "今天" : days === 1 ? "明天" : `${dt.getMonth() + 1}/${dt.getDate()}`;
+  const date = days === 0 ? t("今天") : days === 1 ? t("明天") : `${dt.getMonth() + 1}/${dt.getDate()}`;
   return `${date} ${dt.getHours()}:${String(dt.getMinutes()).padStart(2, "0")}`;
 }
 
@@ -218,7 +220,7 @@ function DrawerArtifactRow({
         </button>
         <div className="personal-row-actions">
           <Button size="small" variant="ghost" onClick={() => onReply(work)}>
-            补充
+            {t("补充")}
           </Button>
         </div>
       </div>
@@ -388,7 +390,7 @@ export function PersonalDrawer({
   }, [history.list, workById, filterKind]);
 
   const activeWorksByDate = useMemo(() => {
-    const buckets: Record<ActivityDateBucket, PersonalWork[]> = { 今天: [], 昨天: [], 更早: [] };
+    const buckets: Record<ActivityDateBucket, PersonalWork[]> = { today: [], yesterday: [], earlier: [] };
     for (const w of filteredWorks) {
       buckets[activityDateBucket(w.updatedAt)].push(w);
     }
@@ -463,7 +465,7 @@ export function PersonalDrawer({
         </button>
         {current && <div className="personal-row-actions">
           <Button size="small" variant="ghost" onClick={() => onSupplement(current)}>
-            {hasExcerpt ? "带到这里" : "补充"}
+            {hasExcerpt ? t("带到这里") : t("补充")}
           </Button>
           {isRunning && w.runId && (
             <Button
@@ -472,12 +474,12 @@ export function PersonalDrawer({
               disabled={!ready || stoppingRunIds.has(w.runId)}
               onClick={() => onStopRun(current)}
             >
-              {stoppingRunIds.has(w.runId) ? "正在停止" : "停止本轮"}
+              {stoppingRunIds.has(w.runId) ? t("正在停止") : t("停止本轮")}
             </Button>
           )}
           {!isRunning && !isWarn && (
             <Button size="small" variant="ghost" onClick={() => onToggleCompleted(current)}>
-              {current.completed ? "取消归档" : "归档"}
+              {current.completed ? t("取消归档") : t("归档")}
             </Button>
           )}
         </div>}
@@ -512,7 +514,7 @@ export function PersonalDrawer({
             </button>
             {request.reviewFallback && (
               <AlertBanner tone="warning" className="personal-decision-alert">
-                {request.reviewFallback} 可在此手动决定。
+                {t("{{reviewFallback}} 可在此手动决定。", { reviewFallback: request.reviewFallback })}
               </AlertBanner>
             )}
             {warning && (
@@ -531,7 +533,7 @@ export function PersonalDrawer({
                 loading={isApproving}
                 onClick={() => void approvals.approve(request)}
               >
-                {isDangerous ? "允许并执行" : "批准"}
+                {isDangerous ? t("允许并执行") : t("批准")}
               </Button>
               <Button
                 size="small"
@@ -540,7 +542,7 @@ export function PersonalDrawer({
                 loading={isRejecting}
                 onClick={() => void approvals.reject(request)}
               >
-                拒绝
+                {t("拒绝")}
               </Button>
             </div>
           </div>
@@ -550,15 +552,15 @@ export function PersonalDrawer({
   };
 
   const tabs: Array<{ id: PersonalDrawerTab; label: string; icon: ReactNode; count?: number; warn?: boolean }> = [
-    { id: "activities", label: "活动", icon: <ListChecksIcon width={13} height={13} /> },
+    { id: "activities", label: t("活动"), icon: <ListChecksIcon width={13} height={13} /> },
     {
       id: "approvals",
-      label: "审批",
+      label: t("审批"),
       icon: <ShieldIcon width={13} height={13} />,
       count: pendingPersonalApprovals.length,
       warn: pendingPersonalApprovals.length > 0,
     },
-    { id: "artifacts", label: "成果", icon: <FileTextIcon width={13} height={13} /> },
+    { id: "artifacts", label: t("成果"), icon: <FileTextIcon width={13} height={13} /> },
   ];
 
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -575,12 +577,12 @@ export function PersonalDrawer({
   return (
     <>
       <div className="personal-scrim" aria-hidden="true" onClick={onClose} />
-      <aside className="personal-drawer" aria-label="活动列表">
+      <aside className="personal-drawer" aria-label={t("活动列表")}>
         <div className="personal-drawer-head">
           <button
             type="button"
             className="personal-capsule-btn personal-drawer-close"
-            aria-label="收起活动"
+            aria-label={t("收起活动")}
             onClick={onClose}
           >
             <CloseIcon width={16} height={16} />
@@ -597,8 +599,8 @@ export function PersonalDrawer({
               <button
                 type="button"
                 className="personal-drawer-avatar-edit"
-                aria-label="修改助理名称"
-                title="修改助理名称"
+                aria-label={t("修改助理名称")}
+                title={t("修改助理名称")}
                 onClick={() => setEditingName((v) => !v)}
               >
                 <EditIcon width={11} height={11} />
@@ -617,7 +619,7 @@ export function PersonalDrawer({
                 <input
                   type="text"
                   className="personal-inline-input"
-                  aria-label="助理名称"
+                  aria-label={t("助理名称")}
                   maxLength={24}
                   autoFocus
                   value={nameDraft}
@@ -632,7 +634,7 @@ export function PersonalDrawer({
                   }}
                 />
                 <Button type="submit" size="small" variant="primary" disabled={!nameDraft.trim()}>
-                  保存
+                  {t("保存")}
                 </Button>
               </form>
             ) : (
@@ -641,7 +643,7 @@ export function PersonalDrawer({
 
             <div className="personal-drawer-status">
               <span className="personal-drawer-status-dot" aria-hidden="true" />
-              <span>{runningCount > 0 ? `在线 · ${runningCount} 项活动进行中` : "在线"}</span>
+              <span>{runningCount > 0 ? t("在线 · {{count}} 项活动进行中", { count: runningCount }) : t("在线")}</span>
             </div>
           </div>
 
@@ -649,7 +651,7 @@ export function PersonalDrawer({
             ref={tabListRef}
             className="eidos-segmented eidos-segmented--md eidos-segmented--fill"
             role="tablist"
-            aria-label="个人助理面板"
+            aria-label={t("个人助理面板")}
           >
             {tabs.map((tab, index) => {
               const selected = activeTab === tab.id;
@@ -680,22 +682,22 @@ export function PersonalDrawer({
         <div className="personal-drawer-scroll" key={activityId ?? activeTab}>
           {activeTab === "activities" && history.error && <p role="alert">{history.error}</p>}
           {activeTab === "activities" && activityId && (
-            <div role="tabpanel" aria-label="活动详情" className="personal-activity-detail">
-              <Button size="small" variant="ghost" onClick={() => onActivityChange(undefined)}>返回活动</Button>
+            <div role="tabpanel" aria-label={t("活动详情")} className="personal-activity-detail">
+              <Button size="small" variant="ghost" onClick={() => onActivityChange(undefined)}>{t("返回活动")}</Button>
               {detail && !history.error && (
                 <>
                   <h3>{detail.activity.title}</h3>
                   {detail.steps.map((step) => (
                     <section className="personal-activity-step" key={step.id}>
-                      <strong>{step.kind === "user_message" ? "你的要求" :
-                        step.kind === "assistant_message" ? "助理回复" :
-                        step.kind === "follow_up" ? "后续问题" :
-                        step.status === "completed" ? "已使用工具" : step.status === "failed" ? "工具执行失败" : "工具调用"}</strong>
+                      <strong>{step.kind === "user_message" ? t("你的要求") :
+                        step.kind === "assistant_message" ? t("助理回复") :
+                        step.kind === "follow_up" ? t("后续问题") :
+                        step.status === "completed" ? t("已使用工具") : step.status === "failed" ? t("工具执行失败") : t("工具调用")}</strong>
                       <p>{step.text}</p>
                     </section>
                   ))}
                   {detail.after && <Button size="small" variant="secondary" disabled={history.loading}
-                    onClick={history.more}>查看更多步骤</Button>}
+                    onClick={history.more}>{t("查看更多步骤")}</Button>}
                   {detail.files.map((file) => (
                     <Button size="small" variant="ghost" key={file.itemId + file.path}
                       onClick={() => onOpenFile(file, works.find((work) => work.id === detail.activity.workId) ?? detail.activity)}>
@@ -703,23 +705,23 @@ export function PersonalDrawer({
                     </Button>
                   ))}
                   <Button size="small" variant="secondary" onClick={() => onOpenSession(detail.activity.sessionId)}>
-                    查看完整会话
+                    {t("查看完整会话")}
                   </Button>
                 </>
               )}
             </div>
           )}
           {activeTab === "activities" && !activityId && (
-            <div role="tabpanel" aria-label="活动">
+            <div role="tabpanel" aria-label={t("活动")}>
               <div className="personal-drawer-toolbar">
                 <div className="personal-drawer-toolbar-left">
-                  <span className="personal-drawer-toolbar-title">活动</span>
+                  <span className="personal-drawer-toolbar-title">{t("活动")}</span>
                   {filterKind !== "all" && (
                     <button
                       type="button"
                       className="personal-filter-chip"
                       onClick={() => setFilterKind("all")}
-                      title="清除筛选"
+                      title={t("清除筛选")}
                     >
                       <span>{FILTER_LABELS[filterKind]}</span>
                       <span aria-hidden="true">×</span>
@@ -730,9 +732,9 @@ export function PersonalDrawer({
                       type="button"
                       className="personal-filter-chip"
                       onClick={() => setShowScheduled(false)}
-                      title="隐藏已安排的活动"
+                      title={t("隐藏已安排的活动")}
                     >
-                      <span>已安排</span>
+                      <span>{t("已安排")}</span>
                       <span aria-hidden="true">×</span>
                     </button>
                   )}
@@ -743,10 +745,10 @@ export function PersonalDrawer({
                     <ListFilterIcon width={15} height={15} />
                     <span className="personal-filter-dot" aria-hidden="true" />
                   </>}
-                  triggerAriaLabel="筛选活动"
+                  triggerAriaLabel={t("筛选活动")}
                   triggerClassName={`personal-filter-btn${isFiltered ? " is-filtered" : ""}`}
-                  label="筛选条件"
-                  title="筛选条件"
+                  label={t("筛选条件")}
+                  title={t("筛选条件")}
                   align="right"
                   items={[
                     ...(["running", "attention", "completed"] as const).map((kind) => ({
@@ -757,7 +759,7 @@ export function PersonalDrawer({
                     })),
                     {
                       key: "scheduled",
-                      label: "显示已安排的活动",
+                      label: t("显示已安排的活动"),
                       checked: showScheduled,
                       separator: true,
                       onClick: () => setShowScheduled((value) => !value),
@@ -767,9 +769,9 @@ export function PersonalDrawer({
               </div>
 
               {!showScheduled && upcoming.length > 0 && (
-                <section className="personal-drawer-group" aria-label="即将进行">
+                <section className="personal-drawer-group" aria-label={t("即将进行")}>
                   <div className="personal-drawer-group-title">
-                    <span>即将进行</span>
+                    <span>{t("即将进行")}</span>
                   </div>
                   {upcoming.map((item) => (
                     <div className="personal-activity-row" key={item.id}>
@@ -792,15 +794,15 @@ export function PersonalDrawer({
               )}
 
               {showScheduled && (
-                <section className="personal-drawer-group" aria-label="已安排的活动">
+                <section className="personal-drawer-group" aria-label={t("已安排的活动")}>
                   <div className="personal-drawer-group-title">
-                    <span>已安排的活动</span>
-                    <span>{loadingAutomations && !automations.length ? "加载中…" : automations.length}</span>
+                    <span>{t("已安排的活动")}</span>
+                    <span>{loadingAutomations && !automations.length ? t("加载中…") : automations.length}</span>
                   </div>
                   {automationsError ? (
                     <p className="personal-drawer-hint" role="alert">{automationsError}</p>
                   ) : !loadingAutomations && automations.length === 0 ? (
-                    <p className="personal-drawer-hint">还没有定时安排的活动。</p>
+                    <p className="personal-drawer-hint">{t("还没有定时安排的活动。")}</p>
                   ) : (
                     automations.map((item) => (
                       <div className="personal-activity-row" key={item.id}>
@@ -826,29 +828,29 @@ export function PersonalDrawer({
               {filteredWorks.length === 0 && !showScheduled && upcoming.length === 0 && !history.loading && !history.error ? (
                 <EmptyState
                   icon={<ListChecksIcon width={20} height={20} />}
-                  title={filterKind === "all" ? "还没有活动" : `没有${FILTER_LABELS[filterKind]}的活动`}
+                  title={filterKind === "all" ? t("还没有活动") : t("没有{{FILTER_LABELS}}的活动", { FILTER_LABELS: FILTER_LABELS[filterKind] })}
                   description={
                     filterKind === "all"
-                      ? "在对话里交代想推进的事，会自动在这里跟踪进展。"
-                      : "可以切换或清除筛选条件查看全部活动。"
+                      ? t("在对话里交代想推进的事，会自动在这里跟踪进展。")
+                      : t("可以切换或清除筛选条件查看全部活动。")
                   }
                   action={
                     filterKind !== "all" ? (
                       <Button size="small" variant="secondary" onClick={() => setFilterKind("all")}>
-                        查看全部活动
+                        {t("查看全部活动")}
                       </Button>
                     ) : undefined
                   }
                 />
               ) : (
                 <>
-                  {(["今天", "昨天", "更早"] as const).map((bucket) => {
+                  {ACTIVITY_DATE_BUCKETS.map(({ bucket, label }) => {
                     const items = activeWorksByDate[bucket];
                     if (!items.length) return null;
                     return (
                       <section className="personal-drawer-group" key={bucket}>
                         <div className="personal-drawer-group-title">
-                          <span>{bucket}</span>
+                          <span>{t(label)}</span>
                         </div>
                         {items.map(renderActivityRow)}
                       </section>
@@ -862,15 +864,15 @@ export function PersonalDrawer({
 
           {activeTab === "activities" && !activityId && history.list.before && (
             <Button size="small" variant="secondary" disabled={history.loading} onClick={history.more}>
-              加载更早的活动
+              {t("加载更早的活动")}
             </Button>
           )}
           {activeTab === "approvals" && (
-            <div role="tabpanel" aria-label="审批">
+            <div role="tabpanel" aria-label={t("审批")}>
               {pendingPersonalApprovals.length > 0 && (
-                <section className="personal-drawer-group" aria-label="待你批准">
+                <section className="personal-drawer-group" aria-label={t("待你批准")}>
                   <div className="personal-drawer-group-title">
-                    <span>待你批准</span>
+                    <span>{t("待你批准")}</span>
                     <span>{pendingPersonalApprovals.length}</span>
                   </div>
                   {pendingPersonalApprovals.map(({ request, work }) => renderPendingApprovalCard(request, work))}
@@ -878,9 +880,9 @@ export function PersonalDrawer({
               )}
 
               {historyRows.length > 0 && (
-                <section className="personal-drawer-group" aria-label="批准记录">
+                <section className="personal-drawer-group" aria-label={t("批准记录")}>
                   <div className="personal-drawer-group-title">
-                    <span>批准记录</span>
+                    <span>{t("批准记录")}</span>
                   </div>
                   {historyRows.map((item) => {
                     const st = personalApprovalHistoryStatus(item.status);
@@ -896,7 +898,7 @@ export function PersonalDrawer({
                             {item.detail && <div className="personal-approval-desc">{item.detail}</div>}
                             {item.command && (
                               <details className="personal-approval-details">
-                                <summary>查看命令</summary>
+                                <summary>{t("查看命令")}</summary>
                                 <pre>{item.command}</pre>
                               </details>
                             )}
@@ -924,25 +926,25 @@ export function PersonalDrawer({
               {pendingPersonalApprovals.length === 0 && historyRows.length === 0 && (
                 <EmptyState
                   icon={<ShieldIcon width={20} height={20} />}
-                  title="暂无审批记录"
-                  description="需要你确认的命令、文件修改或外部权限都会汇总在这里。"
+                  title={t("暂无审批记录")}
+                  description={t("需要你确认的命令、文件修改或外部权限都会汇总在这里。")}
                 />
               )}
             </div>
           )}
 
           {activeTab === "artifacts" && (
-            <div role="tabpanel" aria-label="成果">
+            <div role="tabpanel" aria-label={t("成果")}>
               {deliveredArtifacts.length === 0 ? (
                 <EmptyState
                   icon={<FileTextIcon width={20} height={20} />}
-                  title="还没有交付成果"
-                  description="活动生成的文档、表格和图片会集中收在这里，方便随时打开或继续修改。"
+                  title={t("还没有交付成果")}
+                  description={t("活动生成的文档、表格和图片会集中收在这里，方便随时打开或继续修改。")}
                 />
               ) : (
-                <section className="personal-drawer-group" aria-label="交付成果">
+                <section className="personal-drawer-group" aria-label={t("交付成果")}>
                   <div className="personal-drawer-group-title">
-                    <span>全部成果</span>
+                    <span>{t("全部成果")}</span>
                     <span>{deliveredArtifacts.length}</span>
                   </div>
                   {deliveredArtifacts.map(({ file, work }) => (
@@ -965,7 +967,7 @@ export function PersonalDrawer({
             {onOpenMemory && (
               <button type="button" className="personal-drawer-memory-btn" onClick={onOpenMemory}>
                 <MemorySettingsIcon width={14} height={14} />
-                <span>记忆</span>
+                <span>{t("记忆")}</span>
               </button>
             )}
             {onRequestReset && <button
@@ -975,7 +977,7 @@ export function PersonalDrawer({
               onClick={onRequestReset}
             >
               <TrashIcon width={14} height={14} />
-              <span>清空记录并重置</span>
+              <span>{t("清空记录并重置")}</span>
             </button>}
           </div>
         )}

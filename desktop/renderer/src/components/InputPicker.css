@@ -200,6 +200,10 @@
   margin: 0 2px;
   flex: none;
 }
+/* English labels are wider than the Chinese ones in the same fixed-width menu. */
+:lang(en) .input-picker__actions { gap: 4px; }
+:lang(en) .input-picker__action-btn { padding: 0 6px; }
+:lang(en) .input-picker__actions-divider { margin: 0; }
 .input-picker__search-trigger {
   display: inline-flex;
   align-items: center;

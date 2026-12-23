@@ -9,12 +9,13 @@ import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Select } from "../Select.js";
 import { currentOsUserLabel } from "../../platform.js";
 import { BackArrowIcon, DingTalkLogo, FeishuLogo, WeChatWorkLogo, EyeIcon, EyeOffIcon, RefreshIcon } from "./ChannelIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export const channelStateLabels: Record<State, string> = {
-  disabled: "未连接",
-  connecting: "正在连接",
-  connected: "已连接",
-  error: "连接异常",
+  get disabled() { return t("未连接"); },
+  get connecting() { return t("正在连接"); },
+  get connected() { return t("已连接"); },
+  get error() { return t("连接异常"); },
 };
 
 export const channelStateTones: Record<State, StatusTone> = {
@@ -51,7 +52,7 @@ export function ChannelForm({
   refreshing = false,
   onRefresh,
 }: Props) {
-  const name = channel === "feishu" ? "飞书" : channel === "wecom" ? "企业微信" : "钉钉";
+  const name = channel === "feishu" ? t("飞书") : channel === "wecom" ? t("企业微信") : t("钉钉");
   const idLabel = channel === "feishu" ? "App ID" : channel === "wecom" ? "Bot ID" : "Client ID";
   const secretLabel = channel === "feishu" ? "App Secret" : channel === "wecom" ? "Secret" : "Client Secret";
 
@@ -196,7 +197,7 @@ export function ChannelForm({
     const trimmedSecret = targetSecret.trim();
 
     if (!targetConfig.modelId) {
-      setError("请选择模型。");
+      setError(t("请选择模型。"));
       return false;
     }
 
@@ -224,11 +225,11 @@ export function ChannelForm({
 
     if (checked) {
       if (!trimmedId) {
-        setError(`请填写 ${idLabel}。`);
+        setError(t("请填写 {{idLabel}}。", { idLabel }));
         return;
       }
       if (!trimmedSecret) {
-        setError(`请填写 ${secretLabel}。`);
+        setError(t("请填写 {{secretLabel}}。", { secretLabel }));
         return;
       }
     }
@@ -248,7 +249,7 @@ export function ChannelForm({
 
   const handleClientIdBlur = () => {
     if (!config.clientId.trim()) {
-      setError(`请填写 ${idLabel}。`);
+      setError(t("请填写 {{idLabel}}。", { idLabel }));
     }
   };
 
@@ -274,7 +275,7 @@ export function ChannelForm({
   const handleSecretBlur = () => {
     const trimmedSecret = secret.trim();
     if (!trimmedSecret) {
-      setError(`请填写 ${secretLabel}。`);
+      setError(t("请填写 {{secretLabel}}。", { secretLabel }));
     }
   };
 
@@ -327,16 +328,16 @@ export function ChannelForm({
         if (showFullAccessDialog) return;
         setError("");
         if (!config.modelId) {
-          setError("请选择模型。");
+          setError(t("请选择模型。"));
           return;
         }
         if (!config.clientId.trim()) {
-          setError(`请填写 ${idLabel}。`);
+          setError(t("请填写 {{idLabel}}。", { idLabel }));
           return;
         }
         const trimmedSecret = secret.trim();
         if (!trimmedSecret) {
-          setError(`请填写 ${secretLabel}。`);
+          setError(t("请填写 {{secretLabel}}。", { secretLabel }));
           return;
         }
         void triggerSave(config, secret, fullAccessConfirmed);
@@ -351,10 +352,10 @@ export function ChannelForm({
                 type="button"
                 className="channel-back-link-btn"
                 onClick={onBack}
-                aria-label="消息渠道"
+                aria-label={t("消息渠道")}
               >
                 <BackArrowIcon />
-                <span>消息渠道</span>
+                <span>{t("消息渠道")}</span>
               </button>
               <div className="channel-topbar-divider" />
             </>
@@ -375,25 +376,25 @@ export function ChannelForm({
         <div className="channel-topbar-right">
           <div
             className="channel-topbar-toggle-wrapper"
-            title={`点击${config.enabled ? "停用" : "启用"}${name}助理`}
+            title={config.enabled ? t("点击停用{{name}}助理", { name }) : t("点击启用{{name}}助理", { name })}
           >
             <Toggle
               id="field-channel-enabled"
-              label={`启用${name}助理`}
+              label={t("启用{{name}}助理", { name })}
               checked={config.enabled ?? false}
               disabled={busy}
               onChange={handleToggleEnabled}
             />
           </div>
           {onRefresh && (
-            <Tooltip content="刷新状态">
+            <Tooltip content={t("刷新状态")}>
               <button
                 type="button"
                 className="channel-topbar-refresh-btn"
                 disabled={busy || refreshing}
                 onClick={onRefresh}
-                title="刷新状态"
-                aria-label="刷新状态"
+                title={t("刷新状态")}
+                aria-label={t("刷新状态")}
               >
                 <RefreshIcon spinning={refreshing} size={15} />
               </button>
@@ -410,18 +411,18 @@ export function ChannelForm({
       )}
 
       <fieldset className="channel-fieldset">
-        <legend className="sr-only">{name}连接配置</legend>
+        <legend className="sr-only">{t("{{name}}连接配置", { name })}</legend>
 
         {/* 应用凭证卡片 */}
         <div className="channel-form-card">
           <div className="channel-form-card-header">
-            <h3 className="channel-card-heading">应用凭证</h3>
+            <h3 className="channel-card-heading">{t("应用凭证")}</h3>
             <p className="channel-card-subheading">
               {channel === "feishu"
-                ? "在飞书开放平台创建的自建应用凭证（需启用长连接）"
+                ? t("在飞书开放平台创建的自建应用凭证（需启用长连接）")
                 : channel === "wecom"
-                  ? "在企业微信创建智能机器人，选择 API 模式和长连接，获取 Bot ID 与 Secret"
-                  : "在钉钉开放平台创建的企业内部应用凭证（需启用 Stream 模式）"}
+                  ? t("在企业微信创建智能机器人，选择 API 模式和长连接，获取 Bot ID 与 Secret")
+                  : t("在钉钉开放平台创建的企业内部应用凭证（需启用 Stream 模式）")}
             </p>
           </div>
           <div className="channel-form-card-body">
@@ -434,7 +435,7 @@ export function ChannelForm({
                   maxLength={256}
                   value={config.clientId}
                   autoComplete="off"
-                  placeholder={`请输入 ${idLabel}`}
+                  placeholder={t("请输入 {{idLabel}}", { idLabel })}
                   onChange={(event) => handleClientIdChange(event.target.value)}
                   onBlur={handleClientIdBlur}
                 />
@@ -449,16 +450,16 @@ export function ChannelForm({
                     maxLength={1024}
                     value={secret}
                     autoComplete="new-password"
-                    placeholder={`请输入 ${secretLabel}`}
+                    placeholder={t("请输入 {{secretLabel}}", { secretLabel })}
                     onChange={(event) => handleSecretChange(event.target.value)}
                     onBlur={handleSecretBlur}
                   />
-                  <Tooltip content={showSecret ? "隐藏密码" : "显示密码"}>
+                  <Tooltip content={showSecret ? t("隐藏密码") : t("显示密码")}>
                     <button
                       type="button"
                       className="channel-action-icon-btn"
-                      title={showSecret ? "隐藏密码" : "显示密码"}
-                      aria-label={showSecret ? "隐藏密码" : "显示密码"}
+                      title={showSecret ? t("隐藏密码") : t("显示密码")}
+                      aria-label={showSecret ? t("隐藏密码") : t("显示密码")}
                       onClick={() => setShowSecret(!showSecret)}
                       tabIndex={-1}
                     >
@@ -474,13 +475,13 @@ export function ChannelForm({
         {/* 运行策略卡片 */}
         <div className="channel-form-card">
           <div className="channel-form-card-header">
-            <h3 className="channel-card-heading">运行与权限</h3>
-            <p className="channel-card-subheading">配置{name}消息的默认执行模型、项目工作区和审批规则</p>
+            <h3 className="channel-card-heading">{t("运行与权限")}</h3>
+            <p className="channel-card-subheading">{t("配置{{name}}消息的默认执行模型、项目工作区和审批规则", { name })}</p>
           </div>
           <div className="channel-form-card-body">
             <div className="channel-grid-fields channel-grid-fields--three">
               <div className="channel-field model-selector-field">
-                <label>模型与思考强度</label>
+                <label>{t("模型与思考强度")}</label>
                 <ModelSelector
                   models={models}
                   selectedModelId={config.modelId}
@@ -492,15 +493,15 @@ export function ChannelForm({
               </div>
 
               <div className="channel-field">
-                <label htmlFor="field-project-id">所属项目</label>
+                <label htmlFor="field-project-id">{t("所属项目")}</label>
                 <div className="channel-select-wrapper">
                   <Select
                     id="field-project-id"
                     value={config.projectId ?? ""}
                     onChange={(event) => handleProjectChange(event.target.value || null)}
                   >
-                    <option value="">无项目</option>
-                    {missingProject && <option value={config.projectId ?? ""}>已保存的项目不可用</option>}
+                    <option value="">{t("无项目")}</option>
+                    {missingProject && <option value={config.projectId ?? ""}>{t("已保存的项目不可用")}</option>}
                     {projects.map((project) => (
                       <option key={project.id} value={project.id}>
                         {project.name}
@@ -511,16 +512,16 @@ export function ChannelForm({
               </div>
 
               <div className="channel-field">
-                <label htmlFor="field-approval-mode">审批模式</label>
+                <label htmlFor="field-approval-mode">{t("审批模式")}</label>
                 <div className="channel-select-wrapper">
                   <Select
                     id="field-approval-mode"
                     value={config.approvalMode ?? "manual"}
                     onChange={(event) => handleApprovalModeChange(event.target.value as ChannelConfig["approvalMode"])}
                   >
-                    <option value="manual">请求审批</option>
-                    <option value="auto_review">替我审批</option>
-                    <option value="full_access">完全访问</option>
+                    <option value="manual">{t("请求审批")}</option>
+                    <option value="auto_review">{t("替我审批")}</option>
+                    <option value="full_access">{t("完全访问")}</option>
                   </Select>
                 </div>
               </div>
@@ -538,16 +539,16 @@ export function ChannelForm({
 
       <ConfirmDialog
         open={showFullAccessDialog}
-        title="开启完全访问？"
+        title={t("开启完全访问？")}
         isDestructive
         busy={busy}
-        confirmLabel="开启完全访问"
-        cancelLabel="取消"
+        confirmLabel={t("开启完全访问")}
+        cancelLabel={t("取消")}
         description={
           <div className="channel-full-access-warning">
-            <p>Eidos 将不再逐项请求批准</p>
+            <p>{t("Eidos 将不再逐项请求批准")}</p>
             <p>
-              此助理今后收到的消息都将以{currentOsUserLabel()}的权限读写文件、运行命令和访问网络。操作可能造成数据丢失、凭据泄露或系统设置变化，也可能修改 Eidos 自身的数据。请仅在信任此助理及可向机器人发送消息的用户时开启。
+              {t("此助理今后收到的消息都将以{{currentOsUserLabel}}的权限读写文件、运行命令和访问网络。操作可能造成数据丢失、凭据泄露或系统设置变化，也可能修改 Eidos 自身的数据。请仅在信任此助理及可向机器人发送消息的用户时开启。", { currentOsUserLabel: currentOsUserLabel() })}
             </p>
           </div>
         }

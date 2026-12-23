@@ -1,4 +1,5 @@
 import { ReactNode } from "react";
+import { t } from "../../../shared/i18n/index.js";
 
 export type PrimaryActionButtonSize = "compact" | "large";
 
@@ -34,7 +35,7 @@ export function PrimaryActionButton({
   title,
 }: PrimaryActionButtonProps) {
   const displayLabel = loading
-    ? (loadingText ?? (size === "compact" ? "正在创建…" : "正在打开…"))
+    ? (loadingText ?? (size === "compact" ? t("正在创建…") : t("正在打开…")))
     : label;
 
   return (

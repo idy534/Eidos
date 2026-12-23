@@ -5,6 +5,7 @@ import { TeamIcon } from "../InputPicker.js";
 import { GitBranchIcon, HistoryIcon } from "../MenuIcons.js";
 import { toolFilePaths } from "../ResultFiles.js";
 import { MEMBER_ROLE_LABELS, TASK_STATUS_LABELS, memberRolePillClass } from "./team-labels.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 const TEAM_COORDINATION_TOOLS = new Set([
   "team_propose",
@@ -87,55 +88,55 @@ const TEAM_ERROR_LABELS: Readonly<Record<string, string | undefined>> = {
   team_member_has_changes: RUNTIME_ERROR_MESSAGES.TEAM_MEMBER_HAS_CHANGES,
   team_member_running: RUNTIME_ERROR_MESSAGES.TEAM_MEMBER_RUNNING,
   team_proposal_inactive: RUNTIME_ERROR_MESSAGES.TEAM_PROPOSAL_INACTIVE,
-  team_task_not_found: "未找到对应任务",
-  team_task_forbidden: "当前角色无权执行该任务操作",
-  team_task_blocked: "任务仍被前置依赖阻塞",
-  team_task_state_conflict: "任务状态已变化，无法执行该操作",
-  team_task_version_conflict: "任务已被其他人修改，需要重新读取后再更新",
-  team_task_key_exists: "任务标识已存在",
-  team_task_limit: "团队任务数量已达上限",
-  team_evidence_required: "提交验收需要附带工具执行证据",
-  team_task_reason_required: "退回或重开任务需要填写原因",
-  team_gate_milestone_required: "关口任务必须归属某个里程碑",
-  team_member_not_found: "未找到对应成员",
-  team_recipient_not_found: "消息收件人无效",
-  team_direct_single_recipient: "私聊仅支持单名收件人",
-  team_message_empty_or_too_large: "消息为空或超出长度限制",
-  team_message_not_found: "未找到对应消息",
-  team_member_limit: "团队成员数量已达上限",
+  get team_task_not_found() { return t("未找到对应任务"); },
+  get team_task_forbidden() { return t("当前角色无权执行该任务操作"); },
+  get team_task_blocked() { return t("任务仍被前置依赖阻塞"); },
+  get team_task_state_conflict() { return t("任务状态已变化，无法执行该操作"); },
+  get team_task_version_conflict() { return t("任务已被其他人修改，需要重新读取后再更新"); },
+  get team_task_key_exists() { return t("任务标识已存在"); },
+  get team_task_limit() { return t("团队任务数量已达上限"); },
+  get team_evidence_required() { return t("提交验收需要附带工具执行证据"); },
+  get team_task_reason_required() { return t("退回或重开任务需要填写原因"); },
+  get team_gate_milestone_required() { return t("关口任务必须归属某个里程碑"); },
+  get team_member_not_found() { return t("未找到对应成员"); },
+  get team_recipient_not_found() { return t("消息收件人无效"); },
+  get team_direct_single_recipient() { return t("私聊仅支持单名收件人"); },
+  get team_message_empty_or_too_large() { return t("消息为空或超出长度限制"); },
+  get team_message_not_found() { return t("未找到对应消息"); },
+  get team_member_limit() { return t("团队成员数量已达上限"); },
   team_workspace_unavailable: RUNTIME_ERROR_MESSAGES.TEAM_WORKSPACE_UNAVAILABLE,
-  team_integrate_target_invalid: "整合目标无效",
-  delivery_failed: "未找到可整合的成员工作区变更",
+  get team_integrate_target_invalid() { return t("整合目标无效"); },
+  get delivery_failed() { return t("未找到可整合的成员工作区变更"); },
 };
 
 function formatTeamError(result: Record<string, unknown>, status: Item["status"]): string {
-  if (isTeamReconciliationGate(result)) return "未执行：与尚未确认的操作冲突";
+  if (isTeamReconciliationGate(result)) return t("未执行：与尚未确认的操作冲突");
   const code = strField(result, "code");
   const rawSummary = strField(result, "summary");
   if (code === "team_task_hook_blocked" && rawSummary) {
-    return rawSummary.replace(/^A TeamTaskCompleted Hook kept the task open:\s*/i, "完成前校验未通过：");
+    return rawSummary.replace(/^A TeamTaskCompleted Hook kept the task open:\s*/i, t("完成前校验未通过："));
   }
   const mapped = code ? TEAM_ERROR_LABELS[code] : undefined;
   if (mapped) return mapped;
   if (rawSummary && !rawSummary.startsWith("The request was not applied.")) return rawSummary;
-  if (status === "declined") return "操作已拒绝";
-  if (status === "canceled") return "操作已取消";
-  return code || "执行失败";
+  if (status === "declined") return t("操作已拒绝");
+  if (status === "canceled") return t("操作已取消");
+  return code || t("执行失败");
 }
 
 function formatRecipient(token: string): string {
-  if (token === "all") return "全体";
-  if (token === "user") return "你";
+  if (token === "all") return t("全体");
+  if (token === "user") return t("你");
   if (token === "lead") return "lead";
   return `@${token}`;
 }
 
 function formatRecipients(tokens: readonly string[], toAll: boolean): string {
-  if (toAll || tokens.includes("all")) return "全体";
+  if (toAll || tokens.includes("all")) return t("全体");
   const formatted = tokens.filter(Boolean).map(formatRecipient);
-  if (formatted.length === 0) return "团队";
-  if (formatted.length <= 2) return formatted.join("、");
-  return `${formatted.slice(0, 2).join("、")} 等 ${formatted.length} 人`;
+  if (formatted.length === 0) return t("团队");
+  if (formatted.length <= 2) return formatted.join(t("、"));
+  return t("{{formatted}} 等 {{count}} 人", { formatted: formatted.slice(0, 2).join(t("、")), count: formatted.length });
 }
 
 // Semantic Icons (14x14, 1.3px stroke matching ExecutionFeed) -----------------
@@ -209,20 +210,20 @@ export function teamToolIcon(toolName: string, argumentsJson?: string, resultJso
 // Human-readable single-line summaries ---------------------------------------
 
 const TASK_OP_VERBS: Readonly<Record<string, { running: string; done: string; base: string }>> = {
-  create: { running: "正在新建任务", done: "已新建任务", base: "新建任务" },
-  update: { running: "正在更新任务", done: "已更新任务", base: "更新任务" },
-  assign: { running: "正在指派任务", done: "已指派任务", base: "指派任务" },
-  claim: { running: "正在领取任务", done: "已领取任务", base: "领取任务" },
-  submit: { running: "正在提交任务", done: "已提交验收", base: "提交任务" },
-  accept: { running: "正在通过验收", done: "已通过验收", base: "通过验收" },
-  reject: { running: "正在退回任务", done: "已退回任务", base: "退回任务" },
-  release: { running: "正在释放任务", done: "已释放任务", base: "释放任务" },
-  reopen: { running: "正在重新打开任务", done: "已重新打开任务", base: "重新打开任务" },
-  cancel: { running: "正在取消任务", done: "已取消任务", base: "取消任务" },
+  create: { get running() { return t("正在新建任务"); }, get done() { return t("已新建任务"); }, get base() { return t("新建任务"); } },
+  update: { get running() { return t("正在更新任务"); }, get done() { return t("已更新任务"); }, get base() { return t("更新任务"); } },
+  assign: { get running() { return t("正在指派任务"); }, get done() { return t("已指派任务"); }, get base() { return t("指派任务"); } },
+  claim: { get running() { return t("正在领取任务"); }, get done() { return t("已领取任务"); }, get base() { return t("领取任务"); } },
+  submit: { get running() { return t("正在提交任务"); }, get done() { return t("已提交验收"); }, get base() { return t("提交任务"); } },
+  accept: { get running() { return t("正在通过验收"); }, get done() { return t("已通过验收"); }, get base() { return t("通过验收"); } },
+  reject: { get running() { return t("正在退回任务"); }, get done() { return t("已退回任务"); }, get base() { return t("退回任务"); } },
+  release: { get running() { return t("正在释放任务"); }, get done() { return t("已释放任务"); }, get base() { return t("释放任务"); } },
+  reopen: { get running() { return t("正在重新打开任务"); }, get done() { return t("已重新打开任务"); }, get base() { return t("重新打开任务"); } },
+  cancel: { get running() { return t("正在取消任务"); }, get done() { return t("已取消任务"); }, get base() { return t("取消任务"); } },
 };
 
 function nonTerminalPrefix(status: Item["status"]): string {
-  return ({ failed: "失败", declined: "已拒绝", canceled: "已取消", in_progress: "运行中", completed: "成功" } as const)[status];
+  return ({ failed: t("失败"), declined: t("已拒绝"), canceled: t("已取消"), in_progress: t("运行中"), completed: t("成功") } as const)[status];
 }
 
 export function teamToolSummary(toolCall: ToolCall, status: Item["status"]): string {
@@ -233,7 +234,7 @@ export function teamToolSummary(toolCall: ToolCall, status: Item["status"]): str
   const completed = status === "completed" && result.outcome !== "error";
 
   if (isTeamReconciliationGate(result)) {
-    return `未执行：与尚未确认的操作冲突 ${teamBaseName(toolCall.toolName)}`;
+    return t("未执行：与尚未确认的操作冲突 {{teamBaseName}}", { teamBaseName: teamBaseName(toolCall.toolName) });
   }
 
   switch (toolCall.toolName) {
@@ -242,10 +243,10 @@ export function teamToolSummary(toolCall: ToolCall, status: Item["status"]): str
       const teamMembers = arrField(team, "members");
       const proposedMembers = arrField(args, "members");
       const count = teamMembers.length || proposedMembers.length;
-      if (running) return count > 0 ? `正在提议团队编制 · ${count} 名成员` : "正在提议团队编制";
-      if (!completed) return `${nonTerminalPrefix(status)} 组建团队`;
-      if (strField(result, "code") === "team_proposal_declined") return "已取消组建团队";
-      return count > 0 ? `已组建团队 · ${count} 名成员` : "已组建团队";
+      if (running) return count > 0 ? t("正在提议团队编制 · {{count}} 名成员", { count }) : t("正在提议团队编制");
+      if (!completed) return t("{{nonTerminalPrefix}} 组建团队", { nonTerminalPrefix: nonTerminalPrefix(status) });
+      if (strField(result, "code") === "team_proposal_declined") return t("已取消组建团队");
+      return count > 0 ? t("已组建团队 · {{count}} 名成员", { count }) : t("已组建团队");
     }
 
     case "team_task": {
@@ -253,13 +254,14 @@ export function teamToolSummary(toolCall: ToolCall, status: Item["status"]): str
       const task = objField(data, "task");
       const title = compactLine(strField(task, "title") || strField(args, "title") || strField(args, "key"), 44);
       const owner = strField(args, "owner") || strField(task, "owner");
-      const verbEntry = TASK_OP_VERBS[op] ?? { running: "正在更新任务", done: "已更新任务", base: "更新任务" };
+      const verbEntry = TASK_OP_VERBS[op] ?? { running: t("正在更新任务"), done: t("已更新任务"), base: t("更新任务") };
       let verb = running ? verbEntry.running : verbEntry.done;
       if (!running && completed && op === "submit" && strField(task, "status") === "done") {
-        verb = "已完成任务";
+        verb = t("已完成任务");
       }
       if (!running && !completed) {
-        return title ? `${nonTerminalPrefix(status)} ${verbEntry.base} · ${title}` : `${nonTerminalPrefix(status)} ${verbEntry.base}`;
+        const failed = t("{{status}} {{action}}", { status: nonTerminalPrefix(status), action: verbEntry.base });
+        return title ? `${failed} · ${title}` : failed;
       }
       const assignSuffix = op === "assign" && owner ? ` → @${owner}` : "";
       return title ? `${verb} · ${title}${assignSuffix}` : `${verb}${assignSuffix}`;
@@ -277,11 +279,12 @@ export function teamToolSummary(toolCall: ToolCall, status: Item["status"]): str
       const preview = compactLine(strField(message, "content") || strField(args, "text"), 34);
       const isDirect = channel === "direct";
       if (!running && !completed) {
-        return `${nonTerminalPrefix(status)} ${isDirect ? `私聊 ${target}` : `发送看板消息 · ${target}`}`;
+        const action = isDirect ? t("私聊 {{target}}", { target }) : t("发送看板消息 · {{target}}", { target });
+        return t("{{status}} {{action}}", { status: nonTerminalPrefix(status), action });
       }
       const head = isDirect
-        ? `${running ? "正在私聊" : "已私聊"} ${target}`
-        : `${running ? "正在发送看板消息" : "已发送看板消息"} · ${target}`;
+        ? `${running ? t("正在私聊") : t("已私聊")} ${target}`
+        : `${running ? t("正在发送看板消息") : t("已发送看板消息")} · ${target}`;
       return preview ? `${head} · ${preview}` : head;
     }
 
@@ -290,67 +293,68 @@ export function teamToolSummary(toolCall: ToolCall, status: Item["status"]): str
       const id = strField(args, "id");
       if (kind === "tasks") {
         const list = arrField(data, "tasks");
-        if (running) return "正在查看任务板";
-        if (!completed) return `${nonTerminalPrefix(status)} 查看任务板`;
-        return list.length > 0 ? `已查看任务板（${list.length} 项任务）` : "已查看任务板";
+        if (running) return t("正在查看任务板");
+        if (!completed) return t("{{nonTerminalPrefix}} 查看任务板", { nonTerminalPrefix: nonTerminalPrefix(status) });
+        return list.length > 0 ? t("已查看任务板（{{count}} 项任务）", { count: list.length }) : t("已查看任务板");
       }
       if (kind === "task") {
         const task = objField(data, "task");
         const label = compactLine(strField(task, "title") || id, 40);
-        if (running) return label ? `正在查看任务 · ${label}` : "正在查看任务";
-        if (!completed) return `${nonTerminalPrefix(status)} 查看任务${label ? ` · ${label}` : ""}`;
-        return label ? `已查看任务 · ${label}` : "已查看任务";
+        if (running) return label ? t("正在查看任务 · {{label}}", { label }) : t("正在查看任务");
+        if (!completed) return t("{{nonTerminalPrefix}} 查看任务{{value}}", { nonTerminalPrefix: nonTerminalPrefix(status), value: label ? ` · ${label}` : "" });
+        return label ? t("已查看任务 · {{label}}", { label }) : t("已查看任务");
       }
       if (kind === "messages") {
         const page = objField(data, "messages");
         const list = arrField(page, "messages");
-        if (running) return "正在查看团队消息";
-        if (!completed) return `${nonTerminalPrefix(status)} 查看团队消息`;
-        return `已查看团队消息（${list.length > 0 ? `${list.length} 条` : "无新消息"}）`;
+        if (running) return t("正在查看团队消息");
+        if (!completed) return t("{{nonTerminalPrefix}} 查看团队消息", { nonTerminalPrefix: nonTerminalPrefix(status) });
+        return t("已查看团队消息（{{value}}）", { value: list.length > 0 ? t("{{count}} 条", { count: list.length }) : t("无新消息") });
       }
       if (kind === "message") {
-        if (running) return "正在查看消息详情";
-        if (!completed) return `${nonTerminalPrefix(status)} 查看消息详情`;
-        return "已查看消息详情";
+        if (running) return t("正在查看消息详情");
+        if (!completed) return t("{{nonTerminalPrefix}} 查看消息详情", { nonTerminalPrefix: nonTerminalPrefix(status) });
+        return t("已查看消息详情");
       }
       if (kind === "member") {
         const member = objField(data, "member");
         const name = strField(member, "name") || id;
-        if (running) return name ? `正在查看成员状态 · @${name}` : "正在查看成员状态";
-        if (!completed) return `${nonTerminalPrefix(status)} 查看成员状态${name ? ` · @${name}` : ""}`;
-        return name ? `已查看成员状态 · @${name}` : "已查看成员状态";
+        if (running) return name ? t("正在查看成员状态 · @{{name}}", { name }) : t("正在查看成员状态");
+        if (!completed) return t("{{nonTerminalPrefix}} 查看成员状态{{value}}", { nonTerminalPrefix: nonTerminalPrefix(status), value: name ? ` · @${name}` : "" });
+        return name ? t("已查看成员状态 · @{{name}}", { name }) : t("已查看成员状态");
       }
-      return running ? "正在查看团队状态" : completed ? "已查看团队状态" : `${nonTerminalPrefix(status)} 查看团队状态`;
+      return running ? t("正在查看团队状态") : completed ? t("已查看团队状态") : t("{{nonTerminalPrefix}} 查看团队状态", { nonTerminalPrefix: nonTerminalPrefix(status) });
     }
 
     case "team_wait": {
       const memberList = arrField(args, "members").filter((entry): entry is string => typeof entry === "string");
       const taskList = arrField(args, "tasks").filter((entry): entry is string => typeof entry === "string");
-      let targetDesc = "团队进展";
+      let targetDesc = t("团队进展");
       if (memberList.length === 1) targetDesc = `@${memberList[0]}`;
-      else if (memberList.length === 2) targetDesc = `@${memberList[0]}、@${memberList[1]}`;
-      else if (memberList.length > 2) targetDesc = `@${memberList[0]} 等 ${memberList.length} 人`;
-      else if (taskList.length === 1) targetDesc = `任务 ${taskList[0]}`;
-      else if (taskList.length > 1) targetDesc = `${taskList.length} 项任务`;
+      else if (memberList.length === 2) targetDesc = t("@{{memberList}}、@{{memberList2}}", { memberList: memberList[0], memberList2: memberList[1] });
+      else if (memberList.length > 2) targetDesc = t("@{{memberList}} 等 {{count}} 人", { memberList: memberList[0], count: memberList.length });
+      else if (taskList.length === 1) targetDesc = t("任务 {{taskList}}", { taskList: taskList[0] });
+      else if (taskList.length > 1) targetDesc = t("{{count}} 项任务", { count: taskList.length });
 
       if (running) {
         return memberList.length > 0 || taskList.length > 0
-          ? `正在等待 ${targetDesc} 完成`
-          : "正在等待团队进展";
+          ? t("正在等待 {{targetDesc}} 完成", { targetDesc })
+          : t("正在等待团队进展");
       }
-      if (!completed) return `${nonTerminalPrefix(status)} 等待团队进展`;
+      if (!completed) return t("{{nonTerminalPrefix}} 等待团队进展", { nonTerminalPrefix: nonTerminalPrefix(status) });
       const reason = strField(data, "waitReason") || strField(data, "wait_reason");
       const reasonLabel = reason === "message"
-        ? "收到新消息"
+        ? t("收到新消息")
         : reason === "targets_ready"
-          ? "已就绪"
+          ? t("已就绪")
           : reason === "user_input"
-            ? "收到你的消息"
+            ? t("收到你的消息")
             : reason === "timeout"
-              ? "已超时"
+              ? t("已超时")
               : "";
-      const prefix = targetDesc === "团队进展" ? "等待团队进展" : `等待 ${targetDesc}`;
-      return reasonLabel ? `${prefix} · ${reasonLabel}` : `已${prefix}`;
+      const anyProgress = memberList.length === 0 && taskList.length === 0;
+      if (reasonLabel) return `${anyProgress ? t("等待团队进展") : t("等待 {{targetDesc}}", { targetDesc })} · ${reasonLabel}`;
+      return anyProgress ? t("已等待团队进展") : t("已等待 {{targetDesc}}", { targetDesc });
     }
 
     case "team_add_member": {
@@ -358,46 +362,46 @@ export function teamToolSummary(toolCall: ToolCall, status: Item["status"]): str
       const name = strField(member, "name") || strField(args, "name");
       const role = strField(member, "role") || strField(args, "role");
       const roleLabel = role ? (MEMBER_ROLE_LABELS[role] ?? role) : "";
-      if (running) return name ? `正在添加成员 · @${name}` : "正在添加成员";
-      if (!completed) return `${nonTerminalPrefix(status)} 添加成员${name ? ` · @${name}` : ""}`;
-      return name ? `已添加成员 · @${name}${roleLabel ? `（${roleLabel}）` : ""}` : "已添加成员";
+      if (running) return name ? t("正在添加成员 · @{{name}}", { name }) : t("正在添加成员");
+      if (!completed) return t("{{nonTerminalPrefix}} 添加成员{{value}}", { nonTerminalPrefix: nonTerminalPrefix(status), value: name ? ` · @${name}` : "" });
+      return name ? t("已添加成员 · @{{name}}{{value}}", { name, value: roleLabel ? t("（{{roleLabel}}）", { roleLabel }) : "" }) : t("已添加成员");
     }
 
     case "team_remove_member": {
       const name = strField(args, "name");
       const discard = args.discardChanges === true || args.discard_changes === true;
-      if (running) return name ? `正在移除成员 · @${name}` : "正在移除成员";
-      if (!completed) return `${nonTerminalPrefix(status)} 移除成员${name ? ` · @${name}` : ""}`;
+      if (running) return name ? t("正在移除成员 · @{{name}}", { name }) : t("正在移除成员");
+      if (!completed) return t("{{nonTerminalPrefix}} 移除成员{{value}}", { nonTerminalPrefix: nonTerminalPrefix(status), value: name ? ` · @${name}` : "" });
       return name
-        ? `已移除成员 · @${name}${discard ? "（放弃未整合变更）" : ""}`
-        : "已移除成员";
+        ? t("已移除成员 · @{{name}}{{value}}", { name, value: discard ? t("（放弃未整合变更）") : "" })
+        : t("已移除成员");
     }
 
     case "team_integrate": {
       const memberName = strField(args, "member");
       const taskKey = strField(args, "task");
-      const target = memberName ? `@${memberName}` : taskKey ? `任务 ${taskKey}` : "成员";
+      const target = memberName ? `@${memberName}` : taskKey ? t("任务 {{taskKey}}", { taskKey }) : t("成员");
       const changedFiles = toolFilePaths(toolCall).length || arrField(data, "files").length || arrField(args, "paths").length;
-      if (running) return `正在整合 ${target} 的变更`;
-      if (!completed) return `${nonTerminalPrefix(status)} 整合 ${target} 的变更`;
-      return changedFiles > 0 ? `已整合 ${target} 的变更（${changedFiles} 个文件）` : `已整合 ${target} 的变更`;
+      if (running) return t("正在整合 {{target}} 的变更", { target });
+      if (!completed) return t("{{nonTerminalPrefix}} 整合 {{target}} 的变更", { nonTerminalPrefix: nonTerminalPrefix(status), target });
+      return changedFiles > 0 ? t("已整合 {{target}} 的变更（{{count}} 个文件）", { target, count: changedFiles }) : t("已整合 {{target}} 的变更", { target });
     }
 
     default:
-      return running ? `正在运行 ${toolCall.toolName}` : `已运行 ${toolCall.toolName}`;
+      return running ? t("正在运行 {{toolName}}", { toolName: toolCall.toolName }) : t("已运行 {{toolName}}", { toolName: toolCall.toolName });
   }
 }
 
 function teamBaseName(toolName: string): string {
   const map: Record<string, string> = {
-    team_propose: "组建团队",
-    team_add_member: "添加成员",
-    team_remove_member: "移除成员",
-    team_task: "更新任务",
-    team_post: "发送团队消息",
-    team_read: "查看团队状态",
-    team_wait: "等待团队进展",
-    team_integrate: "整合变更",
+    team_propose: t("组建团队"),
+    team_add_member: t("添加成员"),
+    team_remove_member: t("移除成员"),
+    team_task: t("更新任务"),
+    team_post: t("发送团队消息"),
+    team_read: t("查看团队状态"),
+    team_wait: t("等待团队进展"),
+    team_integrate: t("整合变更"),
   };
   return map[toolName] ?? toolName;
 }
@@ -430,7 +434,7 @@ export function TeamToolItem({
         </div>
         <div className="tool-user-input-waiting-row">
           <span className="tool-waiting-dots" aria-hidden="true"><TeamWaitingDots /></span>
-          <span className="tool-waiting-text">正在等待你确认团队编制</span>
+          <span className="tool-waiting-text">{t("正在等待你确认团队编制")}</span>
         </div>
       </div>
     );
@@ -499,7 +503,7 @@ function renderTeamToolBody(
                 {entry.worktree && <GitBranchIcon width={10} height={10} />}
               </span>
             ))}
-            {taskCount > 0 && <span className="tool-team-chip">{taskCount} 项初始任务</span>}
+            {taskCount > 0 && <span className="tool-team-chip">{t("{{count}} 项初始任务", { count: taskCount })}</span>}
           </div>
         )}
       </>
@@ -525,10 +529,10 @@ function renderTeamToolBody(
         <div className="tool-team-meta">
           {key && <code className="tool-team-code">#{key}</code>}
           {statusText && <span>{statusText}</span>}
-          {owner && <span>· 负责人 @{owner}</span>}
-          {reviewer && <span>· 审查者 @{reviewer}</span>}
+          {owner && <span>{t("· 负责人 @{{owner}}", { owner })}</span>}
+          {reviewer && <span>{t("· 审查者 @{{reviewer}}", { reviewer })}</span>}
           {milestone && <span>· {milestone}</span>}
-          {evidenceCount > 0 && <span>· {evidenceCount} 项证据</span>}
+          {evidenceCount > 0 && <span>{t("· {{count}} 项证据", { count: evidenceCount })}</span>}
         </div>
         {note && <p className="tool-team-text">{note}</p>}
       </>
@@ -551,8 +555,8 @@ function renderTeamToolBody(
     return (
       <>
         <div className="tool-team-meta">
-          <span className="tool-team-chip">{channel === "direct" ? "私聊" : "公开看板"}</span>
-          <span>发给 {target}</span>
+          <span className="tool-team-chip">{channel === "direct" ? t("私聊") : t("公开看板")}</span>
+          <span>{t("发给 {{target}}", { target })}</span>
           {taskKey && <code className="tool-team-code">#{taskKey}</code>}
         </div>
         <p className="tool-team-text">{content}</p>
@@ -571,7 +575,7 @@ function renderTeamToolBody(
       <>
         <div className="tool-team-meta">
           <span className={memberRolePillClass(role)}>{MEMBER_ROLE_LABELS[role] ?? role}</span>
-          <span>{worktree ? "独立 Worktree" : "共享工作区"}</span>
+          <span>{worktree ? t("独立 Worktree") : t("共享工作区")}</span>
         </div>
         <p className="tool-team-text">{brief}</p>
       </>

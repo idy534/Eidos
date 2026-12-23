@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Project } from "../../contracts.js";
 import type { MemoryScopeChoice } from "./useMemoryDocuments.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 const STORAGE_KEY = "eidos.memory.location.v1";
 type Selection = { projectId: string | null; scope: MemoryScopeChoice };
@@ -35,7 +36,7 @@ export function useMemoryLocation() {
     let active = true;
     void window.eidosRuntime.listProjects().then((value) => {
       if (active) { setProjects(value.items); setLoaded(true); setError(""); }
-    }).catch(() => { if (active) setError("项目列表无法读取，请重试。"); });
+    }).catch(() => { if (active) setError(t("项目列表无法读取，请重试。")); });
     return () => { active = false; };
   }, [version]);
 

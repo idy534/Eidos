@@ -11,6 +11,7 @@ import { Select } from "../Select.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
 import { CustomModelFields } from "./CustomModelFields.js";
 import { EyeIcon, EyeOffIcon } from "./ChannelIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface ModelDraft {
   originalId?: string;
@@ -76,8 +77,8 @@ export function ModelDialog({ draft, presets, busy, error, onChange, onCancel, o
       <div ref={dialogRef} className={`modal-dialog model-dialog${draft.custom || draft.qoder ? " model-dialog--custom" : ""}`} role="dialog" aria-modal="true" aria-labelledby="model-dialog-title" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header model-dialog-header">
           <div>
-            <h3 id="model-dialog-title">{draft.originalId ? "编辑模型" : "添加模型"}</h3>
-            {!draft.custom && <p>{draft.qoder ? "使用 Qoder 账号的登录" : "使用提供商的模型 API"}</p>}
+            <h3 id="model-dialog-title">{draft.originalId ? t("编辑模型") : t("添加模型")}</h3>
+            {!draft.custom && <p>{draft.qoder ? t("使用 Qoder 账号的登录") : t("使用提供商的模型 API")}</p>}
           </div>
         </div>
         <div className="modal-body model-dialog-fields">
@@ -87,14 +88,14 @@ export function ModelDialog({ draft, presets, busy, error, onChange, onCancel, o
             />
           )}
           <label>
-            <span>提供商</span>
+            <span>{t("提供商")}</span>
             <div className="model-select-control model-select-control--with-prefix model-provider-control">
               <span className="model-select-control__prefix" aria-hidden="true">
                 <ProviderLogo provider={draft.provider} className="model-provider-control__logo" />
               </span>
               <Select
                 ref={providerSelectRef}
-                aria-label="提供商"
+                aria-label={t("提供商")}
                 value={draft.provider}
                 disabled={busy || Boolean(draft.originalId && (draft.custom || draft.qoder))}
                 onChange={(event) => {
@@ -112,7 +113,7 @@ export function ModelDialog({ draft, presets, busy, error, onChange, onCancel, o
               >
                 {presets.providers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                 <option value="qoder">Qoder</option>
-                <option value="custom">自定义（OpenAI 兼容）</option>
+                <option value="custom">{t("自定义（OpenAI 兼容）")}</option>
               </Select>
               <span className="model-select-control__chevron" aria-hidden="true">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -130,19 +131,19 @@ export function ModelDialog({ draft, presets, busy, error, onChange, onCancel, o
                   type={showKey ? "text" : "password"}
                   autoComplete="off"
                   aria-label="API Key"
-                  placeholder="请输入 API Key"
+                  placeholder={t("请输入 API Key")}
                   value={draft.apiKey}
                   disabled={busy}
                   onChange={(event) => onChange({ ...draft, apiKey: event.target.value })}
                 />
-                <Tooltip content={showKey ? "隐藏 API Key" : "显示 API Key"}>
+                <Tooltip content={showKey ? t("隐藏 API Key") : t("显示 API Key")}>
                   <Button
                     type="button"
                     variant="ghost"
                     size="small"
                     className="custom-model-secret-toggle"
-                    aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
-                    title={showKey ? "隐藏 API Key" : "显示 API Key"}
+                    aria-label={showKey ? t("隐藏 API Key") : t("显示 API Key")}
+                    title={showKey ? t("隐藏 API Key") : t("显示 API Key")}
                     aria-pressed={showKey}
                     disabled={busy}
                     onClick={() => setShowKey(!showKey)}
@@ -154,10 +155,10 @@ export function ModelDialog({ draft, presets, busy, error, onChange, onCancel, o
             </div>
           </label>
           <label>
-            <span>模型名称</span>
+            <span>{t("模型名称")}</span>
             <div className="model-select-control">
               <Select
-                aria-label="模型名称"
+                aria-label={t("模型名称")}
                 value={draft.modelId}
                 disabled={busy}
                 onChange={(event) => onChange({ ...draft, modelId: event.target.value })}
@@ -174,8 +175,8 @@ export function ModelDialog({ draft, presets, busy, error, onChange, onCancel, o
           </>}
         </div>
         <div className="modal-footer">
-          <Button variant="ghost" disabled={busy} onClick={onCancel}>取消</Button>
-          <Button variant="primary" loading={busy} disabled={busy} onClick={onSave}>保存</Button>
+          <Button variant="ghost" disabled={busy} onClick={onCancel}>{t("取消")}</Button>
+          <Button variant="primary" loading={busy} disabled={busy} onClick={onSave}>{t("保存")}</Button>
         </div>
       </div>
     </div>

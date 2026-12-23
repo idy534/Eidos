@@ -3,6 +3,7 @@ import { Button } from "./Button.js";
 import { MoreHorizontalIcon } from "./MenuIcons.js";
 import { Tooltip } from "./Tooltip.js";
 import { WorkspaceFileIcon, WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
+import { t } from "../../../shared/i18n/index.js";
 
 /**
  * Split a repository/workspace path into directory prefix and filename.
@@ -125,50 +126,50 @@ export function ReviewFileHeader({
       {(showEditorAction || showWorkspaceAction || showMoreAction) && (
         <div className="git-file-open-actions">
           {showEditorAction && onOpenInEditor && (
-            <Tooltip content={editorTooltip ?? `在编辑器中打开 ${path}`}>
+            <Tooltip content={editorTooltip ?? t("在编辑器中打开 {{path}}", { path })}>
               <Button
                 size="small"
                 variant="ghost"
                 className="git-icon-button"
                 icon={<OpenInEditorIcon />}
-                aria-label={`在编辑器中打开 ${path}`}
+                aria-label={t("在编辑器中打开 {{path}}", { path })}
                 disabled={editorDisabled}
-                title={editorTitle ?? `在编辑器中打开 ${path}`}
+                title={editorTitle ?? t("在编辑器中打开 {{path}}", { path })}
                 onClick={onOpenInEditor}
               >
-                <span className="sr-only">{`在编辑器中打开 ${path}`}</span>
+                <span className="sr-only">{t("在编辑器中打开 {{path}}", { path })}</span>
               </Button>
             </Tooltip>
           )}
           {showWorkspaceAction && onOpenInWorkspace && (
-            <Tooltip content={workspaceTooltip ?? `在工作区打开 ${path}`}>
+            <Tooltip content={workspaceTooltip ?? t("在工作区打开 {{path}}", { path })}>
               <Button
                 size="small"
                 variant="ghost"
                 className="git-icon-button"
                 icon={<WorkspaceFolderIcon />}
-                aria-label={`在工作区打开 ${path}`}
+                aria-label={t("在工作区打开 {{path}}", { path })}
                 disabled={workspaceDisabled}
-                title={workspaceTitle ?? `在工作区打开 ${path}`}
+                title={workspaceTitle ?? t("在工作区打开 {{path}}", { path })}
                 onClick={onOpenInWorkspace}
               >
-                <span className="sr-only">{`在工作区打开 ${path}`}</span>
+                <span className="sr-only">{t("在工作区打开 {{path}}", { path })}</span>
               </Button>
             </Tooltip>
           )}
           {showMoreAction && onMoreAction && (
-            <Tooltip content="更多操作" disabled={contextMenuActive}>
+            <Tooltip content={t("更多操作")} disabled={contextMenuActive}>
               <Button
                 size="small"
                 variant="ghost"
                 className="git-icon-button git-file-more-button"
                 icon={<MoreHorizontalIcon />}
-                aria-label={`更多文件操作 ${path}`}
+                aria-label={t("更多文件操作 {{path}}", { path })}
                 aria-haspopup="menu"
                 aria-expanded={contextMenuActive}
                 onClick={onMoreAction}
               >
-                <span className="sr-only">{`更多文件操作 ${path}`}</span>
+                <span className="sr-only">{t("更多文件操作 {{path}}", { path })}</span>
               </Button>
             </Tooltip>
           )}

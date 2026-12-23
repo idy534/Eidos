@@ -3,9 +3,10 @@ import { AlertBanner } from "../AlertBanner.js";
 import { SettingRow } from "../SettingRow.js";
 import { SettingSection } from "../SettingSection.js";
 import { Toggle } from "../Toggle.js";
+import { t, msg } from "../../../../shared/i18n/index.js";
 
-const LABEL = "任务执行时防止休眠";
-const SAVE_ERROR = "电源设置保存失败";
+const LABEL = msg("任务执行时防止休眠");
+const SAVE_ERROR = msg("电源设置保存失败");
 
 export function KeepAwakeSettings({ onShowToast }: {
   onShowToast?: ((message: string, type: "error") => void) | undefined;
@@ -39,7 +40,7 @@ export function KeepAwakeSettings({ onShowToast }: {
       setEnabled(settings.enabled);
     } catch {
       setEnabled(previous);
-      if (onShowToast) onShowToast(SAVE_ERROR, "error");
+      if (onShowToast) onShowToast(t(SAVE_ERROR), "error");
       else setSaveFailed(true);
     } finally {
       setSaving(false);
@@ -47,15 +48,15 @@ export function KeepAwakeSettings({ onShowToast }: {
   }
 
   return (
-    <SettingSection title="电源">
-      {readFailed ? <AlertBanner tone="error">无法读取电源设置。</AlertBanner> : (
+    <SettingSection title={t("电源")}>
+      {readFailed ? <AlertBanner tone="error">{t("无法读取电源设置。")}</AlertBanner> : (
         <SettingRow
-          title={LABEL}
-          description="合上笔记本仍会休眠。"
-          action={<Toggle checked={enabled ?? false} disabled={enabled === null || saving} label={LABEL} onChange={(next) => void save(next)} />}
+          title={t(LABEL)}
+          description={t("合上笔记本仍会休眠。")}
+          action={<Toggle checked={enabled ?? false} disabled={enabled === null || saving} label={t(LABEL)} onChange={(next) => void save(next)} />}
         />
       )}
-      {saveFailed && <AlertBanner tone="error">{SAVE_ERROR}</AlertBanner>}
+      {saveFailed && <AlertBanner tone="error">{t(SAVE_ERROR)}</AlertBanner>}
     </SettingSection>
   );
 }

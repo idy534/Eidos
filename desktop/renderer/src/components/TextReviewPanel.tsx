@@ -10,6 +10,7 @@ import { ReviewFileHeader } from "./ReviewFileHeader.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { Tooltip } from "./Tooltip.js";
 import { ToolTextView } from "./ToolTextView.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
 
 function cleanFilePath(file: { oldPath: string; newPath: string }): string {
   const raw = file.newPath && file.newPath !== "/dev/null" ? file.newPath : file.oldPath;
@@ -144,7 +145,7 @@ export function TextReviewPanel({
         const fallbackPath = fallbackItemPath(item);
         const pathKey = fallbackPath ?? `patch-${call.id}`;
         const existing = map.get(pathKey) ?? {
-          path: fallbackPath ?? `补丁 ${call.id.slice(0, 8)}`,
+          path: fallbackPath ?? t("补丁 {{id}}", { id: call.id.slice(0, 8) }),
           additions: 0,
           deletions: 0,
           changes: [],
@@ -208,7 +209,7 @@ export function TextReviewPanel({
       } catch {
         const pathKey = `raw-${call.id}`;
         const existing = map.get(pathKey) ?? {
-          path: `未格式化变更 (${call.id.slice(0, 8)})`,
+          path: t("未格式化变更 ({{id}})", { id: call.id.slice(0, 8) }),
           additions: 0,
           deletions: 0,
           changes: [],
@@ -234,7 +235,7 @@ export function TextReviewPanel({
     });
 
     return result.sort((a, b) => a.path.localeCompare(b.path));
-  }, [scopedItems]);
+  }, [scopedItems, getLanguage()]);
 
   const totalStats = useMemo(() => {
     let additions = 0;
@@ -298,7 +299,7 @@ export function TextReviewPanel({
     setBusy(true);
     setFeedbackError("");
     try {
-      await onFeedback(`请处理以下文本修改反馈。以下位置属于工具执行时的 Diff，请先核对当前文件。\n${draft.anchorText}\n用户意见：${draftBody}`);
+      await onFeedback(t("请处理以下文本修改反馈。以下位置属于工具执行时的 Diff，请先核对当前文件。\n{{anchorText}}\n用户意见：{{draftBody}}", { anchorText: draft.anchorText, draftBody }));
       setDraftBody("");
       setDraft(undefined);
     } catch (cause) {
@@ -314,10 +315,10 @@ export function TextReviewPanel({
       [draft.changeKey]: (
         <div className="review-comment-draft">
           <textarea
-            aria-label="本轮修改反馈"
+            aria-label={t("本轮修改反馈")}
             value={draftBody}
             onChange={(event) => setDraftBody(event.target.value)}
-            placeholder="输入针对选中代码行的修改意见..."
+            placeholder={t("输入针对选中代码行的修改意见...")}
             maxLength={8192}
           />
           <div>
@@ -328,14 +329,14 @@ export function TextReviewPanel({
               loading={busy}
               onClick={() => void sendFeedback()}
             >
-              发送反馈
+              {t("发送反馈")}
             </Button>
             <Button
               variant="ghost"
               size="small"
               onClick={() => { setDraft(undefined); setDraftBody(""); setFeedbackError(""); }}
             >
-              取消
+              {t("取消")}
             </Button>
           </div>
           {feedbackError && <p className="text-review-error" role="alert">{feedbackError}</p>}
@@ -347,11 +348,11 @@ export function TextReviewPanel({
   return (
     <section
       className={`git-changes-panel text-review-panel${expanded ? " git-changes-panel--expanded text-review-panel--expanded" : ""}`}
-      aria-label="文本修改审查"
+      aria-label={t("文本修改审查")}
     >
-      <header className="git-changes-toolbar" aria-label="审查工具栏">
+      <header className="git-changes-toolbar" aria-label={t("审查工具栏")}>
         <div className="git-changes-toolbar-left">
-          <div className="git-scope-tabs" role="tablist" aria-label="审查范围">
+          <div className="git-scope-tabs" role="tablist" aria-label={t("审查范围")}>
             <button
               type="button"
               role="tab"
@@ -359,7 +360,7 @@ export function TextReviewPanel({
               aria-selected={scope === "turn"}
               onClick={() => setScope("turn")}
             >
-              最近一轮
+              {t("最近一轮")}
             </button>
             <button
               type="button"
@@ -368,49 +369,49 @@ export function TextReviewPanel({
               aria-selected={scope === "task"}
               onClick={() => setScope("task")}
             >
-              整个任务
+              {t("整个任务")}
             </button>
           </div>
 
           <span className="sr-only">
-            共 {fileSummaries.length} 个文件修改
+            {t("共 {{count}} 个文件修改", { count: fileSummaries.length })}
           </span>
 
-          <div className="git-review-stats" aria-label="变更统计">
+          <div className="git-review-stats" aria-label={t("变更统计")}>
             {totalStats.known ? <>
               <span className="git-review-stat git-review-stat--addition">+{totalStats.additions}</span>
               <span className="git-review-stat git-review-stat--deletion">-{totalStats.deletions}</span>
-            </> : <span>行数未完整统计</span>}
+            </> : <span>{t("行数未完整统计")}</span>}
           </div>
         </div>
 
         <div className="git-changes-toolbar-right">
-          <Tooltip content={allFilesExpanded ? "折叠全部差异" : "展开全部差异"}>
+          <Tooltip content={allFilesExpanded ? t("折叠全部差异") : t("展开全部差异")}>
             <Button
               variant="ghost"
               size="small"
               className="git-icon-button"
               icon={<ExpandIcon collapse={allFilesExpanded} />}
-              aria-label={allFilesExpanded ? "折叠全部差异" : "展开全部差异"}
-              title={allFilesExpanded ? "折叠全部差异" : "展开全部差异"}
+              aria-label={allFilesExpanded ? t("折叠全部差异") : t("展开全部差异")}
+              title={allFilesExpanded ? t("折叠全部差异") : t("展开全部差异")}
               disabled={fileSummaries.length === 0}
               onClick={toggleAllExpanded}
             >
-              <span className="sr-only">{allFilesExpanded ? "折叠全部差异" : "展开全部差异"}</span>
+              <span className="sr-only">{allFilesExpanded ? t("折叠全部差异") : t("展开全部差异")}</span>
             </Button>
           </Tooltip>
-          <Tooltip content="刷新修改记录">
+          <Tooltip content={t("刷新修改记录")}>
             <Button
               variant="ghost"
               size="small"
               className="git-icon-button"
               icon={<RefreshIcon />}
               loading={loading}
-              aria-label="刷新修改记录"
-              title="刷新修改记录"
+              aria-label={t("刷新修改记录")}
+              title={t("刷新修改记录")}
               onClick={onRefresh}
             >
-              <span className="sr-only">刷新修改记录</span>
+              <span className="sr-only">{t("刷新修改记录")}</span>
             </Button>
           </Tooltip>
         </div>
@@ -420,7 +421,7 @@ export function TextReviewPanel({
         <ToastContainer
           toasts={[{
             id: `text-review-error-${openError || error}`,
-            message: openError || `修改记录尚未完整读取：${error}`,
+            message: openError || t("修改记录尚未完整读取：{{error}}", { error }),
             type: "error",
             duration: 4000,
           }]}
@@ -430,19 +431,19 @@ export function TextReviewPanel({
 
       <div className="git-review-files">
         {loading && fileSummaries.length === 0 && (
-          <p className="text-review-status" role="status">正在读取更早的修改记录…</p>
+          <p className="text-review-status" role="status">{t("正在读取更早的修改记录…")}</p>
         )}
 
         {fileSummaries.length === 0 && !loading && !error && (
           <div className="git-review-empty">
-            <strong>{scope === "turn" ? "本轮还没有已记录的文件补丁。" : "整个任务尚无可展示的文本补丁。"}</strong>
-            <span>当智能体编辑工作区文件时，修改差异将显示在此处。</span>
+            <strong>{scope === "turn" ? t("本轮还没有已记录的文件补丁。") : t("整个任务尚无可展示的文本补丁。")}</strong>
+            <span>{t("当智能体编辑工作区文件时，修改差异将显示在此处。")}</span>
           </div>
         )}
 
         {fileSummaries.length > 0 && (
-          <section className="git-file-group" aria-label="修改">
-            <h2>修改 <span>{fileSummaries.length}</span></h2>
+          <section className="git-file-group" aria-label={t("修改")}>
+            <h2>{t("修改")} <span>{fileSummaries.length}</span></h2>
             {fileSummaries.map((file) => {
               const isFileExpanded = expandedKeys.has(file.path);
               const openPath = file.openPath;
@@ -458,7 +459,7 @@ export function TextReviewPanel({
                     onToggle={() => toggleFile(file.path)}
                     additions={file.additions}
                     deletions={file.deletions}
-                    statsUnknownLabel="行数未完整统计"
+                    statsUnknownLabel={t("行数未完整统计")}
                     showEditorAction={Boolean(openPath)}
                     onOpenInEditor={() => {
                       if (!openPath) return;
@@ -522,7 +523,7 @@ export function TextReviewPanel({
                                     filePath: file.path,
                                     toolCallId: change.toolCallId,
                                     changeKey: getChangeKey(lineChange),
-                                    anchorText: `Run: ${change.item.runId}\nToolCall: ${call.id}\n文件: ${file.path}\n位置: ${side ?? "new"} 第 ${line} 行\nBase SHA: ${call.baseSha256 ?? "无"}`,
+                                    anchorText: t("Run: {{runId}}\nToolCall: {{id}}\n文件: {{path}}\n位置: {{side}} 第 {{line}} 行\nBase SHA: {{baseSha256}}", { runId: change.item.runId, id: call.id, path: file.path, side: side ?? "new", line, baseSha256: call.baseSha256 ?? t("无") }),
                                   });
                                   setDraftBody("");
                                   setFeedbackError("");

@@ -55,6 +55,8 @@ import {
   type BrowserTargetResponse, type BrowserExtensionTokenRequest, type BrowserExtensionTokenResponse,
 } from "../shared/browser.js";
 import { isBuiltinPluginsResponse, isMcpConnectionState, isRemoteMcpInfo, type BuiltinPluginRequest, type BuiltinPluginsResponse, type McpConnectionRequest, type McpConnectionState } from "../shared/mcp-connections.js";
+import { t } from "../shared/i18n/index.js";
+import type { Language } from "../shared/i18n/language.js";
 
 const MAX_MESSAGE_BYTES = 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -374,6 +376,8 @@ interface RuntimeClientOptions {
   runtimeRoot: string;
   dataDirectory?: string;
   clientVersion?: string;
+  /** Interface language the Runtime words its records in. */
+  language?: Language;
   environment?: NodeJS.ProcessEnv;
   environmentPolicy?: RuntimeEnvironmentPolicy;
   onNotification?: (notification: RuntimeNotification) => void;
@@ -516,14 +520,21 @@ export class RuntimeShutdownError extends Error {
 // A dev marker cannot be mistaken for a release the way a copied number can.
 export const UNSPECIFIED_CLIENT_VERSION = "0.0.0-dev";
 
-export function buildInitializeParams(clientVersion: string): {
+export function buildInitializeParams(clientVersion: string, language?: Language): {
   client: { name: string; version: string };
   protocolVersion: 1;
+  language?: Language;
 } {
   return {
     client: { name: "eidos-desktop", version: clientVersion || UNSPECIFIED_CLIENT_VERSION },
     protocolVersion: 1,
+    ...(language ? { language } : {}),
   };
+}
+
+function isInterfaceLanguageResult(value: unknown): value is { language: Language } {
+  return typeof value === "object" && value !== null && "language" in value
+    && (value.language === "zh-CN" || value.language === "en");
 }
 
 export class RuntimeClient {
@@ -531,6 +542,7 @@ export class RuntimeClient {
   private readonly pending = new Map<string, PendingRequest>();
   private readonly exitPromise: Promise<number>;
   private readonly clientVersion: string;
+  private readonly language: Language | undefined;
   private readonly onNotification: ((notification: RuntimeNotification) => void) | undefined;
   private readonly onApprovalRequest: ((request: ApprovalRequest) => Promise<ApprovalDecision>) | undefined;
   private stdoutBuffer = Buffer.alloc(0);
@@ -540,6 +552,7 @@ export class RuntimeClient {
 
   constructor(options: RuntimeClientOptions) {
     this.clientVersion = options.clientVersion || UNSPECIFIED_CLIENT_VERSION;
+    this.language = options.language;
     const environment = buildRuntimeEnvironment({
       runtimeRoot: options.runtimeRoot,
       baseEnvironment: process.env,
@@ -583,10 +596,14 @@ export class RuntimeClient {
     });
   }
 
+  setInterfaceLanguage(language: Language): Promise<{ language: Language }> {
+    return this.validatedRequest("interfaceLanguage/set", { language }, isInterfaceLanguageResult);
+  }
+
   initialize(): Promise<InitializeResult> {
     return this.validatedRequest(
       "initialize",
-      buildInitializeParams(this.clientVersion),
+      buildInitializeParams(this.clientVersion, this.language),
       isInitializeResult,
     );
   }
@@ -743,11 +760,11 @@ export class RuntimeClient {
   }
 
   personal<K extends keyof PersonalMethods>(method: K, request: PersonalMethods[K]["request"]): Promise<PersonalMethods[K]["response"]> {
-    if (!isPersonalRequest(method, request)) throw new Error("个人助理请求无效。");
+    if (!isPersonalRequest(method, request)) throw new Error(t("个人助理请求无效。"));
     return this.validatedRequest(method, Object.fromEntries(Object.entries(request)), (value): value is PersonalMethods[K]["response"] => isPersonalResponse(method, value));
   }
   team<K extends keyof TeamMethods>(method: K, request: TeamMethods[K]["request"]): Promise<TeamMethods[K]["response"]> {
-    if (!isTeamRequest(method, request)) throw new Error("团队请求无效。");
+    if (!isTeamRequest(method, request)) throw new Error(t("团队请求无效。"));
     return this.validatedRequest(method, Object.fromEntries(Object.entries(request)), (value): value is TeamMethods[K]["response"] => isTeamResponse(method, value));
   }
 
@@ -1707,7 +1724,7 @@ export class RuntimeClient {
   }
 
   async memory<K extends keyof MemoryMethods>(method: K, request: MemoryMethods[K]["request"]): Promise<MemoryMethods[K]["response"]> {
-    if (!isMemoryRequest(method, request)) throw new Error("记忆请求无效。");
+    if (!isMemoryRequest(method, request)) throw new Error(t("记忆请求无效。"));
     return this.validatedRequest(method, Object.fromEntries(Object.entries(request)), (value): value is MemoryMethods[K]["response"] => isMemoryResponse(method, value));
   }
 

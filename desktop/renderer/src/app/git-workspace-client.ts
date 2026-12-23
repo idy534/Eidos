@@ -1,6 +1,7 @@
 import type { EidosRuntimeAPI } from "../../../shared/ipc-api.js";
 import type { ProjectRootDto } from "../../../shared/project-workspaces.js";
 import type { GitDiffScope, ReviewCommentCreateInput } from "../contracts.js";
+import { t } from "../../../shared/i18n/index.js";
 
 /** Bind UI calls to one root; Runtime still resolves and verifies the checkout. */
 export function gitWorkspaceClient(rootId: string, checkout?: { roots: readonly ProjectRootDto[]; repositoryPath: string }, projectId?: string): EidosRuntimeAPI {
@@ -10,12 +11,12 @@ export function gitWorkspaceClient(rootId: string, checkout?: { roots: readonly 
     ...client,
     openWorkspacePathInEditor: async (sessionId: string, path: string) => {
       const target = checkout ? gitFileTarget(path, checkout.repositoryPath, checkout.roots) : { path, rootId };
-      if (!target) throw new Error("这个文件不在项目添加的文件夹中。");
+      if (!target) throw new Error(t("这个文件不在项目添加的文件夹中。"));
       await client.openWorkspacePathInEditor(sessionId, target.path, target.rootId);
     },
     listReviewComments: (sessionId: string, path?: string, scope?: GitDiffScope) => sessionId.startsWith("draft-") ? Promise.resolve([]) : client.repositoryGit({ rootId, method: "review/listComments", parameters: { sessionId, ...(path && scope ? { path, scope } : {}) } }).then((result) => "comments" in result ? result.comments : []),
-    createReviewComment: (sessionId: string, input: ReviewCommentCreateInput, operationId: string) => client.repositoryGit({ rootId, method: "review/createComment", parameters: { sessionId, operationId, ...input } }).then((result) => { if (!("comment" in result)) throw new Error("评论响应无效。"); return result.comment; }),
-    deleteReviewComment: (sessionId: string, commentId: string, operationId: string) => client.repositoryGit({ rootId, method: "review/deleteComment", parameters: { sessionId, commentId, operationId } }).then((result) => { if (!("commentId" in result)) throw new Error("评论响应无效。"); return result.commentId; }),
+    createReviewComment: (sessionId: string, input: ReviewCommentCreateInput, operationId: string) => client.repositoryGit({ rootId, method: "review/createComment", parameters: { sessionId, operationId, ...input } }).then((result) => { if (!("comment" in result)) throw new Error(t("评论响应无效。")); return result.comment; }),
+    deleteReviewComment: (sessionId: string, commentId: string, operationId: string) => client.repositoryGit({ rootId, method: "review/deleteComment", parameters: { sessionId, commentId, operationId } }).then((result) => { if (!("commentId" in result)) throw new Error(t("评论响应无效。")); return result.commentId; }),
     readSessionGitStatus: (sessionId: string) => client.repositoryGit({rootId, method: "session/gitStatus", parameters: { sessionId, ...draftBinding(sessionId) } }) as ReturnType<EidosRuntimeAPI["readSessionGitStatus"]>,
     readSessionGitDiff: (sessionId: string, scope: GitDiffScope, path?: string, compareRef?: string) => client.repositoryGit({rootId, method: "session/gitDiff", parameters: { sessionId, ...draftBinding(sessionId), scope, ...(path ? {path} : {}), ...(compareRef ? {compareRef} : {}) } }) as ReturnType<EidosRuntimeAPI["readSessionGitDiff"]>,
     stageSessionGit: (sessionId: string, paths: string[], operationId: string) => client.repositoryGit({rootId, method: "session/gitStage", parameters: { sessionId, paths: paths as [string, ...string[]], operationId } }) as ReturnType<EidosRuntimeAPI["stageSessionGit"]>,

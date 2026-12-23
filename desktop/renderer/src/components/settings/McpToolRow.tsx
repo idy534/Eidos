@@ -1,5 +1,6 @@
 import React from "react";
 import type { McpToolDetail } from "../../../../shared/mcp-details.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -36,14 +37,14 @@ export function McpToolRow({ tool, onOpenSchema }: McpToolRowProps) {
         <button
           type="button"
           className="mcp-tool-row__schema-link"
-          aria-label={`查看 ${tool.name} 原始 Schema`}
+          aria-label={t("查看 {{name}} 原始 Schema", { name: tool.name })}
           onClick={handleOpenSchema}
         >
-          <span>查看原始 Schema</span>
+          <span>{t("查看原始 Schema")}</span>
           <ExternalLinkIcon className="mcp-tool-row__schema-icon" />
         </button>
       </div>
-      <p className="mcp-tool-row__description">{tool.description || "此工具未提供描述。"}</p>
+      <p className="mcp-tool-row__description">{tool.description || t("此工具未提供描述。")}</p>
     </div>
   );
 
@@ -65,25 +66,25 @@ export function McpToolRow({ tool, onOpenSchema }: McpToolRowProps) {
         {headerContent}
       </summary>
       <div className="mcp-tool-row__body">
-        <div className="mcp-tool-parameters" role="region" aria-label={`${tool.name} 参数`} tabIndex={0}>
+        <div className="mcp-tool-parameters" role="region" aria-label={t("{{name}} 参数", { name: tool.name })} tabIndex={0}>
           <table>
             <thead>
               <tr>
-                <th>参数</th>
-                <th>类型</th>
-                <th>必填</th>
-                <th>说明</th>
+                <th>{t("参数")}</th>
+                <th>{t("类型")}</th>
+                <th>{t("必填")}</th>
+                <th>{t("说明")}</th>
               </tr>
             </thead>
             <tbody>
               {properties.map(([name, value]) => {
                 const schema = object(value);
-                const type = typeof schema.type === "string" ? schema.type : Array.isArray(schema.type) ? schema.type.join(" | ") : "见 Schema";
+                const type = typeof schema.type === "string" ? schema.type : Array.isArray(schema.type) ? schema.type.join(" | ") : t("见 Schema");
                 return (
                   <tr key={name}>
                     <td><code>{name}</code></td>
                     <td><code>{type}</code></td>
-                    <td>{required.has(name) ? "是" : "否"}</td>
+                    <td>{required.has(name) ? t("是") : t("否")}</td>
                     <td>{typeof schema.description === "string" ? schema.description : "—"}</td>
                   </tr>
                 );

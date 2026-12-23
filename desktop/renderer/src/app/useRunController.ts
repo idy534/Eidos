@@ -15,6 +15,7 @@ import {
   type ComposerMode,
   userFacingError,
 } from "../session-state.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface SubmissionOperation {
   token: symbol;
@@ -181,7 +182,7 @@ export function useRunController(
       if (submissionLockRef.current.sessionId !== sessionId) {
         setErrorsBySessionId((prev) => ({
           ...prev,
-          [sessionId]: "另一个任务正在启动，请稍后重试。",
+          [sessionId]: t("另一个任务正在启动，请稍后重试。"),
         }));
       }
       return false;
@@ -204,7 +205,7 @@ export function useRunController(
     try {
       if (inputOverride === undefined) await draftStore.flush(sessionId);
       const returnedRun = await window.eidosRuntime.startRun(
-        sessionId, /^\/(plan|goal|team)(?:\s|$)/.test(sessionInput.trim()) ? sessionInput.trim().replace(/^\/(plan|goal|team)(?:\s+|$)/, "").trim() || "请先制定计划。" : sessionInput.trim(), selectedModelId, reasoningSelection, approvalMode, submittedReferences.map((value) => value.id),
+        sessionId, /^\/(plan|goal|team)(?:\s|$)/.test(sessionInput.trim()) ? sessionInput.trim().replace(/^\/(plan|goal|team)(?:\s+|$)/, "").trim() || t("请先制定计划。") : sessionInput.trim(), selectedModelId, reasoningSelection, approvalMode, submittedReferences.map((value) => value.id),
         /^\/plan(?:\s|$)/.test(sessionInput.trim()) ? { workMode: "plan" } : planning,
         remoteFullAccessConnectionId,
       );

@@ -13,6 +13,11 @@ test("buildInitializeParams uses supplied clientVersion instead of hardcoded 0.3
   assert.equal(buildInitializeParams("").client.version, UNSPECIFIED_CLIENT_VERSION);
 });
 
+test("buildInitializeParams reports the interface language when Desktop has one", () => {
+  assert.equal(buildInitializeParams("0.5.7", "en").language, "en");
+  assert.equal("language" in buildInitializeParams("0.5.7"), false);
+});
+
 test("clearRuntimeState clears active runs and settles pending approvals", () => {
   const activeRuns = new Map<string, RuntimeActiveRunEntry>([
     ["run-1", { sessionId: "session-1", status: "running" }],

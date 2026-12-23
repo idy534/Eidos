@@ -11,6 +11,7 @@ export { terminalRunPresentation, type RunStatusPresentation } from "./run-prese
 import { mergeContextCompactions } from "./context-compaction.js";
 import { mergeModelRetries } from "./model-retry.js";
 import { pathBasename } from "./platform.js";
+import { t } from "../../shared/i18n/index.js";
 
 
 export interface ProjectSessionGroup {
@@ -87,18 +88,18 @@ export function taskStatusPresentation(
   completedRead = false,
   activeRunStatus?: Session["activeRunStatus"],
 ): TaskStatusPresentation | undefined {
-  if (activeRunStatus === "waiting_agents") return { label: "等待子任务", tone: "progress", spinning: false };
-  if (activeRunStatus === "waiting_input") return { label: "等待回答", tone: "waiting", spinning: false };
-  if (activeRunStatus === "waiting_approval") return { label: "等待批准", tone: "waiting", spinning: false };
+  if (activeRunStatus === "waiting_agents") return { label: t("等待子任务"), tone: "progress", spinning: false };
+  if (activeRunStatus === "waiting_input") return { label: t("等待回答"), tone: "waiting", spinning: false };
+  if (activeRunStatus === "waiting_approval") return { label: t("等待批准"), tone: "waiting", spinning: false };
   switch (status) {
     case "completed":
       return completedRead
         ? undefined
-        : { label: "未读完成", tone: "success", spinning: false };
+        : { label: t("未读完成"), tone: "success", spinning: false };
     case "in_progress":
-      return { label: "进行中", tone: "progress", spinning: true };
+      return { label: t("进行中"), tone: "progress", spinning: true };
     case "failed":
-      return { label: "失败", tone: "error", spinning: false };
+      return { label: t("失败"), tone: "error", spinning: false };
     case "new":
     case "canceled":
       return undefined;
@@ -110,25 +111,25 @@ export function sessionTooltipStatusPresentation(
   completedRead = false,
   activeRunStatus?: Session["activeRunStatus"],
 ): SessionTooltipStatusPresentation {
-  if (activeRunStatus === "waiting_approval") return { label: "等待批准", tone: "waiting", live: false };
-  if (activeRunStatus === "waiting_input") return { label: "等待回答", tone: "waiting", live: false };
-  if (activeRunStatus === "waiting_agents") return { label: "等待子任务", tone: "progress", live: false };
-  if (activeRunStatus === "queued") return { label: "已排队", tone: "progress", live: true };
-  if (activeRunStatus === "finalizing") return { label: "正在收尾", tone: "progress", live: true };
-  if (activeRunStatus === "running") return { label: "进行中", tone: "progress", live: true };
+  if (activeRunStatus === "waiting_approval") return { label: t("等待批准"), tone: "waiting", live: false };
+  if (activeRunStatus === "waiting_input") return { label: t("等待回答"), tone: "waiting", live: false };
+  if (activeRunStatus === "waiting_agents") return { label: t("等待子任务"), tone: "progress", live: false };
+  if (activeRunStatus === "queued") return { label: t("已排队"), tone: "progress", live: true };
+  if (activeRunStatus === "finalizing") return { label: t("正在收尾"), tone: "progress", live: true };
+  if (activeRunStatus === "running") return { label: t("进行中"), tone: "progress", live: true };
   switch (status) {
     case "completed":
       return completedRead
-        ? { label: "已完成", tone: "success", live: false }
-        : { label: "未读完成", tone: "success", live: false };
+        ? { label: t("已完成"), tone: "success", live: false }
+        : { label: t("未读完成"), tone: "success", live: false };
     case "in_progress":
-      return { label: "进行中", tone: "progress", live: true };
+      return { label: t("进行中"), tone: "progress", live: true };
     case "failed":
-      return { label: "失败", tone: "error", live: false };
+      return { label: t("失败"), tone: "error", live: false };
     case "canceled":
-      return { label: "已取消", tone: "neutral", live: false };
+      return { label: t("已取消"), tone: "neutral", live: false };
     case "new":
-      return { label: "未开始", tone: "neutral", live: false };
+      return { label: t("未开始"), tone: "neutral", live: false };
   }
 }
 
@@ -217,7 +218,7 @@ export function groupSessionsByProject(
         ...(sessionProject ? { project: sessionProject } : {}),
         projectless,
         workspaceRoot,
-        displayName: projectless ? "最近" : project?.name?.trim() || basename(workspaceRoot),
+        displayName: projectless ? t("最近") : project?.name?.trim() || basename(workspaceRoot),
         gitAvailable: projectless ? false : project?.gitAvailable ?? worktree !== undefined,
         sessions: [session],
       });
@@ -493,165 +494,165 @@ export function applyQueuedRunChange(
 }
 
 export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
-  REMOTE_CONNECTION_UNAVAILABLE: "该 SSH 连接已移除。请选择其他连接并新建会话。",
-  REMOTE_CONNECTION_LIMIT: "已达到 SSH 连接数量上限。",
-  SSH_FULL_ACCESS_CONFIRMATION_REQUIRED: "请先确认当前 SSH 账号的完全访问权限。",
-  SSH_HOST_KEY_INVALID: "请输入有效的主机公钥。",
-  SSH_HOST_KEY_MISMATCH: "服务器的主机密钥与已保存的公钥不匹配。",
-  SSH_AGENT_UNAVAILABLE: "本机 SSH Agent 没有可用密钥。请先用 ssh-add 加载密钥。",
-  SSH_AUTHENTICATION_FAILED: "服务器拒绝了 SSH 认证。请检查用户名和 SSH Agent 中的密钥。",
-  SSH_CONNECTION_FAILED: "无法连接 SSH 服务器。请检查主机、端口和网络。",
-  SSH_CONNECTION_UNAVAILABLE: "该 SSH 连接已移除。",
-  SSH_DIRECTORY_UNAVAILABLE: "服务器无法进入指定目录。请检查路径和账号权限。",
-  SSH_TIMEOUT: "测试 SSH 连接超时。",
-  SSH_EXEC_UNCONFIRMED: "服务器没有确认 SSH 执行请求。",
-  SSH_EXIT_MISSING: "服务器关闭了 SSH 通道，连接测试未完成。",
-  SSH_DISCONNECTED: "连接测试时 SSH 断开。",
-  SSH_CANCELED: "SSH 连接测试已取消。",
-  PROJECT_CONFIGURATION_CONFLICT: "项目配置已经变化，请关闭并重新打开编辑窗口。",
-  AGENT_DEFINITION_INVALID: "智能体配置无效，请检查名称、用途说明、指令和 TOML 格式。",
-  AGENT_DEFINITION_EXISTS: "智能体名称或配置文件已经存在，请使用其他名称。",
-  AGENT_DEFINITION_CONFLICT: "智能体配置已经变化，请刷新并重新打开后再修改。",
-  AGENT_DEFINITION_IO_ERROR: "智能体配置不可读写，请检查文件和目录权限。",
-  AGENT_DEFINITION_BUSY: "智能体配置正在被修改，请稍后重试。",
-  AGENT_DEFINITION_WRITE_UNCERTAIN: "操作未能确认，智能体配置可能已经变化。请刷新列表并检查文件。",
-  AGENT_MODEL_NOT_AVAILABLE: "智能体模型不可用，请选择已配置且支持工具调用的模型。",
-  AGENT_MODEL_PROVIDER_MISMATCH: "智能体的提供商与模型配置不匹配，请重新选择。",
-  AGENT_MODEL_REASONING_INVALID: "智能体模型不支持所选思考强度，请重新选择。",
-  AUTOMATION_SCHEDULE_NOT_SUPPORTED: "时间规则不受支持。固定间隔请选择 10 分钟、30 分钟或 1 小时。",
-  AUTOMATION_TIME_IN_PAST: "执行时间已过去，请设置未来时间。",
-  AUTOMATION_NOT_FOUND: "这个定时任务已不存在，请刷新列表。",
-  AUTOMATION_REVISION_CONFLICT: "任务已被修改，请重新打开后再编辑。",
-  AUTOMATION_TARGET_UNAVAILABLE: "目标会话或项目已不可用，请检查执行位置。",
-  AUTOMATION_MODEL_UNAVAILABLE: "任务模型不可用，请重新选择模型。",
-  AUTOMATION_SOURCE_NOT_ALLOWED: "当前执行不能修改这个定时任务。",
-  AUTOMATION_OPERATION_CONFLICT: "请求标识已使用，请重新操作。",
-  AUTOMATION_VERIFICATION_REQUIRED: "上次执行的操作结果需要核验，请先查看原执行记录。",
-  AUTOMATION_CANCELED: "操作已停止，计划没有修改。",
-  AUTOMATION_CONFIRMATION_REQUIRED: "开启完全访问需要在定时任务页面由用户确认。",
-  AUTOMATION_SESSION_BUSY: "目标会话忙碌，本次执行已跳过。",
-  GOAL_NOT_FOUND: "当前目标或会话已不存在，请重新读取。",
-  GOAL_REVISION_CONFLICT: "目标已变化，请重新读取后再操作。",
-  GOAL_INVALID_STATE: "当前目标不能执行这个操作，请重新查看目标状态。",
-  GOAL_SOURCE_NOT_ALLOWED: "请在主会话中管理目标。",
-  GOAL_SESSION_BUSY: "会话正在处理其他输入，目标稍后继续。",
-  TEAM_MEMBER_HAS_CHANGES: "这名成员有未整合的变更。请先让 Lead 整合，或放弃变更后移除。",
-  TEAM_MEMBER_RUNNING: "这名成员正在运行，请等它停止后再操作。",
-  TEAM_PROPOSAL_INACTIVE: "团队提议已失效，Lead 的运行已结束或已被处理。",
-  TEAM_NOT_ACTIVE: "团队已解散或不可用，请刷新后重试。",
-  TEAM_TASK_CONFLICT: "任务状态已变化，请刷新后重试。",
-  TEAM_WORKSPACE_UNAVAILABLE: "这名成员没有独立 Worktree，或 Worktree 当前不可用。",
-  TEAM_INVALID_REQUEST: "团队操作无效，请检查成员、任务或消息后重试。",
-  SKILL_CATALOG_UNAVAILABLE: "技能列表暂时无法读取，请检查技能文件后重试。",
-  SKILL_UNAVAILABLE: "技能已不存在或内容无法读取，请重新打开设置。",
-  PLUGIN_UNAVAILABLE: "插件文件已变化或版本不匹配。请刷新列表，重新导入并审阅插件。",
-  HOOK_CONFIGURATION_CHANGED: "Hook 配置已变化或无法读取。请刷新后重新审阅。",
-  SYSTEM_SKILL_PROTECTED: "系统技能不能卸载，你可以将它禁用。",
-  RUNTIME_NOT_INITIALIZED: "Runtime 尚未就绪，请稍后重试。",
-  PROTOCOL_VERSION_UNSUPPORTED: "桌面端与 Runtime 版本不兼容，请重启或更新 Eidos。",
-  RUN_ALREADY_ACTIVE: "当前已有一个 Run 正在执行，请先等待完成或取消。",
-  RESOURCE_NOT_FOUND: "请求的 Session、Project 或 Run 已不存在，请刷新后重试。",
-  INVALID_STATE: "当前状态不允许执行这个操作，请刷新后重试。",
-  PERSONAL_WORKTREE_HAS_CHANGES: "有活动的工作树里还有未提交的改动。请先打开对应会话提交或放弃，再清空。现在什么都没有删除。",
-  PERSONAL_REPLY_OTHER_PROJECT: "这条回复属于另一个项目，请先切换到那个项目再回复。",
-  PERSONAL_REPLY_OTHER_MODEL: "这条回复来自另一个模型，请先切回原来的模型再回复。",
-  PERSONAL_REPLY_EXPIRED: "这条回复或选项已经更新，请查看最新的回复。",
-  QUEUED_RUN_ALREADY_STARTED: "这条消息已开始执行，无法修改队列",
-  STEER_TARGET_UNAVAILABLE: "当前任务已结束或正在停止，消息仍保留在队列中",
-  QUEUED_RUN_STEER_UNSUPPORTED: "当前任务无法接收这条消息的引用或计划，消息仍保留在队列中",
-  QUEUED_RUN_INPUT_CONFLICT: "这条排队消息已被修改，请重新打开后编辑。",
-  APPROVAL_NO_LONGER_PENDING: "这个审批已经失效，无需再次处理。",
-  WORKSPACE_BOUNDARY_VIOLATION: "所选路径超出 Workspace 安全边界，操作已拒绝。",
-  WORKSPACE_SENSITIVE_PATH: "所选路径受 Eidos 保护，无法添加引用或读取预览。",
-  SANDBOX_UNAVAILABLE: "Shell 沙箱当前不可用，命令未执行。",
-  STORAGE_HEALTH_ONLY: "状态存储需要修复；当前仅提供健康检查，未执行任何业务操作。",
-  SENSITIVE_CONTENT_REJECTED: "内容包含受保护信息，已在写入或发送前拒绝。",
-  SENSITIVE_SCAN_FAILED: "内容安全扫描未完成，原文未被发送或保存。",
-  INVALID_SESSION_TITLE: "任务标题不能为空，请换一个标题。",
-  SESSION_HAS_ACTIVE_RUN: "任务仍在执行，请先取消或等待完成后再删除。",
-  GIT_WORKTREE_NOT_MANAGED: "这个项目没有可用的 Managed Worktree，无法读取 Git 变更。",
-  REPOSITORY_NOT_FOUND: "所选工作空间不存在或不是目录。",
-  WORKSPACE_IDENTITY_UNAVAILABLE: "工作空间身份无法确认，操作已停止。",
-  WORKSPACE_FILE_CHANGED: "文件已更新，请刷新预览。",
-  WORKSPACE_PREVIEW_UNSUPPORTED: "当前文件类型不支持内嵌预览。",
-  GIT_DIFF_CHANGED: "文件差异已变化，请刷新后重新选择修改块。",
-  GIT_HUNK_UNAVAILABLE: "此修改不能按块操作，请使用整文件操作。",
-  GIT_PATCH_UNAVAILABLE: "无法读取文本修改块，请使用整文件审阅。",
-  WORKSPACE_FILE_NOT_FOUND: "文件不存在或已被移除。请从当前文件树重新选择。",
-  WORKTREE_CREATE_FAILED: "Managed Worktree 创建失败，请稍后重试。",
-  WORKTREE_PERSISTENCE_FAILED: "Managed Worktree 状态写入失败，请稍后重试。",
-  WORKTREE_RECOVERY_REQUIRED: "Managed Worktree 需要恢复，请在设置中恢复后重试。",
-  WORKTREE_RESTORE_REQUIRED: "本地工作树需要恢复。请先恢复工作树，再更改工作环境。",
-  HANDOFF_NOT_SUPPORTED: "当前任务不支持更改工作环境。",
-  HANDOFF_SOURCE_CHANGED: "当前工作环境已经发生变化。请刷新后重试。",
-  HANDOFF_TARGET_CHANGED: "目标工作环境已经发生变化。请刷新后重试。",
-  HANDOFF_LOCAL_CONFLICT: "当前工作树的修改无法安全同步到本地。请先处理本地冲突。",
-  HANDOFF_GIT_CONFLICT: "当前版本状态存在冲突，无法安全更改工作环境。",
-  LOCAL_CHANGES_BASE_MISMATCH: "当前工作区的 HEAD 与起始 Ref 不一致，未复制本地修改。",
-  WORKTREE_SOURCE_CHANGED: "源工作区在创建过程中发生变化，操作已停止。",
-  WORKTREE_LOCAL_CHANGES_CONFLICT: "当前本地修改无法安全应用到 Worktree。",
-  WORKTREE_INCLUDE_INVALID: ".worktreeinclude 包含不安全或无效路径。",
-  WORKTREE_INCLUDE_FAILED: "环境文件复制失败，Worktree 未完成创建。",
-  WORKTREE_REQUIRED: "只有 Worktree 任务可以创建分支。",
-  WORKTREE_ALREADY_ATTACHED: "这个 Worktree 已经绑定分支。",
-  BRANCH_ALREADY_EXISTS: "这个分支已经存在。",
-  WORKTREE_BRANCH_IN_USE: "这个分支已经在其他 Worktree 中使用。",
-  BRANCH_INVALID: "分支名无效，请输入合法的 Git 分支名。",
-  WORKTREE_BRANCH_CREATE_FAILED: "分支创建失败，请稍后重试。",
-  WORKTREE_BRANCH_STATE_CHANGED: "Worktree 的分支状态发生变化，请恢复后重试。",
-  LOCAL_REQUIRED: "只有 Local 任务可以切换或创建本地分支。",
-  SESSION_FORK_FAILED: "会话分叉未能保存，请重试。",
-  SESSION_FORK_WORKTREE_FAILED: "分叉工作树未能创建，请查看工作区状态后重试。",
-  SESSION_FORK_CANCELED: "会话分叉已取消。",
-  SESSION_FORK_HISTORY_LIMIT: "会话历史超过分叉上限（20,000 条记录或 128 MiB）。",
-  GIT_OBSERVATION_UNAVAILABLE: "Git 状态暂时无法完整读取，请稍后重试。",
-  GIT_WORKTREE_NOT_FOUND: "任务绑定的 Worktree 记录已不存在。",
-  GIT_WORKTREE_MISSING: "任务绑定的 Worktree 目录已不存在。",
-  GIT_WORKTREE_INVALID: "任务绑定的 Worktree 已失效，请停止在其中执行任务。",
-  GIT_REVIEW_FAILED: "Git 变更读取失败，请刷新后重试。",
-  GIT_BRANCH_REQUIRED: "请先把当前 Worktree 绑定到分支，再执行该 Git 操作。",
-  GIT_BRANCH_NOT_FOUND: "本地分支不存在，请刷新后重试。",
-  GIT_BRANCH_SWITCH_FAILED: "本地分支切换失败，请刷新后重试。",
-  GIT_BRANCH_CHANGED: "本地分支或提交已变化。请确认当前状态后再切换。",
-  GIT_BRANCH_OCCUPIED: "这个分支已被另一个工作树检出。可以从它新建独立工作树。",
-  GIT_CHECKOUT_CONFLICT: "切换会覆盖现有文件。请保留这些文件后再重试。",
-  GIT_BRANCH_CREATE_FAILED: "本地分支创建失败，请稍后重试。",
-  GIT_WORKFLOW_BUSY: "当前任务仍在运行。请等待或取消 Run 后再执行 Git 操作。",
-  GIT_NOTHING_STAGED: "当前没有已 Stage 的改动可以提交。",
-  GIT_IDENTITY_UNAVAILABLE: "Git commit identity 不可用。请配置 user.name 和 user.email。",
-  GIT_CONFLICT: "Git Index 仍有未解决冲突。请先处理冲突。",
-  GIT_REMOTE_REQUIRED: "当前仓库有多个 Remote。请先配置当前分支的 upstream。",
-  GIT_REMOTE_NOT_FOUND: "所选 Git Remote 已不存在。请刷新后重试。",
-  GIT_UPSTREAM_NOT_FOUND: "当前分支没有可用的 upstream。",
-  GIT_REMOTE_UNSUPPORTED: "当前 Remote transport 不受 Eidos 支持。",
-  GIT_REMOTE_TIMEOUT: "Remote Git 操作超时。请检查网络后重试。",
-  GIT_REMOTE_CANCELED: "Remote Git 操作已取消。",
-  GIT_REMOTE_FAILED: "Remote Git 操作失败。请检查网络和系统 Git 凭据后重试。",
-  GIT_REMOTE_OUTCOME_UNCERTAIN: "上一次 Git 操作可能已产生外部变更。请先刷新并检查 Git/远端状态；再次执行将作为新的 Git 操作。",
-  GIT_WORKTREE_DIRTY: "当前 Workspace 有未提交改动。该操作要求干净工作区。",
-  GIT_REMOTE_BEHIND: "本地分支落后于 Remote。请先 Pull。",
-  GIT_REMOTE_DIVERGED: "本地分支与 Remote 已分叉。Eidos 不会自动合并或 Rebase。",
-  GIT_OPERATION_IN_PROGRESS: "该 Git 操作仍在进行。请刷新状态后继续。",
-  GIT_MERGE_NOT_IN_PROGRESS: "当前没有进行中的 Merge。",
-  GIT_MERGE_TARGET_INVALID: "Merge target 无效。请刷新 branch 列表。",
-  GIT_REBASE_NOT_IN_PROGRESS: "当前没有进行中的 Rebase。",
-  GIT_REBASE_TARGET_INVALID: "Rebase target 无效。请刷新 branch 列表。",
-  REVIEW_DIFF_CHANGED: "文件 Diff 已变化。请刷新后重新添加 Review Comment。",
-  REVIEW_ANCHOR_INVALID: "Review Comment 的行位置已无效，请重新选择 Diff 行。",
-  REVIEW_COMMENT_ID_REUSED: "Review Comment 标识已被使用。请重试。",
-  REVIEW_COMMENT_NOT_FOUND: "Review Comment 已不存在。请刷新后重试。",
-  WORKSPACE_IDENTITY_CHANGED: "任务目录的身份已经变化，Run 未启动。请刷新后重试。",
-  WORKTREE_DIRTY: "任务仍有未提交或冲突的变更，不能删除。",
-  WORKTREE_DELETE_FAILED: "任务的 Worktree 删除失败，请稍后重试。",
-  SESSION_PERSISTENCE_FAILED: "任务状态写入失败。Worktree 已保留或可安全重试。",
-  PROJECT_HAS_SESSIONS: "项目下还有任务，请先删除任务后再删除项目。",
-  SIDEBAR_PIN_LIMIT_REACHED: "置顶数量已达到上限，请先取消部分置顶。",
-  SIDEBAR_PERSISTENCE_FAILED: "置顶保存失败，请重试。",
-  PROJECT_WORKTREE_RECOVERY_REQUIRED: "项目的 Managed Worktree 仍需恢复，暂时不能删除项目。",
-  PROJECT_PERSISTENCE_FAILED: "项目状态写入失败，请稍后重试。",
-  PROJECT_WORKSPACE_INVALID: "项目文件夹不可用。请检查所选文件夹后重试。",
-  MODEL_NOT_AVAILABLE: "所选模型当前不可用，请重新选择。",
-  INTERNAL_ERROR: "发生内部错误，请稍后重试。",
+  get REMOTE_CONNECTION_UNAVAILABLE() { return t("该 SSH 连接已移除。请选择其他连接并新建会话。"); },
+  get REMOTE_CONNECTION_LIMIT() { return t("已达到 SSH 连接数量上限。"); },
+  get SSH_FULL_ACCESS_CONFIRMATION_REQUIRED() { return t("请先确认当前 SSH 账号的完全访问权限。"); },
+  get SSH_HOST_KEY_INVALID() { return t("请输入有效的主机公钥。"); },
+  get SSH_HOST_KEY_MISMATCH() { return t("服务器的主机密钥与已保存的公钥不匹配。"); },
+  get SSH_AGENT_UNAVAILABLE() { return t("本机 SSH Agent 没有可用密钥。请先用 ssh-add 加载密钥。"); },
+  get SSH_AUTHENTICATION_FAILED() { return t("服务器拒绝了 SSH 认证。请检查用户名和 SSH Agent 中的密钥。"); },
+  get SSH_CONNECTION_FAILED() { return t("无法连接 SSH 服务器。请检查主机、端口和网络。"); },
+  get SSH_CONNECTION_UNAVAILABLE() { return t("该 SSH 连接已移除。"); },
+  get SSH_DIRECTORY_UNAVAILABLE() { return t("服务器无法进入指定目录。请检查路径和账号权限。"); },
+  get SSH_TIMEOUT() { return t("测试 SSH 连接超时。"); },
+  get SSH_EXEC_UNCONFIRMED() { return t("服务器没有确认 SSH 执行请求。"); },
+  get SSH_EXIT_MISSING() { return t("服务器关闭了 SSH 通道，连接测试未完成。"); },
+  get SSH_DISCONNECTED() { return t("连接测试时 SSH 断开。"); },
+  get SSH_CANCELED() { return t("SSH 连接测试已取消。"); },
+  get PROJECT_CONFIGURATION_CONFLICT() { return t("项目配置已经变化，请关闭并重新打开编辑窗口。"); },
+  get AGENT_DEFINITION_INVALID() { return t("智能体配置无效，请检查名称、用途说明、指令和 TOML 格式。"); },
+  get AGENT_DEFINITION_EXISTS() { return t("智能体名称或配置文件已经存在，请使用其他名称。"); },
+  get AGENT_DEFINITION_CONFLICT() { return t("智能体配置已经变化，请刷新并重新打开后再修改。"); },
+  get AGENT_DEFINITION_IO_ERROR() { return t("智能体配置不可读写，请检查文件和目录权限。"); },
+  get AGENT_DEFINITION_BUSY() { return t("智能体配置正在被修改，请稍后重试。"); },
+  get AGENT_DEFINITION_WRITE_UNCERTAIN() { return t("操作未能确认，智能体配置可能已经变化。请刷新列表并检查文件。"); },
+  get AGENT_MODEL_NOT_AVAILABLE() { return t("智能体模型不可用，请选择已配置且支持工具调用的模型。"); },
+  get AGENT_MODEL_PROVIDER_MISMATCH() { return t("智能体的提供商与模型配置不匹配，请重新选择。"); },
+  get AGENT_MODEL_REASONING_INVALID() { return t("智能体模型不支持所选思考强度，请重新选择。"); },
+  get AUTOMATION_SCHEDULE_NOT_SUPPORTED() { return t("时间规则不受支持。固定间隔请选择 10 分钟、30 分钟或 1 小时。"); },
+  get AUTOMATION_TIME_IN_PAST() { return t("执行时间已过去，请设置未来时间。"); },
+  get AUTOMATION_NOT_FOUND() { return t("这个定时任务已不存在，请刷新列表。"); },
+  get AUTOMATION_REVISION_CONFLICT() { return t("任务已被修改，请重新打开后再编辑。"); },
+  get AUTOMATION_TARGET_UNAVAILABLE() { return t("目标会话或项目已不可用，请检查执行位置。"); },
+  get AUTOMATION_MODEL_UNAVAILABLE() { return t("任务模型不可用，请重新选择模型。"); },
+  get AUTOMATION_SOURCE_NOT_ALLOWED() { return t("当前执行不能修改这个定时任务。"); },
+  get AUTOMATION_OPERATION_CONFLICT() { return t("请求标识已使用，请重新操作。"); },
+  get AUTOMATION_VERIFICATION_REQUIRED() { return t("上次执行的操作结果需要核验，请先查看原执行记录。"); },
+  get AUTOMATION_CANCELED() { return t("操作已停止，计划没有修改。"); },
+  get AUTOMATION_CONFIRMATION_REQUIRED() { return t("开启完全访问需要在定时任务页面由用户确认。"); },
+  get AUTOMATION_SESSION_BUSY() { return t("目标会话忙碌，本次执行已跳过。"); },
+  get GOAL_NOT_FOUND() { return t("当前目标或会话已不存在，请重新读取。"); },
+  get GOAL_REVISION_CONFLICT() { return t("目标已变化，请重新读取后再操作。"); },
+  get GOAL_INVALID_STATE() { return t("当前目标不能执行这个操作，请重新查看目标状态。"); },
+  get GOAL_SOURCE_NOT_ALLOWED() { return t("请在主会话中管理目标。"); },
+  get GOAL_SESSION_BUSY() { return t("会话正在处理其他输入，目标稍后继续。"); },
+  get TEAM_MEMBER_HAS_CHANGES() { return t("这名成员有未整合的变更。请先让 Lead 整合，或放弃变更后移除。"); },
+  get TEAM_MEMBER_RUNNING() { return t("这名成员正在运行，请等它停止后再操作。"); },
+  get TEAM_PROPOSAL_INACTIVE() { return t("团队提议已失效，Lead 的运行已结束或已被处理。"); },
+  get TEAM_NOT_ACTIVE() { return t("团队已解散或不可用，请刷新后重试。"); },
+  get TEAM_TASK_CONFLICT() { return t("任务状态已变化，请刷新后重试。"); },
+  get TEAM_WORKSPACE_UNAVAILABLE() { return t("这名成员没有独立 Worktree，或 Worktree 当前不可用。"); },
+  get TEAM_INVALID_REQUEST() { return t("团队操作无效，请检查成员、任务或消息后重试。"); },
+  get SKILL_CATALOG_UNAVAILABLE() { return t("技能列表暂时无法读取，请检查技能文件后重试。"); },
+  get SKILL_UNAVAILABLE() { return t("技能已不存在或内容无法读取，请重新打开设置。"); },
+  get PLUGIN_UNAVAILABLE() { return t("插件文件已变化或版本不匹配。请刷新列表，重新导入并审阅插件。"); },
+  get HOOK_CONFIGURATION_CHANGED() { return t("Hook 配置已变化或无法读取。请刷新后重新审阅。"); },
+  get SYSTEM_SKILL_PROTECTED() { return t("系统技能不能卸载，你可以将它禁用。"); },
+  get RUNTIME_NOT_INITIALIZED() { return t("Runtime 尚未就绪，请稍后重试。"); },
+  get PROTOCOL_VERSION_UNSUPPORTED() { return t("桌面端与 Runtime 版本不兼容，请重启或更新 Eidos。"); },
+  get RUN_ALREADY_ACTIVE() { return t("当前已有一个 Run 正在执行，请先等待完成或取消。"); },
+  get RESOURCE_NOT_FOUND() { return t("请求的 Session、Project 或 Run 已不存在，请刷新后重试。"); },
+  get INVALID_STATE() { return t("当前状态不允许执行这个操作，请刷新后重试。"); },
+  get PERSONAL_WORKTREE_HAS_CHANGES() { return t("有活动的工作树里还有未提交的改动。请先打开对应会话提交或放弃，再清空。现在什么都没有删除。"); },
+  get PERSONAL_REPLY_OTHER_PROJECT() { return t("这条回复属于另一个项目，请先切换到那个项目再回复。"); },
+  get PERSONAL_REPLY_OTHER_MODEL() { return t("这条回复来自另一个模型，请先切回原来的模型再回复。"); },
+  get PERSONAL_REPLY_EXPIRED() { return t("这条回复或选项已经更新，请查看最新的回复。"); },
+  get QUEUED_RUN_ALREADY_STARTED() { return t("这条消息已开始执行，无法修改队列"); },
+  get STEER_TARGET_UNAVAILABLE() { return t("当前任务已结束或正在停止，消息仍保留在队列中"); },
+  get QUEUED_RUN_STEER_UNSUPPORTED() { return t("当前任务无法接收这条消息的引用或计划，消息仍保留在队列中"); },
+  get QUEUED_RUN_INPUT_CONFLICT() { return t("这条排队消息已被修改，请重新打开后编辑。"); },
+  get APPROVAL_NO_LONGER_PENDING() { return t("这个审批已经失效，无需再次处理。"); },
+  get WORKSPACE_BOUNDARY_VIOLATION() { return t("所选路径超出 Workspace 安全边界，操作已拒绝。"); },
+  get WORKSPACE_SENSITIVE_PATH() { return t("所选路径受 Eidos 保护，无法添加引用或读取预览。"); },
+  get SANDBOX_UNAVAILABLE() { return t("Shell 沙箱当前不可用，命令未执行。"); },
+  get STORAGE_HEALTH_ONLY() { return t("状态存储需要修复；当前仅提供健康检查，未执行任何业务操作。"); },
+  get SENSITIVE_CONTENT_REJECTED() { return t("内容包含受保护信息，已在写入或发送前拒绝。"); },
+  get SENSITIVE_SCAN_FAILED() { return t("内容安全扫描未完成，原文未被发送或保存。"); },
+  get INVALID_SESSION_TITLE() { return t("任务标题不能为空，请换一个标题。"); },
+  get SESSION_HAS_ACTIVE_RUN() { return t("任务仍在执行，请先取消或等待完成后再删除。"); },
+  get GIT_WORKTREE_NOT_MANAGED() { return t("这个项目没有可用的 Managed Worktree，无法读取 Git 变更。"); },
+  get REPOSITORY_NOT_FOUND() { return t("所选工作空间不存在或不是目录。"); },
+  get WORKSPACE_IDENTITY_UNAVAILABLE() { return t("工作空间身份无法确认，操作已停止。"); },
+  get WORKSPACE_FILE_CHANGED() { return t("文件已更新，请刷新预览。"); },
+  get WORKSPACE_PREVIEW_UNSUPPORTED() { return t("当前文件类型不支持内嵌预览。"); },
+  get GIT_DIFF_CHANGED() { return t("文件差异已变化，请刷新后重新选择修改块。"); },
+  get GIT_HUNK_UNAVAILABLE() { return t("此修改不能按块操作，请使用整文件操作。"); },
+  get GIT_PATCH_UNAVAILABLE() { return t("无法读取文本修改块，请使用整文件审阅。"); },
+  get WORKSPACE_FILE_NOT_FOUND() { return t("文件不存在或已被移除。请从当前文件树重新选择。"); },
+  get WORKTREE_CREATE_FAILED() { return t("Managed Worktree 创建失败，请稍后重试。"); },
+  get WORKTREE_PERSISTENCE_FAILED() { return t("Managed Worktree 状态写入失败，请稍后重试。"); },
+  get WORKTREE_RECOVERY_REQUIRED() { return t("Managed Worktree 需要恢复，请在设置中恢复后重试。"); },
+  get WORKTREE_RESTORE_REQUIRED() { return t("本地工作树需要恢复。请先恢复工作树，再更改工作环境。"); },
+  get HANDOFF_NOT_SUPPORTED() { return t("当前任务不支持更改工作环境。"); },
+  get HANDOFF_SOURCE_CHANGED() { return t("当前工作环境已经发生变化。请刷新后重试。"); },
+  get HANDOFF_TARGET_CHANGED() { return t("目标工作环境已经发生变化。请刷新后重试。"); },
+  get HANDOFF_LOCAL_CONFLICT() { return t("当前工作树的修改无法安全同步到本地。请先处理本地冲突。"); },
+  get HANDOFF_GIT_CONFLICT() { return t("当前版本状态存在冲突，无法安全更改工作环境。"); },
+  get LOCAL_CHANGES_BASE_MISMATCH() { return t("当前工作区的 HEAD 与起始 Ref 不一致，未复制本地修改。"); },
+  get WORKTREE_SOURCE_CHANGED() { return t("源工作区在创建过程中发生变化，操作已停止。"); },
+  get WORKTREE_LOCAL_CHANGES_CONFLICT() { return t("当前本地修改无法安全应用到 Worktree。"); },
+  get WORKTREE_INCLUDE_INVALID() { return t(".worktreeinclude 包含不安全或无效路径。"); },
+  get WORKTREE_INCLUDE_FAILED() { return t("环境文件复制失败，Worktree 未完成创建。"); },
+  get WORKTREE_REQUIRED() { return t("只有 Worktree 任务可以创建分支。"); },
+  get WORKTREE_ALREADY_ATTACHED() { return t("这个 Worktree 已经绑定分支。"); },
+  get BRANCH_ALREADY_EXISTS() { return t("这个分支已经存在。"); },
+  get WORKTREE_BRANCH_IN_USE() { return t("这个分支已经在其他 Worktree 中使用。"); },
+  get BRANCH_INVALID() { return t("分支名无效，请输入合法的 Git 分支名。"); },
+  get WORKTREE_BRANCH_CREATE_FAILED() { return t("分支创建失败，请稍后重试。"); },
+  get WORKTREE_BRANCH_STATE_CHANGED() { return t("Worktree 的分支状态发生变化，请恢复后重试。"); },
+  get LOCAL_REQUIRED() { return t("只有 Local 任务可以切换或创建本地分支。"); },
+  get SESSION_FORK_FAILED() { return t("会话分叉未能保存，请重试。"); },
+  get SESSION_FORK_WORKTREE_FAILED() { return t("分叉工作树未能创建，请查看工作区状态后重试。"); },
+  get SESSION_FORK_CANCELED() { return t("会话分叉已取消。"); },
+  get SESSION_FORK_HISTORY_LIMIT() { return t("会话历史超过分叉上限（20,000 条记录或 128 MiB）。"); },
+  get GIT_OBSERVATION_UNAVAILABLE() { return t("Git 状态暂时无法完整读取，请稍后重试。"); },
+  get GIT_WORKTREE_NOT_FOUND() { return t("任务绑定的 Worktree 记录已不存在。"); },
+  get GIT_WORKTREE_MISSING() { return t("任务绑定的 Worktree 目录已不存在。"); },
+  get GIT_WORKTREE_INVALID() { return t("任务绑定的 Worktree 已失效，请停止在其中执行任务。"); },
+  get GIT_REVIEW_FAILED() { return t("Git 变更读取失败，请刷新后重试。"); },
+  get GIT_BRANCH_REQUIRED() { return t("请先把当前 Worktree 绑定到分支，再执行该 Git 操作。"); },
+  get GIT_BRANCH_NOT_FOUND() { return t("本地分支不存在，请刷新后重试。"); },
+  get GIT_BRANCH_SWITCH_FAILED() { return t("本地分支切换失败，请刷新后重试。"); },
+  get GIT_BRANCH_CHANGED() { return t("本地分支或提交已变化。请确认当前状态后再切换。"); },
+  get GIT_BRANCH_OCCUPIED() { return t("这个分支已被另一个工作树检出。可以从它新建独立工作树。"); },
+  get GIT_CHECKOUT_CONFLICT() { return t("切换会覆盖现有文件。请保留这些文件后再重试。"); },
+  get GIT_BRANCH_CREATE_FAILED() { return t("本地分支创建失败，请稍后重试。"); },
+  get GIT_WORKFLOW_BUSY() { return t("当前任务仍在运行。请等待或取消 Run 后再执行 Git 操作。"); },
+  get GIT_NOTHING_STAGED() { return t("当前没有已 Stage 的改动可以提交。"); },
+  get GIT_IDENTITY_UNAVAILABLE() { return t("Git commit identity 不可用。请配置 user.name 和 user.email。"); },
+  get GIT_CONFLICT() { return t("Git Index 仍有未解决冲突。请先处理冲突。"); },
+  get GIT_REMOTE_REQUIRED() { return t("当前仓库有多个 Remote。请先配置当前分支的 upstream。"); },
+  get GIT_REMOTE_NOT_FOUND() { return t("所选 Git Remote 已不存在。请刷新后重试。"); },
+  get GIT_UPSTREAM_NOT_FOUND() { return t("当前分支没有可用的 upstream。"); },
+  get GIT_REMOTE_UNSUPPORTED() { return t("当前 Remote transport 不受 Eidos 支持。"); },
+  get GIT_REMOTE_TIMEOUT() { return t("Remote Git 操作超时。请检查网络后重试。"); },
+  get GIT_REMOTE_CANCELED() { return t("Remote Git 操作已取消。"); },
+  get GIT_REMOTE_FAILED() { return t("Remote Git 操作失败。请检查网络和系统 Git 凭据后重试。"); },
+  get GIT_REMOTE_OUTCOME_UNCERTAIN() { return t("上一次 Git 操作可能已产生外部变更。请先刷新并检查 Git/远端状态；再次执行将作为新的 Git 操作。"); },
+  get GIT_WORKTREE_DIRTY() { return t("当前 Workspace 有未提交改动。该操作要求干净工作区。"); },
+  get GIT_REMOTE_BEHIND() { return t("本地分支落后于 Remote。请先 Pull。"); },
+  get GIT_REMOTE_DIVERGED() { return t("本地分支与 Remote 已分叉。Eidos 不会自动合并或 Rebase。"); },
+  get GIT_OPERATION_IN_PROGRESS() { return t("该 Git 操作仍在进行。请刷新状态后继续。"); },
+  get GIT_MERGE_NOT_IN_PROGRESS() { return t("当前没有进行中的 Merge。"); },
+  get GIT_MERGE_TARGET_INVALID() { return t("Merge target 无效。请刷新 branch 列表。"); },
+  get GIT_REBASE_NOT_IN_PROGRESS() { return t("当前没有进行中的 Rebase。"); },
+  get GIT_REBASE_TARGET_INVALID() { return t("Rebase target 无效。请刷新 branch 列表。"); },
+  get REVIEW_DIFF_CHANGED() { return t("文件 Diff 已变化。请刷新后重新添加 Review Comment。"); },
+  get REVIEW_ANCHOR_INVALID() { return t("Review Comment 的行位置已无效，请重新选择 Diff 行。"); },
+  get REVIEW_COMMENT_ID_REUSED() { return t("Review Comment 标识已被使用。请重试。"); },
+  get REVIEW_COMMENT_NOT_FOUND() { return t("Review Comment 已不存在。请刷新后重试。"); },
+  get WORKSPACE_IDENTITY_CHANGED() { return t("任务目录的身份已经变化，Run 未启动。请刷新后重试。"); },
+  get WORKTREE_DIRTY() { return t("任务仍有未提交或冲突的变更，不能删除。"); },
+  get WORKTREE_DELETE_FAILED() { return t("任务的 Worktree 删除失败，请稍后重试。"); },
+  get SESSION_PERSISTENCE_FAILED() { return t("任务状态写入失败。Worktree 已保留或可安全重试。"); },
+  get PROJECT_HAS_SESSIONS() { return t("项目下还有任务，请先删除任务后再删除项目。"); },
+  get SIDEBAR_PIN_LIMIT_REACHED() { return t("置顶数量已达到上限，请先取消部分置顶。"); },
+  get SIDEBAR_PERSISTENCE_FAILED() { return t("置顶保存失败，请重试。"); },
+  get PROJECT_WORKTREE_RECOVERY_REQUIRED() { return t("项目的 Managed Worktree 仍需恢复，暂时不能删除项目。"); },
+  get PROJECT_PERSISTENCE_FAILED() { return t("项目状态写入失败，请稍后重试。"); },
+  get PROJECT_WORKSPACE_INVALID() { return t("项目文件夹不可用。请检查所选文件夹后重试。"); },
+  get MODEL_NOT_AVAILABLE() { return t("所选模型当前不可用，请重新选择。"); },
+  get INTERNAL_ERROR() { return t("发生内部错误，请稍后重试。"); },
 };
 
 export function runtimeBusinessCode(cause: unknown): string | undefined {
@@ -662,11 +663,11 @@ export function runtimeBusinessCode(cause: unknown): string | undefined {
 
 export function userFacingError(cause: unknown): string {
   const code = runtimeBusinessCode(cause);
-  if (code) return RUNTIME_ERROR_MESSAGES[code] ?? "发生内部错误，请稍后重试。";
+  if (code) return RUNTIME_ERROR_MESSAGES[code] ?? t("发生内部错误，请稍后重试。");
   if (cause instanceof Error && cause.message === "这个审批已经失效。") {
-    return cause.message;
+    return t("这个审批已经失效。");
   }
-  return "操作失败，请稍后重试。";
+  return t("操作失败，请稍后重试。");
 }
 
 // ---------------------------------------------------------------------------
@@ -762,14 +763,14 @@ export function deriveRuntimePresentation(status: RuntimeStatus): RuntimePresent
   switch (status.state) {
     case "starting":
       return {
-        label: "正在启动",
+        label: t("正在启动"),
         tone: "neutral",
-        description: "正在建立安全沙箱与 Runtime 协议握手…",
+        description: t("正在建立安全沙箱与 Runtime 协议握手…"),
         animated: true,
       };
     case "error":
       return {
-        label: "连接失败",
+        label: t("连接失败"),
         tone: "danger",
         description: status.message,
       };
@@ -777,13 +778,13 @@ export function deriveRuntimePresentation(status: RuntimeStatus): RuntimePresent
       const health = status.storageHealth;
       if (health.state === "health_only") {
         return {
-          label: "只读模式",
+          label: t("只读模式"),
           tone: "warning",
-          description: `状态存储处于只读健康模式（${health.code ?? "unknown"}），不会执行 Run 或写入状态。`,
+          description: t("状态存储处于只读健康模式（{{code}}），不会执行 Run 或写入状态。", { code: health.code ?? "unknown" }),
         };
       }
       return {
-        label: "Runtime 就绪",
+        label: t("Runtime 就绪"),
         tone: "success",
       };
     }

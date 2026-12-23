@@ -28,6 +28,7 @@ import {
   readQueryFromClipboardEvent,
   writeQueryToClipboard,
 } from "../query-clipboard.js";
+import { t } from "../../../shared/i18n/index.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -63,15 +64,15 @@ export interface InlineRichEditorProps {
 export function getInlineReferenceTitle(reference: InputReference): string {
   switch (reference.kind) {
     case "history":
-      return "跳转到该对话";
+      return t("跳转到该对话");
     case "skill":
-      return `查看技能详情：${reference.label}`;
+      return t("查看技能详情：{{label}}", { label: reference.label });
     case "agent":
-      return `查看智能体详情：${reference.label}`;
+      return t("查看智能体详情：{{label}}", { label: reference.label });
     case "mcp":
-      return `查看 MCP 详情：${reference.label}`;
+      return t("查看 MCP 详情：{{label}}", { label: reference.label });
     case "plugin":
-      return `查看插件详情：${reference.label}`;
+      return t("查看插件详情：{{label}}", { label: reference.label });
     default:
       return reference.source;
   }

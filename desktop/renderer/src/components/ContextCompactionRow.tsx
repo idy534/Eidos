@@ -1,5 +1,6 @@
 import type { ContextCompactionActivity } from "../../../shared/context.generated.js";
 import type { Run } from "../contracts.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export function CompactionIcon() {
   return (
@@ -24,11 +25,11 @@ export function CompactionIcon() {
 export function ContextCompactionRow({ activity, run }: { activity: ContextCompactionActivity; run: Run }) {
   const active = ["queued", "running", "waiting_approval", "waiting_input", "waiting_agents", "finalizing"].includes(run.status);
   const running = activity.status === "running" && active;
-  const label = running ? "上下文正在压缩"
-    : activity.status === "succeeded" ? (activity.trigger && activity.trigger !== "manual" ? "上下文已自动压缩" : "上下文已压缩")
-    : activity.status === "canceled" || (activity.status === "running" && run.status === "canceled") ? "上下文压缩已取消"
-    : activity.reason === "no_compactable_history" ? "上下文压缩已跳过"
-    : activity.status === "running" ? "上下文压缩已中断" : "上下文压缩未完成";
+  const label = running ? t("上下文正在压缩")
+    : activity.status === "succeeded" ? (activity.trigger && activity.trigger !== "manual" ? t("上下文已自动压缩") : t("上下文已压缩"))
+    : activity.status === "canceled" || (activity.status === "running" && run.status === "canceled") ? t("上下文压缩已取消")
+    : activity.reason === "no_compactable_history" ? t("上下文压缩已跳过")
+    : activity.status === "running" ? t("上下文压缩已中断") : t("上下文压缩未完成");
   return <div className="tool-item tool-item--read-done context-compaction" data-compaction-id={activity.requestId}
     role={running ? "status" : undefined}>
     <span className="tool-icon" aria-hidden="true">

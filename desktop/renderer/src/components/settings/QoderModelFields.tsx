@@ -10,12 +10,13 @@ import { StatusBadge, type StatusTone } from "./StatusBadge.js";
 import { TokenLimitField } from "./TokenLimitField.js";
 import { ModelInputTypes } from "./ModelInputTypes.js";
 import type { ModelDraft } from "./ModelDialog.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 const messages: Record<string, string> = {
-  authentication_failed: "Qoder 尚未登录或登录已失效，请通过浏览器登录。",
-  resource_not_ready: "请先准备 Qoder 模型资源。",
-  provider_timeout: "Qoder 暂时没有响应，请稍后重试。",
-  qoder_connection_failed: "Qoder 连接失败，请重新登录或刷新目录。",
+  get authentication_failed() { return t("Qoder 尚未登录或登录已失效，请通过浏览器登录。"); },
+  get resource_not_ready() { return t("请先准备 Qoder 模型资源。"); },
+  get provider_timeout() { return t("Qoder 暂时没有响应，请稍后重试。"); },
+  get qoder_connection_failed() { return t("Qoder 连接失败，请重新登录或刷新目录。"); },
 };
 
 // The SDK uses decimal limits; local fallback presets can be multiples of 1024.
@@ -67,7 +68,7 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
       if (names !== lastCatalogNames.current) {
         lastCatalogNames.current = names;
         void onCatalogUpdatedRef.current?.().catch(() => {
-          if (mounted.current) setError("模型名称已更新，但列表读取失败，请重新打开设置。");
+          if (mounted.current) setError(t("模型名称已更新，但列表读取失败，请重新打开设置。"));
         });
       }
     }
@@ -97,7 +98,7 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
         }
         apply(next);
       }
-      catch { if (active) setError("Qoder 状态读取失败。"); }
+      catch { if (active) setError(t("Qoder 状态读取失败。")); }
       finally { if (active) setCheckingLogin(false); }
       if (active) timer = setTimeout(() => { void poll(); }, 1500);
     };
@@ -115,70 +116,70 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
     try {
       if (action === "prepare") {
         const result = await window.eidosRuntime.retryResource({ packId: "qoder" });
-        if (!result.accepted) setError("当前构建没有 Qoder 资源索引，请重新构建 Runtime。");
+        if (!result.accepted) setError(t("当前构建没有 Qoder 资源索引，请重新构建 Runtime。"));
       } else apply(await window.eidosRuntime.qoderConnection({ action }));
-    } catch { if (mounted.current) setError("Qoder 操作失败，请稍后重试。"); }
+    } catch { if (mounted.current) setError(t("Qoder 操作失败，请稍后重试。")); }
     finally { if (mounted.current) setRequesting(false); }
   }
   const options = state?.models?.filter(model => model.enabled) ?? [];
   const selectedModel = options.find(model => model.id === draft.modelId);
 
   let statusTone: StatusTone = "neutral";
-  let statusLabel = "检测中…";
+  let statusLabel = t("检测中…");
   if (state) {
     if (!state.resourceReady) {
       if (state.resourcePreparing) {
         statusTone = "info";
-        statusLabel = "准备中…";
+        statusLabel = t("准备中…");
       } else if (state.resourceError) {
         statusTone = "danger";
-        statusLabel = "资源异常";
+        statusLabel = t("资源异常");
       } else {
         statusTone = "warning";
-        statusLabel = "未准备";
+        statusLabel = t("未准备");
       }
     } else if (checking) {
       statusTone = "info";
-      statusLabel = "正在检查登录…";
+      statusLabel = t("正在检查登录…");
     } else if (state.phase === "logging_in") {
       statusTone = "info";
-      statusLabel = "正在登录…";
+      statusLabel = t("正在登录…");
     } else if (state.phase === "refreshing") {
       statusTone = "info";
-      statusLabel = "正在刷新…";
+      statusLabel = t("正在刷新…");
     } else if (state.phase === "ready") {
       statusTone = options.length > 0 ? "success" : "neutral";
-      statusLabel = options.length > 0 ? "已登录" : "无可用模型";
+      statusLabel = options.length > 0 ? t("已登录") : t("无可用模型");
     } else if (state.errorCode === "authentication_failed") {
       statusTone = "danger";
-      statusLabel = "登录已失效";
+      statusLabel = t("登录已失效");
     } else if (state.errorCode) {
       statusTone = "danger";
-      statusLabel = "连接异常";
+      statusLabel = t("连接异常");
     } else {
       statusTone = "neutral";
-      statusLabel = "未登录";
+      statusLabel = t("未登录");
     }
   }
-  if (checkingLogin && !state) { statusTone = "info"; statusLabel = "正在检查登录…"; }
+  if (checkingLogin && !state) { statusTone = "info"; statusLabel = t("正在检查登录…"); }
 
   const statusMessage = state?.resourcePreparing
-    ? "正在准备 Qoder 模型资源…"
+    ? t("正在准备 Qoder 模型资源…")
     : checking
-    ? "正在检查本地登录状态…"
+    ? t("正在检查本地登录状态…")
     : state?.phase === "logging_in"
-    ? "请在系统浏览器中完成 Qoder 登录。"
+    ? t("请在系统浏览器中完成 Qoder 登录。")
     : state?.phase === "refreshing"
-    ? "正在读取模型目录…"
+    ? t("正在读取模型目录…")
     : state?.phase === "ready" && acted
-    ? "模型目录已更新。"
+    ? t("模型目录已更新。")
     : "";
 
   const isSuccessStatus = state?.phase === "ready" && !waiting;
   const errorMessage =
     error ||
-    (state?.resourceError ? "Qoder 资源准备失败，请重试。" : "") ||
-    (state?.errorCode ? messages[state.errorCode] || "Qoder 操作失败，请重新登录或刷新目录。" : "");
+    (state?.resourceError ? t("Qoder 资源准备失败，请重试。") : "") ||
+    (state?.errorCode ? messages[state.errorCode] || t("Qoder 操作失败，请重新登录或刷新目录。") : "");
 
   useEffect(() => {
     if (errorMessage) {
@@ -219,7 +220,7 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
 
       <div className="qoder-model-section">
         <div className="qoder-model-field-header">
-          <span className="qoder-model-field-label">账号授权</span>
+          <span className="qoder-model-field-label">{t("账号授权")}</span>
           {statusMessage && (
             <div
               role="status"
@@ -236,7 +237,7 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
           </div>
           <div className="qoder-model-actions">
             {!state?.resourceReady && (
-              <Tooltip content="准备 Qoder 本地依赖与模型资源">
+              <Tooltip content={t("准备 Qoder 本地依赖与模型资源")}>
                 <Button
                   type="button"
                   variant="secondary"
@@ -245,11 +246,11 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
                   disabled={busy || waiting}
                   onClick={() => void act("prepare")}
                 >
-                  准备模型资源
+                  {t("准备模型资源")}
                 </Button>
               </Tooltip>
             )}
-            <Tooltip content={loggedIn ? "通过系统浏览器重新登录或切换 Qoder 账号" : "通过系统浏览器登录 Qoder 账号"}>
+            <Tooltip content={loggedIn ? t("通过系统浏览器重新登录或切换 Qoder 账号") : t("通过系统浏览器登录 Qoder 账号")}>
               <Button
                 type="button"
                 variant="secondary"
@@ -258,10 +259,10 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
                 disabled={busy || waiting || !state?.resourceReady}
                 onClick={() => void act("login")}
               >
-                {loggedIn ? "重新登录" : "浏览器登录"}
+                {loggedIn ? t("重新登录") : t("浏览器登录")}
               </Button>
             </Tooltip>
-            <Tooltip content="重新拉取 Qoder 账号支持的模型列表">
+            <Tooltip content={t("重新拉取 Qoder 账号支持的模型列表")}>
               <Button
                 type="button"
                 variant="secondary"
@@ -270,7 +271,7 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
                 disabled={busy || waiting || !state?.resourceReady}
                 onClick={() => void act("refresh")}
               >
-                刷新模型目录
+                {t("刷新模型目录")}
               </Button>
             </Tooltip>
           </div>
@@ -278,20 +279,20 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
       </div>
 
       <div className="custom-model-section-heading">
-        <strong>模型设置</strong>
+        <strong>{t("模型设置")}</strong>
       </div>
 
       <label>
-        <span>模型名称</span>
+        <span>{t("模型名称")}</span>
         <div className="model-select-control">
           <Select
-            aria-label="模型名称"
+            aria-label={t("模型名称")}
             value={draft.modelId}
             disabled={busy || waiting || !options.length}
             onChange={event => { const model = options.find(m => m.id === event.target.value); if (model) selectModel(model, draft); }}
           >
             {!options.some(model => model.id === draft.modelId) && (
-              <option value={draft.modelId}>{draft.modelId || "请先刷新模型目录"}</option>
+              <option value={draft.modelId}>{draft.modelId || t("请先刷新模型目录")}</option>
             )}
             {options.map(model => (
               <option key={model.id} value={model.id}>{model.name}</option>
@@ -305,7 +306,7 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
         </div>
       </label>
 
-      <label><span>思考强度</span><div className="model-select-control"><Select aria-label="思考强度" disabled={busy || !draft.qoder?.reasoning?.selections.length}
+      <label><span>{t("思考强度")}</span><div className="model-select-control"><Select aria-label={t("思考强度")} disabled={busy || !draft.qoder?.reasoning?.selections.length}
         value={draft.qoder?.reasoning?.selections.length
           ? (draft.qoder.reasoning.defaultSelection && draft.qoder.reasoning.selections.includes(draft.qoder.reasoning.defaultSelection)
             ? draft.qoder.reasoning.defaultSelection
@@ -325,10 +326,10 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
           });
         }}>
         {!draft.qoder?.reasoning?.selections.length
-          ? <option value="">不支持</option>
+          ? <option value="">{t("不支持")}</option>
           : draft.qoder.reasoning.selections.map((effort) => (
             <option key={effort} value={effort}>
-              {effort === "thinking" ? "开启" : REASONING_SELECTION_LABELS[effort]}
+              {effort === "thinking" ? t("开启") : REASONING_SELECTION_LABELS[effort]}
             </option>
           ))}
       </Select><span className="model-select-control__chevron" aria-hidden="true">
@@ -341,20 +342,20 @@ export function QoderModelFields({ draft, busy, onChange, onCatalogUpdated }: {
         onToolCallChange={value => { if (draft.qoder) onChange({ ...draft, qoder: { ...draft.qoder, supportsToolCall: value } }); }} />
       <div className="custom-model-grid">
         <TokenLimitField
-          label="上下文窗口"
+          label={t("上下文窗口")}
           value={draft.qoder?.contextWindowTokens ?? 128000}
           presets={selectedModel?.contextWindows?.length ? selectedModel.contextWindows : [32768, 65536, 131072]}
           formatPreset={formatTokenPreset}
-          placeholder="默认 128K"
+          placeholder={t("默认 128K")}
           disabled={busy}
           onChange={value => updateTokens("contextWindowTokens", value)}
         />
         <TokenLimitField
-          label="最大输出"
+          label={t("最大输出")}
           value={draft.qoder?.maxOutputTokens ?? 8192}
           presets={selectedModel?.maxOutputTokens ? [8192, 16384, selectedModel.maxOutputTokens].filter((v, i, a) => v <= selectedModel.maxOutputTokens! && a.indexOf(v) === i) : [8192, 16384, 32768]}
           formatPreset={formatTokenPreset}
-          placeholder="默认 8K"
+          placeholder={t("默认 8K")}
           disabled={busy}
           onChange={value => updateTokens("maxOutputTokens", value)}
         />

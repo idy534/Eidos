@@ -104,6 +104,8 @@ import { ToastContainer, type ToastItem, type ToastType } from "../components/To
 import { AppUpdateIndicator } from "../components/AppUpdateIndicator.js";
 import { memoryTidyPrompt } from "../memory-tidy.js";
 import { isPathWithinRoot, joinWorkspacePath, pathBasename } from "../platform.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
+import { withElements } from "../i18n.js";
 
 interface AppShellProps {
   runtime: RuntimeLifecycleState;
@@ -1130,7 +1132,7 @@ export function AppShell({ runtime }: AppShellProps) {
     const project = await sessionActions.createProject(name, workspaceRoot);
     setCreateProjectBusy(false);
     if (!project) {
-      setCreateProjectError(sessionState.error ?? "项目创建失败，请重试。");
+      setCreateProjectError(sessionState.error ?? t("项目创建失败，请重试。"));
       return;
     }
     setCreateProjectOpen(false);
@@ -1221,7 +1223,7 @@ export function AppShell({ runtime }: AppShellProps) {
         && (session.roots?.[0]?.repositoryRoot ?? session.workspaceRoot) === repositoryRoot);
       gitReviewActions.invalidateCachedStatuses(affected.map((session) => session.id));
     }
-    showToast(`本地工作区已切换到 ${branch}。`, "success");
+    showToast(t("本地工作区已切换到 {{branch}}。", { branch }), "success");
   }
 
   async function confirmHandoff(target: "local" | "worktree", branch?: string): Promise<void> {
@@ -1261,7 +1263,7 @@ export function AppShell({ runtime }: AppShellProps) {
     if (!targetSnapshot || targetSnapshot.session.id !== session.id) {
       return;
     }
-    setTitleDraft(targetSnapshot.session.title ?? "新会话");
+    setTitleDraft(targetSnapshot.session.title ?? t("新会话"));
     setRenamingSessionId(session.id);
   }
 
@@ -1355,7 +1357,7 @@ export function AppShell({ runtime }: AppShellProps) {
     const trimmedInput = runState.input.trim();
     const reviewCommand = /^\/review(?:\s+(.*))?$/.exec(trimmedInput);
     const reviewInputOverride = reviewCommand
-      ? `请使用 review-agent 规范对${reviewCommand[1]?.trim() ? `“${reviewCommand[1].trim()}”` : "当前工作区 Git 变更"}执行只读代码审阅，并按 \`### [P0-P3] 标题 — relative/path:line\` 格式输出结构化问题与 **建议修改**。`
+      ? t("请使用 review-agent 规范对{{value}}执行只读代码审阅，并按 `### [P0-P3] 标题 — relative/path:line` 格式输出结构化问题与 **建议修改**。", { value: reviewCommand[1]?.trim() ? `“${reviewCommand[1].trim()}”` : t("当前工作区 Git 变更") })
       : undefined;
     const command = /^\/(goal|plan|team)(?:\s|$)/.exec(trimmedInput);
     if (command?.[1] === "team" && !teamAvailable) return;
@@ -1391,7 +1393,7 @@ export function AppShell({ runtime }: AppShellProps) {
       if (!draftInput.trim() && !draftReferences.length) return;
       const workspaceNameHint = draftInput.trim()
         ? Array.from(draftInput.trim().split(/\r?\n/, 1)[0] ?? "").slice(0, 512).join("")
-        : "附件任务";
+        : t("附件任务");
       setStartingDraftId(draftSnapshot.session.id);
       try {
         const worktree = await draftGit.prepareSubmission().catch((cause: unknown) => {
@@ -1432,7 +1434,7 @@ export function AppShell({ runtime }: AppShellProps) {
           sessionActions.discardDraft();
         } else {
           const rolledBack = await sessionActions.rollbackMaterializedSession(materialized.session, draftSnapshot);
-          if (!rolledBack) sessionActions.setError("Run 启动结果不明确，已保留 Session 供检查。");
+          if (!rolledBack) sessionActions.setError(t("Run 启动结果不明确，已保留 Session 供检查。"));
         }
       } finally {
         setStartingDraftId((current) => current === draftSnapshot.session.id ? undefined : current);
@@ -1470,7 +1472,7 @@ export function AppShell({ runtime }: AppShellProps) {
       approvalMode,
       remoteFullAccessConnectionId,
       planning: { workMode: mode, planId: plan.id, planRevision: plan.revision },
-      inputOverride: feedback === undefined ? "按已确认的计划执行。" : `请根据以下意见修改计划：\n${feedback}`,
+      inputOverride: feedback === undefined ? t("按已确认的计划执行。") : t("请根据以下意见修改计划：\n{{feedback}}", { feedback }),
       isStorageReady,
       onRunProjected: sessionActions.projectRun,
     });
@@ -1571,7 +1573,7 @@ export function AppShell({ runtime }: AppShellProps) {
   }, [currentSnapshot?.items, currentSnapshot?.runs]);
   const todoModel = useMemo(
     () => todoTrayModel(currentSnapshot),
-    [currentSnapshot?.runs, currentSnapshot?.items, currentSnapshot?.currentTodoList],
+    [currentSnapshot?.runs, currentSnapshot?.items, currentSnapshot?.currentTodoList, getLanguage()],
   );
   const handleFeedLoadOlder = useCallback(() => {
     void sessionActions.loadOlderSession();
@@ -1597,7 +1599,7 @@ export function AppShell({ runtime }: AppShellProps) {
     if (loaded) {
       setForkSelection(null);
       const inheritedCount = loaded.session.forkedFrom?.itemCount ?? 0;
-      showToast(`本会话从历史回答分叉，已继承 ${inheritedCount} 条记录。`, "info", 3500);
+      showToast(t("本会话从历史回答分叉，已继承 {{count}} 条记录。", { count: inheritedCount }), "info", 3500);
       requestAnimationFrame(() => composerRef.current?.focus());
     }
   }, [sessionActions.forkSession, showToast]);
@@ -1629,9 +1631,9 @@ export function AppShell({ runtime }: AppShellProps) {
     || (currentSnapshot?.session.executionMode === undefined && sessionWorktree === undefined);
   const draftGitReferenceNotice = isDraft && workspaceReferenceIds.length > 0
     ? !sessionIsLocal
-      ? "文件引用来自源工作区，内容可能与新工作树不同。"
+      ? t("文件引用来自源工作区，内容可能与新工作树不同。")
       : workspaceReferenceIds.some((id) => olderWorkspaceReferences.includes(id))
-        ? "部分文件引用来自切换前的工作区。你可以移除后重新选择。"
+        ? t("部分文件引用来自切换前的工作区。你可以移除后重新选择。")
         : undefined
     : undefined;
   // A heads-up about attached references, not a lasting state: show it once in the global toast.
@@ -1674,7 +1676,7 @@ export function AppShell({ runtime }: AppShellProps) {
       setCheckpointToRewind(undefined);
       gitReviewActions.refresh();
       void sessionActions.refreshCompletedSession(currentSessionId);
-      showToast("已回退工作区到指定检查点。", "info", 3000);
+      showToast(t("已回退工作区到指定检查点。"), "info", 3000);
     } catch (cause: unknown) {
       showToast(userFacingError(cause), "error");
     } finally {
@@ -1683,10 +1685,10 @@ export function AppShell({ runtime }: AppShellProps) {
   }, [checkpointToRewind, currentSessionId, gitReviewActions, sessionActions, showToast]);
   const handleAdoptReviewFinding = useCallback((finding: StructuredReviewFinding) => {
     const prompt = [
-      `请修复以下代码审阅问题（\`${finding.path}:${finding.line}\`）：`,
+      t("请修复以下代码审阅问题（`{{path}}:{{line}}`）：", { path: finding.path, line: finding.line }),
       `[${finding.severity}] ${finding.title}`,
       ...(finding.body ? [finding.body] : []),
-      ...(finding.suggestion ? ["", "建议修改：", finding.suggestion] : []),
+      ...(finding.suggestion ? ["", t("建议修改："), finding.suggestion] : []),
     ].join("\n");
     void handleReviewFeedback(prompt);
   }, [handleReviewFeedback]);
@@ -1711,7 +1713,7 @@ export function AppShell({ runtime }: AppShellProps) {
       ))
       .then(() => {
         gitReviewActions.refresh();
-        showToast(`已添加到 ${finding.path}:${finding.line} 的审阅评论。`, "info", 2500);
+        showToast(t("已添加到 {{path}}:{{line}} 的审阅评论。", { path: finding.path, line: finding.line }), "info", 2500);
       })
       .catch((cause: unknown) => {
         showToast(userFacingError(cause), "error", 3500);
@@ -1949,12 +1951,12 @@ export function AppShell({ runtime }: AppShellProps) {
     const tab: WorkspaceTab = tool === "terminal"
       ? (() => {
           const index = ++seq.terminal;
-          return { id: `terminal-${index}`, kind: tool, title: `终端 ${index}` };
+          return { id: `terminal-${index}`, kind: tool, title: t("终端 {{index}}", { index }) };
         })()
       : tool === "browser"
         ? (() => {
             const index = ++seq.browser;
-            return { id: `browser-${index}`, kind: tool, title: index === 1 ? "新标签页" : `新标签页 ${index}` };
+            return { id: `browser-${index}`, kind: tool, title: index === 1 ? t("新标签页") : t("新标签页 {{index}}", { index }) };
           })()
         : { id: tool, kind: tool };
     updateSessionDock(dockSessionKey, (previous) => {
@@ -1988,7 +1990,7 @@ export function AppShell({ runtime }: AppShellProps) {
     if (!currentSnapshot) return;
     const existing = openTabs.find((tab) => tab.id === "agent");
     if (!existing) {
-      setOpenTabs((current) => [...current, { id: "agent", kind: "agent", title: "智能体" }]);
+      setOpenTabs((current) => [...current, { id: "agent", kind: "agent", title: t("智能体") }]);
     }
     setActiveTabId("agent");
     setDockOpen(true);
@@ -1999,7 +2001,7 @@ export function AppShell({ runtime }: AppShellProps) {
     if (environmentPopoverRef.current) environmentPopoverRef.current.open = false;
     setEnvironmentPopoverOpen(false);
     setBackgroundTaskId(toolCallId);
-    setOpenTabs((tabs) => tabs.some((tab) => tab.id === "tasks") ? tabs : [...tabs, { id: "tasks", kind: "tasks", title: "后台任务" }]);
+    setOpenTabs((tabs) => tabs.some((tab) => tab.id === "tasks") ? tabs : [...tabs, { id: "tasks", kind: "tasks", title: t("后台任务") }]);
     setActiveTabId("tasks");
     setDockOpen(true);
   }, [currentSnapshot]);
@@ -2010,7 +2012,7 @@ export function AppShell({ runtime }: AppShellProps) {
       await window.eidosRuntime.moveShellToBackground(runId, toolCallId);
     } catch (cause) {
       // A command that already returned updates its row on its own.
-      if (runtimeBusinessCode(cause) !== "RESOURCE_NOT_FOUND") showToast(`无法转入后台：${userFacingError(cause)}`, "error");
+      if (runtimeBusinessCode(cause) !== "RESOURCE_NOT_FOUND") showToast(t("无法转入后台：{{userFacingError}}", { userFacingError: userFacingError(cause) }), "error");
     }
   }, [showToast]);
 
@@ -2040,7 +2042,7 @@ export function AppShell({ runtime }: AppShellProps) {
       openAgent(matched);
     } else if (target?.id) {
       const id = `agent-${target.id}`;
-      const title = target.taskName || "智能体";
+      const title = target.taskName || t("智能体", { context: "single" });
       setOpenTabs((tabs) => tabs.some((tab) => tab.id === id) ? tabs : [...tabs, { id, kind: "agent", title }]);
       setActiveTabId(id);
       setDockOpen(true);
@@ -2067,7 +2069,7 @@ export function AppShell({ runtime }: AppShellProps) {
     if (!currentSnapshot) return;
     if (environmentPopoverRef.current) environmentPopoverRef.current.open = false;
     setEnvironmentPopoverOpen(false);
-    setOpenTabs((tabs) => tabs.some((tab) => tab.kind === "plan") ? tabs : [...tabs, { id: "plan", kind: "plan", title: "计划" }]);
+    setOpenTabs((tabs) => tabs.some((tab) => tab.kind === "plan") ? tabs : [...tabs, { id: "plan", kind: "plan", title: t("计划") }]);
     setActiveTabId("plan");
     setDockOpen(true);
   }, [currentSnapshot]);
@@ -2077,7 +2079,7 @@ export function AppShell({ runtime }: AppShellProps) {
     const selected = currentSnapshot.session.roots?.find((root) => isPathWithinRoot(path, root.path));
     const root = selected?.path ?? currentSnapshot.session.roots?.[0]?.path ?? currentSnapshot.session.worktree?.worktreeRoot ?? currentSnapshot.session.workspaceRoot;
     const resolved = artifactPath(path, root, undefined, true);
-    if (!resolved) throw new Error("文件不在当前工作区内。");
+    if (!resolved) throw new Error(t("文件不在当前工作区内。"));
     await window.eidosRuntime.openWorkspacePathInEditor(currentSnapshot.session.id, resolved, selected?.id);
   }
 
@@ -2086,7 +2088,7 @@ export function AppShell({ runtime }: AppShellProps) {
     const selected = currentSnapshot.session.roots?.find((root) => isPathWithinRoot(path, root.path));
     const root = selected?.path ?? currentSnapshot.session.roots?.[0]?.path ?? currentSnapshot.session.worktree?.worktreeRoot ?? currentSnapshot.session.workspaceRoot;
     const resolved = artifactPath(path, root, undefined, true);
-    if (!resolved) throw new Error("文件不在当前工作区内。");
+    if (!resolved) throw new Error(t("文件不在当前工作区内。"));
     await window.eidosRuntime.showItemInFolder(joinWorkspacePath(root, resolved));
   }
 
@@ -2447,7 +2449,7 @@ export function AppShell({ runtime }: AppShellProps) {
         <div
           className={`sidebar-resize-handle${sidebarResizing ? " is-resizing" : ""}`}
           role="separator"
-          aria-label="调整侧边栏宽度"
+          aria-label={t("调整侧边栏宽度")}
           aria-orientation="vertical"
           aria-valuemin={getSidebarResizeBounds().min}
           aria-valuemax={getSidebarResizeBounds().max}
@@ -2463,7 +2465,7 @@ export function AppShell({ runtime }: AppShellProps) {
       )}
 
       {searchMode === "global" && <ChatSearch key="global-search" mode="global" onClear={clearSearchTarget} projects={sessionState.projects} sessions={sessionState.sessions} onClose={() => { setSearchMode(undefined); setSearchTarget(undefined); }} onSelect={handleSearchSelect} />}
-      <section ref={workspaceRef} className="workspace" aria-label="Agent 工作区" tabIndex={-1}>
+      <section ref={workspaceRef} className="workspace" aria-label={t("Agent 工作区")} tabIndex={-1}>
         {runtimeStatus.state !== "ready" && (
           <div
             className="worktree-restore-banner runtime-recovery-banner"
@@ -2471,8 +2473,8 @@ export function AppShell({ runtime }: AppShellProps) {
           >
             <span>
               {runtimeStatus.state === "error"
-                ? `Runtime 异常中断：${runtimePresentation.description ?? runtimeStatus.message}`
-                : "Runtime 正在重新启动，恢复后将自动同步状态…"}
+                ? t("Runtime 异常中断：{{description}}", { description: runtimePresentation.description ?? runtimeStatus.message })
+                : t("Runtime 正在重新启动，恢复后将自动同步状态…")}
             </span>
             <div style={{ display: "flex", gap: "0.5rem" }}>
               {runtimeStatus.state === "error" && (
@@ -2482,7 +2484,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   loading={runtime.restarting}
                   onClick={() => void runtime.restartRuntime()}
                 >
-                  {runtime.restarting ? "正在重新启动…" : "重新启动 Runtime"}
+                  {runtime.restarting ? t("正在重新启动…") : t("重新启动 Runtime")}
                 </Button>
               )}
               <Button
@@ -2490,14 +2492,14 @@ export function AppShell({ runtime }: AppShellProps) {
                 size="small"
                 onClick={() => void window.eidosRuntime?.exportDiagnostics?.()}
               >
-                导出诊断包
+                {t("导出诊断包")}
               </Button>
             </div>
           </div>
         )}
         {!personalOpen && currentSnapshot?.session.worktreeRestoreAvailable === true && !isDraft && (
           <div className="worktree-restore-banner" role="status">
-            <span>本地工作树已清理，以释放磁盘空间</span>
+            <span>{t("本地工作树已清理，以释放磁盘空间")}</span>
             <Button
               variant="secondary"
               size="small"
@@ -2505,7 +2507,7 @@ export function AppShell({ runtime }: AppShellProps) {
               loading={restoreBusy}
               onClick={() => void sessionActions.restoreWorktree(snapshot!.session.id)}
             >
-              恢复工作树
+              {t("恢复工作树")}
             </Button>
           </div>
         )}
@@ -2597,7 +2599,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   className="rename-form"
                   onSubmit={(e) => { e.preventDefault(); void submitRename(); }}
                 >
-                  <label className="sr-only" htmlFor="session-title">任务标题</label>
+                  <label className="sr-only" htmlFor="session-title">{t("任务标题")}</label>
                   <input
                     id="session-title"
                     value={titleDraft}
@@ -2614,33 +2616,33 @@ export function AppShell({ runtime }: AppShellProps) {
                     }
                     loading={sessionState.pending.renamingSessionId === snapshot!.session.id}
                   >
-                    保存
+                    {t("保存")}
                   </Button>
                   <Button
                     variant="ghost"
                     size="small"
                     onClick={() => { setRenamingSessionId(undefined); }}
                   >
-                    取消
+                    {t("取消")}
                   </Button>
                 </form>
               ) : (
                 <div className="session-title-group">
-                  <h1>{currentSnapshot.session.title ?? "新会话"}</h1>
+                  <h1>{currentSnapshot.session.title ?? t("新会话")}</h1>
                   {!isDraft && (
                     <DropdownMenu
                       trigger="•••"
-                      label="任务菜单"
+                      label={t("任务菜单")}
                       items={[
                         {
                           key: "rename",
-                          label: "编辑标题",
+                          label: t("编辑标题"),
                           icon: <EditIcon />,
                           onClick: () => void beginRename(currentSnapshot.session),
                         },
                         {
                           key: "delete",
-                          label: "删除任务",
+                          label: t("删除任务"),
                           icon: <TrashIcon />,
                           danger: true,
                           disabled: Boolean(activeRun) || handoffBusy,
@@ -2827,8 +2829,8 @@ export function AppShell({ runtime }: AppShellProps) {
                   onExecutionModeChange={sessionHasGit ? requestExecutionModeChange : undefined}
                   onCompactContext={!isDraft && contextRun?.id ? () => {
                     void window.eidosRuntime.requestContextCompaction(contextRun.id).then(
-                      () => showToast("已请求压缩当前上下文。", "info", 2500),
-                      () => showToast("当前无法压缩上下文，请稍后重试。", "error", 3500),
+                      () => showToast(t("已请求压缩当前上下文。"), "info", 2500),
+                      () => showToast(t("当前无法压缩上下文，请稍后重试。"), "error", 3500),
                     );
                   } : undefined}
                   onForkSession={!isDraft && !sessionState.pending.creatingSession && latestForkableItem
@@ -2852,7 +2854,7 @@ export function AppShell({ runtime }: AppShellProps) {
               <div
                 className="workspace-dock-resize-handle"
                 role="separator"
-                aria-label="调整工作区宽度"
+                aria-label={t("调整工作区宽度")}
                 aria-orientation="vertical"
                 aria-valuemin={getDockResizeBounds().min}
                 aria-valuemax={getDockResizeBounds().max}
@@ -2999,7 +3001,7 @@ export function AppShell({ runtime }: AppShellProps) {
                   if (tab.kind === "terminal") {
                     const tabKey = `${currentSnapshot.session.id}:${tab.id}`;
                     return (
-                      <Suspense fallback={<p className="terminal-panel__message" role="status">正在准备终端…</p>}>
+                      <Suspense fallback={<p className="terminal-panel__message" role="status">{t("正在准备终端…")}</p>}>
                         <TerminalPanel
                           key={tabKey}
                           tabKey={tabKey}
@@ -3192,12 +3194,12 @@ export function AppShell({ runtime }: AppShellProps) {
       />
       <ConfirmDialog
         open={Boolean(checkpointToRewind)}
-        title="回退工作区到此轮之前？"
+        title={t("回退工作区到此轮之前？")}
         description={checkpointToRewind
-          ? `将恢复工作区文件到检查点（HEAD ${checkpointToRewind.gitHead ? checkpointToRewind.gitHead.slice(0, 7) : "快照"}）状态，该轮之后的工作区修改将被覆盖。`
+          ? t("将恢复工作区文件到检查点（HEAD {{gitHead}}）状态，该轮之后的工作区修改将被覆盖。", { gitHead: checkpointToRewind.gitHead ? checkpointToRewind.gitHead.slice(0, 7) : t("快照") })
           : ""}
-        confirmLabel="回退工作区"
-        cancelLabel="取消"
+        confirmLabel={t("回退工作区")}
+        cancelLabel={t("取消")}
         isDestructive
         busy={rewindBusy}
         getFallbackFocus={getDialogFallbackFocus}
@@ -3206,9 +3208,11 @@ export function AppShell({ runtime }: AppShellProps) {
       />
       <ConfirmDialog
         open={Boolean(draftGit.requestedSwitch)}
-        title={`切换到 ${draftGit.requestedSwitch?.branch ?? ""}？`}
-        description={<p>此操作会切换 <strong>{draftGit.requestedSwitch?.observed.repositoryRoot ?? sessionProject?.workspaceRoot}</strong> 的本地分支。其他使用此目录的会话也会看到新分支。</p>}
-        confirmLabel="切换本地分支"
+        title={t("切换到 {{branch}}？", { branch: draftGit.requestedSwitch?.branch ?? "" })}
+        description={<p>{withElements(t("此操作会切换 <repo/> 的本地分支。其他使用此目录的会话也会看到新分支。"), {
+          repo: <strong>{draftGit.requestedSwitch?.observed.repositoryRoot ?? sessionProject?.workspaceRoot}</strong>,
+        })}</p>}
+        confirmLabel={t("切换本地分支")}
         initialFocus="cancel"
         className="draft-git-switch-dialog"
         busy={draftGit.switchBusy}
@@ -3219,10 +3223,10 @@ export function AppShell({ runtime }: AppShellProps) {
       />
       <ConfirmDialog
         open={Boolean(sessionToDelete)}
-        title={`删除任务"${sessionToDelete?.title ?? "新会话"}"？`}
-        description="项目文件不会被删除。删除后无法撤销。"
-        confirmLabel="删除"
-        cancelLabel="取消"
+        title={t("删除任务\"{{title}}\"？", { title: sessionToDelete?.title ?? t("新会话") })}
+        description={t("项目文件不会被删除。删除后无法撤销。")}
+        confirmLabel={t("删除")}
+        cancelLabel={t("取消")}
         isDestructive
         busy={deleteBusy}
         getFallbackFocus={getDialogFallbackFocus}
@@ -3231,10 +3235,10 @@ export function AppShell({ runtime }: AppShellProps) {
       />
       <ConfirmDialog
         open={Boolean(projectToDelete)}
-        title={`删除项目"${projectToDelete?.name ?? (projectToDelete?.workspaceRoot ? pathBasename(projectToDelete.workspaceRoot) : undefined) ?? "项目"}"？`}
-        description="只会删除 Eidos 中的项目记录，不会删除项目文件或 Git 仓库。"
-        confirmLabel="删除"
-        cancelLabel="取消"
+        title={t("删除项目\"{{name}}\"？", { name: projectToDelete?.name ?? (projectToDelete?.workspaceRoot ? pathBasename(projectToDelete.workspaceRoot) : undefined) ?? t("项目") })}
+        description={t("只会删除 Eidos 中的项目记录，不会删除项目文件或 Git 仓库。")}
+        confirmLabel={t("删除")}
+        cancelLabel={t("取消")}
         isDestructive
         busy={projectDeleteBusy}
         getFallbackFocus={getDialogFallbackFocus}

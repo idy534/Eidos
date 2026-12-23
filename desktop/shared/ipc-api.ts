@@ -1,5 +1,6 @@
 import type { QoderConnectionRequest, QoderConnectionState } from "./qoder.js";
 import type { KeepAwakeSettings } from "./keep-awake.js";
+import type { Language, LanguagePreference, LanguageSettings } from "./i18n/language.js";
 import type { AppUpdateState } from "./app-update.js";
 import type { ProjectUpdateRequest, ProjectCreateFoldersRequest, GitWorkspaceRequest, GitWorkspaceContract, ProjectGitContextBinding } from "./project-workspaces.js";
 import type { ResourceCleanupResponse, ResourceStatus, ResourceRetryRequest, ResourceRetryResponse } from "./managed-resources.js";
@@ -143,6 +144,11 @@ export interface EidosRuntimeAPI {
   restartRuntime(): Promise<RuntimeStatus>;
   readKeepAwake(): Promise<KeepAwakeSettings>;
   saveKeepAwake(settings: KeepAwakeSettings): Promise<KeepAwakeSettings>;
+  /** Interface language the window was opened with; readLanguageSettings() reports later changes. */
+  readonly initialLanguage: Language;
+  readLanguageSettings(): Promise<LanguageSettings>;
+  saveLanguagePreference(preference: LanguagePreference): Promise<LanguageSettings>;
+  onLanguageChange(callback: (language: Language) => void): Unsubscribe;
 
   // Application update
   getAppUpdateState(): Promise<AppUpdateState>;

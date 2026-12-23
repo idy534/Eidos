@@ -3,6 +3,7 @@ import type { PlanDocument } from "../../../shared/planning.generated.js";
 import { userFacingError } from "../session-state.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { Button } from "./Button.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface PlanPanelProps {
   sessionId: string;
@@ -39,8 +40,8 @@ export function PlanPanel({
 
   if (!plan) {
     return (
-      <div className="plan-dock-panel plan-dock-panel--empty" role="region" aria-label="计划">
-        <p className="plan-dock-empty-text">当前会话暂无计划。</p>
+      <div className="plan-dock-panel plan-dock-panel--empty" role="region" aria-label={t("计划")}>
+        <p className="plan-dock-empty-text">{t("当前会话暂无计划。")}</p>
       </div>
     );
   }
@@ -66,7 +67,7 @@ export function PlanPanel({
   const handleSave = () => {
     void perform(async () => {
       if (typeof window.eidosRuntime?.editPlan !== "function") {
-        throw new Error("当前环境不支持编辑计划");
+        throw new Error(t("当前环境不支持编辑计划"));
       }
       await window.eidosRuntime.editPlan({
         planId: plan.id,
@@ -92,17 +93,16 @@ export function PlanPanel({
   };
 
   return (
-    <div className="plan-dock-panel" role="region" aria-label="计划面板">
+    <div className="plan-dock-panel" role="region" aria-label={t("计划面板")}>
       <header className="plan-dock-header">
         <div className="plan-dock-title-group">
           <h2 className="plan-dock-title">{plan.title}</h2>
           <span className="plan-dock-badge">
-            版本 {plan.revision} ·{" "}
-            {plan.status === "review"
-              ? "待确认"
+            {t("版本 {{revision}} · {{value}}", { revision: plan.revision, value: plan.status === "review"
+              ? t("待确认")
               : plan.status === "accepted"
-                ? "已确认执行"
-                : "草稿"}
+                ? t("已确认执行")
+                : t("草稿") })}
           </span>
         </div>
 
@@ -115,7 +115,7 @@ export function PlanPanel({
               disabled={disabled}
               onClick={() => setEditing(true)}
             >
-              编辑
+              {t("编辑")}
             </Button>
           )}
           {editing && (
@@ -130,7 +130,7 @@ export function PlanPanel({
                   setEditing(false);
                 }}
               >
-                取消
+                {t("取消")}
               </Button>
               <Button
                 type="button"
@@ -140,7 +140,7 @@ export function PlanPanel({
                 disabled={busy || !markdown.trim()}
                 onClick={handleSave}
               >
-                保存修改
+                {t("保存修改")}
               </Button>
             </>
           )}
@@ -160,7 +160,7 @@ export function PlanPanel({
             value={markdown}
             disabled={busy}
             onChange={(e) => setMarkdown(e.target.value)}
-            placeholder="输入计划的 Markdown 内容…"
+            placeholder={t("输入计划的 Markdown 内容…")}
           />
         ) : (
           <div className="plan-dock-markdown">
@@ -181,20 +181,20 @@ export function PlanPanel({
               loading={busy}
               onClick={handleExecute}
             >
-              确认并执行计划
+              {t("确认并执行计划")}
             </Button>
           </div>
 
           <div className="plan-dock-revise-row">
             <label className="plan-dock-revise-label">
-              <span>提出修改意见</span>
+              <span>{t("提出修改意见")}</span>
               <div className="plan-dock-revise-input-group">
                 <textarea
                   className="plan-dock-revise-textarea"
                   rows={2}
                   maxLength={8000}
                   value={feedback}
-                  placeholder="说明需要调整的内容，模型将重新规划…"
+                  placeholder={t("说明需要调整的内容，模型将重新规划…")}
                   disabled={disabled}
                   onChange={(e) => setFeedback(e.target.value)}
                 />
@@ -206,7 +206,7 @@ export function PlanPanel({
                   loading={busy}
                   onClick={handleRevise}
                 >
-                  发送修改要求
+                  {t("发送修改要求")}
                 </Button>
               </div>
             </label>
@@ -219,13 +219,13 @@ export function PlanPanel({
         <div className="plan-dock-history">
           <details>
             <summary className="plan-dock-history-summary">
-              历史版本 ({historyPlans.length})
+              {t("历史版本 ({{count}})", { count: historyPlans.length })}
             </summary>
             <div className="plan-dock-history-list">
               {historyPlans.map((previous) => (
                 <details key={`${previous.id}:${previous.revision}`} className="plan-dock-history-item">
                   <summary>
-                    {previous.title} · 版本 {previous.revision}
+                    {t("{{title}} · 版本 {{revision}}", { title: previous.title, revision: previous.revision })}
                   </summary>
                   <div className="plan-dock-history-content">
                     <MarkdownContent content={previous.markdown} />

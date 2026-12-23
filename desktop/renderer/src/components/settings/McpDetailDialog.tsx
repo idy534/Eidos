@@ -11,6 +11,7 @@ import { McpToolRow } from "./McpToolRow.js";
 import { McpSchemaDialog } from "./McpSchemaDialog.js";
 import { useMcpTools } from "./useMcpTools.js";
 import { isBundledBrowserServer, mcpCommandLabel } from "./mcpCommand.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export function McpDetailDialog({
   server,
@@ -86,12 +87,12 @@ export function McpDetailDialog({
   const windowsSandboxUnavailable = isWindowsPlatform() && state.page?.state === "error"
     && state.page.errorCode === "mcp_sandbox_unavailable";
   const label = !authorized
-    ? "待启用"
+    ? t("待启用")
     : !server.available
-    ? "暂不可用"
+    ? t("暂不可用")
     : state.page?.state === "ready"
-    ? "可用"
-    : "已授权";
+    ? t("可用")
+    : t("已授权");
   const description = state.description?.trim();
 
   const dialogNode = (
@@ -124,7 +125,7 @@ export function McpDetailDialog({
               ref={closeRef}
               type="button"
               className="mcp-detail-close"
-              aria-label="关闭 MCP 详情"
+              aria-label={t("关闭 MCP 详情")}
               onClick={onClose}
             >
               <CloseIcon />
@@ -135,8 +136,8 @@ export function McpDetailDialog({
             <SearchIcon />
             <input
               type="search"
-              aria-label="搜索工具名称或描述"
-              placeholder="搜索工具名称或描述..."
+              aria-label={t("搜索工具名称或描述")}
+              placeholder={t("搜索工具名称或描述...")}
               maxLength={256}
               value={state.query}
               onChange={event => state.setQuery(event.target.value)}
@@ -145,9 +146,9 @@ export function McpDetailDialog({
           </div>
 
           <div className="mcp-detail-list-heading">
-            <h3>工具列表</h3>
+            <h3>{t("工具列表")}</h3>
             {state.page?.state === "ready" && (
-              <span>共 {state.page.total ?? state.tools.length} 条</span>
+              <span>{t("共 {{count}} 条", { count: state.page.total ?? state.tools.length })}</span>
             )}
           </div>
 
@@ -155,7 +156,7 @@ export function McpDetailDialog({
             ref={listRef}
             className="mcp-detail-list"
             role="region"
-            aria-label="MCP 工具列表"
+            aria-label={t("MCP 工具列表")}
             tabIndex={0}
             aria-busy={state.loading}
             onScroll={event => {
@@ -165,7 +166,7 @@ export function McpDetailDialog({
           >
             {state.page?.state === "not_authorized" && (
               <p className="mcp-detail-message">
-                此服务尚未启用或授权。请先在列表中启用服务，再获取工具列表。
+                {t("此服务尚未启用或授权。请先在列表中启用服务，再获取工具列表。")}
               </p>
             )}
             {state.tools.map(tool => (
@@ -173,29 +174,29 @@ export function McpDetailDialog({
             ))}
             {windowsSandboxUnavailable ? (
               <div className="mcp-detail-message" role="alert">
-                <p>当前 Windows 版本缺少本地 MCP 沙盒，设置页无法获取工具列表。</p>
-                {bundledBrowser && <p>如需使用浏览器工具，可在聊天中确认开启「完全访问」后启动任务。</p>}
+                <p>{t("当前 Windows 版本缺少本地 MCP 沙盒，设置页无法获取工具列表。")}</p>
+                {bundledBrowser && <p>{t("如需使用浏览器工具，可在聊天中确认开启「完全访问」后启动任务。")}</p>}
               </div>
             ) : state.error && (
               <div className="mcp-detail-message" role="alert">
                 <p>{state.error}</p>
-                <button type="button" onClick={state.retry}>重试</button>
+                <button type="button" onClick={state.retry}>{t("重试")}</button>
               </div>
             )}
             {state.loading && (
               <p className="mcp-detail-message" role="status">
-                {state.tools.length ? "正在加载更多工具…" : "正在获取工具列表…"}
+                {state.tools.length ? t("正在加载更多工具…") : t("正在获取工具列表…")}
               </p>
             )}
             {!state.loading && !state.error && state.page?.state === "ready" && (
               <p className="mcp-detail-message" role="status">
                 {state.page.total === 0
                   ? state.query
-                    ? "没有找到匹配的工具。"
-                    : "此服务没有提供工具。"
+                    ? t("没有找到匹配的工具。")
+                    : t("此服务没有提供工具。")
                   : !state.page.nextCursor
-                  ? "已全部加载"
-                  : "向下滚动加载更多"}
+                  ? t("已全部加载")
+                  : t("向下滚动加载更多")}
               </p>
             )}
             <div ref={sentinelRef} aria-hidden="true" className="mcp-detail-sentinel" />
@@ -204,7 +205,7 @@ export function McpDetailDialog({
           {!windowsSandboxUnavailable && (
             <div className="mcp-detail-note">
               <span className="mcp-detail-note__icon" aria-hidden="true">ⓘ</span>
-              <span>工具信息以最近一次获取结果为准。</span>
+              <span>{t("工具信息以最近一次获取结果为准。")}</span>
             </div>
           )}
         </div>

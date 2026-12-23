@@ -5,6 +5,7 @@ import type { AppUpdateErrorCode, AppUpdateState } from "../../../shared/app-upd
 import { appUpdateProgressPercent } from "../../../shared/app-update.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
 
 const HIDDEN: AppUpdateState = { status: "disabled", currentVersion: "" };
 
@@ -34,10 +35,10 @@ function formatMegabytes(bytes: number): string {
 }
 
 const ERROR_TEXT: Record<AppUpdateErrorCode, string> = {
-  check_failed: "无法检查更新，请检查网络后重试。",
-  download_failed: "下载未完成，请重试。",
-  signature_mismatch: "新版本的签名与当前安装不一致，请从下载页手动安装。",
-  install_failed: "更新未能安装，请从下载页手动安装。",
+  get check_failed() { return t("无法检查更新，请检查网络后重试。"); },
+  get download_failed() { return t("下载未完成，请重试。"); },
+  get signature_mismatch() { return t("新版本的签名与当前安装不一致，请从下载页手动安装。"); },
+  get install_failed() { return t("更新未能安装，请从下载页手动安装。"); },
 };
 
 function canRetry(code: AppUpdateErrorCode): boolean {
@@ -101,17 +102,17 @@ function presentation(state: AppUpdateState): Presentation | undefined {
   switch (state.status) {
     case "available":
     case "manual":
-      return { label: `新版本 ${state.version}`, tone: "accent", icon: <DownloadIcon /> };
+      return { label: t("新版本 {{version}}", { version: state.version }), tone: "accent", icon: <DownloadIcon /> };
     case "downloading": {
       const percent = appUpdateProgressPercent(state);
-      return { label: `正在下载更新 ${percent}%`, tone: "accent", icon: <ProgressRing percent={percent} /> };
+      return { label: t("正在下载更新 {{percent}}%", { percent }), tone: "accent", icon: <ProgressRing percent={percent} /> };
     }
     case "verifying":
-      return { label: "正在校验更新", tone: "accent", icon: <ProgressRing /> };
+      return { label: t("正在校验更新"), tone: "accent", icon: <ProgressRing /> };
     case "ready":
-      return { label: "重启以完成更新", tone: "accent", icon: <RestartIcon /> };
+      return { label: t("重启以完成更新"), tone: "accent", icon: <RestartIcon /> };
     case "error":
-      return { label: "更新失败", tone: "warning", icon: <AlertIcon /> };
+      return { label: t("更新失败"), tone: "warning", icon: <AlertIcon /> };
     default:
       return undefined;
   }
@@ -129,7 +130,7 @@ interface DialogContent {
 function ReleaseNotesLink({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" className="app-update-dialog__link" onClick={onOpen}>
-      更新说明
+      {t("更新说明")}
     </button>
   );
 }
@@ -138,51 +139,51 @@ function dialogContent(state: AppUpdateState, openRelease: () => void): DialogCo
   const api = window.eidosRuntime;
   const meta = () => (
     <p className="app-update-dialog__meta">
-      <span>当前版本 {state.currentVersion}</span>
+      <span>{t("当前版本 {{currentVersion}}", { currentVersion: state.currentVersion })}</span>
       <ReleaseNotesLink onOpen={openRelease} />
     </p>
   );
   switch (state.status) {
     case "available":
       return {
-        title: `Eidos ${state.version} 可用`,
+        title: t("Eidos {{version}} 可用", { version: state.version }),
         description: (
           <>
-            <p>更新将在后台下载，完成后自动重启。</p>
+            <p>{t("更新将在后台下载，完成后自动重启。")}</p>
             {meta()}
           </>
         ),
-        confirmLabel: "更新",
-        cancelLabel: "稍后",
+        confirmLabel: t("更新"),
+        cancelLabel: t("稍后"),
         onConfirm: () => api.downloadAppUpdate(),
       };
     case "manual":
       return {
-        title: `Eidos ${state.version} 可用`,
+        title: t("Eidos {{version}} 可用", { version: state.version }),
         description: (
           <>
             <p>
               {state.reason === "read_only_location"
-                ? "Eidos 当前位置无法写入。请将 Eidos 移到“应用程序”文件夹，或下载安装新版本。"
-                : "当前安装不支持应用内更新，请下载安装新版本。"}
+                ? t("Eidos 当前位置无法写入。请将 Eidos 移到“应用程序”文件夹，或下载安装新版本。")
+                : t("当前安装不支持应用内更新，请下载安装新版本。")}
             </p>
             {meta()}
           </>
         ),
-        confirmLabel: "前往下载页",
-        cancelLabel: "稍后",
+        confirmLabel: t("前往下载页"),
+        cancelLabel: t("稍后"),
         onConfirm: () => api.openAppUpdateRelease(),
       };
     case "downloading": {
       const percent = appUpdateProgressPercent(state);
       return {
-        title: `正在下载 ${state.version}`,
+        title: t("正在下载 {{version}}", { version: state.version }),
         description: (
           <div className="app-update-dialog__progress">
             <div
               className="app-update-progress"
               role="progressbar"
-              aria-label="下载进度"
+              aria-label={t("下载进度")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={percent}
@@ -193,37 +194,37 @@ function dialogContent(state: AppUpdateState, openRelease: () => void): DialogCo
               <span>
                 {state.totalBytes > 0
                   ? `${formatMegabytes(state.transferredBytes)} / ${formatMegabytes(state.totalBytes)}`
-                  : "正在连接…"}
+                  : t("正在连接…")}
               </span>
               <span>{percent}%</span>
             </p>
           </div>
         ),
-        confirmLabel: "取消下载",
-        cancelLabel: "隐藏",
+        confirmLabel: t("取消下载"),
+        cancelLabel: t("隐藏"),
         isDestructive: true,
         onConfirm: () => api.cancelAppUpdate(),
       };
     }
     case "ready":
       return {
-        title: `${state.version} 已准备好`,
+        title: t("{{version}} 已准备好", { version: state.version }),
         description: (
           <>
-            <p>重启 Eidos 完成更新。</p>
+            <p>{t("重启 Eidos 完成更新。")}</p>
             {meta()}
           </>
         ),
-        confirmLabel: "重启更新",
-        cancelLabel: "稍后",
+        confirmLabel: t("重启更新"),
+        cancelLabel: t("稍后"),
         onConfirm: () => api.installAppUpdate(),
       };
     case "error":
       return {
-        title: "更新失败",
+        title: t("更新失败"),
         description: <p>{ERROR_TEXT[state.code]}</p>,
-        confirmLabel: canRetry(state.code) ? "重试" : "前往下载页",
-        cancelLabel: "关闭",
+        confirmLabel: canRetry(state.code) ? t("重试") : t("前往下载页"),
+        cancelLabel: t("关闭"),
         onConfirm: () => {
           if (!canRetry(state.code)) return api.openAppUpdateRelease();
           return state.code === "download_failed" ? api.downloadAppUpdate() : api.checkAppUpdate();

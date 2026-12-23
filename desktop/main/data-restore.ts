@@ -4,6 +4,7 @@ import { rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 import type { RuntimeStatus } from "../shared/index.js";
+import { t } from "../shared/i18n/index.js";
 
 export interface DataRestoreDependencies {
   archivePath: string;
@@ -17,7 +18,7 @@ export interface DataRestoreDependencies {
 
 export async function restoreDataBackup(dependencies: DataRestoreDependencies): Promise<RuntimeStatus> {
   if (dependencies.activeRunCount > 0) {
-    throw new Error("当前仍有活动任务正在执行，请先停止任务后再恢复备份。");
+    throw new Error(t("当前仍有活动任务正在执行，请先停止任务后再恢复备份。"));
   }
 
   const normalizedDataDir = path.resolve(dependencies.dataDirectory);
@@ -47,7 +48,7 @@ export async function restoreDataBackup(dependencies: DataRestoreDependencies): 
       throw new Error(
         status.state === "error"
           ? status.message
-          : "恢复后存储引擎未处于就绪状态",
+          : t("恢复后存储引擎未处于就绪状态"),
       );
     }
     if (movedLiveToBackup) {
@@ -62,6 +63,6 @@ export async function restoreDataBackup(dependencies: DataRestoreDependencies): 
     }
     await dependencies.startRuntime().catch(() => undefined);
     const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`备份恢复失败，已自动回滚原数据目录：${detail}`);
+    throw new Error(t("备份恢复失败，已自动回滚原数据目录：{{detail}}", { detail }));
   }
 }

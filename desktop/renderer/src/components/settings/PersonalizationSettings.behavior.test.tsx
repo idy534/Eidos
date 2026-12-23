@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import type { EidosRuntimeAPI, RuntimeStatus } from "../../contracts.js";
@@ -193,6 +193,23 @@ describe("Personalization settings", () => {
     await user.click(screen.getByRole("button", { name: "取消" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(editor).toHaveValue("继续编辑的草稿");
+  });
+
+  it("saves the interface language, and goes back to the previous one when saving fails", async () => {
+    install(); const toast = vi.fn(); const user = userEvent.setup();
+    const saveLanguagePreference = vi.fn().mockResolvedValueOnce({ preference: "en", language: "en" }).mockRejectedValueOnce(new Error("disk full"));
+    Object.assign(window.eidosRuntime, { readLanguageSettings: vi.fn().mockResolvedValue({ preference: "system", language: "zh-CN" }), saveLanguagePreference });
+    render(<PersonalizationSettings onShowToast={toast} />);
+    const group = await screen.findByRole("radiogroup", { name: "界面语言" });
+    expect(within(group).getByRole("radio", { name: "跟随系统" })).toHaveAttribute("aria-checked", "true");
+
+    await user.click(within(group).getByRole("radio", { name: "English" }));
+    expect(saveLanguagePreference).toHaveBeenLastCalledWith("en");
+    expect(within(group).getByRole("radio", { name: "English" })).toHaveAttribute("aria-checked", "true");
+
+    await user.click(within(group).getByRole("radio", { name: "简体中文" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("无法保存界面语言。请重试。", "error"));
+    expect(within(group).getByRole("radio", { name: "English" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("does not automatically replay a failed auto-save without another edit", async () => {

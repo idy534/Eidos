@@ -35,6 +35,7 @@ import { LocalIcon, WorktreeIcon } from "./ExecutionModeIcons.js";
 import { Select } from "./Select.js";
 import type { DraftGitView } from "../app/useDraftGit.js";
 import { pathBasename } from "../platform.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export type ComposerWorkMode = "execute" | "plan" | "goal" | "team";
 
@@ -362,34 +363,34 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
   }, [context]);
 
   const placeholder = modelLoading
-    ? "正在加载模型配置…"
+    ? t("正在加载模型配置…")
     : isReadOnly
-      ? "暂无法执行，可继续编辑草稿"
+      ? t("暂无法执行，可继续编辑草稿")
       : modelConfigured
         ? workMode === "plan"
-          ? "先把想法变成计划"
+          ? t("先把想法变成计划")
           : workMode === "goal"
-          ? "输入目标，Eidos 会持续推进直到完成"
+          ? t("输入目标，Eidos 会持续推进直到完成")
           : workMode === "team"
-          ? "描述任务，Eidos 会先提议团队成员与分工"
-          : customPlaceholder ?? (personal ? "有什么想让我帮你做的？" : "想做什么，从这里开始")
-        : "请先在设置中添加模型";
+          ? t("描述任务，Eidos 会先提议团队成员与分工")
+          : customPlaceholder ?? (personal ? t("有什么想让我帮你做的？") : t("想做什么，从这里开始"))
+        : t("请先在设置中添加模型");
 
   const statusLabel = modelLoading
-    ? "正在加载模型…"
+    ? t("正在加载模型…")
     : composerMode === "running" || composerMode === "starting"
         ? statusText(activeRun?.status ?? "queued")
         : composerMode === "waiting_approval"
-            ? "等待批准"
+            ? t("等待批准")
             : composerMode === "finalizing"
-              ? "正在收尾"
-              : selectedModelId ?? "无可用模型";
+              ? t("正在收尾")
+              : selectedModelId ?? t("无可用模型");
 
   const buttonLabel = modelLoading
-    ? "加载中…"
+    ? t("加载中…")
     : submitKind === "start" || composerMode === "starting"
-        ? "启动中…"
-        : activeRun ? "排队" : "开始";
+        ? t("启动中…")
+        : activeRun ? t("排队") : t("开始");
 
   const unsupportedImage = references.some((reference) => reference.kind === "image") && !modelList?.models.find((model) => model.id === selectedModelId)?.supportsImages;
 
@@ -492,7 +493,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       onSubmit={(e) => { e.preventDefault(); if (!isSubmitDisabled) onSubmit(); }}
     >
       {hasProjectContext && (
-        <div className="composer-context" aria-label="会话上下文">
+        <div className="composer-context" aria-label={t("会话上下文")}>
           {remoteConnection ? (
             <span className="composer-context-project" title={`${remoteConnection.username}@${remoteConnection.host} · ${remoteConnection.directory}`}>
               <FolderIcon />
@@ -505,8 +506,8 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                   <button
                     type="button"
                     className="composer-context-project-action"
-                    aria-label="不在项目中工作"
-                    title="不在项目中工作"
+                    aria-label={t("不在项目中工作")}
+                    title={t("不在项目中工作")}
                     disabled={isSubmitting}
                     onClick={() => onLeaveProject()}
                   >
@@ -522,15 +523,15 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 <>
                   <label className="composer-context-mode">
                     {executionMode === "worktree" ? <WorktreeIcon /> : <LocalIcon />}
-                    <span className="sr-only">执行方式</span>
+                    <span className="sr-only">{t("执行方式")}</span>
                     <Select
-                      aria-label="执行方式"
+                      aria-label={t("执行方式")}
                       value={executionMode ?? "local"}
                       disabled={isSubmitting || composerMode !== "idle" || !onExecutionModeChange}
                       onChange={(event) => onExecutionModeChange?.(event.target.value as "local" | "worktree")}
                     >
-                      <option value="local">本地</option>
-                      <option value="worktree" disabled={Boolean(draftGit && !draftGit.context?.head)}>新建本地工作树</option>
+                      <option value="local">{t("本地")}</option>
+                      <option value="worktree" disabled={Boolean(draftGit && !draftGit.context?.head)}>{t("新建本地工作树")}</option>
                     </Select>
                   </label>
                   {draftGit ? (
@@ -538,9 +539,9 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                   ) : onBranchChange && branches && branches.length > 0 ? (
                     <label className="composer-context-branch">
                       <BranchIcon />
-                      <span className="sr-only">本地分支</span>
+                      <span className="sr-only">{t("本地分支")}</span>
                       <Select
-                        aria-label="本地分支"
+                        aria-label={t("本地分支")}
                         value={branch ?? ""}
                         disabled={isSubmitting || Boolean(activeRun) || branchChanging || !isIdle}
                         onChange={(event) => onBranchChange(event.target.value)}
@@ -552,7 +553,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                   ) : (
                     <span className="composer-context-branch" title={branch ?? undefined}>
                       <BranchIcon />
-                      <span>{branch ?? "未选择分支"}</span>
+                      <span>{branch ?? t("未选择分支")}</span>
                     </span>
                   )}
                 </>
@@ -570,30 +571,30 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 disabled={isSubmitting}
               >
                 <FolderIcon />
-                <span>选择项目</span>
+                <span>{t("选择项目")}</span>
               </button>
             ) : (
               <span className="composer-context-project composer-context-project--empty">
                 <FolderIcon />
-                <span>无项目</span>
+                <span>{t("无项目")}</span>
               </span>
             )
           )}
           {!project && draftRemote && (
             <label className="composer-context-mode composer-context-mode--ssh" title={draftConnection?.directory}>
               {draftConnection ? <FolderIcon /> : <LocalIcon />}
-              <span className="sr-only">会话执行位置</span>
-              <Select aria-label="会话执行位置" value={draftConnection?.id ?? "local"}
+              <span className="sr-only">{t("会话执行位置")}</span>
+              <Select aria-label={t("会话执行位置")} value={draftConnection?.id ?? "local"}
                 disabled={isSubmitting}
                 onChange={(event) => {
                   const value = event.target.value;
                   if (value === "settings") draftRemote.onSettings();
                   else draftRemote.onChange(value);
                 }}>
-                <option value="local">本地</option>
+                <option value="local">{t("本地")}</option>
                 {draftRemote.connections.map((target) => <option key={target.id} value={target.id}>SSH · {target.name}</option>)}
-                {selectedRemoteIsMissing && <option value={draftConnection.id} disabled>已移除 · {draftConnection.name}</option>}
-                <option value="settings">管理 SSH 连接…</option>
+                {selectedRemoteIsMissing && <option value={draftConnection.id} disabled>{t("已移除 · {{name}}", { name: draftConnection.name })}</option>}
+                <option value="settings">{t("管理 SSH 连接…")}</option>
               </Select>
             </label>
           )}
@@ -612,13 +613,13 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
         <ToastContainer
           toasts={[{
             id: "composer-unsupported-image",
-            message: "当前模型不支持图片。请选择支持图片的模型，或移除图片引用。",
+            message: t("当前模型不支持图片。请选择支持图片的模型，或移除图片引用。"),
             type: "warning",
             duration: 4000,
           }]}
         />
       )}
-      {showBusyHint && <p className="input-reference-hint" role="status">正在准备引用…</p>}
+      {showBusyHint && <p className="input-reference-hint" role="status">{t("正在准备引用…")}</p>}
       {(context?.error || inlineActivationError) && (
         <ToastContainer
           toasts={[{
@@ -686,7 +687,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           void agentCreator.add({ kind: "agent", source: saved.definition.name }, agentCreator.insertRange);
           setAgentCreator(undefined); focusActiveEditor();
         }} />}
-      <label id="task-input-label" className="sr-only" htmlFor="task-input">告诉 Eidos 要做什么</label>
+      <label id="task-input-label" className="sr-only" htmlFor="task-input">{t("告诉 Eidos 要做什么")}</label>
       {hasInlineReferences ? (
         <>
           <InlineRichEditor
@@ -815,13 +816,13 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
       )}
       <div className="composer-actions">
         <div className="composer-meta">
-          <Tooltip content="添加文件、扩展或历史对话">
-            <button type="button" className="composer-add" aria-label="添加引用" aria-expanded={Boolean(picker)}
+          <Tooltip content={t("添加文件、扩展或历史对话")}>
+            <button type="button" className="composer-add" aria-label={t("添加引用")} aria-expanded={Boolean(picker)}
               disabled={!draftReady || isSubmitting || !context}
               onClick={() => {
                 const insertRange = getEffectiveSelectionRange();
                 setPicker((previous) => previous ? undefined : { mode: "all", query: "", insertRange });
-              }}>＋</button>
+              }}>{t("＋")}</button>
           </Tooltip>
           {onApprovalModeChange && (
             <ApprovalModeSelector
@@ -833,50 +834,50 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
             />
           )}
           {workMode === "plan" && (
-            <Tooltip content="退出 Plan 模式">
+            <Tooltip content={t("退出 Plan 模式")}>
               <button
                 type="button"
                 className="composer-plan-badge"
                 disabled={isSubmitting}
                 onClick={() => onWorkModeChange?.("execute")}
-                aria-label="退出 Plan 模式"
+                aria-label={t("退出 Plan 模式")}
               >
                 <span className="composer-plan-badge__icon" aria-hidden="true">
                   <LightbulbIcon className="composer-plan-badge__bulb" />
                   <CloseIcon className="composer-plan-badge__close" />
                 </span>
-                <span className="composer-plan-badge__text">Plan 模式</span>
+                <span className="composer-plan-badge__text">{t("Plan 模式")}</span>
               </button>
             </Tooltip>
           )}
           {workMode === "goal" && (
-            <Tooltip content="退出目标模式">
+            <Tooltip content={t("退出目标模式")}>
               <button type="button" className="composer-plan-badge" disabled={isSubmitting}
-                onClick={() => onWorkModeChange?.("execute")} aria-label="退出目标模式">
+                onClick={() => onWorkModeChange?.("execute")} aria-label={t("退出目标模式")}>
                 <span className="composer-plan-badge__icon" aria-hidden="true">
                   <TargetGoalIcon className="composer-plan-badge__bulb" />
                   <CloseIcon className="composer-plan-badge__close" />
                 </span>
-                <span className="composer-plan-badge__text">目标模式</span>
+                <span className="composer-plan-badge__text">{t("目标模式")}</span>
               </button>
             </Tooltip>
           )}
           {workMode === "team" && (
-            <Tooltip content="退出团队模式">
+            <Tooltip content={t("退出团队模式")}>
               <button type="button" className="composer-plan-badge" disabled={isSubmitting}
-                onClick={() => onWorkModeChange?.("execute")} aria-label="退出团队模式">
+                onClick={() => onWorkModeChange?.("execute")} aria-label={t("退出团队模式")}>
                 <span className="composer-plan-badge__icon" aria-hidden="true">
                   <TeamIcon className="composer-plan-badge__bulb" />
                   <CloseIcon className="composer-plan-badge__close" />
                 </span>
-                <span className="composer-plan-badge__text">团队模式</span>
+                <span className="composer-plan-badge__text">{t("团队模式")}</span>
               </button>
             </Tooltip>
           )}
           {!isIdle && <span>{statusLabel}</span>}
           {!modelConfigured && (
             <Button type="button" variant="ghost" size="small" onClick={onOpenModelSettings}>
-              前往模型设置
+              {t("前往模型设置")}
             </Button>
           )}
         </div>
@@ -896,7 +897,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
           )}
 
           {showCancelButton ? (
-            <Tooltip content={cancelingRunId ? "取消中…" : "取消 Run"}>
+            <Tooltip content={cancelingRunId ? t("取消中…") : t("取消 Run")}>
               <Button
                 type="button"
                 variant="primary"
@@ -905,10 +906,10 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
                 disabled={Boolean(cancelingRunId)}
                 loading={Boolean(cancelingRunId)}
                 onClick={onCancel}
-                aria-label={cancelingRunId ? "取消中…" : "取消 Run"}
+                aria-label={cancelingRunId ? t("取消中…") : t("取消 Run")}
                 icon={!cancelingRunId ? <StopSquareIcon /> : undefined}
               >
-                <span className="sr-only">{cancelingRunId ? "取消中…" : "取消 Run"}</span>
+                <span className="sr-only">{cancelingRunId ? t("取消中…") : t("取消 Run")}</span>
               </Button>
             </Tooltip>
           ) : (
@@ -958,17 +959,17 @@ interface BranchStatus {
 }
 
 const BRANCH_BLOCKED_STATUS: Record<BranchBlocker, { title: string; detail: string }> = {
-  dirty: { title: "有未提交改动 · 本地切换不可用", detail: "请先提交改动或使用 Git stash，再切换本地分支。" },
-  busy: { title: "目录正在使用 · 本地切换不可用", detail: "这个目录还有排队或运行中的任务。" },
-  operation: { title: "Git 操作未完成 · 本地切换不可用", detail: "请先完成当前 Git 操作。" },
-  unborn: { title: "尚无提交", detail: "首次提交后可以新建工作树。" },
+  dirty: { get title() { return t("有未提交改动 · 本地切换不可用"); }, get detail() { return t("请先提交改动或使用 Git stash，再切换本地分支。"); } },
+  busy: { get title() { return t("目录正在使用 · 本地切换不可用"); }, get detail() { return t("这个目录还有排队或运行中的任务。"); } },
+  operation: { get title() { return t("Git 操作未完成 · 本地切换不可用"); }, get detail() { return t("请先完成当前 Git 操作。"); } },
+  unborn: { get title() { return t("尚无提交"); }, get detail() { return t("首次提交后可以新建工作树。"); } },
 };
 
 function draftBranchStatus(blocker: BranchBlocker | undefined, dirty: boolean, selectedMissing: boolean): BranchStatus | undefined {
-  if (selectedMissing) return { title: "所选分支已不存在", details: ["请选择其他分支，或刷新 Git 状态。"] };
+  if (selectedMissing) return { title: t("所选分支已不存在"), details: [t("请选择其他分支，或刷新 Git 状态。")] };
   if (!blocker) return undefined;
   const { title, detail } = BRANCH_BLOCKED_STATUS[blocker];
-  return { title, details: blocker !== "dirty" && dirty ? [detail, "工作区另有未提交改动。"] : [detail] };
+  return { title, details: blocker !== "dirty" && dirty ? [detail, t("工作区另有未提交改动。")] : [detail] };
 }
 
 /** Git status for the branch trigger, shown in a hover card rather than inline in the composer. */
@@ -976,10 +977,10 @@ function BranchStatusCard({ status, onRefresh, disabled }: { status: BranchStatu
   return (
     <span className="composer-git-card">
       <span className="composer-git-card__title">{status.title}</span>
-      <button type="button" className="composer-git-card__action" aria-label={status.retry ? "重新读取 Git 状态" : "刷新 Git 状态"}
+      <button type="button" className="composer-git-card__action" aria-label={status.retry ? t("重新读取 Git 状态") : t("刷新 Git 状态")}
         onClick={onRefresh} disabled={disabled}>
         <RefreshIcon size={12} />
-        {status.retry ? "重试" : "刷新"}
+        {status.retry ? t("重试") : t("刷新")}
       </button>
       {status.details.map((detail) => <span key={detail} className="composer-git-card__detail">{detail}</span>)}
     </span>
@@ -997,11 +998,11 @@ function DraftBranchControl({ view, worktree, disabled }: { view: DraftGitView; 
   if (!context) {
     return error ? (
       <Tooltip interactive className="composer-git-tooltip"
-        content={<BranchStatusCard status={{ title: "无法读取 Git 状态", details: [error], retry: true }} onRefresh={view.onRefresh} disabled={disabled} />}>
+        content={<BranchStatusCard status={{ title: t("无法读取 Git 状态"), details: [error], retry: true }} onRefresh={view.onRefresh} disabled={disabled} />}>
         <span className="composer-context-branch composer-context-branch--muted" tabIndex={0} aria-describedby={statusId}
           onFocus={disabled ? undefined : view.onRefresh}>
           <BranchIcon />
-          <span>Git 状态不可用</span>
+          <span>{t("Git 状态不可用")}</span>
           <BranchStatusDot />
           <span id={statusId} className="sr-only">{error}</span>
         </span>
@@ -1009,13 +1010,13 @@ function DraftBranchControl({ view, worktree, disabled }: { view: DraftGitView; 
     ) : (
       <span className="composer-context-branch composer-context-branch--muted" role="status">
         <BranchIcon />
-        <span>正在读取 Git…</span>
+        <span>{t("正在读取 Git…")}</span>
       </span>
     );
   }
-  const currentLabel = context.currentBranch ?? "分离 HEAD";
+  const currentLabel = context.currentBranch ?? t("分离 HEAD");
   const selected = worktree ? view.selectedBase ?? "" : context.currentBranch ?? "";
-  const branchLabel = worktree ? "起点分支" : "当前分支";
+  const branchLabel = worktree ? t("起点分支") : t("当前分支");
   const selectedMissing = Boolean(selected && !context.branches.includes(selected));
   const blocker = worktree ? undefined : context.switchBlockedReason ?? (context.dirty ? "dirty" : undefined);
   const status = draftBranchStatus(blocker, context.dirty, selectedMissing);
@@ -1026,8 +1027,8 @@ function DraftBranchControl({ view, worktree, disabled }: { view: DraftGitView; 
   const otherBranches = worktree ? context.branches.filter((name) => name !== context.currentBranch) : context.branches;
   const hoverContent = status
     ? <BranchStatusCard status={status} onRefresh={view.onRefresh} disabled={disabled} />
-    : `${branchLabel}：${displayValue || currentLabel}`;
-  const statusText = status ? <span id={statusId} className="sr-only">{[status.title, ...status.details].join("。")}</span> : null;
+    : t("{{branchLabel}}：{{displayValue}}", { branchLabel, displayValue: displayValue || currentLabel });
+  const statusText = status ? <span id={statusId} className="sr-only">{[status.title, ...status.details].join(t("。"))}</span> : null;
   return (
     // Branch and its "⋯" wrap to the next line together in a narrow composer.
     <span className="composer-branch-group">
@@ -1049,10 +1050,10 @@ function DraftBranchControl({ view, worktree, disabled }: { view: DraftGitView; 
               onChange={(event) => view.onSelectBranch(event.target.value)}
             >
               {(worktree || !context.currentBranch) && <option value="">{currentLabel}</option>}
-              {selectedMissing && <option value={selected} disabled>{selected}（分支已不存在）</option>}
+              {selectedMissing && <option value={selected} disabled>{t("{{selected}}（分支已不存在）", { selected })}</option>}
               {otherBranches.map((name) => {
                 const occupied = !worktree && name !== context.currentBranch && context.occupiedBranches?.includes(name);
-                return <option key={name} value={name} disabled={occupied}>{name}{occupied ? "（其他工作树使用中）" : ""}</option>;
+                return <option key={name} value={name} disabled={occupied}>{name}{occupied ? t("（其他工作树使用中）") : ""}</option>;
               })}
             </Select>
             {status && <BranchStatusDot />}
@@ -1064,7 +1065,7 @@ function DraftBranchControl({ view, worktree, disabled }: { view: DraftGitView; 
           <span className="composer-context-branch" title={status ? undefined : currentLabel}
             tabIndex={status ? 0 : undefined} onFocus={status && !disabled ? view.onRefresh : undefined}>
             <BranchIcon />
-            <span>{currentLabel}{!context.head ? " · 尚无提交" : ""}</span>
+            <span>{currentLabel}{!context.head ? t(" · 尚无提交") : ""}</span>
             {status && <BranchStatusDot />}
             {statusText}
           </span>
@@ -1074,13 +1075,13 @@ function DraftBranchControl({ view, worktree, disabled }: { view: DraftGitView; 
         <DropdownMenu
           className="composer-git-more"
           triggerClassName={`composer-git-more__trigger${view.copyChanges ? " is-active" : ""}`}
-          triggerAriaLabel={view.copyChanges ? "更多工作树选项：将复制当前未提交改动" : "更多工作树选项"}
-          title={view.copyChanges ? "将复制当前未提交改动" : "更多选项"}
-          label="工作树选项"
+          triggerAriaLabel={view.copyChanges ? t("更多工作树选项：将复制当前未提交改动") : t("更多工作树选项")}
+          title={view.copyChanges ? t("将复制当前未提交改动") : t("更多选项")}
+          label={t("工作树选项")}
           trigger={<MoreHorizontalIcon />}
           items={[{
             key: "copy-changes",
-            label: "复制当前未提交改动",
+            label: t("复制当前未提交改动"),
             checked: view.copyChanges,
             disabled,
             onClick: () => view.onCopyChanges(!view.copyChanges),
@@ -1134,8 +1135,8 @@ export function CloseIcon({ className }: { className?: string } = {}) {
 
 export function statusText(status: Run["status"]): string {
   return ({
-    queued: "已排队", running: "正在执行", waiting_input: "等待回答", waiting_agents: "等待子任务", waiting_approval: "等待批准",
-    finalizing: "正在收尾", stopped: "已停止",
-    succeeded: "已完成", failed: "失败", canceled: "已取消", interrupted: "已中断",
+    queued: t("已排队"), running: t("正在执行"), waiting_input: t("等待回答"), waiting_agents: t("等待子任务"), waiting_approval: t("等待批准"),
+    finalizing: t("正在收尾"), stopped: t("已停止"),
+    succeeded: t("已完成"), failed: t("失败"), canceled: t("已取消"), interrupted: t("已中断"),
   } as const)[status];
 }

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { InputPreview } from "../../../shared/input-context.js";
 import { AgentIcon } from "./InputPicker.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export function AgentDefinitionDialog({ preview, onClose }: { preview: InputPreview; onClose(): void }) {
   const titleId = useId();
@@ -30,7 +31,7 @@ export function AgentDefinitionDialog({ preview, onClose }: { preview: InputPrev
             </span>
             <div className="skill-detail-title-group">
               <h2 id={titleId}>{preview.reference.label}</h2>
-              <span className="skill-type-label">智能体</span>
+              <span className="skill-type-label">{t("智能体", { context: "single" })}</span>
             </div>
           </div>
           <div className="skill-detail-header-right">
@@ -39,7 +40,7 @@ export function AgentDefinitionDialog({ preview, onClose }: { preview: InputPrev
                 ref={closeRef}
                 type="button"
                 className="skill-detail-close-btn"
-                aria-label="关闭智能体定义"
+                aria-label={t("关闭智能体定义")}
                 onClick={onClose}
               >
                 ×
@@ -48,7 +49,7 @@ export function AgentDefinitionDialog({ preview, onClose }: { preview: InputPrev
           </div>
         </div>
         <div className="skill-detail-body">
-          <pre ref={bodyRef} tabIndex={0} className="agent-definition-content" aria-label="智能体配置和指令">{preview.text}</pre>
+          <pre ref={bodyRef} tabIndex={0} className="agent-definition-content" aria-label={t("智能体配置和指令")}>{preview.text}</pre>
         </div>
       </div>
     </div>, document.body,

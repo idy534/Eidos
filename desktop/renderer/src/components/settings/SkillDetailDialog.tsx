@@ -13,6 +13,7 @@ import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Toggle } from "../Toggle.js";
 import type { SettingsPendingAction } from "./settings-types.js";
 import { githubIcon } from "./SettingsIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export function SkillInitial({ name }: { name: string }) {
   return <span className="skill-initial" aria-hidden="true">{Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "S"}</span>;
@@ -212,7 +213,7 @@ export function SkillDetailDialog({
     setError(undefined);
     try {
       await onToggleSkill(targetId, enabled);
-      onShowToast(enabled ? "技能已启用，将从下一次任务生效" : "技能已禁用，将从下一次任务生效", "success");
+      onShowToast(enabled ? t("技能已启用，将从下一次任务生效") : t("技能已禁用，将从下一次任务生效"), "success");
     } catch (cause) {
       const msg = userFacingError(cause);
       setError(msg);
@@ -228,7 +229,7 @@ export function SkillDetailDialog({
       const result = await onRemoveSkill(targetId);
       setConfirmRemove(false);
       onClose();
-      onShowToast(result.cleanupPending ? "技能已卸载，文件清理已延后" : "技能已卸载", "success");
+      onShowToast(result.cleanupPending ? t("技能已卸载，文件清理已延后") : t("技能已卸载"), "success");
     } catch (cause) {
       const msg = userFacingError(cause);
       setError(msg);
@@ -244,10 +245,10 @@ export function SkillDetailDialog({
         await window.eidosRuntime.showItemInFolder(currentDetail.directory);
       } else {
         await navigator.clipboard.writeText(currentDetail.content);
-        onShowToast("Markdown 已复制", "success");
+        onShowToast(t("Markdown 已复制"), "success");
       }
     } catch {
-      const msg = action === "finder" ? `无法${revealFileLabel}技能目录，请重新打开详情。` : "Markdown 复制失败，请重试。";
+      const msg = action === "finder" ? t("无法{{revealFileLabel}}技能目录，请重新打开详情。", { revealFileLabel: t(revealFileLabel) }) : t("Markdown 复制失败，请重试。");
       setError(msg);
       onShowToast(msg, "error");
     }
@@ -289,26 +290,26 @@ export function SkillDetailDialog({
                 <Toggle
                   checked={Boolean(effectiveEnabled)}
                   disabled={busy || !storageReady}
-                  label={`启用或禁用 ${effectiveName}`}
+                  label={t("启用或禁用 {{effectiveName}}", { effectiveName })}
                   onChange={(enabled) => void toggle(enabled)}
                 />
               )}
               <div className="skill-detail-actions">
                 <DropdownMenu
                   trigger="⋯"
-                  label="技能选项"
-                  triggerAriaLabel="技能选项"
+                  label={t("技能选项")}
+                  triggerAriaLabel={t("技能选项")}
                   className="skill-detail-menu"
                   items={[
-                    { key: "finder", label: revealFileLabel, icon: <FinderIcon />, disabled: !currentDetail || busy, onClick: () => void moreAction("finder") },
-                    { key: "copy", label: "复制 Markdown", icon: <CopyIcon />, disabled: !currentDetail || busy, onClick: () => void moreAction("copy") },
+                    { key: "finder", label: t(revealFileLabel), icon: <FinderIcon />, disabled: !currentDetail || busy, onClick: () => void moreAction("finder") },
+                    { key: "copy", label: t("复制 Markdown"), icon: <CopyIcon />, disabled: !currentDetail || busy, onClick: () => void moreAction("copy") },
                   ]}
                 />
                 <button
                   ref={closeRef}
                   type="button"
                   className="skill-detail-close-btn"
-                  aria-label="关闭技能详情"
+                  aria-label={t("关闭技能详情")}
                   disabled={busy}
                   onClick={onClose}
                 >
@@ -317,18 +318,18 @@ export function SkillDetailDialog({
               </div>
             </div>
           </div>
-          <p className="skill-detail-description">{effectiveDescription || "未提供技能说明"}</p>
-          {!effectiveAvailable && <p className="skill-availability" role="status">所属插件尚未启用。你可以保存技能开关状态，插件启用后才会生效。</p>}
-          <div className="skill-detail-body" tabIndex={0} aria-label="技能说明" aria-busy={!currentDetail && !loadError}>
+          <p className="skill-detail-description">{effectiveDescription || t("未提供技能说明")}</p>
+          {!effectiveAvailable && <p className="skill-availability" role="status">{t("所属插件尚未启用。你可以保存技能开关状态，插件启用后才会生效。")}</p>}
+          <div className="skill-detail-body" tabIndex={0} aria-label={t("技能说明")} aria-busy={!currentDetail && !loadError}>
             {currentDetail ? (
               <ArtifactProvider value={undefined}><MarkdownContent content={currentDetail.body} /></ArtifactProvider>
             ) : loadError ? (
-              <div role="alert"><p>{loadError}</p><Button variant="secondary" size="small" onClick={() => setReload((value) => value + 1)}>重试</Button></div>
-            ) : <p role="status">正在读取技能说明…</p>}
+              <div role="alert"><p>{loadError}</p><Button variant="secondary" size="small" onClick={() => setReload((value) => value + 1)}>{t("重试")}</Button></div>
+            ) : <p role="status">{t("正在读取技能说明…")}</p>}
           </div>
           {!readOnly && effectiveSourceKind !== "system" && onRemoveSkill && (
             <div className="skill-detail-footer">
-              <Button variant="danger" size="small" disabled={busy || !storageReady} onClick={() => { setError(undefined); setConfirmRemove(true); }}>卸载</Button>
+              <Button variant="danger" size="small" disabled={busy || !storageReady} onClick={() => { setError(undefined); setConfirmRemove(true); }}>{t("卸载")}</Button>
             </div>
           )}
         </div>
@@ -336,11 +337,11 @@ export function SkillDetailDialog({
       {!readOnly && onRemoveSkill && (
         <ConfirmDialog
           open={confirmRemove}
-          title={`卸载“${effectiveName}”？`}
+          title={t("卸载“{{effectiveName}}”？", { effectiveName })}
           description={effectiveSourceKind === "plugin"
-            ? "该技能将从列表和后续任务中移除。插件包文件会保留，插件的其他技能和 MCP 不受影响。"
-            : "该技能将从列表和后续任务中移除，技能目录也会删除。如果任务仍在运行，文件清理会延后。"}
-          confirmLabel="卸载"
+            ? t("该技能将从列表和后续任务中移除。插件包文件会保留，插件的其他技能和 MCP 不受影响。")
+            : t("该技能将从列表和后续任务中移除，技能目录也会删除。如果任务仍在运行，文件清理会延后。")}
+          confirmLabel={t("卸载")}
           isDestructive
           busy={busy}
           getFallbackFocus={getFallbackFocus}

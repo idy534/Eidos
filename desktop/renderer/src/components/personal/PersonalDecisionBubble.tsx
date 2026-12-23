@@ -16,6 +16,7 @@ import {
   personalWorkStatusLabel,
   personalWorkTitle,
 } from "./personal-helpers.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface BubbleSlipOption {
   id: string;
@@ -81,8 +82,8 @@ export function PersonalBubbleSlips({
 }
 
 function approvalScopeText(request: ApprovalRequest) {
-  if (request.grantScope === "session") return "允许当前会话后续沿用该权限";
-  return request.grantScope === "run" ? "允许本次并在当前活动内沿用该权限" : "仅允许这一次操作继续执行";
+  if (request.grantScope === "session") return t("允许当前会话后续沿用该权限");
+  return request.grantScope === "run" ? t("允许本次并在当前活动内沿用该权限") : t("仅允许这一次操作继续执行");
 }
 
 export function PersonalPendingDecision({
@@ -155,7 +156,7 @@ export function PersonalPendingDecision({
     const warning = personalApprovalWarning(request);
 
     return (
-      <section className="personal-turn-group personal-turn-group--agent" aria-label={`待审批 · ${work.title}`}>
+      <section className="personal-turn-group personal-turn-group--agent" aria-label={t("待审批 · {{title}}", { title: work.title })}>
         <div className="personal-bubble-row">
           <div
             className={[
@@ -168,12 +169,12 @@ export function PersonalPendingDecision({
             <div className="personal-decision-head">
               <strong className="personal-decision-title">{personalApprovalTitle(request)}</strong>
               <StatusBadge tone={isExpired ? "neutral" : isDangerous || isUnsandboxed ? "danger" : "warning"}>
-                {isExpired ? "审批已失效" : personalApprovalKindLabel(request.kind, request)}
+                {isExpired ? t("审批已失效") : personalApprovalKindLabel(request.kind, request)}
               </StatusBadge>
             </div>
             {request.reviewFallback && (
               <AlertBanner tone="warning" className="personal-decision-alert">
-                {request.reviewFallback} 可在此手动决定。
+                {t("{{reviewFallback}} 可在此手动决定。", { reviewFallback: request.reviewFallback })}
               </AlertBanner>
             )}
             {warning && (
@@ -201,8 +202,8 @@ export function PersonalPendingDecision({
                 <input
                   type="text"
                   className="personal-inline-input"
-                  aria-label="拒绝原因（可选）"
-                  placeholder="输入拒绝原因或替代要求，按 Enter 提交拒绝…"
+                  aria-label={t("拒绝原因（可选）")}
+                  placeholder={t("输入拒绝原因或替代要求，按 Enter 提交拒绝…")}
                   maxLength={4000}
                   disabled={!canReject}
                   autoFocus
@@ -226,8 +227,8 @@ export function PersonalPendingDecision({
               options={[
                 {
                   id: "approve",
-                  title: isDangerous ? "允许并执行" : "批准",
-                  ariaLabel: isDangerous ? "允许并执行" : "批准",
+                  title: isDangerous ? t("允许并执行") : t("批准"),
+                  ariaLabel: isDangerous ? t("允许并执行") : t("批准"),
                   description: approvalScopeText(request),
                   disabled: !canApprove,
                   loading: isApproving,
@@ -236,9 +237,9 @@ export function PersonalPendingDecision({
                 },
                 {
                   id: "reject",
-                  title: "拒绝",
-                  ariaLabel: "拒绝",
-                  description: feedback.trim() ? `附带说明：${feedback.trim()}` : "不执行这一步，由助理改用其他方案",
+                  title: t("拒绝"),
+                  ariaLabel: t("拒绝"),
+                  description: feedback.trim() ? t("附带说明：{{feedback}}", { feedback: feedback.trim() }) : t("不执行这一步，由助理改用其他方案"),
                   disabled: !canReject,
                   loading: isRejecting,
                   onClick: () => void approvals.reject(request, feedback.trim() || undefined),
@@ -246,7 +247,7 @@ export function PersonalPendingDecision({
               ]}
             />
             <div className="personal-slip-hint">
-              <span>请直接点击上方选项，聊天回复不会自动批准</span>
+              <span>{t("请直接点击上方选项，聊天回复不会自动批准")}</span>
               <span className="personal-slip-links">
                 <button
                   type="button"
@@ -254,13 +255,13 @@ export function PersonalPendingDecision({
                   disabled={!canReject}
                   onClick={() => setShowFeedback((value) => !value)}
                 >
-                  {showFeedback ? "收起说明" : "附带原因"}
+                  {showFeedback ? t("收起说明") : t("附带原因")}
                 </button>
                 <button type="button" className="personal-slip-link" onClick={onOpenApprovalsTab}>
-                  全部审批
+                  {t("全部审批")}
                 </button>
                 <button type="button" className="personal-slip-link" onClick={() => onOpenSession(work.sessionId)}>
-                  查看过程
+                  {t("查看过程")}
                 </button>
               </span>
             </div>
@@ -272,7 +273,7 @@ export function PersonalPendingDecision({
 
   if (question.pendingQuestion?.runId === work.runId && question.pendingQuestion) {
     return (
-      <section className="personal-turn-group personal-turn-group--agent" aria-label={`待回答 · ${work.title}`}>
+      <section className="personal-turn-group personal-turn-group--agent" aria-label={t("待回答 · {{title}}", { title: work.title })}>
         <div className="personal-bubble-row">
           <div className="personal-bubble personal-bubble--agent personal-bubble--wide personal-bubble--clarification">
             <ClarificationComposer
@@ -291,18 +292,18 @@ export function PersonalPendingDecision({
   }
 
   return (
-    <section className="personal-turn-group personal-turn-group--agent" aria-label={`待处理 · ${work.title}`}>
+    <section className="personal-turn-group personal-turn-group--agent" aria-label={t("待处理 · {{title}}", { title: work.title })}>
       <div className="personal-bubble-row">
         <div className="personal-bubble personal-bubble--agent personal-bubble--wide">
           <p>
-            「{personalWorkTitle(work)}」当前状态为「{personalWorkStatusLabel(work)}」，可以在完整过程里查看详情。
+            {t("「{{personalWorkTitle}}」当前状态为「{{personalWorkStatusLabel}}」，可以在完整过程里查看详情。", { personalWorkTitle: personalWorkTitle(work), personalWorkStatusLabel: personalWorkStatusLabel(work) })}
           </p>
           <PersonalBubbleSlips
             options={[
               {
                 id: "inspect",
-                title: "查看过程",
-                description: "打开对应会话查看完整执行记录",
+                title: t("查看过程"),
+                description: t("打开对应会话查看完整执行记录"),
                 onClick: () => onOpenSession(work.sessionId),
               },
             ]}

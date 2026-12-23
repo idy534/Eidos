@@ -1,4 +1,5 @@
 import { isWebSearchOfficialPageRequest } from "../shared/web-search.js";
+import { t } from "../shared/i18n/index.js";
 
 const pages = {
   deepseek: {
@@ -19,6 +20,6 @@ const pages = {
 } as const;
 
 export function webSearchOfficialUrl(request: unknown): string {
-  if (!isWebSearchOfficialPageRequest(request)) throw new Error("官方页面入口无效。");
+  if (!isWebSearchOfficialPageRequest(request)) throw new Error(t("官方页面入口无效。"));
   return pages[request.provider][request.target];
 }

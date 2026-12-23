@@ -3,6 +3,7 @@ import { parseDiff } from "react-diff-view";
 import type { Item, ToolCall } from "../contracts.js";
 import { artifactPath, displayFilePath, useArtifacts } from "./ArtifactContext.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
 
 /** References from persisted tool evidence; this is not an execution-success projection. */
 export function toolFilePaths(call: ToolCall): string[] {
@@ -35,9 +36,9 @@ export function ResultFiles({ items, incomplete }: { items: Item[]; incomplete: 
     if (!actions) return [];
     return [...new Set(items.flatMap((item) => item.toolCall ? toolFilePaths(item.toolCall) : []).map((path) => artifactPath(path, actions.executionRoot)).filter((path): path is string => Boolean(path)))];
   }, [items, actions?.executionRoot]);
-  return <details className="result-files"><summary>结果文件 · {paths.length}</summary>
-    <p>列表来自已加载的工具修改记录，可能包含计划修改或已删除文件。点击后打开当前文件。</p>
-    {incomplete && <p>更早的记录尚未加载，完整目录见下方文件树。</p>}
+  return <details className="result-files"><summary>{t("结果文件 · {{count}}", { count: paths.length })}</summary>
+    <p>{t("列表来自已加载的工具修改记录，可能包含计划修改或已删除文件。点击后打开当前文件。")}</p>
+    {incomplete && <p>{t("更早的记录尚未加载，完整目录见下方文件树。")}</p>}
     {paths.map((path) => {
       const displayPath = displayFilePath(path, actions?.executionRoot);
       return (
@@ -46,6 +47,6 @@ export function ResultFiles({ items, incomplete }: { items: Item[]; incomplete: 
         </Tooltip>
       );
     })}
-    {!paths.length && <p>当前没有已记录的结果文件。</p>}
+    {!paths.length && <p>{t("当前没有已记录的结果文件。")}</p>}
   </details>;
 }

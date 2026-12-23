@@ -5,11 +5,13 @@ import "katex/dist/katex.min.css";
 
 import { App } from "./App";
 import { applyPlatformDataset } from "./platform";
+import { followInterfaceLanguage } from "./i18n";
 import { applyAccentPreference, applyGlassPreference, readAccentPreference, readGlassPreference } from "./appearance";
 import { applyThemePreference, readThemePreference } from "./theme";
 import "./styles.css";
 
 applyPlatformDataset();
+followInterfaceLanguage(window.eidosRuntime);
 applyThemePreference(readThemePreference());
 applyAccentPreference(readAccentPreference());
 applyGlassPreference(readGlassPreference());

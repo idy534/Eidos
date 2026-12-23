@@ -6,6 +6,8 @@ import rehypeKatex from "rehype-katex";
 import { ArtifactImage, ArtifactLink, resolveImageTarget, useArtifacts } from "./ArtifactContext.js";
 import { Tooltip } from "./Tooltip.js";
 import { CodeBlock } from "./CodeBlock.js";
+import { t } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 
 interface HastTextNode {
   type: "text";
@@ -150,7 +152,7 @@ function RemoteImage({ src, alt }: { src: string; alt: string }) {
       <button
         type="button"
         className="markdown-remote-image"
-        aria-label={`在浏览器中打开远程图片 ${alt}（${host}）`}
+        aria-label={t("在浏览器中打开远程图片 {{alt}}（{{host}}）", { alt, host })}
         onClick={() => actions.openBrowser(src)}
       >
         {content}
@@ -161,13 +163,13 @@ function RemoteImage({ src, alt }: { src: string; alt: string }) {
 
 function MarkdownImage({ src, alt, documentPath }: ComponentProps<"img"> & { documentPath?: string }) {
   const actions = useArtifacts();
-  const label = alt || "图片";
+  const label = alt || t("图片");
   if (typeof src === "string" && /^https?:\/\/[^/]/i.test(src)) return <RemoteImage src={src} alt={label} />;
   const target = actions && typeof src === "string" ? resolveImageTarget(src, actions, documentPath) : undefined;
   if (target) {
     return <ArtifactImage path={target.path} alt={label} root={target.root} {...(target.rootId === undefined || target.root === actions?.executionRoot ? {} : { rootId: target.rootId })} />;
   }
-  return <span className="markdown-image-alt" {...(typeof src === "string" && src ? { title: src } : {})}>{actions && !documentPath && src ? `${label}（不在当前工作区，无法显示）` : label}</span>;
+  return <span className="markdown-image-alt" {...(typeof src === "string" && src ? { title: src } : {})}>{actions && !documentPath && src ? t("{{label}}（不在当前工作区，无法显示）", { label }) : label}</span>;
 }
 
 export const MarkdownContent = memo(function MarkdownContent({
@@ -183,6 +185,7 @@ export const MarkdownContent = memo(function MarkdownContent({
   onNoteLink?: ((path: string) => void) | undefined;
   isStreaming?: boolean;
 }) {
+  useLanguage();
   const remarkPlugins = useMemo(() => REMARK_PLUGINS, []);
   const rehypePlugins = useMemo(
     () => {

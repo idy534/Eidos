@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { LiveApprovalReview } from "../live-approval-review.js";
 import type { LiveThinking } from "../live-thinking.js";
+import { t } from "../../../shared/i18n/index.js";
 
 /** A text change waits at least this long so fast summaries never flicker. */
 const MIN_DWELL_MS = 1200;
@@ -209,11 +210,11 @@ export function LiveActivityLine({
           data-placement={placement}
           id={popoverId}
           role="dialog"
-          aria-label="自动审批进度"
+          aria-label={t("自动审批进度")}
         >
           <div className="live-activity-popover-header">
-            <p className="live-activity-popover-caption">自动审批中</p>
-            <span className="live-activity-popover-badge">替我审批</span>
+            <p className="live-activity-popover-caption">{t("自动审批中")}</p>
+            <span className="live-activity-popover-badge">{t("替我审批")}</span>
           </div>
           <p className="live-activity-popover-title">{approvalReview.actionTitle}</p>
           {approvalReview.preview && (
@@ -222,13 +223,13 @@ export function LiveActivityLine({
           <ol className="live-activity-review-steps">
             {[
               {
-                label: "解析操作与权限范围",
+                label: t("解析操作与权限范围"),
                 state: approvalReview.stepIndex > 1 ? "done" : "active",
               },
               {
                 label: approvalReview.stage === "retrying"
-                  ? "重试安全评估"
-                  : "模型评估安全风险与任务匹配度",
+                  ? t("重试安全评估")
+                  : t("模型评估安全风险与任务匹配度"),
                 state: approvalReview.stepIndex > 2
                   ? "done"
                   : approvalReview.stepIndex === 2
@@ -236,7 +237,7 @@ export function LiveActivityLine({
                     : "pending",
               },
               {
-                label: "生成审批结论",
+                label: t("生成审批结论"),
                 state: approvalReview.stepIndex >= 3 ? "active" : "pending",
               },
             ].map((step, index) => (
@@ -256,9 +257,9 @@ export function LiveActivityLine({
           data-placement={placement}
           id={popoverId}
           role="dialog"
-          aria-label="思考过程"
+          aria-label={t("思考过程")}
         >
-          <p className="live-activity-popover-caption">思考过程</p>
+          <p className="live-activity-popover-caption">{t("思考过程")}</p>
           <p className="live-activity-popover-title">{activeThinking.title}</p>
           <p className="live-activity-popover-body">{activeThinking.body}</p>
           {activeThinking.previous.length > 0 && (

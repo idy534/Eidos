@@ -7,6 +7,7 @@ import type {
 import { userFacingError } from "../session-state.js";
 import { formatPlatformShortcut } from "../platform.js";
 import { Button } from "./Button.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface ClarificationComposerProps {
   request: UserInputRequest;
@@ -118,7 +119,7 @@ export function ClarificationComposer({
   const submit = async (skipEntirely = false) => {
     if (lock.current) return;
     if (typeof window.eidosRuntime?.answerUserInput !== "function") {
-      setError("当前环境不支持提交回答");
+      setError(t("当前环境不支持提交回答"));
       return;
     }
 
@@ -128,9 +129,9 @@ export function ClarificationComposer({
         setCurrentIndex(firstUnanswered);
         const q = questions[firstUnanswered];
         if (q && customSelected[q.id]) {
-          setError(`请在问题 ${firstUnanswered + 1} 的自定义选项中输入内容`);
+          setError(t("请在问题 {{firstUnanswered}} 的自定义选项中输入内容", { firstUnanswered: firstUnanswered + 1 }));
         } else {
-          setError(`请先完成问题 ${firstUnanswered + 1} 后再提交`);
+          setError(t("请先完成问题 {{firstUnanswered}} 后再提交", { firstUnanswered: firstUnanswered + 1 }));
         }
         return;
       }
@@ -153,7 +154,7 @@ export function ClarificationComposer({
                   return {
                     questionId: q.id,
                     optionIds: [],
-                    text: "跳过",
+                    text: t("跳过"),
                   };
                 }
                 const a = answers[q.id];
@@ -191,7 +192,7 @@ export function ClarificationComposer({
       // Skip current question
       setSkippedQuestions((prev) => ({ ...prev, [currentQuestion.id]: true }));
       setCustomSelected((prev) => ({ ...prev, [currentQuestion.id]: false }));
-      updateAnswer(currentQuestion.id, { optionIds: [], text: "跳过" });
+      updateAnswer(currentQuestion.id, { optionIds: [], text: t("跳过") });
 
       if (currentIndex < questions.length - 1) {
         setCurrentIndex((idx) => idx + 1);
@@ -250,7 +251,7 @@ export function ClarificationComposer({
     <div
       className="clarification-composer"
       role="region"
-      aria-label="澄清问题"
+      aria-label={t("澄清问题")}
       onKeyDown={handleKeyDown}
     >
       {/* Header with Question Title & Question Type/Counter */}
@@ -264,15 +265,15 @@ export function ClarificationComposer({
 
         <div className="clarification-header-meta">
           {isCurrentSkipped && (
-            <span className="clarification-skipped-tag">已跳过</span>
+            <span className="clarification-skipped-tag">{t("已跳过")}</span>
           )}
           <span className="clarification-type-badge">
             {currentQuestion.type === "multi_select"
-              ? "多选"
+              ? t("多选")
               : currentQuestion.type === "text"
-                ? "简答"
-                : "单选"}
-            {questions.length > 1 ? ` · 第 ${currentIndex + 1} / ${questions.length} 题` : ""}
+                ? t("简答")
+                : t("单选")}
+            {questions.length > 1 ? t(" · 第 {{currentIndex}} / {{count}} 题", { currentIndex: currentIndex + 1, count: questions.length }) : ""}
           </span>
         </div>
       </div>
@@ -328,7 +329,7 @@ export function ClarificationComposer({
                     <div className="clarification-option-header">
                       <span className="clarification-option-label">{option.label}</span>
                       {isRecommended && (
-                        <span className="clarification-recommended-tag">推荐</span>
+                        <span className="clarification-recommended-tag">{t("推荐")}</span>
                       )}
                     </div>
                     {option.description && (
@@ -375,7 +376,7 @@ export function ClarificationComposer({
 
               <div className="clarification-option-content">
                 <div className="clarification-option-header">
-                  <span className="clarification-option-label">自定义</span>
+                  <span className="clarification-option-label">{t("自定义")}</span>
                 </div>
               </div>
             </div>
@@ -388,7 +389,7 @@ export function ClarificationComposer({
                   className="clarification-textarea clarification-textarea--custom"
                   rows={2}
                   maxLength={8000}
-                  placeholder="请输入自定义内容（必填）…"
+                  placeholder={t("请输入自定义内容（必填）…")}
                   value={customText}
                   disabled={busy || !ready}
                   autoFocus
@@ -406,12 +407,12 @@ export function ClarificationComposer({
         {currentQuestion.type === "text" && (
           <div className="clarification-text-section">
             <label className="clarification-text-label">
-              <span>你的回答</span>
+              <span>{t("你的回答")}</span>
               <textarea
                 className="clarification-textarea"
                 rows={2}
                 maxLength={8000}
-                placeholder="请输入你的回答…"
+                placeholder={t("请输入你的回答…")}
                 value={customText}
                 disabled={busy || !ready}
                 onChange={(e) => {
@@ -441,10 +442,10 @@ export function ClarificationComposer({
             onClick={handleSkipClick}
           >
             {questions.length === 1
-              ? "跳过"
+              ? t("跳过")
               : isCurrentSkipped
-                ? "取消跳过"
-                : "跳过此题"}
+                ? t("取消跳过")
+                : t("跳过此题")}
           </Button>
         </div>
 
@@ -458,7 +459,7 @@ export function ClarificationComposer({
                 disabled={currentIndex === 0 || busy}
                 onClick={() => setCurrentIndex((idx) => Math.max(0, idx - 1))}
               >
-                上一个
+                {t("上一个")}
               </Button>
               {currentIndex < questions.length - 1 ? (
                 <Button
@@ -468,7 +469,7 @@ export function ClarificationComposer({
                   disabled={busy}
                   onClick={() => setCurrentIndex((idx) => Math.min(questions.length - 1, idx + 1))}
                 >
-                  下一个
+                  {t("下一个")}
                 </Button>
               ) : null}
             </>
@@ -483,11 +484,11 @@ export function ClarificationComposer({
             onClick={() => void submit(false)}
             title={
               !allAnswered
-                ? `还剩 ${questions.length - answeredCount} 个问题未完成`
-                : `提交回答 (${formatPlatformShortcut("Cmd+Enter")})`
+                ? t("还剩 {{count}} 个问题未完成", { count: questions.length - answeredCount })
+                : t("提交回答 ({{platformShortcut}})", { platformShortcut: formatPlatformShortcut("Cmd+Enter") })
             }
           >
-            提交回答
+            {t("提交回答")}
             {questions.length > 1 && ` (${answeredCount}/${questions.length})`}
           </Button>
         </div>

@@ -10,6 +10,7 @@ import type {
   TerminalExitEvent,
   TerminalSessionInfo,
 } from "../shared/index.js";
+import { t } from "../shared/i18n/index.js";
 
 const DEFAULT_COLUMNS = 80;
 const DEFAULT_ROWS = 24;
@@ -91,7 +92,7 @@ export function resolveTerminalShell(options: ResolveTerminalShellOptions): Reso
   const fileExists = options.fileExists ?? existsSync;
   const preferred = options.preferredShell?.trim();
   if (preferred && /[\0\r\n]/.test(preferred)) {
-    throw new Error("Shell 路径无效。");
+    throw new Error(t("Shell 路径无效。"));
   }
 
   if (windows) {
@@ -148,7 +149,7 @@ export function resolveTerminalShell(options: ResolveTerminalShellOptions): Reso
     if (validSystemRoot && powershellCandidates[0]) {
       return { file: powershellCandidates[0], args: shellArgsFor(powershellCandidates[0], true) };
     }
-    throw new Error("Windows 系统目录不可用。");
+    throw new Error(t("Windows 系统目录不可用。"));
   }
 
   const posixFallbacks = ["/bin/zsh", "/bin/bash", "/bin/sh"];
@@ -197,10 +198,10 @@ interface TerminalEntry {
 }
 
 async function resolveDirectory(root: string): Promise<string> {
-  if (!path.isAbsolute(root)) throw new Error("Workspace 当前不可用。");
+  if (!path.isAbsolute(root)) throw new Error(t("Workspace 当前不可用。"));
   const canonicalRoot = await realpath(root);
   const metadata = await stat(canonicalRoot);
-  if (!metadata.isDirectory()) throw new Error("Workspace 当前不可用。");
+  if (!metadata.isDirectory()) throw new Error(t("Workspace 当前不可用。"));
   return canonicalRoot;
 }
 
@@ -229,7 +230,7 @@ function buildTerminalEnvironment(source: NodeJS.ProcessEnv): Record<string, str
 }
 
 function validateIdentifier(value: string, label: string): void {
-  if (!value || value.length > 256) throw new Error(`${label}参数无效。`);
+  if (!value || value.length > 256) throw new Error(t("{{label}}参数无效。", { label }));
 }
 
 export class TerminalManager {
@@ -257,7 +258,7 @@ export class TerminalManager {
     preferredShell?: string,
   ): Promise<TerminalSessionInfo> {
     validateIdentifier(sessionId, "Session ");
-    if (owner.isDestroyed()) throw new Error("终端窗口已经关闭。");
+    if (owner.isDestroyed()) throw new Error(t("终端窗口已经关闭。"));
     this.reserveOwner(owner.id);
 
     try {
@@ -268,13 +269,13 @@ export class TerminalManager {
       try {
         cwd = await this.resolveDirectory(root);
       } catch {
-        throw new Error("Workspace 当前不可用。");
+        throw new Error(t("Workspace 当前不可用。"));
       }
-      if (owner.isDestroyed()) throw new Error("终端窗口已经关闭。");
+      if (owner.isDestroyed()) throw new Error(t("终端窗口已经关闭。"));
 
       const terminalId = this.createId();
       validateIdentifier(terminalId, "Terminal ");
-      if (this.entries.has(terminalId)) throw new Error("终端标识冲突。");
+      if (this.entries.has(terminalId)) throw new Error(t("终端标识冲突。"));
 
       const { file, args } = resolveTerminalShell({
         platform: this.platform,
@@ -308,7 +309,7 @@ export class TerminalManager {
   write(owner: TerminalOwner, terminalId: string, data: string): void {
     const entry = this.ownedEntry(owner, terminalId);
     if (Buffer.byteLength(data, "utf8") > MAX_TERMINAL_INPUT_BYTES) {
-      throw new Error("终端输入过大。");
+      throw new Error(t("终端输入过大。"));
     }
     entry.process.write(data);
   }
@@ -323,7 +324,7 @@ export class TerminalManager {
       || columns > MAX_TERMINAL_DIMENSION
       || rows > MAX_TERMINAL_DIMENSION
     ) {
-      throw new Error("终端尺寸无效。");
+      throw new Error(t("终端尺寸无效。"));
     }
     entry.process.resize(columns, rows);
   }
@@ -349,7 +350,7 @@ export class TerminalManager {
   private executionRoot(snapshot: SessionSnapshot): string {
     const { session } = snapshot;
     if (session.projectless || session.executionMode !== "worktree") {
-      if (!session.workspaceRoot) throw new Error("Workspace 当前不可用。");
+      if (!session.workspaceRoot) throw new Error(t("Workspace 当前不可用。"));
       return session.workspaceRoot;
     }
     const worktree = session.worktree;
@@ -360,7 +361,7 @@ export class TerminalManager {
       || (session.associatedWorktreeId !== undefined
         && session.associatedWorktreeId !== worktree.worktreeId)
     ) {
-      throw new Error("Worktree 当前不可用。");
+      throw new Error(t("Worktree 当前不可用。"));
     }
     return session.roots?.[0]?.path ?? worktree.worktreeRoot;
   }
@@ -372,13 +373,13 @@ export class TerminalManager {
     const root = projectId && this.deps.resolveProjectRoot
       ? await this.deps.resolveProjectRoot(projectId)
       : workspaceRoot;
-    if (!root) throw new Error("Workspace 当前不可用。");
+    if (!root) throw new Error(t("Workspace 当前不可用。"));
     return root;
   }
 
   private reserveOwner(ownerId: number): void {
     const current = this.ownerCounts.get(ownerId) ?? 0;
-    if (current >= MAX_TERMINALS_PER_OWNER) throw new Error("终端数量已达到上限。");
+    if (current >= MAX_TERMINALS_PER_OWNER) throw new Error(t("终端数量已达到上限。"));
     this.ownerCounts.set(ownerId, current + 1);
   }
 
@@ -391,7 +392,7 @@ export class TerminalManager {
   private ownedEntry(owner: TerminalOwner, terminalId: string): TerminalEntry {
     validateIdentifier(terminalId, "Terminal ");
     const entry = this.entries.get(terminalId);
-    if (!entry || entry.owner.id !== owner.id) throw new Error("终端不存在。");
+    if (!entry || entry.owner.id !== owner.id) throw new Error(t("终端不存在。"));
     return entry;
   }
 

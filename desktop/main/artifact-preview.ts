@@ -2,6 +2,7 @@ import { BrowserWindow, WebContentsView, protocol, session, webContents, type We
 import { randomUUID } from "node:crypto";
 import type { RuntimeClient } from "./runtime-client.js";
 import { IPC, type BrowserAnnotation, type BrowserBounds, type BrowserPageState } from "../shared/index.js";
+import { t } from "../shared/i18n/index.js";
 
 protocol.registerSchemesAsPrivileged([{ scheme: "eidos-preview", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
@@ -46,7 +47,7 @@ export class ArtifactPreviewManager {
     if (workspaceRoot) return workspaceRoot;
     const { session: current } = await this.client().readSession(sessionId);
     const root = current.executionMode === "worktree" ? current.worktree?.worktreeRoot : current.workspaceRoot;
-    if (!root) throw new Error("工作目录当前不可用。");
+    if (!root) throw new Error(t("工作目录当前不可用。"));
     return root;
   }
 
@@ -63,12 +64,12 @@ export class ArtifactPreviewManager {
     workspaceRoot?: string,
     projectId?: string,
   ): Promise<string> {
-    if (this.grants.size >= 256) throw new Error("打开的预览过多，请先关闭部分文件。");
+    if (this.grants.size >= 256) throw new Error(t("打开的预览过多，请先关闭部分文件。"));
     const root = await this.root(sessionId, workspaceRoot);
     const first = await this.client().readWorkspaceAsset(
       sessionId, path, root, 0, version, undefined, root, projectId,
     );
-    if (owner.isDestroyed()) throw new Error("窗口已关闭。");
+    if (owner.isDestroyed()) throw new Error(t("窗口已关闭。"));
     const token = randomUUID();
     this.grants.set(token, {
       kind: "workspace",
@@ -84,9 +85,9 @@ export class ArtifactPreviewManager {
   }
 
   async prepareInput(owner: WebContents, id: string): Promise<string> {
-    if (this.grants.size >= 256) throw new Error("打开的预览过多，请先关闭部分文件。");
+    if (this.grants.size >= 256) throw new Error(t("打开的预览过多，请先关闭部分文件。"));
     await this.client().readInputAsset(id, 0);
-    if (owner.isDestroyed()) throw new Error("窗口已关闭。");
+    if (owner.isDestroyed()) throw new Error(t("窗口已关闭。"));
     const token = randomUUID();
     this.grants.set(token, {
       kind: "input",
@@ -98,9 +99,9 @@ export class ArtifactPreviewManager {
 
   /** A saved tool image, pinned to the snapshot it was first read from. */
   async prepareToolContent(owner: WebContents, sessionId: string, toolCallId: string, index: number): Promise<string> {
-    if (this.grants.size >= 256) throw new Error("打开的预览过多，请先关闭部分文件。");
+    if (this.grants.size >= 256) throw new Error(t("打开的预览过多，请先关闭部分文件。"));
     const first = await this.client().readToolContent(sessionId, toolCallId, index, 0);
-    if (owner.isDestroyed()) throw new Error("窗口已关闭。");
+    if (owner.isDestroyed()) throw new Error(t("窗口已关闭。"));
     const token = randomUUID();
     this.grants.set(token, { kind: "toolContent", owner: owner.id, sessionId, toolCallId, index, sha256: first.sha256 });
     return `eidos-preview://${token}/tool/${index}.${first.mimeType === "image/jpeg" ? "jpg" : "png"}`;
@@ -162,7 +163,7 @@ export class ArtifactPreviewManager {
               if (chunk.complete) { done = true; controller.close(); return; }
               const offset = chunk.nextOffset;
               chunk = await this.client().readInputAsset(grant.id, offset);
-              if (chunk.nextOffset <= offset && !chunk.complete) throw new Error("文件读取没有进展。");
+              if (chunk.nextOffset <= offset && !chunk.complete) throw new Error(t("文件读取没有进展。"));
             } catch (error) { done = true; controller.error(error); }
           },
           cancel: () => { done = true; },
@@ -208,7 +209,7 @@ export class ArtifactPreviewManager {
               grant.root,
               grant.projectId,
             );
-            if (chunk.nextOffset <= offset && !chunk.complete) throw new Error("文件读取没有进展。");
+            if (chunk.nextOffset <= offset && !chunk.complete) throw new Error(t("文件读取没有进展。"));
           } catch (error) { done = true; controller.error(error); }
         },
         cancel: () => { done = true; },
@@ -223,7 +224,7 @@ export class ArtifactPreviewManager {
           ? "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'none'"
           : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
       } });
-    } catch { return new Response("文件已变化、不可用或超出预览限制，请刷新。", { status: 409 }); }
+    } catch { return new Response(t("文件已变化、不可用或超出预览限制，请刷新。"), { status: 409 }); }
   }
 
   private key(owner: WebContents, sessionId: string, browserId: string): string { return `${owner.id}\0${sessionId}\0${browserId}`; }
@@ -258,7 +259,7 @@ export class ArtifactPreviewManager {
       "https:",
       "eidos-preview:",
     ].includes(parsed.protocol) || parsed.username || parsed.password) {
-      throw new Error("仅支持网页地址或当前文件预览。");
+      throw new Error(t("仅支持网页地址或当前文件预览。"));
     }
     const source = parsed.protocol === "eidos-preview:" ? this.grants.get(parsed.hostname) : undefined;
     if (parsed.protocol === "eidos-preview:" && (
@@ -266,18 +267,18 @@ export class ArtifactPreviewManager {
       || source.kind !== "workspace"
       || source.owner !== owner.id
       || source.sessionId !== sessionId
-    )) throw new Error("文件预览已失效。");
+    )) throw new Error(t("文件预览已失效。"));
     const root = source?.kind === "workspace" ? source.root : await this.browserRoot(sessionId, workspaceRoot);
-    if (owner.isDestroyed() || this.generation.get(key) !== generation) throw new Error("页面请求已取消。");
+    if (owner.isDestroyed() || this.generation.get(key) !== generation) throw new Error(t("页面请求已取消。"));
     let entry = this.browsers.get(key);
     if (entry && entry.root !== root) { this.close(owner, sessionId, browserId); this.generation.set(key, generation); entry = undefined; }
     if (parsed.protocol === "eidos-preview:") {
-      if (!source || source.kind !== "workspace" || source.root !== root) throw new Error("文件预览已失效。");
+      if (!source || source.kind !== "workspace" || source.root !== root) throw new Error(t("文件预览已失效。"));
     }
     if (!entry) {
-      if (this.browsers.size >= 8) throw new Error("打开的网页过多。");
+      if (this.browsers.size >= 8) throw new Error(t("打开的网页过多。"));
       const window = BrowserWindow.fromWebContents(owner);
-      if (!window) throw new Error("窗口已关闭。");
+      if (!window) throw new Error(t("窗口已关闭。"));
       const view = new WebContentsView({ webPreferences: { partition: `eidos-preview-${randomUUID()}`, nodeIntegration: false, contextIsolation: true, sandbox: true, plugins: true } });
       entry = { owner: owner.id, sessionId, browserId, root, view };
       this.configure(view.webContents.session, entry);
@@ -305,7 +306,7 @@ export class ArtifactPreviewManager {
         this.emitState(current);
       });
       view.webContents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => {
-        if (mainFrame && code !== -3) current.error = "页面未能加载，请确认地址和开发服务状态。";
+        if (mainFrame && code !== -3) current.error = t("页面未能加载，请确认地址和开发服务状态。");
         this.emitState(current);
       });
       window.contentView.addChildView(view);
@@ -314,7 +315,7 @@ export class ArtifactPreviewManager {
     }
     if (parsed.protocol === "eidos-preview:") {
       const source = this.grants.get(parsed.hostname)!;
-      if (source.kind !== "workspace") throw new Error("文件预览已失效。");
+      if (source.kind !== "workspace") throw new Error(t("文件预览已失效。"));
       const path = decodeURIComponent(parsed.pathname.slice(1));
       const refreshed = await this.client().readWorkspaceAsset(
         sessionId,
@@ -326,7 +327,7 @@ export class ArtifactPreviewManager {
         source.root,
         source.projectId,
       );
-      if (owner.isDestroyed() || this.generation.get(key) !== generation) throw new Error("页面请求已取消。");
+      if (owner.isDestroyed() || this.generation.get(key) !== generation) throw new Error(t("页面请求已取消。"));
       const token = randomUUID();
       this.grants.set(token, { ...source, path, version: refreshed.version });
       if (entry.token) this.grants.delete(entry.token);
@@ -337,7 +338,7 @@ export class ArtifactPreviewManager {
       entry.token = undefined;
     }
     entry.error = undefined;
-    try { await entry.view.webContents.loadURL(target); } catch { entry.error = "页面未能加载，请确认地址和开发服务状态。"; }
+    try { await entry.view.webContents.loadURL(target); } catch { entry.error = t("页面未能加载，请确认地址和开发服务状态。"); }
     return this.state(owner, sessionId, browserId);
   }
 
@@ -409,13 +410,13 @@ export class ArtifactPreviewManager {
 
   async annotate(owner: WebContents, sessionId: string, browserId: string): Promise<BrowserAnnotation> {
     const entry = this.browsers.get(this.key(owner, sessionId, browserId));
-    if (!entry || (!sessionId.startsWith("draft-") && await this.root(sessionId) !== entry.root)) throw new Error("页面已失效。");
+    if (!entry || (!sessionId.startsWith("draft-") && await this.root(sessionId) !== entry.root)) throw new Error(t("页面已失效。"));
     const wc = entry.view.webContents;
     const url = wc.getURL();
     const selection: unknown = await wc.executeJavaScript("String(window.getSelection()?.toString() || '').slice(0, 4096)");
     const elements: unknown = await wc.executeJavaScript(`Array.from(document.querySelectorAll('button,a,input,textarea,select,h1,h2,h3,p,label,img,canvas,svg')).slice(0, 2000).map(el => { const r=el.getBoundingClientRect(); return {tag:el.tagName.toLowerCase(),text:String(el.textContent || el.getAttribute('aria-label') || el.getAttribute('alt') || '').trim().slice(0,256),x:r.x/innerWidth*100,y:r.y/innerHeight*100,width:r.width/innerWidth*100,height:r.height/innerHeight*100}; }).filter(r => r.width>0 && r.height>0 && r.x<100 && r.y<100 && r.x+r.width>0 && r.y+r.height>0).slice(0,100)`);
     const screenshot = (await wc.capturePage()).resize({ width: 1280 }).toDataURL();
-    if (url !== wc.getURL()) throw new Error("页面已切换，请重新标注。");
+    if (url !== wc.getURL()) throw new Error(t("页面已切换，请重新标注。"));
     return { elements: Array.isArray(elements) ? elements.filter(isAnnotationElement).slice(0, 100) : [], url, title: wc.getTitle().slice(0, 512), selection: typeof selection === "string" ? selection : "", screenshot, capturedAt: Date.now() };
   }
 

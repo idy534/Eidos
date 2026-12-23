@@ -14,6 +14,7 @@ import type { AgentDefinitionSaveRequest, AgentDefinitionRemoveRequest } from ".
 import type { RunPlanningOptions, PlanningReadResponse, AnswerInputRequest, UserInputRequest, PlanDocument, PlanEditRequest } from "../shared/planning.generated.js";
 import type { InputDraft, InputPrepareRequest } from "../shared/input-context.js";
 import type { AppUpdateState } from "../shared/app-update.js";
+import type { Language } from "../shared/i18n/language.js";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { IPC } from "../shared/index.js";
 import type { EidosRuntimeAPI, Unsubscribe } from "../shared/ipc-api.js";
@@ -105,6 +106,14 @@ const api: EidosRuntimeAPI = {
   restartRuntime: (): Promise<RuntimeStatus> => ipcRenderer.invoke(IPC.RUNTIME_RESTART),
   readKeepAwake: () => ipcRenderer.invoke(IPC.KEEP_AWAKE_READ),
   saveKeepAwake: (settings) => ipcRenderer.invoke(IPC.KEEP_AWAKE_SAVE, settings),
+  initialLanguage: process.argv.includes("--eidos-language=en") ? "en" : "zh-CN",
+  readLanguageSettings: () => ipcRenderer.invoke(IPC.LANGUAGE_READ),
+  saveLanguagePreference: (preference) => ipcRenderer.invoke(IPC.LANGUAGE_SAVE, preference),
+  onLanguageChange: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, language: Language) => callback(language);
+    ipcRenderer.on(IPC.LANGUAGE_CHANGED, listener);
+    return () => { ipcRenderer.removeListener(IPC.LANGUAGE_CHANGED, listener); };
+  },
   getAppUpdateState: () => ipcRenderer.invoke(IPC.APP_UPDATE_GET_STATE),
   checkAppUpdate: () => ipcRenderer.invoke(IPC.APP_UPDATE_CHECK),
   downloadAppUpdate: () => ipcRenderer.invoke(IPC.APP_UPDATE_DOWNLOAD),

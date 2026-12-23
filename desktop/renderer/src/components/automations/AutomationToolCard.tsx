@@ -1,6 +1,7 @@
 import { isAutomationResponse } from "../../../../shared/automation.js";
 import { AutomationsIcon } from "../MenuIcons.js";
 import { formatAutomationTime } from "./automation-time.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export function AutomationToolCard({ response, mode, schedule }: { response: unknown; mode: unknown; schedule?: unknown }) {
   if (!isAutomationResponse(response)) {
@@ -9,7 +10,7 @@ export function AutomationToolCard({ response, mode, schedule }: { response: unk
         <span className="tool-icon" aria-hidden="true">
           <AutomationsIcon />
         </span>
-        <span>定时任务操作已记录，请在定时任务页面查看结果。</span>
+        <span>{t("定时任务操作已记录，请在定时任务页面查看结果。")}</span>
       </div>
     );
   }
@@ -27,12 +28,12 @@ export function AutomationToolCard({ response, mode, schedule }: { response: unk
       : ""
   );
   const label = ({
-    create: "已创建定时任务",
-    update: "已更新定时任务",
-    delete: "已删除定时任务",
-    view: "已查看定时任务",
-    preview: "执行时间预览",
-  } as Record<string, string>)[effectiveMode] ?? "定时任务";
+    create: t("已创建定时任务"),
+    update: t("已更新定时任务"),
+    delete: t("已删除定时任务"),
+    view: t("已查看定时任务"),
+    preview: t("执行时间预览"),
+  } as Record<string, string>)[effectiveMode] ?? t("定时任务");
 
   return (
     <details className="tool-item">
@@ -48,19 +49,19 @@ export function AutomationToolCard({ response, mode, schedule }: { response: unk
         {task && (
           <>
             <p>
-              {task.status === "ACTIVE" ? "已启用" : "已暂停"} · {task.approvalMode === "full_access" ? "完全访问" : task.approvalMode === "auto_review" ? "替我审批" : "请求审批"} · {task.target.kind === "existing_session" ? "已有会话" : "每次新建会话"}
+              {task.status === "ACTIVE" ? t("已启用") : t("已暂停")} · {task.approvalMode === "full_access" ? t("完全访问") : task.approvalMode === "auto_review" ? t("替我审批") : t("请求审批")} · {task.target.kind === "existing_session" ? t("已有会话") : t("每次新建会话")}
             </p>
             <p>
               {task.schedule.runAt ? formatAutomationTime(task.schedule.runAt, timezone) : `${task.schedule.expression} · ${timezone}`}
             </p>
           </>
         )}
-        {response.nextRunAt && <p>下次执行：{formatAutomationTime(response.nextRunAt, timezone)}</p>}
+        {response.nextRunAt && <p>{t("下次执行：{{automationTime}}", { automationTime: formatAutomationTime(response.nextRunAt, timezone) })}</p>}
         {response.kind === "list" && (
           <ul>
             {response.items?.map((item) => (
               <li key={item.id}>
-                {item.name} · {item.status === "ACTIVE" ? "已启用" : "已暂停"}
+                {item.name} · {item.status === "ACTIVE" ? t("已启用") : t("已暂停")}
               </li>
             ))}
           </ul>
@@ -72,7 +73,7 @@ export function AutomationToolCard({ response, mode, schedule }: { response: unk
             ))}
           </ul>
         )}
-        {response.replayed && <p>这是先前已保存操作的回执。</p>}
+        {response.replayed && <p>{t("这是先前已保存操作的回执。")}</p>}
       </div>
     </details>
   );

@@ -16,6 +16,7 @@ import { ProviderLogo } from "../ProviderLogo.js";
 import { SettingSection } from "./SettingSection.js";
 import { ToastContainer } from "../ToastContainer.js";
 import { WebSearchProviderFields } from "./WebSearchProviderFields.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 type KeyDraft = { value: string; visible: boolean };
 const emptyKeys = (): Record<Provider, KeyDraft> => ({
@@ -29,7 +30,7 @@ const keysFromResponse = (value: WebSearchResponse): Record<Provider, KeyDraft> 
   doubao: { value: value.credentialValues?.doubao ?? "", visible: false },
 });
 const providers = ["deepseek", "langsearch", "doubao"] as const;
-const names = { deepseek: "DeepSeek Search", langsearch: "LangSearch", doubao: "豆包搜索" };
+const names = { deepseek: "DeepSeek Search", langsearch: "LangSearch", get doubao() { return t("豆包搜索"); } };
 
 export function WebSearchSettings({
   onShowToast,
@@ -87,7 +88,7 @@ export function WebSearchSettings({
         }
       })
       .catch(() => {
-        if (active) triggerError("网页搜索配置无法读取。请重试。");
+        if (active) triggerError(t("网页搜索配置无法读取。请重试。"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -111,7 +112,7 @@ export function WebSearchSettings({
       /[\x00-\x20\x7f]/.test(change.value)
       || new TextEncoder().encode(change.value).length > 1024
     ))) {
-      triggerError("API Key 不能包含空格或控制字符，长度不能超过 1024 字节。请检查输入。页面保留了你的编辑。");
+      triggerError(t("API Key 不能包含空格或控制字符，长度不能超过 1024 字节。请检查输入。页面保留了你的编辑。"));
       return;
     }
 
@@ -143,15 +144,15 @@ export function WebSearchSettings({
         draftRef.current = res.config;
         setDraft(res.config);
       }
-      onShowToast?.("设置已保存", "success");
+      onShowToast?.(t("设置已保存"), "success");
       return res;
     } catch (cause) {
       const code = runtimeBusinessCode(cause);
       triggerError(code === "INVALID_PARAMS"
-        ? "网页搜索参数无效。请检查 API Key、数值范围、日期和域名格式。页面保留了你的编辑。"
+        ? t("网页搜索参数无效。请检查 API Key、数值范围、日期和域名格式。页面保留了你的编辑。")
         : code === "WEB_SEARCH_CONFIG_CONFLICT"
-        ? "网页搜索配置已经改变。请刷新配置后重新保存。页面保留了你的编辑。"
-        : "网页搜索设置保存失败。你可以刷新配置后重试。页面保留了你的编辑。");
+        ? t("网页搜索配置已经改变。请刷新配置后重新保存。页面保留了你的编辑。")
+        : t("网页搜索设置保存失败。你可以刷新配置后重试。页面保留了你的编辑。"));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -173,9 +174,9 @@ export function WebSearchSettings({
       setDraft(value.config);
       keysRef.current = keysFromResponse(value);
       setKeys(keysRef.current);
-      onShowToast?.("配置已刷新", "info");
+      onShowToast?.(t("配置已刷新"), "info");
     } catch {
-      triggerError("网页搜索配置无法读取。请重试。");
+      triggerError(t("网页搜索配置无法读取。请重试。"));
     } finally {
       setBusy(false);
     }
@@ -185,7 +186,7 @@ export function WebSearchSettings({
     try {
       await window.eidosRuntime.openWebSearchOfficialPage({ provider, target });
     } catch {
-      triggerError("官方页面无法打开。请检查系统浏览器后重试。");
+      triggerError(t("官方页面无法打开。请检查系统浏览器后重试。"));
     }
   }
 
@@ -282,9 +283,9 @@ export function WebSearchSettings({
 
       <header className="web-search-header">
         <div className="web-search-header-info">
-          <h1>网页搜索</h1>
+          <h1>{t("网页搜索")}</h1>
           <p className="web-search-subtitle">
-            配置联网检索提供商。选择默认服务后，智能体可在任务中获取最新网络信息。
+            {t("配置联网检索提供商。选择默认服务后，智能体可在任务中获取最新网络信息。")}
           </p>
         </div>
         {!loading && (
@@ -294,7 +295,7 @@ export function WebSearchSettings({
             onClick={() => void refresh()}
             className="web-search-refresh-btn"
           >
-            刷新配置
+            {t("刷新配置")}
           </Button>
         )}
       </header>
@@ -302,7 +303,7 @@ export function WebSearchSettings({
       {loading && (
         <div className="web-search-notice-banner web-search-notice-banner--loading" role="status">
           <span className="web-search-loading-dot" />
-          <span>Eidos 正在读取搜索配置…</span>
+          <span>{t("Eidos 正在读取搜索配置…")}</span>
         </div>
       )}
 
@@ -337,10 +338,10 @@ export function WebSearchSettings({
                       <h2>{names[provider]}</h2>
                       <p className="web-search-provider-desc">
                         {provider === "deepseek"
-                          ? "DeepSeek 官方搜索 API"
+                          ? t("DeepSeek 官方搜索 API")
                           : provider === "doubao"
-                          ? "火山引擎豆包搜索"
-                          : "LangSearch 官方网页搜索 API"}
+                          ? t("火山引擎豆包搜索")
+                          : t("LangSearch 官方网页搜索 API")}
                       </p>
                     </div>
                     <svg className="web-search-provider-chevron" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -352,7 +353,7 @@ export function WebSearchSettings({
                       className="web-search-default-check"
                       aria-checked={isDefault}
                       aria-disabled={status !== "stored"}
-                      aria-label={`默认使用 ${names[provider]}`}
+                      aria-label={t("默认使用 {{names}}", { names: names[provider] })}
                       onClick={() => void toggleDefault(provider)}
                     >
                       <span className="web-search-default-check__dot" aria-hidden="true">
@@ -375,7 +376,7 @@ export function WebSearchSettings({
                           type={key.visible ? "text" : "password"}
                           maxLength={1024}
                           value={key.value}
-                          placeholder={status === "unavailable" ? "文件不可用，输入新 Key" : "输入 API Key"}
+                          placeholder={status === "unavailable" ? t("文件不可用，输入新 Key") : t("输入 API Key")}
                           onChange={(event) => handleKeyChange(provider, event.target.value)}
                           onBlur={() => void commitKeyInput(provider)}
                           onKeyDown={(event) => {
@@ -389,7 +390,7 @@ export function WebSearchSettings({
                           type="button"
                           className="web-search-eye-btn"
                           aria-pressed={key.visible}
-                          aria-label={`${key.visible ? "隐藏" : "显示"} ${names[provider]} API Key`}
+                          aria-label={`${key.visible ? t("隐藏") : t("显示")} ${names[provider]} API Key`}
                           disabled={!key.value}
                           onClick={() => setKey(provider, { visible: !key.visible })}
                         >
@@ -410,13 +411,13 @@ export function WebSearchSettings({
                       </div>
                       <div className="web-search-links">
                         <Button size="small" variant="ghost" className="web-search-link-btn" onClick={() => void open(provider, "keys")}>
-                          获取 API Key ↗
+                          {t("获取 API Key ↗")}
                         </Button>
                         <Button size="small" variant="ghost" className="web-search-link-btn" onClick={() => void open(provider, "docs")}>
-                          官方文档 ↗
+                          {t("官方文档 ↗")}
                         </Button>
                         <Button size="small" variant="ghost" className="web-search-link-btn" onClick={() => void open(provider, "pricing")}>
-                          费用与额度 ↗
+                          {t("费用与额度 ↗")}
                         </Button>
                       </div>
 
@@ -426,7 +427,7 @@ export function WebSearchSettings({
                         aria-expanded={expanded[provider] ?? false}
                         onClick={() => setExpanded((old) => ({ ...old, [provider]: !old[provider] }))}
                       >
-                        其他设置
+                        {t("其他设置")}
                         <svg className="web-search-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="m6 3.5 4.5 4.5L6 12.5" />
                         </svg>

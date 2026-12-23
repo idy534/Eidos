@@ -28,6 +28,7 @@ import { PersonalizationSettings, discardPersonalizationDraft } from "./Personal
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { Button } from "../Button.js";
 import { ToastContainer, type ToastItem, type ToastType } from "../ToastContainer.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface SettingsPageProps {
   initialCategory?: SettingsCategory;
@@ -170,41 +171,41 @@ export function SettingsPage({
   const mcpHasError = standaloneServers.some((s) => Boolean(s.errorCode));
   const groups: SettingsNavGroup[] = [
     {
-      title: "使用偏好",
+      title: t("使用偏好"),
       items: [
-        { id: "general", label: "通用" },
-        { id: "personalization", label: "个性化" },
-        { id: "memory", label: "记忆" },
+        { id: "general", label: t("通用") },
+        { id: "personalization", label: t("个性化") },
+        { id: "memory", label: t("记忆") },
       ],
     },
     {
-      title: "模型与智能体",
+      title: t("模型与智能体"),
       items: [
-        { id: "model", label: "模型" },
-        { id: "agents", label: "智能体" },
+        { id: "model", label: t("模型", { context: "section" }) },
+        { id: "agents", label: t("智能体") },
       ],
     },
     {
-      title: "工具与连接",
+      title: t("工具与连接"),
       items: [
-        { id: "web_search", label: "网页搜索" },
-        { id: "plugins", label: "插件", count: plugins.length },
-        { id: "skills", label: "技能", count: standaloneSkills.length },
+        { id: "web_search", label: t("网页搜索") },
+        { id: "plugins", label: t("插件", { context: "section" }), count: plugins.length },
+        { id: "skills", label: t("技能"), count: standaloneSkills.length },
         {
           id: "mcp",
-          label: "MCP 服务",
+          label: t("MCP 服务"),
           count: standaloneServers.length,
           badgeTone: mcpHasError ? "danger" : undefined,
         },
-        { id: "channels", label: "消息渠道" },
+        { id: "channels", label: t("消息渠道") },
       ],
     },
     {
-      title: "工作环境",
+      title: t("工作环境"),
       items: [
-        { id: "worktrees", label: "Git 工作树" },
-        { id: "remote_connections", label: "连接" },
-        { id: "runtime", label: "运行环境" },
+        { id: "worktrees", label: t("Git 工作树") },
+        { id: "remote_connections", label: t("连接") },
+        { id: "runtime", label: t("运行环境") },
       ],
     },
   ];
@@ -222,7 +223,7 @@ export function SettingsPage({
             disabled={activeCategory === "personalization" && personalizationBusy}
             icon={<svg viewBox="0 0 20 20"><path d="M12.5 5L7.5 10L12.5 15" /></svg>}
           >
-            返回
+            {t("返回")}
           </Button>
         </div>
         <div className="settings-sidebar-col">
@@ -236,16 +237,16 @@ export function SettingsPage({
 
       <main className="settings-main">
         <header className="settings-page-header">
-          <span className="settings-header-title">设置</span>
+          <span className="settings-header-title">{t("设置")}</span>
           <span className="version-pill">Eidos {runtime.state === "ready" ? runtime.runtimeVersion : "0.x"}</span>
         </header>
         <section className={`settings-content-col${activeCategory === "memory" ? " settings-content-col--wide" : ""}`}>
-          {activeCategory === "general" && (storageReady ? <GeneralSettings /> : <p role="alert">Runtime 尚未就绪。</p>)}
+          {activeCategory === "general" && (storageReady ? <GeneralSettings /> : <p role="alert">{t("Runtime 尚未就绪。")}</p>)}
           {activeCategory === "personalization" && <PersonalizationSettings ready={storageReady} paused={pendingNavigation !== undefined} onShowToast={showToast} onDirtyChange={setPersonalizationDirty} onBusyChange={setPersonalizationBusy} />}
-          {activeCategory === "web_search" && (storageReady ? <WebSearchSettings onShowToast={showToast}/> : <p role="alert">Runtime 尚未就绪。</p>)}
-          {activeCategory === "channels" && (storageReady ? <ChannelSettings modelList={modelList} onShowToast={showToast} /> : <p role="alert">Runtime 尚未就绪。</p>)}
+          {activeCategory === "web_search" && (storageReady ? <WebSearchSettings onShowToast={showToast}/> : <p role="alert">{t("Runtime 尚未就绪。")}</p>)}
+          {activeCategory === "channels" && (storageReady ? <ChannelSettings modelList={modelList} onShowToast={showToast} /> : <p role="alert">{t("Runtime 尚未就绪。")}</p>)}
           {activeCategory === "memory" && storageReady && <MemorySettings onOpenSource={onOpenMemorySource} onShowToast={showToast} onTidy={onTidyMemory} />}
-          {activeCategory === "memory" && !storageReady && <p role="alert">Runtime 尚未就绪。</p>}
+          {activeCategory === "memory" && !storageReady && <p role="alert">{t("Runtime 尚未就绪。")}</p>}
           {activeCategory === "model" && (
             <ModelSettings
               modelList={modelList}
@@ -316,7 +317,7 @@ export function SettingsPage({
       </main>
 
       {!onShowToast && <ToastContainer toasts={toasts} onDismiss={dismissToast} />}
-      <ConfirmDialog open={pendingNavigation !== undefined} title="离开个性化设置？" description="你尚未保存的修改将被丢弃，已经自动保存的设置会保留。" confirmLabel="丢弃并离开" isDestructive busy={personalizationBusy}
+      <ConfirmDialog open={pendingNavigation !== undefined} title={t("离开个性化设置？")} description={t("你尚未保存的修改将被丢弃，已经自动保存的设置会保留。")} confirmLabel={t("丢弃并离开")} isDestructive busy={personalizationBusy}
         onCancel={() => setPendingNavigation(undefined)} onConfirm={() => {
           const target = pendingNavigation;
           discardPersonalizationDraft();

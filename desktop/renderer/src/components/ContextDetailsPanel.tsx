@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { ContextDetails } from "../../../shared/context-management.js";
 import type { ContextUsage } from "../contracts.js";
 import { contextSectionPercentages, contextUsageFromDetails, formatTokenCount } from "../context-usage.js";
+import { t } from "../../../shared/i18n/index.js";
 
 const PANEL_GAP = 10;
 const VIEWPORT_MARGIN = 8;
@@ -42,15 +43,15 @@ function computePanelPosition(
 }
 
 const SECTION_CONFIG: Record<string, { label: string; color: string }> = {
-  instructions: { label: "系统提示词", color: "#5260f8" },
-  tools: { label: "工具及子智能体", color: "#05b072" },
-  skills: { label: "技能", color: "#64748b" },
-  memory: { label: "记忆", color: "#f59e0b" },
-  conversation: { label: "对话消息", color: "#3b82f6" },
-  tool_results: { label: "工具结果", color: "#8b5cf6" },
-  summary: { label: "历史摘要", color: "#ec4899" },
-  overhead: { label: "协议预留", color: "#06b6d4" },
-  other: { label: "其他", color: "#94a3b8" },
+  instructions: { get label() { return t("系统提示词"); }, color: "#5260f8" },
+  tools: { get label() { return t("工具及子智能体"); }, color: "#05b072" },
+  skills: { get label() { return t("技能"); }, color: "#64748b" },
+  memory: { get label() { return t("记忆"); }, color: "#f59e0b" },
+  conversation: { get label() { return t("对话消息"); }, color: "#3b82f6" },
+  tool_results: { get label() { return t("工具结果"); }, color: "#8b5cf6" },
+  summary: { get label() { return t("历史摘要"); }, color: "#ec4899" },
+  overhead: { get label() { return t("协议预留"); }, color: "#06b6d4" },
+  other: { get label() { return t("其他"); }, color: "#94a3b8" },
 };
 
 const SECTION_ORDER: readonly string[] = [
@@ -175,16 +176,16 @@ export function ContextDetailsPanel({
       tabIndex={-1}
       className="context-details-dialog"
       style={panelPosition}
-      aria-label="上下文详情"
+      aria-label={t("上下文详情")}
       onClose={onClose}
     >
       <div className="context-details-content">
         <div className="context-details-heading">
-          <span className="context-details-title">上下文用量</span>
+          <span className="context-details-title">{t("上下文用量")}</span>
           <button
             type="button"
             className="context-details-close-btn"
-            aria-label="关闭上下文详情"
+            aria-label={t("关闭上下文详情")}
             onClick={onClose}
           >
             <svg
@@ -201,7 +202,7 @@ export function ContextDetailsPanel({
           </button>
         </div>
 
-        {loading && !details && <p role="status">系统正在读取统计…</p>}
+        {loading && !details && <p role="status">{t("系统正在读取统计…")}</p>}
 
         {details && (
           <>
@@ -209,7 +210,7 @@ export function ContextDetailsPanel({
               <div className="context-hero-row">
                 <span className="context-hero-percent">{percentDisplay}%</span>
                 <span className="context-hero-used">
-                  已使用 {activeTokensDisplay}/ {windowTokensDisplay}
+                  {t("已使用 {{activeTokensDisplay}}/ {{windowTokensDisplay}}", { activeTokensDisplay, windowTokensDisplay })}
                 </span>
               </div>
             </div>
@@ -217,7 +218,7 @@ export function ContextDetailsPanel({
             <div
               className="context-progress-bar"
               role="progressbar"
-              aria-label="上下文用量构成"
+              aria-label={t("上下文用量构成")}
               aria-valuenow={Math.min(100, Math.round(percentUsed))}
               aria-valuetext={`${percentDisplay}%`}
               aria-valuemin={0}

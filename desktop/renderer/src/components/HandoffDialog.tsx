@@ -5,6 +5,7 @@ import { LocalIcon, WorktreeIcon } from "./ExecutionModeIcons.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { Select } from "./Select.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
+import { t } from "../../../shared/i18n/index.js";
 
 interface HandoffDialogProps {
   open: boolean;
@@ -94,18 +95,18 @@ export function HandoffDialog({
     && Boolean(selectedBranch)
     && selectedBranch !== currentBranch;
   const canConfirm = selectedTarget !== currentMode || branchChanged;
-  const worktreeTitle = associatedWorktreeId ? "已有本地工作树" : "新建本地工作树";
+  const worktreeTitle = associatedWorktreeId ? t("已有本地工作树") : t("新建本地工作树");
   const confirmLabel = busy
-    ? "正在更改…"
+    ? t("正在更改…")
     : !canConfirm
-      ? "当前环境"
+      ? t("当前环境")
       : selectedTarget === "local"
         ? currentMode === "local"
-          ? `切换到 ${selectedBranch}`
-          : "切换到本地"
+          ? t("切换到 {{selectedBranch}}", { selectedBranch })
+          : t("切换到本地")
         : associatedWorktreeId
-          ? "返回工作树"
-          : "创建并切换";
+          ? t("返回工作树")
+          : t("创建并切换");
 
   return (
     <div className="modal-backdrop" onClick={busy ? undefined : onCancel} aria-hidden={!open}>
@@ -131,15 +132,15 @@ export function HandoffDialog({
             </svg>
           </div>
           <div className="handoff-header-text">
-            <h3 id="handoff-dialog-title">更改工作环境</h3>
+            <h3 id="handoff-dialog-title">{t("更改工作环境")}</h3>
             <p className="modal-subtitle" id="handoff-dialog-description">
-              当前会话、历史对话和检查点都会保留。后续任务会在所选工作环境中执行。
+              {t("当前会话、历史对话和检查点都会保留。后续任务会在所选工作环境中执行。")}
             </p>
           </div>
         </div>
         <div className="modal-body handoff-dialog-body">
           <fieldset className="create-session-fieldset handoff-fieldset">
-            <legend className="handoff-legend">执行方式</legend>
+            <legend className="handoff-legend">{t("执行方式")}</legend>
             <div className="create-session-mode-grid handoff-mode-grid">
               <label
                 className={`create-session-mode-card handoff-mode-card${selectedTarget === "local" ? " selected is-selected" : ""}${busy ? " is-disabled" : ""}`}
@@ -152,7 +153,7 @@ export function HandoffDialog({
                   disabled={busy}
                   onChange={() => setSelectedTarget("local")}
                   className="handoff-radio-input"
-                  aria-label="本地"
+                  aria-label={t("本地")}
                 />
                 <span className="handoff-radio-indicator" aria-hidden="true">
                   <span className="handoff-radio-dot" />
@@ -162,14 +163,14 @@ export function HandoffDialog({
                     <span className="handoff-card-icon" aria-hidden="true">
                       <LocalIcon size={15} />
                     </span>
-                    <strong className="handoff-card-title">本地</strong>
+                    <strong className="handoff-card-title">{t("本地")}</strong>
                     {currentMode === "local" && (
                       <span className="handoff-current-badge">
-                        <em>当前</em>
+                        <em>{t("当前")}</em>
                       </span>
                     )}
                   </div>
-                  <small className="handoff-card-desc">直接在项目目录和本地分支中执行</small>
+                  <small className="handoff-card-desc">{t("直接在项目目录和本地分支中执行")}</small>
                 </div>
               </label>
               <label
@@ -196,14 +197,14 @@ export function HandoffDialog({
                     <strong className="handoff-card-title">{worktreeTitle}</strong>
                     {currentMode === "worktree" && (
                       <span className="handoff-current-badge">
-                        <em>当前</em>
+                        <em>{t("当前")}</em>
                       </span>
                     )}
                   </div>
                   <small className="handoff-card-desc">
                     {associatedWorktreeId
-                      ? "使用这个会话原有的独立工作树"
-                      : "从当前本地分支创建独立工作树"}
+                      ? t("使用这个会话原有的独立工作树")
+                      : t("从当前本地分支创建独立工作树")}
                   </small>
                 </div>
               </label>
@@ -221,12 +222,12 @@ export function HandoffDialog({
                   </svg>
                 </span>
                 <label className="handoff-branch-label" htmlFor="handoff-local-branch">
-                  本地分支
+                  {t("本地分支")}
                 </label>
                 <div className="handoff-branch-select-wrap">
                   <Select
                     id="handoff-local-branch"
-                    aria-label="本地分支"
+                    aria-label={t("本地分支")}
                     value={selectedBranch}
                     disabled={busy}
                     onChange={(event) => setSelectedBranch(event.target.value)}
@@ -263,18 +264,18 @@ export function HandoffDialog({
                 </div>
                 <div className="handoff-details-content">
                   {selectedTarget === "local" && currentMode === "local" && branches.length === 0 && (
-                    <p>当前已处于本地环境</p>
+                    <p>{t("当前已处于本地环境")}</p>
                   )}
                   {selectedTarget === "local" && currentMode === "worktree" && (
-                    <p>当前工作树的 Git 状态会安全同步到本地</p>
+                    <p>{t("当前工作树的 Git 状态会安全同步到本地")}</p>
                   )}
                   {selectedTarget === "worktree" && associatedWorktreeId && (
-                    <p>返回这个会话原有的独立工作树</p>
+                    <p>{t("返回这个会话原有的独立工作树")}</p>
                   )}
                   {selectedTarget === "worktree" && !associatedWorktreeId && (
                     <>
-                      <p>从本地分支 {currentBranch ?? "当前提交"} 创建独立工作树</p>
-                      {changedFileCount > 0 && <p>{changedFileCount} 个文件的当前修改会一起迁移</p>}
+                      <p>{t("从本地分支 {{currentBranch}} 创建独立工作树", { currentBranch: currentBranch ?? t("当前提交") })}</p>
+                      {changedFileCount > 0 && <p>{t("{{count}} 个文件的当前修改会一起迁移", { count: changedFileCount })}</p>}
                     </>
                   )}
                 </div>
@@ -283,7 +284,7 @@ export function HandoffDialog({
           </section>
         </div>
         <div className="modal-footer handoff-modal-footer">
-          <Button variant="ghost" disabled={busy} onClick={onCancel}>取消</Button>
+          <Button variant="ghost" disabled={busy} onClick={onCancel}>{t("取消")}</Button>
           <Button
             ref={confirmRef}
             variant="primary"

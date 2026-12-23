@@ -32,6 +32,7 @@ import {
   TrashIcon,
 } from "./MenuIcons.js";
 import { ToastContainer } from "./ToastContainer.js";
+import { t } from "../../../shared/i18n/index.js";
 
 interface AnchorBox {
   left: number;
@@ -381,7 +382,7 @@ export function AssistantAnnotationOverlay({
     setPendingSelection(null);
 
     if (overlaps) {
-      setOverlapNotice("选区与已有批注重叠，可直接点击原批注修改。");
+      setOverlapNotice(t("选区与已有批注重叠，可直接点击原批注修改。"));
       return;
     }
 
@@ -466,8 +467,8 @@ export function AssistantAnnotationOverlay({
                   left: `${item.badgeLeft}px`,
                   top: `${item.badgeTop}px`,
                 }}
-                aria-label={`批注 ${item.index}`}
-                title={item.comment ? `批注 ${item.index}：${item.comment}` : `批注 ${item.index}（点击添加评论）`}
+                aria-label={t("批注 {{index}}", { index: item.index })}
+                title={item.comment ? t("批注 {{index}}：{{comment}}", { index: item.index, comment: item.comment }) : t("批注 {{index}}（点击添加评论）", { index: item.index })}
                 onMouseEnter={() => inputContext?.setHoveredReferenceId(item.reference.id)}
                 onMouseLeave={() => inputContext?.setHoveredReferenceId(undefined)}
                 onClick={(event) => {
@@ -487,7 +488,7 @@ export function AssistantAnnotationOverlay({
           ref={pillRef}
           className={`annot-floating selection-trigger-pill${pillPos?.below ? " is-below" : ""}`}
           role="toolbar"
-          aria-label="划词操作"
+          aria-label={t("划词操作")}
           style={pillPos ? { left: `${pillPos.left}px`, top: `${pillPos.top}px` } : { left: "-9999px", top: "-9999px" }}
         >
           <button
@@ -502,7 +503,7 @@ export function AssistantAnnotationOverlay({
               void handleTriggerAnnotate();
             }}
           >
-            添加到对话
+            {t("添加到对话")}
           </button>
         </div>,
         document.body,
@@ -645,7 +646,7 @@ function ExcerptCommentPopover({
       ref={popoverRef}
       className={`annot-floating comment-pill-popover${multiline ? " is-multiline" : ""}${pos?.below ? " is-below" : ""}`}
       role="dialog"
-      aria-label="添加批注评论"
+      aria-label={t("添加批注评论")}
       style={pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { left: "-9999px", top: "-9999px" }}
       onMouseDown={(event) => event.stopPropagation()}
     >
@@ -653,7 +654,7 @@ function ExcerptCommentPopover({
         ref={textareaRef}
         rows={1}
         className="field-bare comment-pill-popover__input"
-        placeholder="添加可选评论..."
+        placeholder={t("添加可选评论...")}
         value={comment}
         disabled={saving}
         onChange={(event) => setComment(event.target.value)}
@@ -672,8 +673,8 @@ function ExcerptCommentPopover({
         type="button"
         className={`comment-pill-popover__confirm ${hasText ? "is-ready" : "is-optional"}`}
         disabled={saving}
-        title={hasText ? "保存评论 (Enter)" : "确认（保留纯引用）"}
-        aria-label="确认批注"
+        title={hasText ? t("保存评论 (Enter)") : t("确认（保留纯引用）")}
+        aria-label={t("确认批注")}
         onClick={(event) => {
           event.stopPropagation();
           void commitAndClose();
@@ -728,10 +729,10 @@ export function ExcerptReferenceStrip({
 
   return (
     <>
-      <div className="excerpt-ref-strip" aria-label="引用文本">
+      <div className="excerpt-ref-strip" aria-label={t("引用文本")}>
         {references.map((reference, index) => {
           const preview = inputContext?.excerptPreviews[reference.id];
-          const displayLabel = reference.label || preview?.text || "选中内容";
+          const displayLabel = reference.label || preview?.text || t("选中内容");
           const hasComment = Boolean(preview?.comment);
           const isHovered = inputContext?.hoveredReferenceId === reference.id;
           const isActive = inspectIndex === index;
@@ -749,7 +750,7 @@ export function ExcerptReferenceStrip({
               <button
                 type="button"
                 className="excerpt-chip__main"
-                title={hasComment ? `${displayLabel}\n评论：${preview?.comment}` : `查看引用文本：${displayLabel}`}
+                title={hasComment ? t("{{displayLabel}}\n评论：{{comment}}", { displayLabel, comment: preview?.comment }) : t("查看引用文本：{{displayLabel}}", { displayLabel })}
                 onClick={(event) => {
                   event.stopPropagation();
                   setInspectIndex(index);
@@ -758,15 +759,15 @@ export function ExcerptReferenceStrip({
                 <span className="excerpt-soft-num">{index + 1}</span>
                 <span className="excerpt-chip__label">{displayLabel}</span>
                 {hasComment && (
-                  <span className="excerpt-chip__comment-dot" aria-label="包含用户评论" />
+                  <span className="excerpt-chip__comment-dot" aria-label={t("包含用户评论")} />
                 )}
               </button>
               {onRemove && (
                 <button
                   type="button"
                   className="excerpt-chip__remove"
-                  aria-label={`移除 ${displayLabel}`}
-                  title={`移除 ${displayLabel}`}
+                  aria-label={t("移除 {{displayLabel}}", { displayLabel })}
+                  title={t("移除 {{displayLabel}}", { displayLabel })}
                   onClick={(event) => {
                     event.stopPropagation();
                     onRemove(reference.id);
@@ -838,10 +839,10 @@ export function SentExcerptCards({
 
   return (
     <>
-      <div className="sent-quotes-stack" aria-label="引用文本">
+      <div className="sent-quotes-stack" aria-label={t("引用文本")}>
         {references.map((reference, index) => {
           const preview = inputContext?.excerptPreviews[reference.id];
-          const excerptText = reference.label || preview?.text || "选中内容";
+          const excerptText = reference.label || preview?.text || t("选中内容");
           const comment = preview?.comment;
           const isActive = inspectIndex === index;
 
@@ -855,7 +856,7 @@ export function SentExcerptCards({
               type="button"
               data-shelf-ref-id={reference.id}
               className={`sent-quote-card${comment ? "" : " sent-quote-card--bare"}${isActive ? " is-active" : ""}`}
-              title={`查看引用文本：${excerptText}`}
+              title={t("查看引用文本：{{excerptText}}", { excerptText })}
               onClick={(event) => {
                 event.stopPropagation();
                 setInspectIndex(index);
@@ -1029,7 +1030,7 @@ function ExcerptInspectorPopover({
       ref={popoverRef}
       className={`annot-floating quote-inspector-popover${pos?.below ? " is-below" : ""}`}
       role="dialog"
-      aria-label={reference.label || "引用文本"}
+      aria-label={reference.label || t("引用文本")}
       style={pos ? { left: `${pos.left}px`, top: `${pos.top}px` } : { left: "-9999px", top: "-9999px" }}
       onMouseDown={(event) => event.stopPropagation()}
     >
@@ -1038,14 +1039,14 @@ function ExcerptInspectorPopover({
 
         <div className="quote-inspector__body">
           <div className="quote-inspector__head">
-            <span className="quote-inspector__label">所选文本：</span>
+            <span className="quote-inspector__label">{t("所选文本：")}</span>
             {!readOnly && (
               <div className="quote-inspector__tools">
                 <button
                   type="button"
                   className="quote-inspector__icon-btn"
-                  aria-label="编辑评论"
-                  title="编辑评论"
+                  aria-label={t("编辑评论")}
+                  title={t("编辑评论")}
                   onClick={() => {
                     setDraftComment(savedComment ?? "");
                     setEditing(true);
@@ -1057,8 +1058,8 @@ function ExcerptInspectorPopover({
                   <button
                     type="button"
                     className="quote-inspector__icon-btn quote-inspector__icon-btn--danger"
-                    aria-label="删除引用"
-                    title="删除引用"
+                    aria-label={t("删除引用")}
+                    title={t("删除引用")}
                     onClick={() => onRemove(reference.id)}
                   >
                     <TrashIcon />
@@ -1072,12 +1073,12 @@ function ExcerptInspectorPopover({
 
           {editing ? (
             <div className="quote-inspector__editor">
-              <span className="quote-inspector__label">用户评论：</span>
+              <span className="quote-inspector__label">{t("用户评论：")}</span>
               <textarea
                 ref={textareaRef}
                 rows={2}
                 className="quote-inspector__textarea"
-                placeholder="输入对这段内容的批注说明..."
+                placeholder={t("输入对这段内容的批注说明...")}
                 value={draftComment}
                 disabled={saving}
                 onChange={(event) => setDraftComment(event.target.value)}
@@ -1104,7 +1105,7 @@ function ExcerptInspectorPopover({
                     setDraftComment(savedComment ?? "");
                   }}
                 >
-                  取消
+                  {t("取消")}
                 </Button>
                 <Button
                   type="button"
@@ -1113,13 +1114,13 @@ function ExcerptInspectorPopover({
                   loading={saving}
                   onClick={() => void handleSaveComment()}
                 >
-                  保存
+                  {t("保存")}
                 </Button>
               </div>
             </div>
           ) : savedComment ? (
             <div className="quote-inspector__comment-section">
-              <span className="quote-inspector__label">用户评论：</span>
+              <span className="quote-inspector__label">{t("用户评论：")}</span>
               <p className="quote-inspector__comment-text">{savedComment}</p>
             </div>
           ) : !readOnly ? (
@@ -1132,7 +1133,7 @@ function ExcerptInspectorPopover({
               }}
             >
               <PlusIcon />
-              <span>添加评论</span>
+              <span>{t("添加评论")}</span>
             </button>
           ) : null}
         </div>
@@ -1145,8 +1146,8 @@ function ExcerptInspectorPopover({
             <button
               type="button"
               className="quote-inspector__icon-btn"
-              aria-label="上一条引用"
-              title="上一条"
+              aria-label={t("上一条引用")}
+              title={t("上一条")}
               onClick={() => onSelectIndex((activeIndex - 1 + references.length) % references.length)}
             >
               <ChevronRightIcon className="menu-item-icon-svg quote-inspector__prev-icon" />
@@ -1154,8 +1155,8 @@ function ExcerptInspectorPopover({
             <button
               type="button"
               className="quote-inspector__icon-btn"
-              aria-label="下一条引用"
-              title="下一条"
+              aria-label={t("下一条引用")}
+              title={t("下一条")}
               onClick={() => onSelectIndex((activeIndex + 1) % references.length)}
             >
               <ChevronRightIcon />

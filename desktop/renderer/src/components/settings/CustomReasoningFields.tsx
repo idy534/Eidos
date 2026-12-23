@@ -7,12 +7,12 @@ import {
   REASONING_SELECTION_LABELS,
 } from "../../model-reasoning.js";
 import { Select } from "../Select.js";
+import { t } from "../../../../shared/i18n/index.js";
 
-const CUSTOM_LABELS: Record<ModelReasoningSelection, string> = {
-  ...REASONING_SELECTION_LABELS,
-  none: "关闭",
-  thinking: "开启",
-};
+function customLabel(value: ModelReasoningSelection): string {
+  if (value === "none") return t("关闭", { context: "off" });
+  return value === "thinking" ? t("开启") : REASONING_SELECTION_LABELS[value];
+}
 
 interface Props { custom: CustomModelSettings; busy: boolean; onChange: (value: CustomModelSettings) => void; }
 
@@ -39,22 +39,22 @@ export function CustomReasoningFields({ custom, busy, onChange }: Props) {
   };
 
   return <div className="custom-model-reasoning">
-    <div className="custom-model-section-heading"><strong>思考设置</strong></div>
+    <div className="custom-model-section-heading"><strong>{t("思考设置")}</strong></div>
     <div className="custom-model-efforts-head">
-      <span id={titleId} className="custom-model-efforts-title">支持的思考强度</span>
+      <span id={titleId} className="custom-model-efforts-title">{t("支持的思考强度")}</span>
       {selected.length > 0 && currentDefault && (
-        <label className="custom-model-default"><span>默认思考强度</span><Select aria-label="默认思考强度" value={currentDefault} disabled={busy}
+        <label className="custom-model-default"><span>{t("默认思考强度")}</span><Select aria-label={t("默认思考强度")} value={currentDefault} disabled={busy}
           onChange={(event) => {
             commit(selected, event.target.value as ModelReasoningSelection);
           }}>
-          {selected.map((value) => <option key={value} value={value}>{CUSTOM_LABELS[value]}</option>)}
-          {currentDefault === "thinking" && <option value="thinking">{CUSTOM_LABELS.thinking}</option>}
+          {selected.map((value) => <option key={value} value={value}>{customLabel(value)}</option>)}
+          {currentDefault === "thinking" && <option value="thinking">{customLabel("thinking")}</option>}
         </Select></label>
       )}
     </div>
     <fieldset disabled={busy} aria-labelledby={titleId}><div className="custom-model-efforts">
       {CUSTOM_REASONING_EFFORTS.map((selection) => <label className="custom-model-check" key={selection}
-        data-default={selection === currentDefault ? "" : undefined}><input type="checkbox"
+        data-default={selection === currentDefault ? t("默认") : undefined}><input type="checkbox"
         checked={selected.includes(selection)} onChange={(event) => {
           const nextSelections = event.target.checked
             ? CUSTOM_REASONING_EFFORTS.filter((value) => value === selection || selected.includes(value))
@@ -67,7 +67,7 @@ export function CustomReasoningFields({ custom, busy, onChange }: Props) {
             ? currentDefault
             : pickDefaultReasoningSelection(nextSelections);
           commit(nextSelections, nextDefault);
-        }} />{CUSTOM_LABELS[selection]}</label>)}
+        }} />{customLabel(selection)}</label>)}
     </div></fieldset>
   </div>;
 }

@@ -1,4 +1,5 @@
 import React, { useRef, useId } from "react";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface SearchInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "onChange" | "value"> {
@@ -16,11 +17,11 @@ export function SearchInput({
   value,
   onChange,
   onClear,
-  placeholder = "搜索...",
+  placeholder = t("搜索..."),
   className = "",
   autoFocus,
   disabled = false,
-  ariaLabel = "搜索",
+  ariaLabel = t("搜索"),
   id,
   ...rest
 }: SearchInputProps) {
@@ -77,7 +78,7 @@ export function SearchInput({
         <button
           type="button"
           className="search-input-clear"
-          aria-label="清空搜索"
+          aria-label={t("清空搜索")}
           tabIndex={-1}
           onClick={handleClear}
         >

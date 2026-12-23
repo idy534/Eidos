@@ -8,6 +8,7 @@ import { SegmentedControl } from "../SegmentedControl.js";
 import { SkillDetailDialog, SkillIcon } from "./SkillDetailDialog.js";
 import { SkillsSettingsIcon } from "./SettingsIcons.js";
 import { Toggle } from "../Toggle.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface SkillSettingsProps {
   skills: SkillMetadata[];
@@ -53,7 +54,7 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
     try {
       await onToggleSkill(qualifiedId, enabled);
       onShowToast(
-        enabled ? "技能已启用，将从下一次任务生效" : "技能已禁用，将从下一次任务生效",
+        enabled ? t("技能已启用，将从下一次任务生效") : t("技能已禁用，将从下一次任务生效"),
         "success",
       );
     } catch (cause) {
@@ -71,21 +72,21 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
     <div className="settings-panel skill-settings">
       <div inert={Boolean(selected)}>
         <div className="settings-panel-header">
-          <h1>技能</h1>
-          <p className="settings-panel-subtitle">管理个人和系统技能。</p>
+          <h1>{t("技能")}</h1>
+          <p className="settings-panel-subtitle">{t("管理个人和系统技能。")}</p>
         </div>
         <div className="skill-toolbar">
           <SegmentedControl
             size="md"
-            ariaLabel="技能分类"
+            ariaLabel={t("技能分类")}
             value={category}
             options={CATEGORY_OPTIONS}
             onChange={setCategory}
           />
           <SearchInput
             className="skill-search"
-            ariaLabel="搜索技能"
-            placeholder="搜索技能"
+            ariaLabel={t("搜索技能")}
+            placeholder={t("搜索技能")}
             value={query}
             onChange={setQuery}
           />
@@ -101,20 +102,20 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
                 <button
                   type="button"
                   className="skill-row-main"
-                  aria-label={`${skill.name}，${skill.enabled ? "已启用" : "已禁用"}，查看详情`}
+                  aria-label={t("{{name}}，{{value}}，查看详情", { name: skill.name, value: skill.enabled ? t("已启用") : t("已禁用") })}
                   onClick={() => setSelectedId(skill.qualifiedId)}
                 >
                   <SkillIcon name={skill.name} icon={skill.icon} />
                   <span className="skill-row-copy">
                     <span className="skill-row-name">{skill.name}</span>
-                    <span className="skill-row-description">{skill.description || "未提供技能说明"}</span>
+                    <span className="skill-row-description">{skill.description || t("未提供技能说明")}</span>
                   </span>
                 </button>
                 <div className="skill-row-action">
                   <Toggle
                     checked={Boolean(skill.enabled)}
                     disabled={itemBusy || !storageReady}
-                    label={`启用或停用 ${skill.name}`}
+                    label={t("启用或停用 {{name}}", { name: skill.name })}
                     onChange={(enabled) => void handleToggle(skill.qualifiedId, enabled)}
                   />
                 </div>
@@ -125,8 +126,8 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
             <EmptyState
               className="skill-empty"
               icon={<SkillsSettingsIcon />}
-              title={query.trim() ? "没有匹配的技能" : category === "system" ? "没有系统技能" : "还没有个人技能"}
-              description={query.trim() ? "请尝试其他名称或关键词。" : "安装后的技能会显示在这里。"}
+              title={query.trim() ? t("没有匹配的技能") : category === "system" ? t("没有系统技能") : t("还没有个人技能")}
+              description={query.trim() ? t("请尝试其他名称或关键词。") : t("安装后的技能会显示在这里。")}
             />
           )}
         </div>
@@ -143,6 +144,6 @@ export function SkillSettings({ skills, ...actions }: SkillSettingsProps) {
 
 const EMPTY_PENDING_SKILL_IDS: ReadonlySet<string> = new Set();
 const CATEGORY_OPTIONS = [
-  { value: "personal", label: "个人" },
-  { value: "system", label: "系统" },
+  { value: "personal", get label() { return t("个人"); } },
+  { value: "system", get label() { return t("系统"); } },
 ] as const;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentChanges, AgentSummary } from "../../../shared/collaboration.generated.js";
 import { userFacingError } from "../session-state.js";
 import { AlertBanner } from "./AlertBanner.js";
+import { t } from "../../../shared/i18n/index.js";
 
 const ACTIVE = new Set(["queued", "running", "waiting_approval", "waiting_input", "waiting_agents", "finalizing"]);
 
@@ -51,8 +52,8 @@ export function AgentMessageComposer({ agent }: { agent: AgentSummary }) {
       {error && <AlertBanner tone="error">{error}</AlertBanner>}
       <div className="agent-message-composer__row">
         <textarea
-          aria-label={`发给 ${agent.taskName}`}
-          placeholder={`发给 ${agent.taskName}`}
+          aria-label={t("发给 {{taskName}}", { taskName: agent.taskName })}
+          placeholder={t("发给 {{taskName}}", { taskName: agent.taskName })}
           rows={2}
           value={text}
           onChange={(event) => setText(event.target.value)}
@@ -63,7 +64,7 @@ export function AgentMessageComposer({ agent }: { agent: AgentSummary }) {
             }
           }}
         />
-        <button type="submit" disabled={!text.trim() || sending}>{sending ? "发送中…" : "发送"}</button>
+        <button type="submit" disabled={!text.trim() || sending}>{sending ? t("发送中…") : t("发送")}</button>
       </div>
     </form>
   );
@@ -126,19 +127,19 @@ export function AgentChangesView({ agent }: { agent: AgentSummary }) {
   const discarded = changes?.status === "discarded";
   const files = changes?.files ?? [];
   return (
-    <section className="agent-changes" aria-label="变更">
+    <section className="agent-changes" aria-label={t("变更")}>
       <header className="agent-changes__header">
-        <h3>变更{changes ? ` · ${files.length}` : ""}</h3>
+        <h3>{t("变更{{value}}", { value: changes ? ` · ${files.length}` : "" })}</h3>
         {changes && !discarded && files.length > 0 && (
           confirming ? (
             <span className="agent-changes__confirm">
               <button type="button" className="agent-changes__danger" disabled={discarding} onClick={() => void discard()}>
-                {discarding ? "放弃中…" : "确认放弃"}
+                {discarding ? t("放弃中…") : t("确认放弃")}
               </button>
-              <button type="button" onClick={() => setConfirming(false)}>取消</button>
+              <button type="button" onClick={() => setConfirming(false)}>{t("取消")}</button>
             </span>
           ) : (
-            <button type="button" className="agent-changes__danger" onClick={() => setConfirming(true)}>放弃</button>
+            <button type="button" className="agent-changes__danger" onClick={() => setConfirming(true)}>{t("放弃")}</button>
           )
         )}
       </header>
@@ -158,7 +159,7 @@ export function AgentChangesView({ agent }: { agent: AgentSummary }) {
       {changes?.diff && <pre className="agent-changes__diff">{changes.diff}</pre>}
       {changes?.diffHasMore && (
         <button type="button" className="agent-changes__more" disabled={loading} onClick={() => void more()}>
-          {loading ? "加载中…" : "加载更多"}
+          {loading ? t("加载中…") : t("加载更多")}
         </button>
       )}
     </section>

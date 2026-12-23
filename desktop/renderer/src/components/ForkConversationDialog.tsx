@@ -5,6 +5,7 @@ import { LocalIcon, WorktreeIcon } from "./ExecutionModeIcons.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { ForkIcon } from "./ForkIcon.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
+import { t } from "../../../shared/i18n/index.js";
 
 interface ForkConversationDialogProps {
   open: boolean;
@@ -108,16 +109,16 @@ export function ForkConversationDialog({
             <ForkIcon size={18} />
           </div>
           <div className="fork-dialog-header-text">
-            <h3 id="fork-dialog-title">从这里分叉</h3>
+            <h3 id="fork-dialog-title">{t("从这里分叉")}</h3>
             <p className="modal-subtitle" id="fork-dialog-description">
-              新会话会保留截至这次回答的聊天。工作区使用当前文件状态。
+              {t("新会话会保留截至这次回答的聊天。工作区使用当前文件状态。")}
             </p>
           </div>
         </div>
 
         <div className="modal-body fork-dialog-body">
           <fieldset className="fork-dialog-fieldset" disabled={busy}>
-            <legend className="fork-dialog-legend">目标工作区模式</legend>
+            <legend className="fork-dialog-legend">{t("目标工作区模式")}</legend>
             <div className="fork-dialog-options">
               {!isWorktreeOnly && (
                 <label
@@ -131,7 +132,7 @@ export function ForkConversationDialog({
                     disabled={busy}
                     onChange={() => onTargetChange("same_workspace")}
                     className="fork-radio-input"
-                    aria-label="在当前目录继续，两条会话共享文件。"
+                    aria-label={t("在当前目录继续，两条会话共享文件。")}
                   />
                   <span className="fork-radio-indicator" aria-hidden="true">
                     <span className="fork-radio-dot" />
@@ -141,10 +142,10 @@ export function ForkConversationDialog({
                       <span className="fork-card-icon" aria-hidden="true">
                         <LocalIcon size={15} />
                       </span>
-                      <strong className="fork-card-title">当前目录</strong>
-                      <span className="fork-card-badge">共享文件</span>
+                      <strong className="fork-card-title">{t("当前目录")}</strong>
+                      <span className="fork-card-badge">{t("共享文件")}</span>
                     </div>
-                    <small className="fork-card-desc">在当前目录继续，两条会话共享文件。</small>
+                    <small className="fork-card-desc">{t("在当前目录继续，两条会话共享文件。")}</small>
                   </div>
                 </label>
               )}
@@ -160,7 +161,7 @@ export function ForkConversationDialog({
                   disabled={busy}
                   onChange={() => onTargetChange("new_worktree")}
                   className="fork-radio-input"
-                  aria-label="在独立工作树继续。"
+                  aria-label={t("在独立工作树继续。")}
                 />
                 <span className="fork-radio-indicator" aria-hidden="true">
                   <span className="fork-radio-dot" />
@@ -170,10 +171,10 @@ export function ForkConversationDialog({
                     <span className="fork-card-icon" aria-hidden="true">
                       <WorktreeIcon size={15} />
                     </span>
-                    <strong className="fork-card-title">独立工作树</strong>
-                    <span className="fork-card-badge fork-card-badge--accent">隔离分支</span>
+                    <strong className="fork-card-title">{t("独立工作树")}</strong>
+                    <span className="fork-card-badge fork-card-badge--accent">{t("隔离分支")}</span>
                   </div>
-                  <small className="fork-card-desc">在独立工作树继续。</small>
+                  <small className="fork-card-desc">{t("在独立工作树继续。")}</small>
                 </div>
               </label>
             </div>
@@ -188,7 +189,7 @@ export function ForkConversationDialog({
             disabled={busy}
             onClick={onCancel}
           >
-            取消
+            {t("取消")}
           </Button>
           <Button
             ref={confirmBtnRef}
@@ -198,7 +199,7 @@ export function ForkConversationDialog({
             loading={busy}
             onClick={onConfirm}
           >
-            创建分叉
+            {t("创建分叉")}
           </Button>
         </div>
       </div>

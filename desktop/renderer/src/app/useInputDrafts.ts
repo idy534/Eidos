@@ -10,6 +10,7 @@ import {
   isSameReferenceTarget,
   mergePastedQueryIntoDraft,
 } from "../../../shared/query-clipboard.js";
+import { t } from "../../../shared/i18n/index.js";
 
 const EMPTY: InputDraft = { text: "", references: [] };
 const storageKey = (id: string): string => id.startsWith("draft-") ? "new-conversation" : id;
@@ -34,14 +35,14 @@ export function useInputDrafts(sessionId: string | undefined, storageReady: bool
       return window.eidosRuntime?.writeInputDraft ? window.eidosRuntime.writeInputDraft(key, draft) : draft;
     });
     pending.current.set(key, next);
-    void next.catch(() => { if (pending.current.get(key) === next) setError(id, "草稿保存失败，请保留当前窗口并重试。"); });
+    void next.catch(() => { if (pending.current.get(key) === next) setError(id, t("草稿保存失败，请保留当前窗口并重试。")); });
     return next;
   }, []);
 
   const update = useCallback((id: string, transform: (draft: InputDraft) => InputDraft) => {
     const next = transform(values.current[id] ?? EMPTY);
     if (next.references.length > 20) {
-      setError(id, "每轮最多添加 20 个引用。");
+      setError(id, t("每轮最多添加 20 个引用。"));
       return;
     }
     setError(id, undefined);
@@ -66,7 +67,7 @@ export function useInputDrafts(sessionId: string | undefined, storageReady: bool
       setLoaded((previous) => ({ ...previous, [sessionId]: true }));
     }, () => {
       loading.current.delete(sessionId);
-      setError(sessionId, "草稿读取失败，请重新打开当前对话后重试。");
+      setError(sessionId, t("草稿读取失败，请重新打开当前对话后重试。"));
     });
   }, [sessionId, storageReady]);
 

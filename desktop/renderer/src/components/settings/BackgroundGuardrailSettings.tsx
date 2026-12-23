@@ -4,6 +4,7 @@ import { Button } from "../Button.js";
 import { SettingRow } from "../SettingRow.js";
 import { SettingSection } from "../SettingSection.js";
 import { ToastContainer } from "../ToastContainer.js";
+import { t, uiLocale } from "../../../../shared/i18n/index.js";
 
 function parseOptionalInt(
   raw: string,
@@ -11,10 +12,10 @@ function parseOptionalInt(
 ): { value: number | null; error?: string } {
   const trimmed = raw.trim();
   if (!trimmed) return { value: null };
-  if (!/^\d+$/.test(trimmed)) return { value: null, error: `${label}需要填写整数，留空表示不限制。` };
+  if (!/^\d+$/.test(trimmed)) return { value: null, error: t("{{label}}需要填写整数，留空表示不限制。", { label }) };
   const parsed = Number.parseInt(trimmed, 10);
   if (!Number.isSafeInteger(parsed) || parsed < min || parsed > max) {
-    return { value: null, error: `${label}范围为 ${min.toLocaleString()} 到 ${max.toLocaleString()}。` };
+    return { value: null, error: t("{{label}}范围为 {{min}} 到 {{max}}。", { label, min: min.toLocaleString(uiLocale()), max: max.toLocaleString(uiLocale()) }) };
   }
   return { value: parsed };
 }
@@ -27,7 +28,7 @@ function parseOptionalFloat(
   if (!trimmed) return { value: null };
   const parsed = Number(trimmed);
   if (!Number.isFinite(parsed) || parsed <= 0 || parsed > max) {
-    return { value: null, error: `${label}需要大于 0 且不超过 ${max.toLocaleString()}。` };
+    return { value: null, error: t("{{label}}需要大于 0 且不超过 {{max}}。", { label, max: max.toLocaleString(uiLocale()) }) };
   }
   return { value: parsed };
 }
@@ -57,7 +58,7 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
       setMaxIdleRounds(value.policy.maxIdleRounds != null ? String(value.policy.maxIdleRounds) : "");
     }).catch(() => {
       if (!active) return;
-      const message = "后台护栏设置无法读取，请稍后重试。";
+      const message = t("后台护栏设置无法读取，请稍后重试。");
       setError(message);
       onShowToast?.(message, "error");
     }).finally(() => {
@@ -70,11 +71,11 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
 
   async function save() {
     if (!settings || saving) return;
-    const tokens = parseOptionalInt(maxTokens, { min: 1_000, max: 100_000_000, label: "单轮 Token 上限" });
+    const tokens = parseOptionalInt(maxTokens, { min: 1_000, max: 100_000_000, label: t("单轮 Token 上限") });
     if (tokens.error) { setError(tokens.error); onShowToast?.(tokens.error, "error"); return; }
-    const cost = parseOptionalFloat(maxCost, { max: 1_000_000, label: "单轮 Credits 上限" });
+    const cost = parseOptionalFloat(maxCost, { max: 1_000_000, label: t("单轮 Credits 上限") });
     if (cost.error) { setError(cost.error); onShowToast?.(cost.error, "error"); return; }
-    const idle = parseOptionalInt(maxIdleRounds, { min: 1, max: 100, label: "连续无进展轮次上限" });
+    const idle = parseOptionalInt(maxIdleRounds, { min: 1, max: 100, label: t("连续无进展轮次上限") });
     if (idle.error) { setError(idle.error); onShowToast?.(idle.error, "error"); return; }
 
     const policy: BackgroundGuardrailPolicy = {
@@ -94,10 +95,10 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
       setMaxTokens(saved.policy.maxTokensPerCycle != null ? String(saved.policy.maxTokensPerCycle) : "");
       setMaxCost(saved.policy.maxCostCreditsPerCycle != null ? String(saved.policy.maxCostCreditsPerCycle) : "");
       setMaxIdleRounds(saved.policy.maxIdleRounds != null ? String(saved.policy.maxIdleRounds) : "");
-      onShowToast?.("后台执行护栏已保存", "success");
+      onShowToast?.(t("后台执行护栏已保存"), "success");
     } catch {
       if (!mounted.current) return;
-      const message = "后台执行护栏保存失败，请刷新后重试。";
+      const message = t("后台执行护栏保存失败，请刷新后重试。");
       setError(message);
       onShowToast?.(message, "error");
     } finally {
@@ -106,7 +107,7 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
   }
 
   return (
-    <SettingSection title="后台执行护栏">
+    <SettingSection title={t("后台执行护栏")}>
       {error && !onShowToast && (
         <ToastContainer
           toasts={[{ id: `guardrail-error-${error}`, message: error, type: "error", duration: 4000 }]}
@@ -114,14 +115,14 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
         />
       )}
       <SettingRow
-        title="单轮 Token 上限"
-        description="仅作用于 Goal 目标与定时任务；超限后暂停执行，恢复后从 0 重新计算"
+        title={t("单轮 Token 上限")}
+        description={t("仅作用于 Goal 目标与定时任务；超限后暂停执行，恢复后从 0 重新计算")}
         action={
           <input
-            aria-label="单轮 Token 上限"
+            aria-label={t("单轮 Token 上限")}
             type="text"
             inputMode="numeric"
-            placeholder="不限制"
+            placeholder={t("不限制")}
             value={maxTokens}
             disabled={loading || !settings || saving}
             onChange={(event) => setMaxTokens(event.target.value)}
@@ -129,14 +130,14 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
         }
       />
       <SettingRow
-        title="单轮 Credits 上限"
-        description="只统计模型服务返回的 Credits，目前仅 Qoder 提供；超限暂停，恢复后重新计数"
+        title={t("单轮 Credits 上限")}
+        description={t("只统计模型服务返回的 Credits，目前仅 Qoder 提供；超限暂停，恢复后重新计数")}
         action={
           <input
-            aria-label="单轮 Credits 上限"
+            aria-label={t("单轮 Credits 上限")}
             type="text"
             inputMode="decimal"
-            placeholder="不限制"
+            placeholder={t("不限制")}
             value={maxCost}
             disabled={loading || !settings || saving}
             onChange={(event) => setMaxCost(event.target.value)}
@@ -144,14 +145,14 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
         }
       />
       <SettingRow
-        title="连续无进展轮次上限"
-        description="目标连续多轮没有新的有效工具结果、定时任务连续多次执行未成功时暂停（默认 3 轮，留空不限制）"
+        title={t("连续无进展轮次上限")}
+        description={t("目标连续多轮没有新的有效工具结果、定时任务连续多次执行未成功时暂停（默认 3 轮，留空不限制）")}
         action={
           <input
-            aria-label="连续无进展轮次上限"
+            aria-label={t("连续无进展轮次上限")}
             type="text"
             inputMode="numeric"
-            placeholder="不限制"
+            placeholder={t("不限制")}
             value={maxIdleRounds}
             disabled={loading || !settings || saving}
             onChange={(event) => setMaxIdleRounds(event.target.value)}
@@ -159,8 +160,8 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
         }
       />
       <SettingRow
-        title="保存护栏配置"
-        description="暂停支持手动恢复，新一轮再次超限时继续暂停"
+        title={t("保存护栏配置")}
+        description={t("暂停支持手动恢复，新一轮再次超限时继续暂停")}
         action={
           <Button
             size="small"
@@ -169,7 +170,7 @@ export function BackgroundGuardrailSettings({ onShowToast }: {
             loading={saving}
             onClick={() => void save()}
           >
-            保存护栏
+            {t("保存护栏")}
           </Button>
         }
       />

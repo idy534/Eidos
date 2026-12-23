@@ -102,6 +102,8 @@ import {
   type SearchTextHitView,
   type SearchTextMatch,
 } from "./search-text-results.js";
+import { t, getLanguage, wordSpace } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 export { isFeedAtBottom } from "./useFeedScroll.js";
 
 
@@ -244,6 +246,7 @@ export const ExecutionFeed = memo(function ExecutionFeed({
   allowEditResend = true,
   showTeamRunMarkers = true,
 }: Props) {
+  useLanguage();
   const {
     feedRef, contentRef, atBottom, following, scheduleFollow, jumpToBottom, pauseFollowing,
     handleScroll, handleWheel, handleKeyDown, handlePointerDown, handleTouchStart, handleTouchMove,
@@ -407,7 +410,7 @@ export const ExecutionFeed = memo(function ExecutionFeed({
           {loadingOlder && (
             <div className="feed-loading-older" role="status" aria-live="polite">
               <span className="feed-loading-spinner" aria-hidden="true" />
-              <span>正在读取历史…</span>
+              <span>{t("正在读取历史…")}</span>
             </div>
           )}
           {itemGroups.map(({ runId, items: runItems }, groupIndex) => {
@@ -505,7 +508,7 @@ export const ExecutionFeed = memo(function ExecutionFeed({
       <button
         className="feed-jump-to-bottom"
         type="button"
-        aria-label="滚动到最新内容"
+        aria-label={t("滚动到最新内容")}
         hidden={atBottom}
         onClick={jumpToBottom}
       >
@@ -584,6 +587,7 @@ const RunSegment = memo(function RunSegment({
   thinking?: LiveThinking | undefined;
   approvalReview?: LiveApprovalReview | undefined;
 }) {
+  useLanguage();
   const mcpNames = useContext(McpPluginNamesContext);
   const searchQueries = useContext(SearchTextQueriesContext);
   // Hidden observations still determine which assistant messages are progress.
@@ -642,11 +646,11 @@ const RunSegment = memo(function RunSegment({
   const liveText = isAutoReviewing
     ? autoReviewStageText(approvalReview)
     : isSyncingApproval
-      ? "正在同步待审批请求…"
+      ? t("正在同步待审批请求…")
       : currentThinking?.title
         ?? (groupedActiveTool?.toolCall ? activeToolText(groupedActiveTool.toolCall, agents, mcpNames, false, searchQueries) : undefined)
-        ?? (standaloneToolRunning ? "正在执行" : undefined)
-        ?? (run.status === "finalizing" ? "正在整理回复" : "正在思考");
+        ?? (standaloneToolRunning ? t("正在执行") : undefined)
+        ?? (run.status === "finalizing" ? t("正在整理回复") : t("正在思考"));
 
   return (
     <>
@@ -779,7 +783,7 @@ function BackgroundWaitLine({ items }: { items: readonly Item[] }) {
     return () => window.clearInterval(timer);
   }, []);
   const first = waiting[0]?.toolCall;
-  const label = waiting.length > 1 ? `等待 ${waiting.length} 个后台任务` : "等待后台任务";
+  const label = waiting.length > 1 ? t("等待 {{count}} 个后台任务", { count: waiting.length }) : t("等待后台任务");
   const intent = first?.displayIntent?.trim();
   const seconds = first ? Math.max(0, Math.floor((now - first.startedAt) / 1000)) : 0;
   const elapsed = seconds >= 60 ? `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s` : `${seconds}s`;
@@ -973,14 +977,14 @@ export function summarizeToolGroup(items: readonly Item[]): { parts: Array<{ kin
   }
   counts.edit = editedPaths.size + editsWithoutPath;
   const parts: Array<{ kind: ToolGroupKind; text: string }> = [];
-  if (counts.read) parts.push({ kind: "read", text: `读取 ${counts.read} 个文件` });
-  if (counts.image) parts.push({ kind: "image", text: `查看 ${counts.image} 张图像` });
-  if (counts.search) parts.push({ kind: "search", text: `搜索 ${counts.search} 次` });
-  if (counts.web) parts.push({ kind: "web", text: `读取 ${counts.web} 个网页` });
-  if (counts.edit) parts.push({ kind: "edit", text: `编辑 ${counts.edit} 个文件` });
-  if (counts.shell) parts.push({ kind: "shell", text: `运行 ${counts.shell} 条命令` });
-  if (counts.team) parts.push({ kind: "team", text: `团队协作 ${counts.team} 次` });
-  if (counts.other) parts.push({ kind: "other", text: `${parts.length ? "其他" : "调用"} ${counts.other} 项工具` });
+  if (counts.read) parts.push({ kind: "read", text: t("读取 {{count}} 个文件", { count: counts.read }) });
+  if (counts.image) parts.push({ kind: "image", text: t("查看 {{count}} 张图像", { count: counts.image }) });
+  if (counts.search) parts.push({ kind: "search", text: t("搜索 {{count}} 次", { count: counts.search }) });
+  if (counts.web) parts.push({ kind: "web", text: t("读取 {{count}} 个网页", { count: counts.web }) });
+  if (counts.edit) parts.push({ kind: "edit", text: t("编辑 {{count}} 个文件", { count: counts.edit }) });
+  if (counts.shell) parts.push({ kind: "shell", text: t("运行 {{count}} 条命令", { count: counts.shell }) });
+  if (counts.team) parts.push({ kind: "team", text: t("团队协作 {{count}} 次", { count: counts.team }) });
+  if (counts.other) parts.push({ kind: "other", text: parts.length ? t("其他 {{count}} 项工具", { count: counts.other }) : t("调用 {{count}} 项工具", { count: counts.other }) });
   return { parts, failed };
 }
 
@@ -1000,6 +1004,7 @@ const ToolGroup = memo(function ToolGroup({
   liveLineShown: boolean;
   children: ReactNode;
 }) {
+  useLanguage();
   const forceOpen = needsApproval || containsSearchTarget;
   const details = useLazyDetails(forceOpen);
   const mcpNames = useContext(McpPluginNamesContext);
@@ -1012,13 +1017,13 @@ const ToolGroup = memo(function ToolGroup({
     if (forceOpen) details.show();
   }
 
-  const summary = useMemo(() => summarizeToolGroup(items), [items]);
+  const summary = useMemo(() => summarizeToolGroup(items), [items, getLanguage()]);
   const active = liveLineShown
     ? undefined
     : [...items].reverse().find((item) => !item.inherited && item.status === "in_progress");
   const activeText = active?.toolCall ? activeToolText(active.toolCall, agents, mcpNames, needsApproval, searchQueries) : undefined;
   const label = activeText ?? summary.parts.map((part) => part.text).join(" · ");
-  const failedLabel = !active && summary.failed > 0 ? `${summary.failed} 失败` : undefined;
+  const failedLabel = !active && summary.failed > 0 ? t("{{failed}} 失败", { failed: summary.failed }) : undefined;
 
   return (
     <details
@@ -1047,13 +1052,13 @@ function activeToolText(
   searchQueries: ReadonlyMap<string, SearchTextQuery> = NO_SEARCH_TEXT_QUERIES,
 ): string {
   if (toolCall.toolName === "run_remote_shell" && (waitingApproval || toolCall.approvalStatus === "pending")) {
-    return "等待批准 · SSH 命令";
+    return t("等待批准 · SSH 命令");
   }
   if (toolCall.toolName === "run_shell") {
     const args = parseObject(toolCall.argumentsJson);
     const intent = toolCall.displayIntent?.trim();
     return intent
-      ? `${waitingApproval || toolCall.approvalStatus === "pending" ? "等待批准" : "运行中"} · ${intent}`
+      ? `${waitingApproval || toolCall.approvalStatus === "pending" ? t("等待批准") : t("运行中")} · ${intent}`
       : shellSummary("in_progress", shellCommand(toolCall, args));
   }
   return toolSummary(toolCall, "in_progress", agents, mcpNames, searchQueries);
@@ -1083,7 +1088,7 @@ export function formatItemTime(timestampMs?: number): string {
   const day = date.getDate();
   const hours = String(date.getHours()).padStart(2, "0");
   const minutes = String(date.getMinutes()).padStart(2, "0");
-  return `${month}月${day}日 ${hours}:${minutes}`;
+  return t("{{month}}月{{day}}日 {{hours}}:{{minutes}}", { month, day, hours, minutes });
 }
 
 function CopyButton({ content, references }: { content: string; references?: readonly InputReference[] | undefined }) {
@@ -1108,13 +1113,13 @@ function CopyButton({ content, references }: { content: string; references?: rea
   };
 
   return (
-    <Tooltip content={copied ? "已复制" : "复制内容"}>
+    <Tooltip content={copied ? t("已复制") : t("复制内容")}>
       <button
         type="button"
         className="response-action-button feed-item-copy-btn"
         onClick={handleCopy}
-        title={copied ? "已复制" : "复制内容"}
-        aria-label={copied ? "已复制" : "复制内容"}
+        title={copied ? t("已复制") : t("复制内容")}
+        aria-label={copied ? t("已复制") : t("复制内容")}
       >
         <svg
           width="15"
@@ -1159,13 +1164,13 @@ export function ShellCopyButton({ command }: { command: string }) {
   };
 
   return (
-    <Tooltip content={copied ? "已复制命令" : "复制命令"}>
+    <Tooltip content={copied ? t("已复制命令") : t("复制命令")}>
       <button
         type="button"
         className={`shell-copy-button${copied ? " is-copied" : ""}`}
         onClick={handleCopy}
-        title={copied ? "已复制命令" : "复制命令"}
-        aria-label={copied ? "已复制命令" : "复制命令"}
+        title={copied ? t("已复制命令") : t("复制命令")}
+        aria-label={copied ? t("已复制命令") : t("复制命令")}
       >
         <svg
           width="14"
@@ -1405,8 +1410,8 @@ function UserMessage({
 
   return (
     <div id={`item-${item.id}`} className="feed-item feed-item--user">
-      {run.channelOrigin && <p className="feed-label">{run.channelOrigin.channel === "feishu" ? "飞书" : run.channelOrigin.channel === "wecom" ? "企业微信" : "钉钉"}消息</p>}
-      {run.automationOrigin && <p className="feed-label">定时任务自动执行</p>}
+      {run.channelOrigin && <p className="feed-label">{t("{{value}}消息", { value: run.channelOrigin.channel === "feishu" ? t("飞书") : run.channelOrigin.channel === "wecom" ? t("企业微信") : t("钉钉") })}</p>}
+      {run.automationOrigin && <p className="feed-label">{t("定时任务自动执行")}</p>}
       <div
         className="user-message-bubble"
         onCopy={(event) => {
@@ -1449,7 +1454,7 @@ function UserMessage({
                   value={draft}
                   inlineReferences={inlineReferences}
                   disabled={revisionSubmitting}
-                  ariaLabel="编辑最近一次提问"
+                  ariaLabel={t("编辑最近一次提问")}
                   pendingCaretOffset={editPendingCaret}
                   onPendingCaretConsumed={() => setEditPendingCaret(null)}
                   onSelectionChange={(range) => {
@@ -1477,7 +1482,7 @@ function UserMessage({
                 autoFocus
                 value={draft}
                 disabled={revisionSubmitting}
-                aria-label="编辑最近一次提问"
+                aria-label={t("编辑最近一次提问")}
                 onSelect={(event) => {
                   editSelectionRef.current = {
                     start: event.currentTarget.selectionStart,
@@ -1527,14 +1532,14 @@ function UserMessage({
               />
             )}
             <div className="user-message-editor-actions">
-              <button type="button" disabled={revisionSubmitting} onClick={() => setEditing(false)}>取消</button>
+              <button type="button" disabled={revisionSubmitting} onClick={() => setEditing(false)}>{t("取消")}</button>
               <button
                 type="button"
                 className="user-message-editor-submit"
                 disabled={revisionSubmitting || editPasting || (!draft.trim() && !draftReferences.length)}
                 onClick={() => void submitEdit()}
               >
-                {revisionSubmitting ? "发送中…" : "发送"}
+                {revisionSubmitting ? t("发送中…") : t("发送")}
               </button>
             </div>
           </div>
@@ -1564,7 +1569,7 @@ function UserMessage({
                 aria-expanded={expanded}
                 onClick={handleToggleExpand}
               >
-                <span>{expanded ? "收起" : "显示更多"}</span>
+                <span>{expanded ? t("收起") : t("显示更多")}</span>
                 <ChevronDownIcon className={`user-message-expand-icon ${expanded ? "is-expanded" : ""}`} />
               </button>
             )}
@@ -1579,7 +1584,7 @@ function UserMessage({
             )}
             {canEdit && (item.content || item.references?.length) && (
               <ActionButton
-                label="编辑并重新发送"
+                label={t("编辑并重新发送")}
                 disabled={revisionSubmitting}
                 onClick={() => setEditing(true)}
               >
@@ -1664,7 +1669,7 @@ function AssistantMessage({
         <MarkdownContent className="eidos-chat-prose" content={item.content || ""} isStreaming={isStreaming} />
       </AssistantAnnotationOverlay>
       {reviewFindings.length > 0 && (onAdoptReviewFinding || onAddReviewFindingComment) && (
-        <div className="review-findings-list" aria-label="结构化代码审阅发现">
+        <div className="review-findings-list" aria-label={t("结构化代码审阅发现")}>
           {reviewFindings.map((finding) => (
             <div className="review-finding-card" key={finding.id}>
               <div className="review-finding-meta">
@@ -1682,7 +1687,7 @@ function AssistantMessage({
                     disabled={rewindDisabled}
                     onClick={() => onAdoptReviewFinding(finding)}
                   >
-                    一键采纳修复
+                    {t("一键采纳修复")}
                   </button>
                 )}
                 {onAddReviewFindingComment && (
@@ -1691,7 +1696,7 @@ function AssistantMessage({
                     className="btn btn--ghost btn--small"
                     onClick={() => onAddReviewFindingComment(finding)}
                   >
-                    加入评论
+                    {t("加入评论")}
                   </button>
                 )}
               </div>
@@ -1704,26 +1709,26 @@ function AssistantMessage({
         sha256={item.contentHash} totalBytes={item.contentBytes} />}
 
 
-      {(item.incomplete || item.status === "canceled") && <p role="status">回答未完成</p>}
+      {(item.incomplete || item.status === "canceled") && <p role="status">{t("回答未完成")}</p>}
       {showTurnResults && <TurnResults run={run} items={resultItems} showTextChanges={showTextChanges} />}
       {isFinal && item.content && (
         <div className="feed-item-footer response-footer">
           <div className="response-actions-left">
             <CopyButton content={item.content} />
             {onFork && item.status === "completed" && !item.incomplete && (
-              <ActionButton label="从这里分叉" onClick={() => onFork(item)}>
+              <ActionButton label={t("从这里分叉")} onClick={() => onFork(item)}>
                 <ForkIcon />
               </ActionButton>
             )}
             {onRewindCheckpoint && checkpoint && !rewindDisabled && (
-              <ActionButton label="回退工作区到此轮之前" onClick={() => onRewindCheckpoint(checkpoint)}>
+              <ActionButton label={t("回退工作区到此轮之前")} onClick={() => onRewindCheckpoint(checkpoint)}>
                 <RewindCheckpointIcon />
               </ActionButton>
             )}
             {allowFeedback && (
               <>
                 <ActionButton
-                  label={feedback === "up" ? "取消点赞" : "点赞"}
+                  label={feedback === "up" ? t("取消点赞") : t("点赞")}
                   active={feedback === "up"}
                   className="response-action-button--thumb-up"
                   disabled={!canFeedback || feedbackPending}
@@ -1732,7 +1737,7 @@ function AssistantMessage({
                   <ThumbUpIcon />
                 </ActionButton>
                 <ActionButton
-                  label={feedback === "down" ? "取消差评" : "差评"}
+                  label={feedback === "down" ? t("取消差评") : t("差评")}
                   active={feedback === "down"}
                   className="response-action-button--thumb-down"
                   disabled={!canFeedback || feedbackPending}
@@ -1745,7 +1750,7 @@ function AssistantMessage({
             {canRegenerate && (
               <>
                 <ActionButton
-                  label="重新回答"
+                  label={t("重新回答")}
                   className="response-action-button--regenerate"
                   disabled={revisionSubmitting}
                   onClick={() => setConfirmRegenerateOpen(true)}
@@ -1756,10 +1761,10 @@ function AssistantMessage({
                     (no document) has nothing to portal: the dialog renders only when open. */}
                 {typeof document !== "undefined" && createPortal(<ConfirmDialog
                   open={confirmRegenerateOpen}
-                  title="重新回答？"
-                  description="重新回答将放弃当前的回答并重新生成。确定要继续吗？"
-                  confirmLabel="重新回答"
-                  cancelLabel="取消"
+                  title={t("重新回答？")}
+                  description={t("重新回答将放弃当前的回答并重新生成。确定要继续吗？")}
+                  confirmLabel={t("重新回答")}
+                  cancelLabel={t("取消")}
                   isDestructive={false}
                   busy={revisionSubmitting}
                   onConfirm={() => {
@@ -1780,8 +1785,8 @@ function AssistantMessage({
             />}
           </div>
           <div className="response-meta">
-            <Tooltip className="response-model-tooltip" content={`本次回复模型：${modelName}`}>
-              <span className="response-model" title={`本次回复模型：${modelName}`}>{modelName}</span>
+            <Tooltip className="response-model-tooltip" content={t("本次回复模型：{{modelName}}", { modelName })}>
+              <span className="response-model" title={t("本次回复模型：{{modelName}}", { modelName })}>{modelName}</span>
             </Tooltip>
             {formattedTime && <span className="feed-item-timestamp">{formattedTime}</span>}
           </div>
@@ -1852,13 +1857,13 @@ function MoreActionsDropdown({
     <DropdownMenu
       className="response-more-dropdown"
       trigger={<MoreHorizontalIcon />}
-      title={copied ? "已复制请求ID" : "更多操作"}
-      triggerAriaLabel="更多操作"
-      label="更多操作菜单"
+      title={copied ? t("已复制请求ID") : t("更多操作")}
+      triggerAriaLabel={t("更多操作")}
+      label={t("更多操作菜单")}
       items={[
         {
           key: "copy-request-id",
-          label: copied ? "已复制" : "复制请求ID",
+          label: copied ? t("已复制") : t("复制请求ID"),
           icon: copied ? <CheckmarkIcon /> : <CopyIcon />,
           onClick: () => {
             void handleCopyRequestId();
@@ -1956,13 +1961,14 @@ const ProcessItem = memo(function ProcessItem({
   agents?: AgentSummary[] | undefined;
   onOpenSubagent?: ((target?: { id?: string | undefined; taskName?: string | undefined }) => void) | undefined;
 }) {
+  useLanguage();
   if (item.kind === "user_message") {
     const steeringReferences = item.references ?? [];
     const steeringShelf = steeringReferences.filter(isShelfReference);
     const steeringInline = steeringReferences.filter(isInlineReference);
     return (
       <div id={`item-${item.id}`} className="process-steering" data-status={item.status}>
-        <p className="feed-label">引导对话</p>
+        <p className="feed-label">{t("引导对话")}</p>
         <div
           className="user-message-bubble"
           onCopy={(event) => {
@@ -2007,7 +2013,7 @@ const ProcessItem = memo(function ProcessItem({
   if (!item.toolCall) return null;
 
   if (["write_stdin", "control_shell"].includes(item.toolCall.toolName)) {
-    return item.status === "failed" ? <p className="shell-error-summary">命令跟进失败 · {stringField(parseObject(item.toolCall.resultJson), "code") || "暂时无法读取命令状态"}</p> : null;
+    return item.status === "failed" ? <p className="shell-error-summary">{t("命令跟进失败 · {{stringField}}", { stringField: stringField(parseObject(item.toolCall.resultJson), "code") || t("暂时无法读取命令状态") })}</p> : null;
   }
 
   const isFullAccess = run.approvalMode === "full_access";
@@ -2072,18 +2078,18 @@ const MODEL_APPROVAL_GUIDANCE_PATTERNS = [
 ];
 
 function autoReviewStageText(review: LiveApprovalReview | undefined): string {
-  if (!review) return "正在自动审批…";
+  if (!review) return t("正在自动审批…");
   switch (review.stage) {
     case "preparing":
-      return "自动审批中 · 准备审查上下文";
+      return t("自动审批中 · 准备审查上下文");
     case "evaluating":
       return review.actionTitle
-        ? `自动审批中 · 评估「${review.actionTitle}」`
-        : "自动审批中 · 评估操作风险";
+        ? t("自动审批中 · 评估「{{actionTitle}}」", { actionTitle: review.actionTitle })
+        : t("自动审批中 · 评估操作风险");
     case "retrying":
-      return "自动审批中 · 重试安全评估";
+      return t("自动审批中 · 重试安全评估");
     case "deciding":
-      return "自动审批中 · 生成审批结论";
+      return t("自动审批中 · 生成审批结论");
   }
 }
 
@@ -2109,9 +2115,9 @@ function formatAutoApprovedAuditNote(review: ToolApprovalReview | undefined): st
     const duration = review.durationMs >= 1000
       ? `${(review.durationMs / 1000).toFixed(1)}s`
       : `${review.durationMs}ms`;
-    return `自动审批通过 · ${duration}`;
+    return t("自动审批通过 · {{duration}}", { duration });
   }
-  return "自动审批通过";
+  return t("自动审批通过");
 }
 
 function approvalInlineBadge(
@@ -2122,7 +2128,7 @@ function approvalInlineBadge(
   if (run.approvalMode === "full_access") return undefined;
   if (approval) {
     return {
-      label: approval.requiresHumanConfirmation ? "待确认" : "待批准",
+      label: approval.requiresHumanConfirmation ? t("待确认") : t("待批准"),
       tone: "warning",
       title: approval.summary,
     };
@@ -2131,8 +2137,8 @@ function approvalInlineBadge(
     if (toolCall.toolName === "request_permissions") return undefined;
     if (isAutoApprovedToolCall(toolCall, run)) return undefined;
     const label = toolCall.approvalReview?.reasonCode === "manual_dangerous_approved"
-      ? "✓ 已确认"
-      : "✓ 已批准";
+      ? t("✓ 已确认")
+      : t("✓ 已批准");
     return { label, tone: "success" };
   }
   return undefined;
@@ -2155,10 +2161,10 @@ function ApprovalOutcomeItem({
     : run.approvalMode === "auto_review";
   const tone = isIncomplete ? "warning" : "rejected";
   const title = isIncomplete
-    ? "自动审批未完成"
+    ? t("自动审批未完成")
     : isAutoReview
-      ? "自动审批未通过"
-      : "已拒绝审批";
+      ? t("自动审批未通过")
+      : t("已拒绝审批");
   const rationale = cleanApprovalRationale(review?.rationale)
     ?? cleanApprovalRationale(toolCall.approvalFeedback);
 
@@ -2322,6 +2328,7 @@ const ShellItem = memo(function ShellItem({
   approvalBadge?: ApprovalInlineBadgeData | undefined;
   autoApprovedAuditNote?: string | undefined;
 }) {
+  useLanguage();
   const args = useMemo(() => parseObject(toolCall.argumentsJson), [toolCall.argumentsJson]);
   const result = useMemo(() => parseObject(toolCall.resultJson), [toolCall.resultJson]);
   const data = objectField(result, "data");
@@ -2381,23 +2388,23 @@ const ShellItem = memo(function ShellItem({
         ? "success"
         : "error";
   const statusText = running
-    ? "运行中"
+    ? t("运行中")
     : gateRejected
-      ? "未执行"
+      ? t("未执行")
       : pendingVerification
-        ? "结果未知"
+        ? t("结果未知")
         : success
-          ? "✓ 成功"
+          ? t("✓ 成功")
           : failed
-            ? "失败"
+            ? t("失败")
             : statusLabel(item.status);
   const details = useLazyDetails(false);
   const highlightedCommandHtml = useShellCommandHighlight(command, details.mounted);
   const intentStatus = waitingApproval || toolCall.approvalStatus === "pending"
-    ? "等待批准"
+    ? t("等待批准")
     : item.status === "declined" || item.status === "canceled"
       ? statusLabel(item.status)
-      : success ? "已完成" : statusText;
+      : success ? t("已完成") : statusText;
 
   const isExitNonzero = code === "shell_exit_nonzero" || code === "nonzero_exit";
   const showErrorCode = !running
@@ -2416,7 +2423,7 @@ const ShellItem = memo(function ShellItem({
     && !gateRejected
     && !pendingVerification
     && failed
-    && statusText === "失败"
+    && !success
     && exitCode !== undefined
     && exitCode !== null
     && exitCode !== 0;
@@ -2446,7 +2453,7 @@ const ShellItem = memo(function ShellItem({
               openBackgroundTask(toolCall.id);
             }}
           >
-            后台
+            {t("后台")}
           </button>
         )}
         {moveOffered && moveToBackground && (
@@ -2461,7 +2468,7 @@ const ShellItem = memo(function ShellItem({
               void moveToBackground(item.runId, toolCall.id).finally(() => setMoving(false));
             }}
           >
-            转入后台
+            {t("转入后台")}
           </button>
         )}
       </summary>
@@ -2485,26 +2492,26 @@ const ShellItem = memo(function ShellItem({
             {segment.content}
           </pre>
         ))}
-        {gateRejected && <p className="shell-error-code">未执行：与尚未确认的操作冲突</p>}
-        {showErrorCode && <p className="shell-error-code">失败 · {code}</p>}
+        {gateRejected && <p className="shell-error-code">{t("未执行：与尚未确认的操作冲突")}</p>}
+        {showErrorCode && <p className="shell-error-code">{t("失败 · {{code}}", { code })}</p>}
         {showErrorSummary && <p className="shell-error-summary">{summary}</p>}
         {truncated && (
           <p className="shell-diagnostic">
-            输出已截断{truncationReason ? ` · ${truncationReason}` : ""}
+            {t("输出已截断{{value}}", { value: truncationReason ? ` · ${truncationReason}` : "" })}
           </p>
         )}
         {reconciliationRequired && !gateRejected && (
-          <p className="shell-diagnostic shell-diagnostic--warning">执行结果尚未确认</p>
+          <p className="shell-diagnostic shell-diagnostic--warning">{t("执行结果尚未确认")}</p>
         )}
-        {!hasOutput && running && <p className="shell-empty">尚未输出</p>}
-        {!hasOutput && !running && !pendingVerification && (success || (!showErrorCode && !showErrorSummary)) && <p className="shell-empty">无输出</p>}
+        {!hasOutput && running && <p className="shell-empty">{t("尚未输出")}</p>}
+        {!hasOutput && !running && !pendingVerification && (success || (!showErrorCode && !showErrorSummary)) && <p className="shell-empty">{t("无输出")}</p>}
         <p className={`shell-status shell-status--${statusTone}`}>
           {autoApprovedAuditNote && (
             <span className="shell-status-audit">{autoApprovedAuditNote}</span>
           )}
           {showExitCode && (
             <span className="shell-exit-code-pill">
-              退出码 {exitCode}
+              {t("退出码 {{exitCode}}", { exitCode })}
             </span>
           )}
           <span>{statusText}</span>
@@ -2526,7 +2533,7 @@ function PlanResponseItem({
   const args = parseObject(toolCall.argumentsJson);
   const resultObj = parseObject(toolCall.resultJson);
   const dataObj = objectField(resultObj, "data");
-  const planTitle = stringField(args, "title") || stringField(dataObj, "title") || "计划";
+  const planTitle = stringField(args, "title") || stringField(dataObj, "title") || t("计划");
 
   if (item.status === "in_progress") {
     return (
@@ -2535,7 +2542,7 @@ function PlanResponseItem({
           <span className="tool-icon tool-icon--plan" aria-hidden="true">
             <LightbulbIcon />
           </span>
-          <span>正在制定计划…</span>
+          <span>{t("正在制定计划…")}</span>
         </div>
       </div>
     );
@@ -2563,7 +2570,7 @@ function PlanResponseItem({
           <LightbulbIcon />
         </span>
         <span className="tool-plan-title">{planTitle}</span>
-        <span className="tool-plan-action">查看计划 →</span>
+        <span className="tool-plan-action">{t("查看计划 →")}</span>
       </div>
     </div>
   );
@@ -2592,7 +2599,7 @@ function viewImageFacts(toolCall: ToolCall, executionRoot: string | undefined) {
   const result = parseObject(toolCall.resultJson);
   const data = objectField(result, "data");
   const rawPath = stringField(args, "path") || stringField(data, "path");
-  const displayName = rawPath ? pathBasename(rawPath) : "图像";
+  const displayName = rawPath ? pathBasename(rawPath) : t("图像");
   const meta = [formatMime(stringField(data, "mime")), formatFileSize(numberField(data, "size"))].filter(Boolean).join(" · ");
   const absolutePath = stringField(data, "path")
     || (executionRoot && rawPath && !isAbsoluteFilesystemPath(rawPath)
@@ -2601,7 +2608,7 @@ function viewImageFacts(toolCall: ToolCall, executionRoot: string | undefined) {
   return {
     rawPath,
     displayName,
-    tooltip: [absolutePath, meta].filter(Boolean).join(" · ") || `预览 ${displayName}`,
+    tooltip: [absolutePath, meta].filter(Boolean).join(" · ") || t("预览 {{displayName}}", { displayName }),
     /** The image saved with the result; absent on results recorded before attachments existed. */
     savedIndex: toolAttachments(result)[0]?.index,
     /** Path inside the current Workspace, for results without a saved image. */
@@ -2660,7 +2667,7 @@ function ViewImageViewer({
               <button
                 type="button"
                 className="tool-file-link"
-                title={`打开当前文件：${rawPath}`}
+                title={t("打开当前文件：{{rawPath}}", { rawPath })}
                 onClick={() => onOpenFile(rawPath)}
               >
                 {rawPath}
@@ -2683,22 +2690,22 @@ function ViewImageViewer({
             className="tool-image-thumbnail-btn"
             onClick={() => setLightboxOpen(true)}
             title={tooltip}
-            aria-label={`预览 ${displayName}`}
+            aria-label={t("预览 {{displayName}}", { displayName })}
           >
             <img src={preview.url} alt={displayName} loading="lazy" onError={preview.markBroken} />
           </button>
         ) : preview.unavailable ? (
-          <p className="tool-image-empty" role="status">暂无预览</p>
+          <p className="tool-image-empty" role="status">{t("暂无预览")}</p>
         ) : (
           <div className="tool-image-loading">
-            <span>正在加载图像…</span>
+            <span>{t("正在加载图像…")}</span>
           </div>
         )}
       </div>
 
       {lightboxOpen && (
         <ImageLightbox
-          images={[{ name: displayName, url: preview.url, status: "暂无预览" }]}
+          images={[{ name: displayName, url: preview.url, status: t("暂无预览") }]}
           onClose={() => setLightboxOpen(false)}
         />
       )}
@@ -2715,6 +2722,7 @@ const ViewImageGroup = memo(function ViewImageGroup({ items, liveLineShown }: {
   /** The live activity line carries the motion, so the header stays static. */
   liveLineShown: boolean;
 }) {
+  useLanguage();
   const actions = useArtifacts();
   const details = useLazyDetails(false);
   const [openId, setOpenId] = useState<string>();
@@ -2735,19 +2743,19 @@ const ViewImageGroup = memo(function ViewImageGroup({ items, liveLineShown }: {
       failed: toolCallFailed(item, toolCall, parseObject(toolCall.resultJson)),
       facts: viewImageFacts(toolCall, executionRoot),
     };
-  }), [items, executionRoot]);
+  }), [items, executionRoot, getLanguage()]);
   // Failed calls have no image, so the enlarged preview steps past them.
   const viewable = entries.filter((entry) => !entry.failed);
   const failedCount = entries.length - viewable.length;
   const running = entries.some(({ item }) => !item.inherited && item.status === "in_progress");
   const active = running && !liveLineShown;
   const label = running
-    ? `正在查看 ${entries.length} 张图像`
-    : viewable.length > 0 ? `已查看 ${viewable.length} 张图像` : "未能查看图像";
+    ? t("正在查看 {{count}} 张图像", { count: entries.length })
+    : viewable.length > 0 ? t("已查看 {{count}} 张图像", { count: viewable.length }) : t("未能查看图像");
   const openIndex = openId === undefined ? -1 : viewable.findIndex(({ item }) => item.id === openId);
   const slides: LightboxImage[] = openIndex < 0 ? [] : viewable.map(({ item, facts }) => {
     const preview = previews[item.id];
-    return { name: facts.displayName, url: preview?.url, status: preview?.unavailable ? "暂无预览" : "正在加载图像…" };
+    return { name: facts.displayName, url: preview?.url, status: preview?.unavailable ? t("暂无预览") : t("正在加载图像…") };
   });
 
   return (
@@ -2763,7 +2771,7 @@ const ViewImageGroup = memo(function ViewImageGroup({ items, liveLineShown }: {
             {active ? <ToolGroupSpinnerIcon /> : <ImageIcon />}
           </span>
           <span className="tool-group-label">{label}</span>
-          {!running && failedCount > 0 && <span className="tool-group-fail">{failedCount} 失败</span>}
+          {!running && failedCount > 0 && <span className="tool-group-fail">{t("{{count}} 失败", { count: failedCount })}</span>}
         </summary>
         {details.mounted && (
           <div className="tool-image-strip">
@@ -2822,29 +2830,29 @@ function ViewImageTile({ item, toolCall, facts, failed, eager, onOpen, onPreview
     const reason = safeToolSummary(toolCall.resultJson, item.status);
     state = "failed";
     body = (
-      <span className="tool-image-tile__note" role="img" aria-label={`${displayName} 查看失败`} title={[displayName, reason].filter(Boolean).join(" · ")}>
+      <span className="tool-image-tile__note" role="img" aria-label={t("{{displayName}} 查看失败", { displayName })} title={[displayName, reason].filter(Boolean).join(" · ")}>
         <ImageIcon />
-        <span>失败</span>
+        <span>{t("失败")}</span>
       </span>
     );
   } else if (preview.url) {
     state = "ready";
     body = (
-      <button type="button" className="tool-image-tile__open" title={facts.tooltip} aria-label={`预览 ${displayName}`} onClick={() => onOpen(item.id)}>
+      <button type="button" className="tool-image-tile__open" title={facts.tooltip} aria-label={t("预览 {{displayName}}", { displayName })} onClick={() => onOpen(item.id)}>
         <img src={preview.url} alt={displayName} loading="lazy" decoding="async" onError={preview.markBroken} />
       </button>
     );
   } else if (preview.unavailable) {
     state = "empty";
     body = (
-      <span className="tool-image-tile__note" role="img" aria-label={`${displayName} 暂无预览`} title={facts.tooltip}>
+      <span className="tool-image-tile__note" role="img" aria-label={t("{{displayName}} 暂无预览", { displayName })} title={facts.tooltip}>
         <ImageIcon />
-        <span>暂无预览</span>
+        <span>{t("暂无预览")}</span>
       </span>
     );
   } else {
     state = "loading";
-    body = <span className="tool-image-tile__note" role="status" aria-label={`正在加载 ${displayName}`} title={facts.tooltip} />;
+    body = <span className="tool-image-tile__note" role="status" aria-label={t("正在加载 {{displayName}}", { displayName })} title={facts.tooltip} />;
   }
   return <div ref={ref} className="tool-image-tile" data-state={state}>{body}</div>;
 }
@@ -2862,10 +2870,10 @@ function WebSearchResultsViewer({
 }) {
   const actions = useArtifacts();
   if (isError) {
-    return <p className="tool-summary--error">{errorSummary || "搜索失败"}</p>;
+    return <p className="tool-summary--error">{errorSummary || t("搜索失败")}</p>;
   }
   if (item.status === "in_progress") {
-    return <p className="tool-web-search-empty">正在搜索中…</p>;
+    return <p className="tool-web-search-empty">{t("正在搜索中…")}</p>;
   }
 
   const resultObj = parseObject(toolCall.resultJson);
@@ -2878,7 +2886,7 @@ function WebSearchResultsViewer({
   const results = rawResults.filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === "object");
 
   if (results.length === 0) {
-    return <p className="tool-web-search-empty">未找到相关网页结果</p>;
+    return <p className="tool-web-search-empty">{t("未找到相关网页结果")}</p>;
   }
 
   return (
@@ -2918,10 +2926,10 @@ function ToolSearchResultsViewer({
   errorSummary?: string | undefined;
 }) {
   if (isError) {
-    return <p className="tool-summary--error">{errorSummary || "搜索失败"}</p>;
+    return <p className="tool-summary--error">{errorSummary || t("搜索失败")}</p>;
   }
   if (item.status === "in_progress") {
-    return <p className="tool-search-empty">正在搜索工具…</p>;
+    return <p className="tool-search-empty">{t("正在搜索工具…")}</p>;
   }
 
   const resultObj = parseObject(toolCall.resultJson);
@@ -2934,7 +2942,7 @@ function ToolSearchResultsViewer({
   const hits = rawHits.filter((h): h is Record<string, unknown> => Boolean(h) && typeof h === "object");
 
   if (hits.length === 0) {
-    return <p className="tool-search-empty">未搜索到相关工具</p>;
+    return <p className="tool-search-empty">{t("未搜索到相关工具")}</p>;
   }
 
   return (
@@ -2973,9 +2981,9 @@ function canOpenWorkspaceFilePath(entryPath: string, actions: ArtifactActions | 
 function formatLineRange(startLine: number | undefined, endLine: number | undefined): string {
   if (startLine === undefined) return "";
   if (endLine !== undefined && endLine > startLine) {
-    return `第 ${startLine}–${endLine} 行`;
+    return t("第 {{startLine}}–{{endLine}} 行", { startLine, endLine });
   }
-  return `第 ${startLine} 行`;
+  return t("第 {{startLine}} 行", { startLine });
 }
 
 function ListFilesResultsViewer({
@@ -2994,10 +3002,10 @@ function ListFilesResultsViewer({
   const actions = useArtifacts();
   const [expanded, setExpanded] = useState(false);
   if (isError) {
-    return <p className="tool-summary--error">{errorSummary || "列出文件失败"}</p>;
+    return <p className="tool-summary--error">{errorSummary || t("列出文件失败")}</p>;
   }
   if (item.status === "in_progress") {
-    return <p className="tool-search-empty">正在列出文件…</p>;
+    return <p className="tool-search-empty">{t("正在列出文件…")}</p>;
   }
   const resultObj = parseObject(toolCall.resultJson);
   const dataObj = objectField(resultObj, "data");
@@ -3007,7 +3015,7 @@ function ListFilesResultsViewer({
   if (paths.length === 0) {
     return (
       <p className="tool-search-empty">
-        {toolCall.resultHash ? "结果内容较大，请点击下方查看完整结果" : "目录为空或未找到文件"}
+        {toolCall.resultHash ? t("结果内容较大，请点击下方查看完整结果") : t("目录为空或未找到文件")}
       </p>
     );
   }
@@ -3030,7 +3038,7 @@ function ListFilesResultsViewer({
                 <button
                   type="button"
                   className="tool-file-link"
-                  title={`打开文件：${entryPath}`}
+                  title={t("打开文件：{{entryPath}}", { entryPath })}
                   onClick={() => openFileHandler(entryPath)}
                 >
                   {entryPath}
@@ -3048,11 +3056,11 @@ function ListFilesResultsViewer({
           className="mcp-inline-action"
           onClick={() => setExpanded((current) => !current)}
         >
-          {expanded ? "收起" : `展开全部（共 ${paths.length} 项）`}
+          {expanded ? t("收起") : t("展开全部（共 {{count}} 项）", { count: paths.length })}
         </button>
       )}
       {truncated && !toolCall.resultHash && (
-        <p className="tool-search-empty">已显示前 {paths.length} 项，更多条目已截断</p>
+        <p className="tool-search-empty">{t("已显示前 {{count}} 项，更多条目已截断", { count: paths.length })}</p>
       )}
     </div>
   );
@@ -3086,20 +3094,20 @@ function SearchTextResultsViewer({
     [toolCall.resultJson, search?.query, search?.regex],
   );
   if (isError) {
-    return <p className="tool-summary--error">{errorSummary || "搜索失败"}</p>;
+    return <p className="tool-summary--error">{errorSummary || t("搜索失败")}</p>;
   }
   if (item.status === "in_progress") {
-    return <p className="tool-search-empty">正在搜索中…</p>;
+    return <p className="tool-search-empty">{t("正在搜索中…")}</p>;
   }
   if (resultObj.code === "search_running" || dataObj.truncationReason === "search_running") {
-    return <p className="tool-search-empty">搜索仍在后台继续，稍后将返回命中结果</p>;
+    return <p className="tool-search-empty">{t("搜索仍在后台继续，稍后将返回命中结果")}</p>;
   }
   const truncated = booleanField(dataObj, "truncated");
 
   if (view.files.length === 0) {
     return (
       <p className="tool-search-empty">
-        {toolCall.resultHash ? "结果内容较大，请点击下方查看完整结果" : "未找到匹配结果"}
+        {toolCall.resultHash ? t("结果内容较大，请点击下方查看完整结果") : t("未找到匹配结果")}
       </p>
     );
   }
@@ -3137,11 +3145,11 @@ function SearchTextResultsViewer({
           className="mcp-inline-action"
           onClick={() => setShowAllFiles((current) => !current)}
         >
-          {showAllFiles ? "收起" : `显示其余 ${hiddenFiles} 个文件`}
+          {showAllFiles ? t("收起") : t("显示其余 {{count}} 个文件", { count: hiddenFiles })}
         </button>
       )}
       {truncated && !toolCall.resultHash && (
-        <p className="tool-search-empty">命中结果已截断</p>
+        <p className="tool-search-empty">{t("命中结果已截断")}</p>
       )}
     </div>
   );
@@ -3186,8 +3194,8 @@ function SearchTextFile({
         <button
           type="button"
           className="tool-text-search-file-head"
-          title={`打开文件：${file.path}`}
-          aria-label={`${file.path}，${file.hits.length} 处`}
+          title={t("打开文件：{{path}}", { path: file.path })}
+          aria-label={t("{{path}}，{{count}} 处", { path: file.path, count: file.hits.length })}
           onClick={() => onOpen(file.path)}
         >
           {headContent}
@@ -3202,7 +3210,7 @@ function SearchTextFile({
       </div>
       {moreHits > 0 && (
         <button type="button" className="tool-text-search-more" onClick={onToggle}>
-          {expanded ? "收起" : `还有 ${moreHits} 处`}
+          {expanded ? t("收起") : t("还有 {{count}} 处", { count: moreHits })}
         </button>
       )}
     </div>
@@ -3230,7 +3238,7 @@ function SearchTextHit({
   );
   const preview = hit.preview.trim();
   const title = preview ? `${location}\n${preview}` : location;
-  const label = [hit.line !== undefined ? `第 ${hit.line} 行` : "", preview].filter(Boolean).join(" ");
+  const label = [hit.line !== undefined ? t("第 {{line}} 行", { line: hit.line }) : "", preview].filter(Boolean).join(" ");
   return (
     <div role="listitem">
       {onOpen ? (
@@ -3263,9 +3271,9 @@ function highlightedSearchText(hit: SearchTextHitView): ReactNode[] {
 }
 
 function historyMatchKindLabel(kind: string, toolName?: string): string {
-  if (kind === "user") return "提问";
-  if (kind === "assistant") return "回答";
-  if (kind === "tool") return toolName || "工具";
+  if (kind === "user") return t("提问");
+  if (kind === "assistant") return t("回答");
+  if (kind === "tool") return toolName || t("工具");
   return "";
 }
 
@@ -3284,10 +3292,10 @@ function SearchHistoryResultsViewer({
 }) {
   const inputContext = useInputContext();
   if (isError) {
-    return <p className="tool-summary--error">{errorSummary || "搜索会话历史失败"}</p>;
+    return <p className="tool-summary--error">{errorSummary || t("搜索会话历史失败")}</p>;
   }
   if (item.status === "in_progress") {
-    return <p className="tool-search-empty">正在搜索会话历史…</p>;
+    return <p className="tool-search-empty">{t("正在搜索会话历史…")}</p>;
   }
   const args = parseObject(toolCall.argumentsJson);
   const resultObj = parseObject(toolCall.resultJson);
@@ -3299,7 +3307,7 @@ function SearchHistoryResultsViewer({
   if (matches.length === 0) {
     return (
       <p className="tool-search-empty">
-        {toolCall.resultHash ? "结果内容较大，请点击下方查看完整结果" : "未找到匹配的会话历史"}
+        {toolCall.resultHash ? t("结果内容较大，请点击下方查看完整结果") : t("未找到匹配的会话历史")}
       </p>
     );
   }
@@ -3354,17 +3362,17 @@ function SearchHistoryResultsViewer({
                 <button
                   type="button"
                   className="tool-file-link tool-history-session-btn"
-                  title={group.sessionTitle ? `跳转到会话：${group.sessionTitle}` : `跳转到会话 ${group.sessionId}`}
+                  title={group.sessionTitle ? t("跳转到会话：{{sessionTitle}}", { sessionTitle: group.sessionTitle }) : t("跳转到会话 {{sessionId}}", { sessionId: group.sessionId })}
                   onClick={() => jumpToMatch(group.sessionId, group.hits[0]?.itemId)}
                 >
-                  {group.sessionTitle || "未命名会话"}
+                  {group.sessionTitle || t("未命名会话")}
                 </button>
               ) : (
-                <span className="tool-history-session-title">{group.sessionTitle || "未命名会话"}</span>
+                <span className="tool-history-session-title">{group.sessionTitle || t("未命名会话")}</span>
               )}
               {(group.date || group.hits.length > 1) && (
                 <span className="tool-history-session-meta">
-                  {[group.date, group.hits.length > 1 ? `${group.hits.length} 条匹配` : ""].filter(Boolean).join(" · ")}
+                  {[group.date, group.hits.length > 1 ? t("{{count}} 条匹配", { count: group.hits.length }) : ""].filter(Boolean).join(" · ")}
                 </span>
               )}
             </div>
@@ -3376,7 +3384,7 @@ function SearchHistoryResultsViewer({
                   key={hit.itemId || index}
                   type="button"
                   className="tool-history-hit-btn"
-                  title="跳转到该条消息"
+                  title={t("跳转到该条消息")}
                   onClick={() => jumpToMatch(group.sessionId, hit.itemId)}
                 >
                   {kindLabel && <span className="tool-history-kind">{kindLabel}</span>}
@@ -3391,7 +3399,7 @@ function SearchHistoryResultsViewer({
             })}
           </div>
         ))}
-        {complete === false && <p className="tool-search-empty">仅显示部分最近匹配会话</p>}
+        {complete === false && <p className="tool-search-empty">{t("仅显示部分最近匹配会话")}</p>}
       </div>
     );
   }
@@ -3410,7 +3418,7 @@ function SearchHistoryResultsViewer({
             key={itemId || index}
             type="button"
             className="tool-history-hit-btn"
-            title="定位到当前会话消息"
+            title={t("定位到当前会话消息")}
             onClick={() => jumpToMatch(item.sessionId, itemId)}
           >
             {kindLabel && <span className="tool-history-kind">{kindLabel}</span>}
@@ -3423,7 +3431,7 @@ function SearchHistoryResultsViewer({
           </div>
         );
       })}
-      {complete === false && <p className="tool-search-empty">仅显示部分最近匹配结果</p>}
+      {complete === false && <p className="tool-search-empty">{t("仅显示部分最近匹配结果")}</p>}
     </div>
   );
 }
@@ -3444,9 +3452,9 @@ function GoalUpdateBody({
   const declaredStatus = stringField(args, "status");
   const declaredSummary = stringField(args, "summary").trim();
   const statusHint = declaredStatus === "complete"
-    ? "声明状态：已完成"
+    ? t("声明状态：已完成")
     : declaredStatus === "blocked"
-    ? "声明状态：已受阻"
+    ? t("声明状态：已受阻")
     : "";
   return (
     <div className="tool-goal-body">
@@ -3495,10 +3503,10 @@ function SkillReadToolItem({
   const errSummary = safeToolSummary(toolCall.resultJson, item.status);
   const titleText = isError && errSummary ? errSummary : undefined;
   const isResource = toolCall.toolName === "skill_read_resource";
-  const suffix = isResource ? "技能包" : "技能 SKILL.md";
+  const suffix = isResource ? t("技能包") : t("技能 SKILL.md");
   const actionPrefix = running
-    ? "正在读取"
-    : (item.status === "completed" ? "已读取" : `${statusLabel(item.status)} 读取`);
+    ? t("正在读取")
+    : (item.status === "completed" ? t("已读取") : t("{{statusLabel}} 读取", { statusLabel: statusLabel(item.status) }));
 
   const handleOpenPreview = () => {
     if (!qualifiedId && !skillName) return;
@@ -3517,16 +3525,18 @@ function SkillReadToolItem({
         </span>
         <span>
           {actionPrefix}
+          {wordSpace()}
           {skillName ? (
             <button
               type="button"
               className="tool-file-link"
-              title={`查看技能详情：${skillName}`}
+              title={t("查看技能详情：{{skillName}}", { skillName })}
               onClick={handleOpenPreview}
             >
               {skillName}
             </button>
           ) : null}
+          {wordSpace()}
           {suffix}
         </span>
       </div>
@@ -3564,6 +3574,7 @@ const ToolItem = memo(function ToolItem({
   agents?: AgentSummary[] | undefined;
   onOpenSubagent?: ((target?: { id?: string | undefined; taskName?: string | undefined }) => void) | undefined;
 }) {
+  useLanguage();
   const details = useLazyDetails(false);
   const mcpNames = useContext(McpPluginNamesContext);
   const searchQueries = useContext(SearchTextQueriesContext);
@@ -3651,14 +3662,14 @@ const ToolItem = memo(function ToolItem({
               <QuestionCircleIcon />
             </span>
             <span className="tool-user-input-title">
-              正在询问 {questions.length > 1 ? `${questions.length} 个问题` : "问题"}
+              {t("正在询问 {{value}}", { value: questions.length > 1 ? t("{{count}} 个问题", { count: questions.length }) : t("问题", { context: "inline" }) })}
             </span>
           </div>
           <div className="tool-user-input-waiting-row">
             <span className="tool-waiting-dots" aria-hidden="true">
               <WaitingDotsIcon />
             </span>
-            <span className="tool-waiting-text">正在等待你的回答</span>
+            <span className="tool-waiting-text">{t("正在等待你的回答")}</span>
           </div>
         </div>
       );
@@ -3678,7 +3689,7 @@ const ToolItem = memo(function ToolItem({
           <span className="tool-icon tool-icon--question" aria-hidden="true">
             <QuestionCircleIcon />
           </span>
-          <span>已询问 {questions.length > 0 ? `${questions.length} 个问题` : "问题"}</span>
+          <span>{t("已询问 {{value}}", { value: questions.length > 0 ? t("{{count}} 个问题", { count: questions.length }) : t("问题", { context: "inline" }) })}</span>
         </summary>
         <div className="tool-body tool-body--user-input">
           {questions.map((q) => {
@@ -3689,10 +3700,10 @@ const ToolItem = memo(function ToolItem({
             const answerParts = [...optionLabels, ...(answerText ? [answerText] : [])];
 
             const displayAnswer = isSkippedAll
-              ? "已跳过"
+              ? t("已跳过")
               : answerParts.length > 0
-                ? answerParts.join("；")
-                : "未收到回答";
+                ? answerParts.join(t("；"))
+                : t("未收到回答");
 
             return (
               <div key={q.id} className="tool-user-input-entry">
@@ -3770,7 +3781,7 @@ const ToolItem = memo(function ToolItem({
     const args = parseObject(toolCall.argumentsJson);
     const resultData = objectField(parseObject(toolCall.resultJson), "data");
     const filePath = stringField(args, "path") || stringField(args, "filePath") || stringField(resultData, "path");
-    const displayName = filePath ? pathBasename(filePath) : "文件";
+    const displayName = filePath ? pathBasename(filePath) : t("文件", { context: "inline" });
     const startLine = toolCall.toolName === "read_file_range"
       ? (numberField(resultData, "startLine") ?? numberField(args, "startLine"))
       : undefined;
@@ -3782,7 +3793,7 @@ const ToolItem = memo(function ToolItem({
       <div className="tool-item tool-item--read-done">
         <span className="tool-icon" aria-hidden="true"><FileReadIcon /></span>
         <span>
-          已读取{" "}
+          {t("已读取")}{" "}
           {filePath && onOpenFile ? (
             <button
               type="button"
@@ -3945,7 +3956,7 @@ const ToolItem = memo(function ToolItem({
                       <button
                         type="button"
                         className="tool-file-link"
-                        title={`打开当前文件：${path}`}
+                        title={t("打开当前文件：{{path}}", { path })}
                         onClick={() => onOpenFile(path)}
                       >
                         {item.kind === "file_change" ? pathBasename(path) : path}
@@ -3961,12 +3972,12 @@ const ToolItem = memo(function ToolItem({
               <>
                 {toolCall.status !== "completed" && (
                   <p className="feed-label">
-                    {toolCall.status === "running" ? "准备或执行中的变更" : "计划变更（可能只完成部分写入）"}
+                    {toolCall.status === "running" ? t("准备或执行中的变更") : t("计划变更（可能只完成部分写入）")}
                   </p>
                 )}
                 {toolCall.changeDiffHash
                   ? <ToolTextView key={toolCall.changeDiffHash} sessionId={item.sessionId} toolCallId={toolCall.id} field="diff" sha256={toolCall.changeDiffHash} totalBytes={toolCall.changeDiffBytes!} onOpenFile={patchFileHeader ? onOpenFile : undefined} />
-                  : <DiffViewer diff={toolCall.changeDiff} title="代码变更" onOpenFile={patchFileHeader ? onOpenFile : undefined} />}
+                  : <DiffViewer diff={toolCall.changeDiff} title={t("代码变更")} onOpenFile={patchFileHeader ? onOpenFile : undefined} />}
               </>
             )}
             {toolCall.resultHash && <ToolTextView key={toolCall.resultHash} sessionId={item.sessionId} toolCallId={toolCall.id} field="result" sha256={toolCall.resultHash} totalBytes={toolCall.resultBytes!} />}
@@ -3986,15 +3997,15 @@ function RemoteShellResult({ item, toolCall, result }: {
   const stderr = stringField(data, "stderr");
   const exitCode = numberField(data, "exitCode");
   return <>
-    {command && <pre className="shell-output" aria-label="远端命令">{command}</pre>}
+    {command && <pre className="shell-output" aria-label={t("远端命令")}>{command}</pre>}
     {result.reconciliationRequired === true
-      ? <p className="tool-summary--error">SSH 没有确认命令如何退出，远端可能已发生变更。</p>
+      ? <p className="tool-summary--error">{t("SSH 没有确认命令如何退出，远端可能已发生变更。")}</p>
       : exitCode !== undefined
-        ? <p>退出码 {exitCode}</p>
+        ? <p>{t("退出码 {{exitCode}}", { exitCode })}</p>
         : <p>{safeToolSummary(toolCall.resultJson, item.status)}</p>}
-    {stdout && <pre className="shell-output" aria-label="远端标准输出">{stdout}</pre>}
-    {stderr && <pre className="shell-output shell-output--error" aria-label="远端标准错误">{stderr}</pre>}
-    {data.truncated === true && <p>输出已截断。</p>}
+    {stdout && <pre className="shell-output" aria-label={t("远端标准输出")}>{stdout}</pre>}
+    {stderr && <pre className="shell-output shell-output--error" aria-label={t("远端标准错误")}>{stderr}</pre>}
+    {data.truncated === true && <p>{t("输出已截断。")}</p>}
     {toolCall.resultHash && <ToolTextView sessionId={item.sessionId} toolCallId={toolCall.id}
       field="result" sha256={toolCall.resultHash} totalBytes={toolCall.resultBytes!} />}
   </>;
@@ -4004,8 +4015,8 @@ function ProcessLabel({ run }: { run: Run }) {
   const now = useCurrentTime(!TERMINAL_RUN_STATUSES.has(run.status));
   const duration = Math.max(0, (run.completedAt ?? now) - (run.startedAt ?? run.createdAt));
   const prefix = TERMINAL_RUN_STATUSES.has(run.status)
-    ? "已处理"
-    : "正在处理";
+    ? t("已处理")
+    : t("正在处理");
   return <span>{prefix} {formatDuration(duration)}</span>;
 }
 
@@ -4013,7 +4024,7 @@ function RetryBadge({ retries, run }: { retries: readonly ModelRetryActivity[]; 
   const count = totalModelRetries(retries);
   if (count === 0) return null;
   const failed = retries.some((activity) => activity.status === "failed") || (run.status === "failed" && retries.at(-1)?.status !== "recovered");
-  return <span className={`retry-pill${failed ? " retry-pill--failed" : ""}`}>重试 {count} 次</span>;
+  return <span className={`retry-pill${failed ? " retry-pill--failed" : ""}`}>{t("重试 {{count}} 次", { count })}</span>;
 }
 
 function RunNotice({ run, retry, onOpenModelSettings }: {
@@ -4129,21 +4140,21 @@ export function splitRunIntoSegments(
 
 function activeRunPresentation(run: Run) {
   switch (run.status) {
-    case "waiting_agents": return { label: "等待子任务", tone: "warning" as const };
-    case "waiting_input": return { label: "等待回答", tone: "warning" as const };
+    case "waiting_agents": return { label: t("等待子任务"), tone: "warning" as const };
+    case "waiting_input": return { label: t("等待回答"), tone: "warning" as const };
     default: return undefined;
   }
 }
 
 function shellCommand(toolCall: ToolCall, args: Record<string, unknown>): string {
-  return toolCall.displayCommand || stringField(args, "command") || stringArrayField(args, "argv").join(" ") || "Shell 命令";
+  return toolCall.displayCommand || stringField(args, "command") || stringArrayField(args, "argv").join(" ") || t("Shell 命令");
 }
 
 function shellSummary(status: Item["status"], command: string): string {
   const compact = command.replace(/\s+/g, " ").trim();
   const visible = compact.length > 96 ? `${compact.slice(0, 95)}…` : compact;
-  if (status === "in_progress") return `正在运行 ${visible}`;
-  if (status === "completed") return `已运行 ${visible}`;
+  if (status === "in_progress") return t("正在运行 {{visible}}", { visible });
+  if (status === "completed") return t("已运行 {{visible}}", { visible });
   return `${statusLabel(status)} ${visible}`;
 }
 
@@ -4218,7 +4229,7 @@ function formatPermissionNames(args: Record<string, unknown>, data?: Record<stri
     source => source.network === true || objectField(source, "network").enabled === true,
   );
   if (networkEnabled) {
-    items.push("网络访问");
+    items.push(t("网络访问"));
   }
 
   const rawFs = Array.isArray(perms.fileSystem)
@@ -4241,10 +4252,10 @@ function formatPermissionNames(args: Record<string, unknown>, data?: Record<stri
 
   if (rawFs) {
     const accessMap: Record<string, string> = {
-      read: "读取",
-      write: "写入",
-      execute: "执行",
-      deny: "禁止访问",
+      read: t("读取"),
+      write: t("写入"),
+      execute: t("执行"),
+      deny: t("禁止访问"),
     };
     for (const entry of rawFs) {
       if (typeof entry === "string" && entry.trim()) {
@@ -4268,19 +4279,19 @@ function formatPermissionNames(args: Record<string, unknown>, data?: Record<stri
   if (items.length === 0) {
     if (typeof rawPerms === "string" && rawPerms.trim()) {
       const trimmed = rawPerms.trim();
-      items.push(trimmed === "network" ? "网络访问" : trimmed);
+      items.push(trimmed === "network" ? t("网络访问") : trimmed);
     } else if (Array.isArray(rawPerms)) {
       for (const p of rawPerms) {
         if (typeof p === "string" && p.trim()) {
-          items.push(p.trim() === "network" ? "网络访问" : p.trim());
+          items.push(p.trim() === "network" ? t("网络访问") : p.trim());
         }
       }
     } else if (typeof args.permission === "string" && args.permission.trim()) {
       const p = args.permission.trim();
-      items.push(p === "network" ? "网络访问" : p);
+      items.push(p === "network" ? t("网络访问") : p);
     } else if (data && typeof data.permission === "string" && data.permission.trim()) {
       const p = data.permission.trim();
-      items.push(p === "network" ? "网络访问" : p);
+      items.push(p === "network" ? t("网络访问") : p);
     } else if (typeof args.permissionName === "string" && args.permissionName.trim()) {
       items.push(args.permissionName.trim());
     } else if (typeof args.permission_name === "string" && args.permission_name.trim()) {
@@ -4292,7 +4303,7 @@ function formatPermissionNames(args: Record<string, unknown>, data?: Record<stri
     }
   }
 
-  return items.join("、");
+  return items.join(t("、"));
 }
 
 function extractSkillInfo(toolCall: ToolCall): { qualifiedId: string; name: string; description?: string | undefined } {
@@ -4365,39 +4376,39 @@ function subagentActionLabel(
   resultObj: Record<string, unknown>,
 ): string {
   const baseLabels: Record<string, string> = {
-    spawn_agent: "创建智能体",
-    wait_agents: "等待智能体",
-    list_agents: "查询智能体",
-    stop_agent: "停止智能体",
-    send_message: "发送智能体消息",
-    followup_task: "追加智能体任务",
+    spawn_agent: t("创建智能体"),
+    wait_agents: t("等待智能体"),
+    list_agents: t("查询智能体"),
+    stop_agent: t("停止智能体"),
+    send_message: t("发送智能体消息"),
+    followup_task: t("追加智能体任务"),
   };
   const base = baseLabels[toolName] ?? toolName;
   if (isReconciliationGate(resultObj)) {
-    return `未执行：与尚未确认的操作冲突 ${base}`;
+    return t("未执行：与尚未确认的操作冲突 {{base}}", { base });
   }
   if (isError && status !== "completed" && status !== "in_progress") {
     return `${statusLabel(status)} ${base}`;
   }
   const runningLabels: Record<string, string> = {
-    spawn_agent: "正在创建智能体",
-    wait_agents: "正在等待智能体",
-    list_agents: "正在查询智能体",
-    stop_agent: "正在停止智能体",
-    send_message: "正在发送智能体消息",
-    followup_task: "正在追加智能体任务",
+    spawn_agent: t("正在创建智能体"),
+    wait_agents: t("正在等待智能体"),
+    list_agents: t("正在查询智能体"),
+    stop_agent: t("正在停止智能体"),
+    send_message: t("正在发送智能体消息"),
+    followup_task: t("正在追加智能体任务"),
   };
-  return status === "in_progress" ? (runningLabels[toolName] ?? `正在运行 ${toolName}`) : base;
+  return status === "in_progress" ? (runningLabels[toolName] ?? t("正在运行 {{toolName}}", { toolName })) : base;
 }
 
 const BROWSER_ACTIONS: Record<string, string> = {
-  browser_navigate: "打开网页", browser_navigate_back: "返回上一页", browser_snapshot: "读取页面",
-  browser_take_screenshot: "截图", browser_find: "查找页面内容", browser_console_messages: "读取控制台",
-  browser_network_requests: "读取网络请求", browser_network_request: "读取网络请求", browser_wait_for: "等待页面",
-  browser_click: "点击", browser_type: "输入", browser_fill_form: "填写表单", browser_select_option: "选择",
-  browser_press_key: "按键", browser_hover: "悬停", browser_drag: "拖动", browser_drop: "放下",
-  browser_tabs: "管理标签页", browser_handle_dialog: "处理对话框", browser_resize: "调整窗口",
-  browser_close: "关闭页面", browser_file_upload: "上传文件",
+  get browser_navigate() { return t("打开网页"); }, get browser_navigate_back() { return t("返回上一页"); }, get browser_snapshot() { return t("读取页面"); },
+  get browser_take_screenshot() { return t("截图"); }, get browser_find() { return t("查找页面内容"); }, get browser_console_messages() { return t("读取控制台"); },
+  get browser_network_requests() { return t("读取网络请求"); }, get browser_network_request() { return t("读取网络请求"); }, get browser_wait_for() { return t("等待页面"); },
+  get browser_click() { return t("点击"); }, get browser_type() { return t("输入"); }, get browser_fill_form() { return t("填写表单"); }, get browser_select_option() { return t("选择"); },
+  get browser_press_key() { return t("按键"); }, get browser_hover() { return t("悬停"); }, get browser_drag() { return t("拖动"); }, get browser_drop() { return t("放下"); },
+  get browser_tabs() { return t("管理标签页"); }, get browser_handle_dialog() { return t("处理对话框"); }, get browser_resize() { return t("调整窗口"); },
+  get browser_close() { return t("关闭页面"); }, get browser_file_upload() { return t("上传文件"); },
 };
 
 function urlHost(value: string): string {
@@ -4420,17 +4431,17 @@ function browserToolSummary(toolCall: ToolCall, status: Item["status"], tool: st
   } else if (tool === "browser_type") subject = subject || stringField(args, "text");
   else if (tool === "browser_press_key") subject = stringField(args, "key");
   else if (tool === "browser_wait_for") {
-    subject = typeof args.time === "number" ? `${args.time} 秒` : stringField(args, "text") || stringField(args, "textGone");
+    subject = typeof args.time === "number" ? t("{{time}} 秒", { time: args.time }) : stringField(args, "text") || stringField(args, "textGone");
   }
-  else if (tool === "browser_tabs") subject = { new: "新建", list: "列出", select: "切换", close: "关闭" }[stringField(args, "action")] ?? "";
+  else if (tool === "browser_tabs") subject = { new: t("新建"), list: t("列出"), select: t("切换"), close: t("关闭") }[stringField(args, "action")] ?? "";
   else if (tool === "browser_file_upload") {
     const paths = Array.isArray(args.paths) ? args.paths.filter((value): value is string => typeof value === "string") : [];
-    subject = paths.length ? paths.map(pathBasename).join("、") : "取消选择";
+    subject = paths.length ? paths.map(pathBasename).join(t("、")) : t("取消选择");
   }
   const host = tool === "browser_navigate" ? "" : browserPageHost(result);
   const label = [action, subject.slice(0, 60), host].filter(Boolean).join(" · ");
-  if (status === "in_progress") return `正在${label}`;
-  return status === "completed" ? label : `${statusLabel(status)} ${label}`;
+  if (status === "in_progress") return t("正在{{label}}", { label });
+  return status === "completed" ? label : t("{{status}} {{action}}", { status: statusLabel(status), action: label });
 }
 
 function isMcpTool(toolCall: ToolCall): boolean {
@@ -4441,9 +4452,9 @@ function isMcpTool(toolCall: ToolCall): boolean {
 function searchTextCountLabel(toolCall: ToolCall, result: Record<string, unknown>, data: Record<string, unknown>): string {
   if (result.code === "search_running" || data.truncationReason === "search_running") return "";
   const matches = searchTextMatches(data);
-  if (matches.length === 0) return toolCall.resultHash || result.outcome !== "success" ? "" : " · 无匹配";
+  if (matches.length === 0) return toolCall.resultHash || result.outcome !== "success" ? "" : t(" · 无匹配");
   const files = new Set(matches.map((match) => match.path)).size;
-  return ` · ${matches.length}${booleanField(data, "truncated") ? "+" : ""} 处 · ${files} 个文件`;
+  return t(" · {{count}}{{value}} 处 · {{files}} 个文件", { count: matches.length, value: booleanField(data, "truncated") ? "+" : "", files });
 }
 
 function toolSummary(
@@ -4463,7 +4474,7 @@ function toolSummary(
   const args = parseObject(toolCall.argumentsJson);
   if (toolCall.toolName === "run_remote_shell") {
     const command = stringField(args, "command").trim().split("\n", 1)[0]?.slice(0, 96);
-    return [statusLabel(status), "SSH 命令", command].filter(Boolean).join(" · ");
+    return [statusLabel(status), t("SSH 命令"), command].filter(Boolean).join(" · ");
   }
   const taskName = stringField(args, "name") || stringField(objectField(args, "changes"), "name");
   const result = parseObject(toolCall.resultJson);
@@ -4513,7 +4524,7 @@ function toolSummary(
       numberField(data, "endLine") ?? numberField(args, "endLine"),
     )
     : "";
-  const readTarget = [path || "文件", readRangeLabel].filter(Boolean).join(" · ");
+  const readTarget = [path || t("文件", { context: "inline" }), readRangeLabel].filter(Boolean).join(" · ");
   const searchWaitStillRunning = toolCall.toolName === "search_text_wait"
     && (result.code === "search_running" || data.truncationReason === "search_running");
   const waitQuery = toolCall.toolName === "search_text_wait"
@@ -4525,45 +4536,45 @@ function toolSummary(
     : "";
   const goalStatus = toolCall.toolName === "update_goal" ? stringField(args, "status") : "";
   const goalDoneLabel = goalStatus === "complete"
-    ? "已声明目标完成"
+    ? t("已声明目标完成")
     : goalStatus === "blocked"
-    ? "已声明目标受阻"
-    : "已更新目标状态";
+    ? t("已声明目标受阻")
+    : t("已更新目标状态");
   const goalBaseLabel = goalStatus === "complete"
-    ? "声明目标完成"
+    ? t("声明目标完成")
     : goalStatus === "blocked"
-    ? "声明目标受阻"
-    : "更新目标状态";
+    ? t("声明目标受阻")
+    : t("更新目标状态");
 
   const applyPatchLabel = patchFileCount > 1
-    ? (running ? `正在编辑 ${patchFileCount} 个文件` : `已编辑 ${patchFileCount} 个文件`)
-    : (running ? `正在编辑 ${editFileName || "文件"}` : `已编辑 ${editFileName || "文件"}`);
+    ? (running ? t("正在编辑 {{count}} 个文件", { count: patchFileCount }) : t("已编辑 {{count}} 个文件", { count: patchFileCount }))
+    : (running ? t("正在编辑 {{editFileName}}", { editFileName: editFileName || t("文件", { context: "inline" }) }) : t("已编辑 {{editFileName}}", { editFileName: editFileName || t("文件", { context: "inline" }) }));
 
   const baseLabels: Record<string, string> = {
-    automation: "定时任务",
+    automation: t("定时任务"),
     update_goal: goalBaseLabel,
-    web_search: query ? `搜索 ${query}` : "网页搜索",
-    web_fetch: webHost ? `读取网页 ${webHost}` : "读取网页",
-    tool_search: query ? `搜索工具 [${query}]` : "搜索工具",
-    search_text_wait: waitQuery ? `搜索 ${waitQuery}` : "等待搜索结果",
-    request_permissions: permissionName ? `申请权限 ${permissionName}` : "申请权限",
-    spawn_agent: subagentName ? `创建智能体 · ${subagentName}` : "创建智能体",
-    wait_agents: subagentName ? `等待智能体 · ${subagentName}` : "等待智能体",
-    list_agents: subagentName ? `查询智能体 · ${subagentName}` : "查询智能体",
-    stop_agent: subagentName ? `停止智能体 · ${subagentName}` : "停止智能体",
-    send_message: subagentName ? `发送智能体消息 · ${subagentName}` : "发送智能体消息",
-    followup_task: subagentName ? `追加智能体任务 · ${subagentName}` : "追加智能体任务",
-    view_image: imageFileName ? `查看图像 · ${imageFileName}` : "查看图像",
-    memory_search: memoryQuery ? `搜索记忆 "${memoryQuery}"` : "搜索记忆",
-    memory_read: "读取记忆",
-    memory_edit: args.action === "delete" ? "删除记忆" : "保存记忆",
-    read_tool_output: "查看工具输出",
-    search_history: query ? `搜索会话历史 "${query}"` : "搜索会话历史",
-    read_session: "读取引用的会话",
-    list_files: listPathLabel ? `列出 ${listPathLabel}` : "列出文件",
+    web_search: query ? t("搜索 {{query}}", { query }) : t("网页搜索"),
+    web_fetch: webHost ? t("读取网页 {{webHost}}", { webHost }) : t("读取网页"),
+    tool_search: query ? t("搜索工具 [{{query}}]", { query }) : t("搜索工具"),
+    search_text_wait: waitQuery ? t("搜索 {{waitQuery}}", { waitQuery }) : t("等待搜索结果"),
+    request_permissions: permissionName ? t("申请权限 {{permissionName}}", { permissionName }) : t("申请权限"),
+    spawn_agent: subagentName ? t("创建智能体 · {{subagentName}}", { subagentName }) : t("创建智能体"),
+    wait_agents: subagentName ? t("等待智能体 · {{subagentName}}", { subagentName }) : t("等待智能体"),
+    list_agents: subagentName ? t("查询智能体 · {{subagentName}}", { subagentName }) : t("查询智能体"),
+    stop_agent: subagentName ? t("停止智能体 · {{subagentName}}", { subagentName }) : t("停止智能体"),
+    send_message: subagentName ? t("发送智能体消息 · {{subagentName}}", { subagentName }) : t("发送智能体消息"),
+    followup_task: subagentName ? t("追加智能体任务 · {{subagentName}}", { subagentName }) : t("追加智能体任务"),
+    view_image: imageFileName ? t("查看图像 · {{imageFileName}}", { imageFileName }) : t("查看图像"),
+    memory_search: memoryQuery ? t("搜索记忆 \"{{memoryQuery}}\"", { memoryQuery }) : t("搜索记忆"),
+    memory_read: t("读取记忆"),
+    memory_edit: args.action === "delete" ? t("删除记忆") : t("保存记忆"),
+    read_tool_output: t("查看工具输出"),
+    search_history: query ? t("搜索会话历史 \"{{query}}\"", { query }) : t("搜索会话历史"),
+    read_session: t("读取引用的会话"),
+    list_files: listPathLabel ? t("列出 {{listPathLabel}}", { listPathLabel }) : t("列出文件"),
     read_file_range: readTarget,
-    skill_read: skillName ? `${skillName}技能 SKILL.md` : "技能 SKILL.md",
-    skill_read_resource: skillName ? `${skillName}技能包` : "技能包",
+    skill_read: skillName ? t("{{skillName}}技能 SKILL.md", { skillName }) : t("技能 SKILL.md"),
+    skill_read_resource: skillName ? t("{{skillName}}技能包", { skillName }) : t("技能包"),
   };
   const targetLabel = isMemory
     ? baseLabels[toolCall.toolName]
@@ -4573,80 +4584,80 @@ function toolSummary(
     ? baseLabels[toolCall.toolName]
     : (path || query || baseLabels[toolCall.toolName] || toolCall.toolName);
   if (isReconciliationGate(result)) {
-    return `未执行：与尚未确认的操作冲突 ${targetLabel}`;
+    return t("未执行：与尚未确认的操作冲突 {{targetLabel}}", { targetLabel });
   }
   if (!running && status !== "completed") {
     return `${statusLabel(status)} ${targetLabel}`;
   }
   const labels: Record<string, string> = {
     list_files: running
-      ? (listPathLabel ? `正在列出 ${listPathLabel}` : "正在列出文件")
-      : (listPathLabel ? `已列出 ${listPathLabel}` : "已列出文件"),
-    read_file: running ? `正在读取 ${path || "文件"}` : `已读取 ${path || "文件"}`,
-    read_file_range: running ? `正在读取 ${readTarget}` : `已读取 ${readTarget}`,
+      ? (listPathLabel ? t("正在列出 {{listPathLabel}}", { listPathLabel }) : t("正在列出文件"))
+      : (listPathLabel ? t("已列出 {{listPathLabel}}", { listPathLabel }) : t("已列出文件")),
+    read_file: running ? t("正在读取 {{path}}", { path: path || t("文件", { context: "inline" }) }) : t("已读取 {{path}}", { path: path || t("文件", { context: "inline" }) }),
+    read_file_range: running ? t("正在读取 {{readTarget}}", { readTarget }) : t("已读取 {{readTarget}}", { readTarget }),
     view_image: running
-      ? (imageFileName ? `正在查看图像 · ${imageFileName}` : "正在查看图像")
-      : (imageFileName ? `已查看图像 · ${imageFileName}` : "已查看图像"),
-    search_text: running ? `正在搜索 ${query || "文本"}` : `已搜索 ${query || "文本"}${searchCounts}`,
+      ? (imageFileName ? t("正在查看图像 · {{imageFileName}}", { imageFileName }) : t("正在查看图像"))
+      : (imageFileName ? t("已查看图像 · {{imageFileName}}", { imageFileName }) : t("已查看图像")),
+    search_text: running ? t("正在搜索 {{query}}", { query: query || t("文本") }) : t("已搜索 {{query}}{{searchCounts}}", { query: query || t("文本"), searchCounts }),
     search_text_wait: running
-      ? (waitQuery ? `正在搜索 ${waitQuery}` : "正在等待搜索结果")
+      ? (waitQuery ? t("正在搜索 {{waitQuery}}", { waitQuery }) : t("正在等待搜索结果"))
       : searchWaitStillRunning
-      ? (waitQuery ? `仍在搜索 ${waitQuery}` : "搜索仍在进行")
+      ? (waitQuery ? t("仍在搜索 {{waitQuery}}", { waitQuery }) : t("搜索仍在进行"))
       : waitQuery
-      ? `已搜索 ${waitQuery}${searchCounts}`
-      : `已获取搜索结果${searchCounts}`,
-    update_goal: running ? "正在更新目标状态" : goalDoneLabel,
-    web_search: running ? `正在搜索 ${query || "网页"}` : `已搜索 ${query || "网页"}`,
-    web_fetch: running ? `正在读取 ${webHost || "网页"}` : `已读取 ${webTitle || webHost || "网页"}`,
+      ? t("已搜索 {{waitQuery}}{{searchCounts}}", { waitQuery, searchCounts })
+      : t("已获取搜索结果{{searchCounts}}", { searchCounts }),
+    update_goal: running ? t("正在更新目标状态") : goalDoneLabel,
+    web_search: running ? t("正在搜索 {{query}}", { query: query || t("网页") }) : t("已搜索 {{query}}", { query: query || t("网页") }),
+    web_fetch: running ? t("正在读取 {{webHost}}", { webHost: webHost || t("网页") }) : t("已读取 {{webTitle}}", { webTitle: webTitle || webHost || t("网页") }),
     tool_search: running
-      ? (query ? `正在搜索工具 [${query}]` : "正在搜索工具")
-      : (query ? `已搜索工具 [${query}]` : "已搜索工具"),
-    write_file: running ? `正在编辑 ${editFileName || "文件"}` : `已编辑 ${editFileName || "文件"}`,
+      ? (query ? t("正在搜索工具 [{{query}}]", { query }) : t("正在搜索工具"))
+      : (query ? t("已搜索工具 [{{query}}]", { query }) : t("已搜索工具")),
+    write_file: running ? t("正在编辑 {{editFileName}}", { editFileName: editFileName || t("文件", { context: "inline" }) }) : t("已编辑 {{editFileName}}", { editFileName: editFileName || t("文件", { context: "inline" }) }),
     apply_patch: applyPatchLabel,
-    delete_file: running ? `正在删除 ${editFileName || "文件"}` : `已删除 ${editFileName || "文件"}`,
-    declare_outputs: running ? "正在声明产物" : result.outcome === "success" ? "已声明产物" : "产物声明未完成",
-    read_tool_output: "正在查看工具输出",
+    delete_file: running ? t("正在删除 {{editFileName}}", { editFileName: editFileName || t("文件", { context: "inline" }) }) : t("已删除 {{editFileName}}", { editFileName: editFileName || t("文件", { context: "inline" }) }),
+    declare_outputs: running ? t("正在声明产物") : result.outcome === "success" ? t("已声明产物") : t("产物声明未完成"),
+    read_tool_output: t("正在查看工具输出"),
     search_history: running
-      ? (query ? `正在搜索会话历史 "${query}"` : "正在搜索会话历史")
-      : (query ? `已搜索会话历史 "${query}"` : "已搜索会话历史"),
-    read_session: running ? "正在读取引用的会话" : "已读取引用的会话",
+      ? (query ? t("正在搜索会话历史 \"{{query}}\"", { query }) : t("正在搜索会话历史"))
+      : (query ? t("已搜索会话历史 \"{{query}}\"", { query }) : t("已搜索会话历史")),
+    read_session: running ? t("正在读取引用的会话") : t("已读取引用的会话"),
     skill_read: running
-      ? (skillName ? `正在读取${skillName}技能 SKILL.md` : "正在读取技能 SKILL.md")
-      : (skillName ? `已读取${skillName}技能 SKILL.md` : "已读取技能 SKILL.md"),
+      ? (skillName ? t("正在读取{{skillName}}技能 SKILL.md", { skillName }) : t("正在读取技能 SKILL.md"))
+      : (skillName ? t("已读取{{skillName}}技能 SKILL.md", { skillName }) : t("已读取技能 SKILL.md")),
     skill_read_resource: running
-      ? (skillName ? `正在读取${skillName}技能包` : "正在读取技能包")
-      : (skillName ? `已读取${skillName}技能包` : "已读取技能包"),
+      ? (skillName ? t("正在读取{{skillName}}技能包", { skillName }) : t("正在读取技能包"))
+      : (skillName ? t("已读取{{skillName}}技能包", { skillName }) : t("已读取技能包")),
     memory_search: running
-      ? (memoryQuery ? `正在搜索记忆 "${memoryQuery}"` : "正在搜索记忆")
-      : (memoryQuery ? `已搜索记忆 "${memoryQuery}"` : "已搜索记忆"),
-    memory_read: running ? "正在读取记忆" : "已读取记忆",
-    memory_edit: args.action === "delete" ? (running ? "正在删除记忆" : "已删除记忆") : (running ? "正在保存记忆" : "已保存记忆"),
+      ? (memoryQuery ? t("正在搜索记忆 \"{{memoryQuery}}\"", { memoryQuery }) : t("正在搜索记忆"))
+      : (memoryQuery ? t("已搜索记忆 \"{{memoryQuery}}\"", { memoryQuery }) : t("已搜索记忆")),
+    memory_read: running ? t("正在读取记忆") : t("已读取记忆"),
+    memory_edit: args.action === "delete" ? (running ? t("正在删除记忆") : t("已删除记忆")) : (running ? t("正在保存记忆") : t("已保存记忆")),
     spawn_agent: running
-      ? (subagentName ? `正在创建智能体 · ${subagentName}` : "正在创建智能体")
-      : (subagentName ? `创建智能体 · ${subagentName}` : "创建智能体"),
+      ? (subagentName ? t("正在创建智能体 · {{subagentName}}", { subagentName }) : t("正在创建智能体"))
+      : (subagentName ? t("创建智能体 · {{subagentName}}", { subagentName }) : t("创建智能体")),
     wait_agents: running
-      ? (subagentName ? `正在等待智能体 · ${subagentName}` : "正在等待智能体")
-      : (subagentName ? `等待智能体 · ${subagentName}` : "等待智能体"),
+      ? (subagentName ? t("正在等待智能体 · {{subagentName}}", { subagentName }) : t("正在等待智能体"))
+      : (subagentName ? t("等待智能体 · {{subagentName}}", { subagentName }) : t("等待智能体")),
     list_agents: running
-      ? (subagentName ? `正在查询智能体 · ${subagentName}` : "正在查询智能体")
-      : (subagentName ? `查询智能体 · ${subagentName}` : "查询智能体"),
+      ? (subagentName ? t("正在查询智能体 · {{subagentName}}", { subagentName }) : t("正在查询智能体"))
+      : (subagentName ? t("查询智能体 · {{subagentName}}", { subagentName }) : t("查询智能体")),
     stop_agent: running
-      ? (subagentName ? `正在停止智能体 · ${subagentName}` : "正在停止智能体")
-      : (subagentName ? `停止智能体 · ${subagentName}` : "停止智能体"),
+      ? (subagentName ? t("正在停止智能体 · {{subagentName}}", { subagentName }) : t("正在停止智能体"))
+      : (subagentName ? t("停止智能体 · {{subagentName}}", { subagentName }) : t("停止智能体")),
     send_message: running
-      ? (subagentName ? `正在发送智能体消息 · ${subagentName}` : "正在发送智能体消息")
-      : (subagentName ? `发送智能体消息 · ${subagentName}` : "发送智能体消息"),
+      ? (subagentName ? t("正在发送智能体消息 · {{subagentName}}", { subagentName }) : t("正在发送智能体消息"))
+      : (subagentName ? t("发送智能体消息 · {{subagentName}}", { subagentName }) : t("发送智能体消息")),
     followup_task: running
-      ? (subagentName ? `正在追加智能体任务 · ${subagentName}` : "正在追加智能体任务")
-      : (subagentName ? `追加智能体任务 · ${subagentName}` : "追加智能体任务"),
+      ? (subagentName ? t("正在追加智能体任务 · {{subagentName}}", { subagentName }) : t("正在追加智能体任务"))
+      : (subagentName ? t("追加智能体任务 · {{subagentName}}", { subagentName }) : t("追加智能体任务")),
     automation: running
-      ? (taskName ? `正在配置定时任务 · ${taskName}` : "正在配置定时任务")
-      : (taskName ? `定时任务 · ${taskName}` : "已运行定时任务"),
+      ? (taskName ? t("正在配置定时任务 · {{taskName}}", { taskName }) : t("正在配置定时任务"))
+      : (taskName ? t("定时任务 · {{taskName}}", { taskName }) : t("已运行定时任务")),
     request_permissions: running
-      ? (permissionName ? `正在申请权限 ${permissionName}` : "正在申请权限")
-      : (permissionName ? `已申请权限 ${permissionName}` : "已申请权限"),
+      ? (permissionName ? t("正在申请权限 {{permissionName}}", { permissionName }) : t("正在申请权限"))
+      : (permissionName ? t("已申请权限 {{permissionName}}", { permissionName }) : t("已申请权限")),
   };
-  return labels[toolCall.toolName] ?? `${running ? "正在运行" : "已运行"} ${toolCall.toolName}`;
+  return labels[toolCall.toolName] ?? `${running ? t("正在运行") : t("已运行")} ${toolCall.toolName}`;
 }
 
 function FileReadIcon() {
@@ -4793,12 +4804,12 @@ function toolIcon(name: string, argumentsJson?: string, resultJson?: string): Re
 }
 
 function statusLabel(status: Item["status"]): string {
-  return ({ in_progress: "运行中", completed: "成功", failed: "失败", declined: "已拒绝", canceled: "已取消" } as const)[status];
+  return ({ in_progress: t("运行中"), completed: t("成功"), failed: t("失败"), declined: t("已拒绝"), canceled: t("已取消") } as const)[status];
 }
 
 function safeToolSummary(value: string | undefined, status: Item["status"]): string {
   const parsed = parseObject(value);
-  if (isReconciliationGate(parsed)) return "未执行：与尚未确认的操作冲突";
+  if (isReconciliationGate(parsed)) return t("未执行：与尚未确认的操作冲突");
   return stringField(parsed, "summary") || stringField(parsed, "code") || statusLabel(status);
 }
 

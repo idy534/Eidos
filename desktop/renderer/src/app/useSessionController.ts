@@ -12,6 +12,7 @@ import type {
 import { runtimeBusinessCode, SnapshotReadCoordinator, taskStatusFromRun, upsertRun, userFacingError } from "../session-state.js";
 import { mergeContextCompactions } from "../context-compaction.js";
 import { mergeModelRetries } from "../model-retry.js";
+import { t } from "../../../shared/i18n/index.js";
 
 const READ_COMPLETIONS_KEY = "eidos.readCompletedSessionIds";
 
@@ -545,7 +546,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
       executionMode: currentDraft.session.executionMode ?? "local",
       ...(currentDraft.session.executionMode === "worktree" ? worktree : undefined),
       ...(currentDraft.session.project ? { projectId: currentDraft.session.project.id } : {}),
-      ...(projectRoot === null ? { workspaceNameHint: workspaceNameHint ?? "新会话" } : {}),
+      ...(projectRoot === null ? { workspaceNameHint: workspaceNameHint ?? t("新会话") } : {}),
       ...(projectRoot === null && remoteConnectionId ? { remoteConnectionId } : {}),
     });
   }, [createSession, draft]);

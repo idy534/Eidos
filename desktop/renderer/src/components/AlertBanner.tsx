@@ -1,4 +1,5 @@
 import React from "react";
+import { t } from "../../../shared/i18n/index.js";
 
 export type AlertTone = "info" | "warning" | "error" | "success";
 
@@ -117,7 +118,7 @@ export function AlertBanner({
         <button
           type="button"
           className="alert-banner__close"
-          aria-label="关闭提示"
+          aria-label={t("关闭提示")}
           onClick={onClose}
         >
           <svg

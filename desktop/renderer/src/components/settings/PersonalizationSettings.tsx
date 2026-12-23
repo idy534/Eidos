@@ -1,5 +1,6 @@
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import type { PersonalizationPreferences } from "../../../../shared/personalization.js";
+import type { LanguagePreference } from "../../../../shared/i18n/language.js";
 import { Button } from "../Button.js";
 import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Select } from "../Select.js";
@@ -20,25 +21,35 @@ import { SegmentedControl } from "../SegmentedControl.js";
 import { SettingRow } from "./SettingRow.js";
 import { SettingSection } from "./SettingSection.js";
 import { usePersonalizationSettings } from "./usePersonalizationSettings.js";
+import { t, msg, type MessageKey } from "../../../../shared/i18n/index.js";
 export { discardPersonalizationDraft } from "./usePersonalizationSettings.js";
 
 type ChoiceKey = "responseLanguage" | "tone" | "responseLength" | "outputFormat";
 // Short, single-word choices read best as a segmented control; the rest stay pop-up menus.
 const SEGMENTED_CHOICES = new Set<ChoiceKey>(["tone", "responseLength"]);
 const themeOptions = [
-  { value: "system", label: "跟随系统" },
-  { value: "light", label: "浅色" },
-  { value: "dark", label: "深色" },
+  { value: "system", get label() { return t("跟随系统"); } },
+  { value: "light", get label() { return t("浅色"); } },
+  { value: "dark", get label() { return t("深色"); } },
 ] as const satisfies readonly { value: ThemePreference; label: string }[];
 const glassOptions = [
-  { value: "standard", label: "标准" },
-  { value: "reduced", label: "降低透明度" },
+  { value: "standard", get label() { return t("标准"); } },
+  { value: "reduced", get label() { return t("降低透明度"); } },
 ] as const satisfies readonly { value: GlassPreference; label: string }[];
-const choices: { key: ChoiceKey; label: string; fallback: string; options: [string, string][] }[] = [
-  { key: "responseLanguage", label: "回答语言", fallback: "auto", options: [["auto", "自动跟随提问"], ["zh-CN", "简体中文"], ["zh-TW", "繁體中文"], ["en", "English"], ["ja", "日本語"], ["ko", "한국어"], ["custom", "其他语言"]] },
-  { key: "tone", label: "语气", fallback: "default", options: [["default", "默认"], ["direct", "直接"], ["friendly", "友好"], ["formal", "正式"]] },
-  { key: "responseLength", label: "回答长度", fallback: "auto", options: [["auto", "自动"], ["concise", "简短"], ["standard", "适中"], ["detailed", "详细"]] },
-  { key: "outputFormat", label: "输出格式偏好", fallback: "auto", options: [["auto", "自动"], ["conclusion_first", "先给结论"], ["paragraphs", "偏好段落"], ["lists", "偏好列表"]] },
+// Language names are shown in their own language; only "follow the system" is translated.
+const languageOptions = [
+  { value: "system", get label() { return t("跟随系统"); } },
+  { value: "zh-CN", get label() { return t("简体中文"); } },
+  { value: "en", label: "English" },
+] as const satisfies readonly { value: LanguagePreference; label: string }[];
+// English and Korean read the same in every interface language, so they have no catalog entry.
+type Endonym = "English" | "한국어";
+const optionLabel = (label: MessageKey | Endonym) => label === "English" || label === "한국어" ? label : t(label);
+const choices: { key: ChoiceKey; label: string; fallback: string; options: [string, MessageKey | Endonym][] }[] = [
+  { key: "responseLanguage", get label() { return t("回答语言"); }, fallback: "auto", options: [["auto", msg("自动跟随提问")], ["zh-CN", msg("简体中文")], ["zh-TW", msg("繁體中文")], ["en", "English"], ["ja", msg("日本語")], ["ko", "한국어"], ["custom", msg("其他语言")]] },
+  { key: "tone", get label() { return t("语气"); }, fallback: "default", options: [["default", msg("默认")], ["direct", msg("直接")], ["friendly", msg("友好")], ["formal", msg("正式")]] },
+  { key: "responseLength", get label() { return t("回答长度"); }, fallback: "auto", options: [["auto", msg("自动")], ["concise", msg("简短")], ["standard", msg("适中")], ["detailed", msg("详细")]] },
+  { key: "outputFormat", get label() { return t("输出格式偏好"); }, fallback: "auto", options: [["auto", msg("自动")], ["conclusion_first", msg("先给结论")], ["paragraphs", msg("偏好段落")], ["lists", msg("偏好列表")]] },
 ];
 
 export function PersonalizationSettings({ ready = true, paused = false, onShowToast, onDirtyChange, onBusyChange }: {
@@ -58,20 +69,21 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
   return (
     <div className="settings-panel personalization-settings" aria-busy={busy !== null}>
       <header className="settings-panel-header">
-        <h1>个性化</h1>
-        <p className="settings-panel-subtitle">设置 Eidos 的回答方式和个人偏好。保存后的设置会用于新任务。</p>
+        <h1>{t("个性化")}</h1>
+        <p className="settings-panel-subtitle">{t("设置 Eidos 的回答方式和个人偏好。保存后的设置会用于新任务。")}</p>
       </header>
-      {!ready && <p role="status">Runtime 暂不可用。Eidos 会保留你尚未保存的修改。</p>}
-      {busy === "load" && <p role="status">Eidos 正在读取个性化设置…</p>}
+      {!ready && <p role="status">{t("Runtime 暂不可用。Eidos 会保留你尚未保存的修改。")}</p>}
+      {busy === "load" && <p role="status">{t("Eidos 正在读取个性化设置…")}</p>}
       {error && (
         <div className="personalization-status" role="alert">
           <span>{error}</span>
-          <Button variant="secondary" size="small" disabled={!ready || busy !== null} onClick={() => dirty ? setReloadOpen(true) : void load()}>重新读取</Button>
+          <Button variant="secondary" size="small" disabled={!ready || busy !== null} onClick={() => dirty ? setReloadOpen(true) : void load()}>{t("重新读取")}</Button>
         </div>
       )}
-      <SettingSection title="外观">
+      <SettingSection title={t("外观")}>
+        <InterfaceLanguageRow labelId={`${id}-language`} onShowToast={onShowToast} />
         <SettingRow
-          title={<span id={`${id}-theme`}>主题</span>}
+          title={<span id={`${id}-theme`}>{t("主题")}</span>}
           action={
             <SegmentedControl
               ariaLabelledBy={`${id}-theme`}
@@ -86,7 +98,7 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
           }
         />
         <SettingRow
-          title={<span id={`${id}-accent`}>强调色</span>}
+          title={<span id={`${id}-accent`}>{t("强调色")}</span>}
           action={
             <AccentSwatches
               labelledBy={`${id}-accent`}
@@ -100,8 +112,8 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
           }
         />
         <SettingRow
-          title={<span id={`${id}-glass`}>玻璃效果</span>}
-          description="默认跟随系统的“降低透明度”"
+          title={<span id={`${id}-glass`}>{t("玻璃效果")}</span>}
+          description={t("默认跟随系统的“降低透明度”")}
           action={
             <SegmentedControl
               ariaLabelledBy={`${id}-glass`}
@@ -118,7 +130,7 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
       </SettingSection>
       <form onSubmit={event => { event.preventDefault(); handleBlur(); }}>
         <fieldset className="personalization-fields" disabled={!ready || !saved || busy === "load"}>
-          <SettingSection title="语言与表达">
+          <SettingSection title={t("语言与表达")}>
             {choices.map(choice => SEGMENTED_CHOICES.has(choice.key) ? (
               <SettingRow
                 key={choice.key}
@@ -127,7 +139,7 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
                   <SegmentedControl
                     ariaLabelledBy={`${id}-${choice.key}`}
                     value={draft[choice.key] ?? choice.fallback}
-                    options={choice.options.map(([value, label]) => ({ value, label }))}
+                    options={choice.options.map(([value, label]) => ({ value, label: optionLabel(label) }))}
                     onChange={value => update(choice.key, value as PersonalizationPreferences[ChoiceKey], true)}
                   />
                 }
@@ -142,21 +154,21 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
                     value={draft[choice.key] ?? choice.fallback}
                     onChange={event => update(choice.key, event.target.value as PersonalizationPreferences[ChoiceKey], true)}
                   >
-                    {choice.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {choice.options.map(([value, label]) => <option key={value} value={value}>{optionLabel(label)}</option>)}
                   </Select>
                 }
               />
             ))}
             {draft.responseLanguage === "custom" && (
               <SettingRow
-                title={<label htmlFor={`${id}-custom-language`}>其他回答语言</label>}
+                title={<label htmlFor={`${id}-custom-language`}>{t("其他回答语言")}</label>}
                 action={
                   <input
                     id={`${id}-custom-language`}
                     className="personalization-inline-field personalization-inline-field--short"
                     value={draft.customLanguage ?? ""}
                     maxLength={80}
-                    placeholder="例如：Español"
+                    placeholder={t("例如：Español")}
                     aria-invalid={Boolean(languageError)}
                     aria-describedby={languageError ? `${id}-language-error` : undefined}
                     onChange={event => update("customLanguage", event.target.value)}
@@ -164,60 +176,60 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
                   />
                 }
               >
-                {languageError && <p id={`${id}-language-error`} className="field-error" role="alert">请填写回答语言。</p>}
+                {languageError && <p id={`${id}-language-error`} className="field-error" role="alert">{t("请填写回答语言。")}</p>}
               </SettingRow>
             )}
           </SettingSection>
-          <SettingSection title="关于你">
+          <SettingSection title={t("关于你")}>
             <SettingRow
-              title={<label htmlFor={`${id}-name`}>称呼</label>}
+              title={<label htmlFor={`${id}-name`}>{t("称呼")}</label>}
               action={
                 <input
                   id={`${id}-name`}
                   className="personalization-inline-field"
                   value={draft.preferredName ?? ""}
                   maxLength={100}
-                  placeholder="你希望 Eidos 如何称呼你"
+                  placeholder={t("你希望 Eidos 如何称呼你")}
                   onChange={event => update("preferredName", event.target.value)}
                   onBlur={handleBlur}
                 />
               }
             />
             <SettingRow
-              title={<label htmlFor={`${id}-role`}>角色</label>}
+              title={<label htmlFor={`${id}-role`}>{t("角色")}</label>}
               action={
                 <input
                   id={`${id}-role`}
                   className="personalization-inline-field"
                   value={draft.role ?? ""}
                   maxLength={300}
-                  placeholder="例如：产品经理、开发者、学生"
+                  placeholder={t("例如：产品经理、开发者、学生")}
                   onChange={event => update("role", event.target.value)}
                   onBlur={handleBlur}
                 />
               }
             />
-            <SettingRow title={<label htmlFor={`${id}-topics`}>熟悉的领域</label>}>
+            <SettingRow title={<label htmlFor={`${id}-topics`}>{t("熟悉的领域")}</label>}>
               <textarea
                 id={`${id}-topics`}
                 rows={3}
                 value={draft.familiarTopics ?? ""}
                 maxLength={2000}
-                placeholder="例如：我熟悉 TypeScript 和产品设计，正在学习 Python。"
+                placeholder={t("例如：我熟悉 TypeScript 和产品设计，正在学习 Python。")}
                 onChange={event => update("familiarTopics", event.target.value)}
                 onBlur={handleBlur}
               />
             </SettingRow>
           </SettingSection>
-          <SettingSection title="自定义指令">
+          <SettingSection title={t("自定义指令")}>
             <MarkdownEditor
-              ariaLabel="自定义指令"
+              ariaLabel={t("自定义指令")}
               value={draft.customInstructions ?? ""}
               maxLength={16384}
               rows={8}
               disabled={!ready || !saved || busy === "load"}
               allowExpand={false}
-              placeholder="例如：请使用短句。你给出建议时，请说明依据。"
+              placeholder={t("例如：请使用短句。你给出建议时，请说明依据。")}
               onChange={value => update("customInstructions", value)}
               onBlur={handleBlur}
               hideCount
@@ -227,9 +239,9 @@ export function PersonalizationSettings({ ready = true, paused = false, onShowTo
       </form>
       <ConfirmDialog
         open={reloadOpen}
-        title="重新读取个性化设置？"
-        description="Eidos 会载入最新设置。你尚未保存的修改将被丢弃。"
-        confirmLabel="丢弃并重新读取"
+        title={t("重新读取个性化设置？")}
+        description={t("Eidos 会载入最新设置。你尚未保存的修改将被丢弃。")}
+        confirmLabel={t("丢弃并重新读取")}
         isDestructive
         onCancel={() => setReloadOpen(false)}
         onConfirm={() => { setReloadOpen(false); void load(); }}
@@ -272,5 +284,42 @@ function AccentSwatches({ value, onChange, labelledBy }: {
         />
       ))}
     </div>
+  );
+}
+
+/** The language of Eidos itself. The reply language is a separate preference further down. */
+function InterfaceLanguageRow({ labelId, onShowToast }: {
+  labelId: string;
+  onShowToast?: ((message: string, type: "success" | "info" | "error") => void) | undefined;
+}) {
+  const [preference, setPreference] = useState<LanguagePreference | null>(null);
+  useEffect(() => {
+    let current = true;
+    void window.eidosRuntime?.readLanguageSettings?.().then(
+      (settings) => { if (current) setPreference(settings.preference); },
+      () => undefined,
+    );
+    return () => { current = false; };
+  }, []);
+  if (preference === null) return null;
+  return (
+    <SettingRow
+      title={<span id={labelId}>{t("界面语言")}</span>}
+      action={
+        <SegmentedControl
+          ariaLabelledBy={labelId}
+          value={preference}
+          options={languageOptions}
+          onChange={(next) => {
+            const previous = preference;
+            setPreference(next);
+            window.eidosRuntime.saveLanguagePreference(next).catch(() => {
+              setPreference(previous);
+              onShowToast?.(t("无法保存界面语言。请重试。"), "error");
+            });
+          }}
+        />
+      }
+    />
   );
 }

@@ -4,14 +4,15 @@ import { userFacingError } from "../../session-state.js";
 import { AlertBanner } from "../AlertBanner.js";
 import { Button } from "../Button.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
+import { t, uiLocale } from "../../../../shared/i18n/index.js";
 
 const labels: Record<string, string> = {
-  intent: "等待执行",
-  running: "执行中",
-  completed: "已完成",
-  failed: "失败",
-  unknown: "结果未知",
-  skipped: "已跳过",
+  get intent() { return t("等待执行"); },
+  get running() { return t("执行中"); },
+  get completed() { return t("已完成"); },
+  get failed() { return t("失败"); },
+  get unknown() { return t("结果未知"); },
+  get skipped() { return t("已跳过"); },
 };
 
 export function HookHistoryDialog({
@@ -117,24 +118,24 @@ export function HookHistoryDialog({
               </svg>
             </div>
             <div className="plugin-resource-title-group">
-              <h2 id="hook-history-title">Hook 执行记录</h2>
-              <p className="plugin-resource-subtitle">查看本地生命周期事件钩子的最近调用与运行输出。</p>
+              <h2 id="hook-history-title">{t("Hook 执行记录")}</h2>
+              <p className="plugin-resource-subtitle">{t("查看本地生命周期事件钩子的最近调用与运行输出。")}</p>
             </div>
           </div>
           <button
             type="button"
             className="skill-detail-close-btn plugin-detail-close-btn"
             ref={closeRef}
-            aria-label="关闭 Hook 执行记录"
+            aria-label={t("关闭 Hook 执行记录")}
             onClick={onClose}
           >
             ×
           </button>
         </header>
 
-        <div className="plugin-resource-body" tabIndex={0} aria-label="Hook 执行记录列表" aria-busy={loading}>
+        <div className="plugin-resource-body" tabIndex={0} aria-label={t("Hook 执行记录列表")} aria-busy={loading}>
           <div className="hook-history-toolbar">
-            <span className="plugin-section-count">共 {items.length} 条记录</span>
+            <span className="plugin-section-count">{t("共 {{count}} 条记录", { count: items.length })}</span>
             <Button
               variant="secondary"
               size="small"
@@ -142,7 +143,7 @@ export function HookHistoryDialog({
               loading={loading}
               onClick={() => void load(undefined, true)}
             >
-              刷新
+              {t("刷新")}
             </Button>
           </div>
 
@@ -150,14 +151,14 @@ export function HookHistoryDialog({
 
           {!items.length && !loading && !error && (
             <div className="plugin-resource-empty-box">
-              <p className="plugin-resource-empty">暂无执行记录。</p>
+              <p className="plugin-resource-empty">{t("暂无执行记录。")}</p>
             </div>
           )}
 
           {loading && !items.length && (
             <div className="hook-loading-state" role="status">
               <div className="hook-spinner" />
-              <span>正在读取执行记录…</span>
+              <span>{t("正在读取执行记录…")}</span>
             </div>
           )}
 
@@ -167,14 +168,14 @@ export function HookHistoryDialog({
                 <summary>
                   <div className="hook-history-summary-left">
                     <span className="hook-history-summary-chevron" aria-hidden="true">›</span>
-                    <span className="hook-history-event-title">{item.event} · {labels[item.status] ?? item.status}{item.background ? " · 后台" : ""}</span>
+                    <span className="hook-history-event-title">{item.event} · {labels[item.status] ?? item.status}{item.background ? t(" · 后台") : ""}</span>
                   </div>
                   <span className="hook-history-meta">
-                    {new Date(item.createdAt).toLocaleTimeString()}{item.result?.durationMs ? ` · ${item.result.durationMs} ms` : ""}
+                    {new Date(item.createdAt).toLocaleTimeString(uiLocale())}{item.result?.durationMs ? ` · ${item.result.durationMs} ms` : ""}
                   </span>
                 </summary>
                 <div className="hook-history-details-body">
-                  <p className="hook-history-meta">时间：{new Date(item.createdAt).toLocaleString()}</p>
+                  <p className="hook-history-meta">{t("时间：{{value}}", { value: new Date(item.createdAt).toLocaleString(uiLocale()) })}</p>
                   {item.statusMessage && <p>{item.statusMessage}</p>}
                   {item.result?.systemMessage && <AlertBanner tone="warning">{item.result.systemMessage}</AlertBanner>}
                   {(item.result?.message || item.result?.errorCode) && <p>{item.result.message || item.result.errorCode}</p>}
@@ -184,7 +185,7 @@ export function HookHistoryDialog({
                     </pre>
                   )}
                   {(item.previewTruncated || item.result?.contextTruncated) && (
-                    <p className="hook-history-meta">此处显示输出预览，部分内容已省略。</p>
+                    <p className="hook-history-meta">{t("此处显示输出预览，部分内容已省略。")}</p>
                   )}
                 </div>
               </details>
@@ -194,7 +195,7 @@ export function HookHistoryDialog({
           {cursor && (
             <div className="hook-history-load-more">
               <Button variant="secondary" size="small" disabled={loading} onClick={() => void load(cursor)}>
-                加载更早记录
+                {t("加载更早记录")}
               </Button>
             </div>
           )}

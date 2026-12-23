@@ -17,6 +17,8 @@ import {
   ZoomOutIcon,
   ResetZoomIcon,
 } from "./MenuIcons.js";
+import { t } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 
 
 let mermaidInitializedTheme: ResolvedTheme | null = null;
@@ -190,82 +192,82 @@ export function MermaidModal({
       className="mermaid-modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Mermaid 架构图全屏预览"
+      aria-label={t("Mermaid 架构图全屏预览")}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="mermaid-modal-window">
         <div className="mermaid-modal-header">
-          <span className="mermaid-badge">Mermaid 预览</span>
-          <div className="mermaid-modal-zoom-bar" role="toolbar" aria-label="缩放控制">
-            <Tooltip content="缩小" shortcut={formatPlatformShortcut("Cmd -")}>
+          <span className="mermaid-badge">{t("Mermaid 预览")}</span>
+          <div className="mermaid-modal-zoom-bar" role="toolbar" aria-label={t("缩放控制")}>
+            <Tooltip content={t("缩小")} shortcut={formatPlatformShortcut("Cmd -")}>
               <button
                 type="button"
                 className="code-copy-btn mermaid-zoom-btn"
                 onClick={handleZoomOut}
                 disabled={zoom <= ZOOM_MIN}
-                aria-label="缩小"
-                title={`缩小 (- / ${formatPlatformShortcut("Cmd -")})`}
+                aria-label={t("缩小")}
+                title={t("缩小 (- / {{platformShortcut}})", { platformShortcut: formatPlatformShortcut("Cmd -") })}
               >
                 <ZoomOutIcon className="copy-icon-svg" />
               </button>
             </Tooltip>
-            <Tooltip content="重置缩放为 100%" shortcut={formatPlatformShortcut("Cmd 0")}>
+            <Tooltip content={t("重置缩放为 100%")} shortcut={formatPlatformShortcut("Cmd 0")}>
               <button
                 type="button"
                 className="mermaid-zoom-indicator"
                 onClick={handleResetZoom}
-                aria-label={`当前缩放 ${Math.round(zoom * 100)}%，点击重置为 100%`}
-                title={`重置缩放为 100% (0 / ${formatPlatformShortcut("Cmd 0")})`}
+                aria-label={t("当前缩放 {{zoom}}%，点击重置为 100%", { zoom: Math.round(zoom * 100) })}
+                title={t("重置缩放为 100% (0 / {{platformShortcut}})", { platformShortcut: formatPlatformShortcut("Cmd 0") })}
               >
                 {Math.round(zoom * 100)}%
               </button>
             </Tooltip>
-            <Tooltip content="放大" shortcut={formatPlatformShortcut("Cmd +")}>
+            <Tooltip content={t("放大")} shortcut={formatPlatformShortcut("Cmd +")}>
               <button
                 type="button"
                 className="code-copy-btn mermaid-zoom-btn"
                 onClick={handleZoomIn}
                 disabled={zoom >= ZOOM_MAX}
-                aria-label="放大"
-                title={`放大 (+ / ${formatPlatformShortcut("Cmd +")})`}
+                aria-label={t("放大")}
+                title={t("放大 (+ / {{platformShortcut}})", { platformShortcut: formatPlatformShortcut("Cmd +") })}
               >
                 <ZoomInIcon className="copy-icon-svg" />
               </button>
             </Tooltip>
-            <Tooltip content="重置为 100%">
+            <Tooltip content={t("重置为 100%")}>
               <button
                 type="button"
                 className="code-copy-btn mermaid-zoom-btn"
                 onClick={handleResetZoom}
                 disabled={zoom === ZOOM_DEFAULT}
-                aria-label="重置缩放"
-                title={`重置为 100% (0 / ${formatPlatformShortcut("Cmd 0")})`}
+                aria-label={t("重置缩放")}
+                title={t("重置为 100% (0 / {{platformShortcut}})", { platformShortcut: formatPlatformShortcut("Cmd 0") })}
               >
                 <ResetZoomIcon className="copy-icon-svg" />
               </button>
             </Tooltip>
           </div>
           <div className="mermaid-actions">
-            <Tooltip content="下载图像">
+            <Tooltip content={t("下载图像")}>
               <button
                 type="button"
                 className="code-copy-btn"
                 onClick={handleDownload}
-                aria-label="下载图像"
-                title="下载图像"
+                aria-label={t("下载图像")}
+                title={t("下载图像")}
               >
                 <DownloadIcon className="copy-icon-svg" />
               </button>
             </Tooltip>
-            <Tooltip content={copied ? "已复制代码" : "复制为代码"}>
+            <Tooltip content={copied ? t("已复制代码") : t("复制为代码")}>
               <button
                 type="button"
                 className="code-copy-btn"
                 onClick={handleCopy}
-                aria-label={copied ? "已复制代码" : "复制为代码"}
-                title={copied ? "已复制代码" : "复制为代码"}
+                aria-label={copied ? t("已复制代码") : t("复制为代码")}
+                title={copied ? t("已复制代码") : t("复制为代码")}
               >
                 {copied ? (
                   <CheckmarkIcon className="copy-icon-svg copy-icon-svg--copied" />
@@ -274,13 +276,13 @@ export function MermaidModal({
                 )}
               </button>
             </Tooltip>
-            <Tooltip content="关闭预览" shortcut="Esc">
+            <Tooltip content={t("关闭预览")} shortcut="Esc">
               <button
                 type="button"
                 className="code-copy-btn"
                 onClick={onClose}
-                aria-label="关闭预览"
-                title="关闭预览 (Esc)"
+                aria-label={t("关闭预览")}
+                title={t("关闭预览 (Esc)")}
               >
                 <CloseIcon className="copy-icon-svg" />
               </button>
@@ -308,6 +310,7 @@ export function MermaidModal({
 }
 
 export const MermaidBlock = memo(function MermaidBlock({ code }: { code: string }) {
+  useLanguage();
   const rawId = useId();
   const id = rawId.replace(/[^a-zA-Z0-9_-]/g, "_");
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme());
@@ -366,7 +369,7 @@ export const MermaidBlock = memo(function MermaidBlock({ code }: { code: string 
         const isValid = await mermaid.parse(code, { suppressErrors: true });
         if (!active) return;
         if (!isValid) {
-          setError("图表语法有误或正在生成中");
+          setError(t("图表语法有误或正在生成中"));
           return;
         }
 
@@ -408,37 +411,37 @@ export const MermaidBlock = memo(function MermaidBlock({ code }: { code: string 
 
   return (
     <>
-      <div className="mermaid-container" role="region" aria-label="Mermaid 图表">
+      <div className="mermaid-container" role="region" aria-label={t("Mermaid 图表")}>
         {svg && (
-          <div className="mermaid-floating-actions" role="toolbar" aria-label="图表操作">
+          <div className="mermaid-floating-actions" role="toolbar" aria-label={t("图表操作")}>
             <DropdownMenu
               className="mermaid-dropdown"
               trigger={<MoreHorizontalIcon className="mermaid-action-icon" />}
-              triggerAriaLabel="图表选项"
-              title="图表选项"
-              label="图表选项"
+              triggerAriaLabel={t("图表选项")}
+              title={t("图表选项")}
+              label={t("图表选项")}
               items={[
                 {
                   key: "copy-code",
-                  label: copied ? "已复制代码" : "复制为代码",
+                  label: copied ? t("已复制代码") : t("复制为代码"),
                   icon: copied ? <CheckmarkIcon /> : <CodeIcon />,
                   onClick: handleCopy,
                 },
                 {
                   key: "download-svg",
-                  label: "下载图像",
+                  label: t("下载图像"),
                   icon: <DownloadIcon />,
                   onClick: handleDownload,
                 },
               ]}
             />
-            <Tooltip content="全屏放大查看">
+            <Tooltip content={t("全屏放大查看")}>
               <button
                 type="button"
                 className="mermaid-action-btn"
                 onClick={() => setIsModalOpen(true)}
-                aria-label="全屏放大查看"
-                title="全屏放大查看"
+                aria-label={t("全屏放大查看")}
+                title={t("全屏放大查看")}
               >
                 <ExpandIcon className="mermaid-action-icon" />
               </button>
@@ -452,7 +455,7 @@ export const MermaidBlock = memo(function MermaidBlock({ code }: { code: string 
             <pre className="mermaid-fallback">
               <code className="language-mermaid">{code}</code>
             </pre>
-            {error && <span className="mermaid-error-hint">图表语法有误或正在生成中</span>}
+            {error && <span className="mermaid-error-hint">{t("图表语法有误或正在生成中")}</span>}
           </div>
         )}
       </div>

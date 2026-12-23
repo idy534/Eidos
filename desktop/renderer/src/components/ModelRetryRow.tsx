@@ -10,6 +10,7 @@ import {
   type ModelRetryCause,
   type ModelRetryPhase,
 } from "../model-retry.js";
+import { t } from "../../../shared/i18n/index.js";
 
 const iconProps = {
   viewBox: "0 0 16 16", width: 14, height: 14, fill: "none", stroke: "currentColor",
@@ -89,7 +90,7 @@ export function ModelRetryRow({
         {labels.chip && <span className="model-retry-chip" key={`${activity.retryIndex}:${phase}`}>{labels.chip}</span>}
         {!active && (
           <button type="button" className="model-retry-link" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-            {open ? "收起" : "详情"}
+            {open ? t("收起") : t("详情")}
           </button>
         )}
       </div>
@@ -97,10 +98,10 @@ export function ModelRetryRow({
         <div className="model-retry-meta">
           <span>
             {labels.caption}
-            {phase === "waiting" && <> · <span className="model-retry-count">{seconds} 秒后重试</span></>}
+            {phase === "waiting" && <> · <span className="model-retry-count">{t("{{seconds}} 秒后重试", { seconds })}</span></>}
           </span>
           <button type="button" className="model-retry-link" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-            {open ? "收起" : "详情"}
+            {open ? t("收起") : t("详情")}
           </button>
         </div>
       )}
@@ -127,11 +128,11 @@ function RetryDetails({
   const elapsed = Math.max(0, Math.round((activity.updatedAt - activity.startedAt) / 1000));
   const { providerId, modelId } = resolveModelRetryTarget(activity, run, models);
   const rows: Array<[string, string]> = [
-    ["原因", retryCauseName(activity.cause)],
-    ...(activity.httpStatus != null ? [["HTTP 状态", String(activity.httpStatus)] as [string, string]] : []),
-    ...(providerId ? [["服务商", providerId] as [string, string]] : []),
-    ...(modelId ? [["模型", modelId] as [string, string]] : []),
-    ["已持续", `${elapsed} 秒`],
+    [t("原因"), retryCauseName(activity.cause)],
+    ...(activity.httpStatus != null ? [[t("HTTP 状态"), String(activity.httpStatus)] as [string, string]] : []),
+    ...(providerId ? [[t("服务商"), providerId] as [string, string]] : []),
+    ...(modelId ? [[t("模型"), modelId] as [string, string]] : []),
+    [t("已持续"), t("{{elapsed}} 秒", { elapsed })],
   ];
   return (
     <dl className="model-retry-detail">

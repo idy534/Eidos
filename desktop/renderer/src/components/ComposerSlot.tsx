@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { UserInputRequest } from "../../../shared/planning.generated.js";
 import { ApprovalComposer, type ApprovalComposerProps } from "./ApprovalComposer.js";
 import { ClarificationComposer } from "./ClarificationComposer.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface ComposerSlotProps extends Omit<ApprovalComposerProps, "run" | "approval"> {
   run: ApprovalComposerProps["run"] | null | undefined;
@@ -56,8 +57,8 @@ export function ComposerSlot({
   if (run?.status === "waiting_input") {
     return (
       <ClarificationStatusBanner
-        title="正在准备澄清问题…"
-        hint="正在同步需要补充的信息"
+        title={t("正在准备澄清问题…")}
+        hint={t("正在同步需要补充的信息")}
       />
     );
   }
@@ -100,7 +101,7 @@ function ClarificationStatusBanner({
         </div>
       </div>
       <div className="approval-status-banner__badge">
-        <span>补充信息</span>
+        <span>{t("补充信息")}</span>
       </div>
     </div>
   );

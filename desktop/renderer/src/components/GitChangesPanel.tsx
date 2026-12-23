@@ -38,14 +38,15 @@ import { ReviewFileHeader } from "./ReviewFileHeader.js";
 import { buildReviewFileMenuItems } from "./review-file-menu.js";
 import { Tooltip } from "./Tooltip.js";
 import { SegmentedControl } from "./SegmentedControl.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
 
 /** Narrowest review panel whose toolbar fits the three scopes side by side with the counts and actions. */
 const SEGMENTED_SCOPE_MIN_WIDTH = 420;
 
 const REVIEW_SCOPE_OPTIONS = [
-  { value: "uncommitted", label: "未提交" },
-  { value: "lastRun", label: "最近一轮" },
-  { value: "entireTask", label: "整个任务" },
+  { value: "uncommitted", get label() { return t("未提交"); } },
+  { value: "lastRun", get label() { return t("最近一轮"); } },
+  { value: "entireTask", get label() { return t("整个任务"); } },
 ] as const satisfies readonly { value: ReviewTab; label: string }[];
 
 
@@ -172,9 +173,9 @@ interface CommentAnchor {
 export function formatReviewFeedback(comments: readonly ReviewComment[]): string {
   const active = comments.filter((comment) => comment.status === "active");
   return [
-    "请处理以下审阅意见：",
+    t("请处理以下审阅意见："),
     ...active.map((comment) => (
-      `- ${comment.path}（${comment.side === "old" ? "旧" : "新"}第 ${comment.line} 行）：${comment.body}`
+      t("- {{path}}（{{value}}第 {{line}} 行）：{{body}}", { path: comment.path, value: comment.side === "old" ? t("旧") : t("新"), line: comment.line, body: comment.body })
     )),
   ].join("\n");
 }
@@ -231,7 +232,7 @@ export function GitChangesPanel(props: GitChangesPanelProps) {
   const scoped = Boolean(root);
   const repositoryPath = root?.repositoryRoot === props.roots?.[0]?.repositoryRoot ? props.workspaceRoot : root?.repositoryRoot;
   const editorRoots = useMemo(() => (props.roots ?? []).filter((entry) => entry.repositoryRoot === root?.repositoryRoot), [props.roots, root?.repositoryRoot]);
-  const client = useMemo(() => selected && root && repositoryPath ? gitWorkspaceClient(selected, { roots: editorRoots, repositoryPath }, props.projectId) : undefined, [selected, editorRoots, repositoryPath, props.projectId]);
+  const client = useMemo(() => selected && root && repositoryPath ? gitWorkspaceClient(selected, { roots: editorRoots, repositoryPath }, props.projectId) : undefined, [selected, editorRoots, repositoryPath, props.projectId, getLanguage()]);
   useEffect(() => {
     if (!scoped || !client) return;
     let current = true; setLoading(true); setError(undefined); setStatus(undefined);
@@ -377,11 +378,11 @@ function GitChangesContent(props: GitChangesPanelProps) {
   }, [readDiff, scope, sessionId, summary, summaryControlled]);
 
   const groups = useMemo<readonly FileGroup[]>(() => [
-    { id: "staged", label: "已暂存", paths: status?.stagedFiles ?? [] },
-    { id: "changes", label: "修改", paths: status?.unstagedFiles ?? [] },
-    { id: "untracked", label: "未跟踪", paths: status?.untrackedFiles ?? [] },
-    { id: "conflicts", label: "冲突", paths: status?.conflictFiles ?? [] },
-  ], [status]);
+    { id: "staged", label: t("已暂存"), paths: status?.stagedFiles ?? [] },
+    { id: "changes", label: t("修改"), paths: status?.unstagedFiles ?? [] },
+    { id: "untracked", label: t("未跟踪"), paths: status?.untrackedFiles ?? [] },
+    { id: "conflicts", label: t("冲突"), paths: status?.conflictFiles ?? [] },
+  ], [status, getLanguage()]);
   const visibleGroups = useMemo(
     () => groups.filter((group) => group.paths.length > 0),
     [groups],
@@ -537,7 +538,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
 
   const copyClipboard = async (text: string, toastMessage: string): Promise<void> => {
     if (!navigator?.clipboard?.writeText) {
-      setLocalError("当前环境不支持剪贴板复制。");
+      setLocalError(t("当前环境不支持剪贴板复制。"));
       return;
     }
     setLocalError(undefined);
@@ -559,10 +560,10 @@ function GitChangesContent(props: GitChangesPanelProps) {
         unifiedDiff = fetched.unifiedDiff;
       }
       if (!unifiedDiff.trim()) {
-        setLocalError("该文件没有可复制的文本 Diff");
+        setLocalError(t("该文件没有可复制的文本 Diff"));
         return;
       }
-      await copyClipboard(unifiedDiff, "已复制 Diff");
+      await copyClipboard(unifiedDiff, t("已复制 Diff"));
     } catch (cause: unknown) {
       setLocalError(userFacingError(cause));
     }
@@ -580,10 +581,10 @@ function GitChangesContent(props: GitChangesPanelProps) {
       onRefresh();
       const name = pathBasename(selection.path);
       const message = kind === "unstage"
-        ? `已取消暂存 ${name}`
+        ? t("已取消暂存 {{name}}", { name })
         : selection.group === "conflicts"
-          ? `已标记为已解决：${name}`
-          : `已暂存 ${name}`;
+          ? t("已标记为已解决：{{name}}", { name })
+          : t("已暂存 {{name}}", { name });
       actions?.showToast?.(message, "info", 2200);
     } catch (cause: unknown) {
       setLocalError(userFacingError(cause));
@@ -611,7 +612,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
       onRefresh();
       const name = pathBasename(targetSelection.path);
       actions?.showToast?.(
-        targetSelection.group === "untracked" ? `已删除 ${name}` : `已放弃 ${name} 的更改`,
+        targetSelection.group === "untracked" ? t("已删除 {{name}}", { name }) : t("已放弃 {{name}} 的更改", { name }),
         "info",
         2200,
       );
@@ -697,21 +698,21 @@ function GitChangesContent(props: GitChangesPanelProps) {
   const toolbarAllExpanded = isItemTab ? itemStats.allExpanded : allFilesExpanded;
   const toolbarExpandDisabled = isItemTab ? itemStats.count === 0 : selections.length === 0;
   const fullScopeLabel = reviewTab === "lastRun"
-    ? "最近一轮"
+    ? t("最近一轮")
     : reviewTab === "entireTask"
-      ? "整个任务"
-      : "未提交";
+      ? t("整个任务")
+      : t("未提交");
   const currentScopeLabel = fullScopeLabel;
 
   const hasMultipleRepositories = Boolean(repositories && repositories.length > 1);
   const currentRepo = repositories?.find((entry) => entry.id === selectedRepositoryId);
   const currentRepoName = currentRepo
-    ? `${pathBasename(currentRepo.path) || currentRepo.id}${currentRepo.shared ? " · 共享" : ""}`
+    ? `${pathBasename(currentRepo.path) || currentRepo.id}${currentRepo.shared ? t(" · 共享") : ""}`
     : "";
   const repoMenuItems: DropdownMenuItem[] = useMemo(() => (
     (repositories ?? []).map((entry) => {
       const name = pathBasename(entry.path) || entry.id;
-      const label = `${name}${entry.shared ? " · 共享" : ""}`;
+      const label = `${name}${entry.shared ? t(" · 共享") : ""}`;
       return {
         key: entry.id,
         label,
@@ -720,7 +721,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
         onClick: () => onSelectRepository?.(entry.id),
       };
     })
-  ), [repositories, selectedRepositoryId, onSelectRepository]);
+  ), [repositories, selectedRepositoryId, onSelectRepository, getLanguage()]);
 
   const selectReviewTab = (tab: ReviewTab) => {
     setReviewTab(tab);
@@ -729,7 +730,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
   const scopeMenuItems: DropdownMenuItem[] = [
     {
       key: "head",
-      label: "未提交",
+      label: t("未提交"),
       icon: <FileDiffIcon />,
       checked: reviewTab === "uncommitted",
       disabled: reviewTab === "uncommitted",
@@ -737,7 +738,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
     },
     {
       key: "lastRun",
-      label: "最近一轮",
+      label: t("最近一轮"),
       icon: <HistoryIcon />,
       checked: reviewTab === "lastRun",
       disabled: reviewTab === "lastRun",
@@ -745,7 +746,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
     },
     {
       key: "entireTask",
-      label: "整个任务",
+      label: t("整个任务"),
       icon: <TaskScopeIcon />,
       checked: reviewTab === "entireTask",
       disabled: reviewTab === "entireTask",
@@ -758,7 +759,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
       ? [
           {
             key: "create-branch",
-            label: "创建分支...",
+            label: t("创建分支..."),
             icon: <GitBranchIcon />,
             disabled: workflowDisabled || workspaceMutationDisabled || (status?.worktreeId === null && status?.dirty === true),
             onClick: () => onCreateBranch(),
@@ -769,7 +770,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
       ? [
           {
             key: "send-review-feedback",
-            label: "发送审阅意见",
+            label: t("发送审阅意见"),
             icon: <SendIcon />,
             disabled: isDraft || commentLoading || reviewFeedbackDisabled,
             onClick: () => void sendReviewFeedback(),
@@ -780,16 +781,16 @@ function GitChangesContent(props: GitChangesPanelProps) {
 
   return (
     <section ref={panelRef} className={`git-changes-panel${expanded ? " git-changes-panel--expanded" : ""}`} aria-label="Git Changes">
-      <header className="git-changes-toolbar" aria-label="审查工具栏">
+      <header className="git-changes-toolbar" aria-label={t("审查工具栏")}>
         <div className="git-changes-toolbar-left">
           {hasMultipleRepositories && (
             <DropdownMenu
               className="git-repo-dropdown"
               menuClassName="git-repo-dropdown-menu"
-              label="Git 仓库"
-              triggerAriaLabel="选择 Git 仓库"
+              label={t("Git 仓库")}
+              triggerAriaLabel={t("选择 Git 仓库")}
               trigger={(
-                <span className="git-repo-dropdown-trigger" title={`切换 Git 仓库: ${currentRepoName}`}>
+                <span className="git-repo-dropdown-trigger" title={t("切换 Git 仓库: {{currentRepoName}}", { currentRepoName })}>
                   <span className="git-repo-dropdown-label">{currentRepoName}</span>
                   <span className="dropdown-caret" aria-hidden="true">▾</span>
                 </span>
@@ -799,7 +800,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
           )}
           {expanded || roomyToolbar ? (
             <SegmentedControl
-              ariaLabel="Diff 范围"
+              ariaLabel={t("Diff 范围")}
               size="xs"
               className="git-scope-tabs"
               value={reviewTab}
@@ -810,10 +811,10 @@ function GitChangesContent(props: GitChangesPanelProps) {
             <DropdownMenu
               className="git-scope-dropdown"
               menuClassName="git-scope-dropdown-menu"
-              label="Diff 范围"
-              triggerAriaLabel="Diff 范围"
+              label={t("Diff 范围")}
+              triggerAriaLabel={t("Diff 范围")}
               trigger={(
-                <span className="git-scope-dropdown-trigger" title={`切换变更范围: ${fullScopeLabel}`}>
+                <span className="git-scope-dropdown-trigger" title={t("切换变更范围: {{fullScopeLabel}}", { fullScopeLabel })}>
                   <span className="git-scope-dropdown-label">{currentScopeLabel}</span>
                   <span className="dropdown-caret" aria-hidden="true">▾</span>
                 </span>
@@ -821,21 +822,21 @@ function GitChangesContent(props: GitChangesPanelProps) {
               items={scopeMenuItems}
             />
           )}
-          <div className="git-review-stats" aria-label="变更统计">
-            {isItemTab && !itemStats.statsKnown ? <span>行数未完整统计</span> : <>
+          <div className="git-review-stats" aria-label={t("变更统计")}>
+            {isItemTab && !itemStats.statsKnown ? <span>{t("行数未完整统计")}</span> : <>
               <span className="git-review-stat git-review-stat--addition">+{toolbarStats.additions}</span>
               <span className="git-review-stat git-review-stat--deletion">-{toolbarStats.deletions}</span>
             </>}
           </div>
           {!isItemTab && expanded && (
-            <div className="git-diff-view-toggle" role="group" aria-label="Diff 视图模式">
+            <div className="git-diff-view-toggle" role="group" aria-label={t("Diff 视图模式")}>
               <button
                 type="button"
                 className="git-diff-view-tab"
                 aria-pressed={diffViewType === "unified"}
                 onClick={() => setDiffViewType("unified")}
               >
-                统一
+                {t("统一")}
               </button>
               <button
                 type="button"
@@ -843,7 +844,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
                 aria-pressed={diffViewType === "split"}
                 onClick={() => setDiffViewType("split")}
               >
-                分栏
+                {t("分栏")}
               </button>
             </div>
           )}
@@ -852,19 +853,19 @@ function GitChangesContent(props: GitChangesPanelProps) {
         <div className="git-changes-toolbar-right">
           <DropdownMenu
             className="git-more-dropdown"
-            label="更多操作"
-            triggerAriaLabel="更多操作"
-            title="更多操作"
+            label={t("更多操作")}
+            triggerAriaLabel={t("更多操作")}
+            title={t("更多操作")}
             trigger={<MoreHorizontalIcon />}
             items={moreMenuItems}
           />
-          <Tooltip content={toolbarAllExpanded ? "折叠全部差异" : "展开全部差异"}>
+          <Tooltip content={toolbarAllExpanded ? t("折叠全部差异") : t("展开全部差异")}>
             <Button
               variant="ghost"
               size="small"
               className="git-icon-button"
               icon={<ExpandIcon collapse={toolbarAllExpanded} />}
-              aria-label={toolbarAllExpanded ? "折叠全部差异" : "展开全部差异"}
+              aria-label={toolbarAllExpanded ? t("折叠全部差异") : t("展开全部差异")}
               disabled={toolbarExpandDisabled}
               onClick={() => {
                 if (isItemTab) {
@@ -884,20 +885,20 @@ function GitChangesContent(props: GitChangesPanelProps) {
                 })();
               }}
             >
-              <span className="sr-only">{toolbarAllExpanded ? "折叠全部差异" : "展开全部差异"}</span>
+              <span className="sr-only">{toolbarAllExpanded ? t("折叠全部差异") : t("展开全部差异")}</span>
             </Button>
           </Tooltip>
-          <Tooltip content="刷新 Git 变更">
+          <Tooltip content={t("刷新 Git 变更")}>
             <Button
               variant="ghost"
               size="small"
               className="git-icon-button"
               icon={<RefreshIcon />}
               loading={loading || summaryLoading}
-              aria-label="刷新 Git 变更"
+              aria-label={t("刷新 Git 变更")}
               onClick={onRefresh}
             >
-              <span className="sr-only">刷新 Git 变更</span>
+              <span className="sr-only">{t("刷新 Git 变更")}</span>
             </Button>
           </Tooltip>
           {((expanded && onSendReviewFeedback) || (status && !isDraft)) && (
@@ -911,7 +912,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
               disabled={isDraft || commentLoading || reviewFeedbackDisabled}
               onClick={() => void sendReviewFeedback()}
             >
-              发送审阅意见
+              {t("发送审阅意见")}
             </Button>
           )}
           {status && !isDraft && (
@@ -943,7 +944,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
           )}
         </div>
       </header>
-      {props.sourceWorkspace && <p className="git-diff-empty">源工作区的改动</p>}
+      {props.sourceWorkspace && <p className="git-diff-empty">{t("源工作区的改动")}</p>}
       {(localError || summaryError || error) && (
         <ToastContainer
           toasts={[{
@@ -1039,22 +1040,22 @@ function GitChangesContent(props: GitChangesPanelProps) {
                     showEditorAction={true}
                     editorDisabled={isDraft || !editorPathAllowed}
                     editorTooltip={isDraft
-                      ? "创建聊天后可在编辑器中打开文件"
+                      ? t("创建聊天后可在编辑器中打开文件")
                       : editorPathAllowed
-                        ? `在编辑器中打开 ${path}`
-                        : "文件位于项目添加的文件夹之外，无法从编辑器中打开"}
+                        ? t("在编辑器中打开 {{path}}", { path })
+                        : t("文件位于项目添加的文件夹之外，无法从编辑器中打开")}
                     editorTitle={editorPathAllowed
-                      ? `在编辑器中打开 ${path}`
-                      : "文件位于项目添加的文件夹之外"}
+                      ? t("在编辑器中打开 {{path}}", { path })
+                      : t("文件位于项目添加的文件夹之外")}
                     onOpenInEditor={() => openFileInEditor(path)}
                     showWorkspaceAction={true}
                     workspaceDisabled={!workspacePathAllowed || !actions?.openFile}
                     workspaceTooltip={workspacePathAllowed
-                      ? `在工作区打开 ${path}`
-                      : "文件位于项目添加的文件夹之外，无法在工作区打开"}
+                      ? t("在工作区打开 {{path}}", { path })
+                      : t("文件位于项目添加的文件夹之外，无法在工作区打开")}
                     workspaceTitle={workspacePathAllowed
-                      ? `在工作区打开 ${path}`
-                      : "文件位于项目添加的文件夹之外"}
+                      ? t("在工作区打开 {{path}}", { path })
+                      : t("文件位于项目添加的文件夹之外")}
                     onOpenInWorkspace={() => openFileInWorkspace(workspaceTarget)}
                   />
                   {fileExpanded && (
@@ -1064,7 +1065,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
                     >
                       <FieldError error={state?.error} />
                       {state?.diff?.truncated && (
-                        <p className="git-diff-truncated" role="status">Diff 已截断</p>
+                        <p className="git-diff-truncated" role="status">{t("Diff 已截断")}</p>
                       )}
                       {parsedFiles.map((file) => {
                         const effectiveViewType = expanded ? diffViewType : "unified";
@@ -1104,22 +1105,22 @@ function GitChangesContent(props: GitChangesPanelProps) {
                             draftAnchor,
                             <div className="review-comment-draft">
                               <textarea
-                                aria-label="审阅评论"
+                                aria-label={t("审阅评论")}
                                 value={draftBody}
                                 onChange={(event) => setDraftBody(event.target.value)}
-                                placeholder="添加审阅意见…"
+                                placeholder={t("添加审阅意见…")}
                                 maxLength={16_384}
                               />
                               <div>
                                 <Button size="small" variant="primary" loading={commentLoading}
                                   disabled={!draftBody.trim()} onClick={() => void submitComment()}>
-                                  添加评论
+                                  {t("添加评论")}
                                 </Button>
                                 <Button size="small" variant="ghost" onClick={() => {
                                   setDraft(undefined);
                                   setDraftBody("");
                                 }}>
-                                  取消
+                                  {t("取消")}
                                 </Button>
                               </div>
                             </div>,
@@ -1138,20 +1139,20 @@ function GitChangesContent(props: GitChangesPanelProps) {
                         );
                       })}
                       {staleComments.length > 0 && (
-                        <aside className="review-stale-comments" aria-label="过期审阅评论">
-                          <strong>过期评论</strong>
+                        <aside className="review-stale-comments" aria-label={t("过期审阅评论")}>
+                          <strong>{t("过期评论")}</strong>
                           {staleComments.map((comment) => (
                             <div key={comment.id}>
-                              <span>{comment.side} 第 {comment.line} 行</span>
+                              <span>{t("{{side}} 第 {{line}} 行", { side: comment.side, line: comment.line })}</span>
                               <p>{comment.body}</p>
-                              <button type="button" onClick={() => void removeComment(key, comment.id)}>删除</button>
+                              <button type="button" onClick={() => void removeComment(key, comment.id)}>{t("删除")}</button>
                             </div>
                           ))}
                         </aside>
                       )}
                       {!parsedFiles.length && !state?.error && (
                         <p className="git-diff-empty">
-                          {state?.loading ? "正在读取 Diff…" : "该文件没有可显示的文本 Diff"}
+                          {state?.loading ? t("正在读取 Diff…") : t("该文件没有可显示的文本 Diff")}
                         </p>
                       )}
                     </div>
@@ -1163,16 +1164,16 @@ function GitChangesContent(props: GitChangesPanelProps) {
         ))}
         {selections.length === 0 && (
           loading || summaryLoading ? (
-            <p className="git-diff-empty" role="status">正在读取…</p>
+            <p className="git-diff-empty" role="status">{t("正在读取…")}</p>
           ) : error || summaryError ? (
             <div className="git-review-empty" role="status">
-              <strong>无法读取 Git 状态</strong>
-              <span>请检查目录后刷新。</span>
+              <strong>{t("无法读取 Git 状态")}</strong>
+              <span>{t("请检查目录后刷新。")}</span>
             </div>
           ) : (
             <div className="git-review-empty" role="status">
-              <strong>当前范围没有变更</strong>
-              <span>可以切换范围或刷新 Git 状态。</span>
+              <strong>{t("当前范围没有变更")}</strong>
+              <span>{t("可以切换范围或刷新 Git 状态。")}</span>
             </div>
           )
         )}
@@ -1188,7 +1189,7 @@ function GitChangesContent(props: GitChangesPanelProps) {
           <ContextMenu
             x={fileContextMenu.x}
             y={fileContextMenu.y}
-            label={`文件审查操作：${target.path}`}
+            label={t("文件审查操作：{{path}}", { path: target.path })}
             restoreFocusElement={fileContextMenu.element}
             onClose={() => setFileContextMenu(undefined)}
             items={buildReviewFileMenuItems({
@@ -1222,8 +1223,8 @@ function GitChangesContent(props: GitChangesPanelProps) {
                   }
                 : undefined,
               quoteDisabled: !pathAllowed,
-              onCopyRelativePath: () => void copyClipboard(target.path, "已复制相对路径"),
-              onCopyAbsolutePath: () => void copyClipboard(absolutePath, "已复制绝对路径"),
+              onCopyRelativePath: () => void copyClipboard(target.path, t("已复制相对路径")),
+              onCopyAbsolutePath: () => void copyClipboard(absolutePath, t("已复制绝对路径")),
               onCopyDiff: () => void copyFileDiff(target),
             })}
           />
@@ -1235,20 +1236,20 @@ function GitChangesContent(props: GitChangesPanelProps) {
         isDestructive={true}
         busy={gitActionBusy}
         error={discardError}
-        title={pendingDiscard?.selection.group === "untracked" ? "删除未跟踪文件？" : "放弃更改？"}
-        confirmLabel={pendingDiscard?.selection.group === "untracked" ? "永久删除" : "放弃更改"}
+        title={pendingDiscard?.selection.group === "untracked" ? t("删除未跟踪文件？") : t("放弃更改？")}
+        confirmLabel={pendingDiscard?.selection.group === "untracked" ? t("永久删除") : t("放弃更改")}
         description={pendingDiscard && (
           <>
             <p style={{ margin: 0 }}>
               {pendingDiscard.selection.group === "untracked"
-                ? "将从工作区磁盘永久删除以下未跟踪文件："
-                : "将把以下文件恢复至最近一次暂存或 HEAD 状态，未暂存的修改将全部丢失："}
+                ? t("将从工作区磁盘永久删除以下未跟踪文件：")
+                : t("将把以下文件恢复至最近一次暂存或 HEAD 状态，未暂存的修改将全部丢失：")}
             </p>
             <code className="git-discard-file-path">{pendingDiscard.selection.path}</code>
             <p className="git-discard-warning">
               {pendingDiscard.selection.group === "untracked"
-                ? "注意：此文件尚未加入 Git 历史，删除后无法通过 Git 恢复。"
-                : "此操作会直接覆盖当前工作区文件，且无法撤销。"}
+                ? t("注意：此文件尚未加入 Git 历史，删除后无法通过 Git 恢复。")
+                : t("此操作会直接覆盖当前工作区文件，且无法撤销。")}
             </p>
           </>
         )}
@@ -1297,7 +1298,7 @@ function commentWidgets(
         {anchored.map((comment) => (
           <div className="review-comment" key={comment.id}>
             <p>{comment.body}</p>
-            <button type="button" onClick={() => onDelete(comment.id)}>删除</button>
+            <button type="button" onClick={() => onDelete(comment.id)}>{t("删除")}</button>
           </div>
         ))}
         {hasDraft ? draft : null}

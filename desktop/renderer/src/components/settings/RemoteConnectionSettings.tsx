@@ -8,6 +8,7 @@ import { ToastContainer, type ToastItem, type ToastType } from "../ToastContaine
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { RemoteConnectionDialog, type RemoteConnectionDraft } from "./RemoteConnectionDialog.js";
 import { RemoteConnectionsSettingsIcon } from "./SettingsIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 const EMPTY_CONNECTION: RemoteConnectionDraft = {
   name: "",
@@ -99,7 +100,7 @@ export function RemoteConnectionSettings({
     try {
       await window.eidosRuntime.testRemoteConnection({ id: target.id });
       setTestResults((prev) => ({ ...prev, [target.id]: "ok" }));
-      notify(`已连接「${target.name}」并进入起始目录。`, "success");
+      notify(t("已连接「{{name}}」并进入起始目录。", { name: target.name }), "success");
     } catch (cause) {
       setTestResults((prev) => ({ ...prev, [target.id]: "error" }));
       notify(`${target.name} · ${userFacingError(cause)}`, "error");
@@ -134,9 +135,9 @@ export function RemoteConnectionSettings({
   }, []);
 
   return (
-    <section className="remote-connection-page" aria-label="连接">
+    <section className="remote-connection-page" aria-label={t("连接")}>
       <div className="remote-connection-toolbar">
-        <div className="remote-connection-tabs" role="tablist" aria-label="连接类型">
+        <div className="remote-connection-tabs" role="tablist" aria-label={t("连接类型")}>
           <button
             type="button"
             role="tab"
@@ -144,7 +145,7 @@ export function RemoteConnectionSettings({
             className={`remote-connection-tab${activeTab === "ssh" ? " remote-connection-tab--active" : ""}`}
             onClick={() => setActiveTab("ssh")}
           >
-            <span>SSH 连接</span>
+            <span>{t("SSH 连接")}</span>
             {connections && (
               <span className="remote-connection-tab-count">{connections.length}</span>
             )}
@@ -160,20 +161,20 @@ export function RemoteConnectionSettings({
             setDraft({ ...EMPTY_CONNECTION });
           }}
         >
-          新增连接
+          {t("新增连接")}
         </Button>
       </div>
 
-      <div className="remote-connection-card" role="tabpanel" aria-label="SSH 连接">
+      <div className="remote-connection-card" role="tabpanel" aria-label={t("SSH 连接")}>
         {!ready && (
           <div className="remote-connection-state">
-            <p role="status">Runtime 就绪后可管理连接。</p>
+            <p role="status">{t("Runtime 就绪后可管理连接。")}</p>
           </div>
         )}
 
         {ready && !connections && !loadError && (
           <div className="remote-connection-state">
-            <p role="status">正在读取连接…</p>
+            <p role="status">{t("正在读取连接…")}</p>
           </div>
         )}
 
@@ -181,7 +182,7 @@ export function RemoteConnectionSettings({
           <div className="remote-connection-state">
             <FieldError error={loadError} />
             <Button size="small" onClick={() => setLoadRevision((value) => value + 1)}>
-              重试
+              {t("重试")}
             </Button>
           </div>
         )}
@@ -191,7 +192,7 @@ export function RemoteConnectionSettings({
             <div className="remote-connection-empty-icon" aria-hidden="true">
               <RemoteConnectionsSettingsIcon />
             </div>
-            <p>暂无 SSH 连接。</p>
+            <p>{t("暂无 SSH 连接。")}</p>
           </div>
         )}
 
@@ -215,13 +216,13 @@ export function RemoteConnectionSettings({
                         {outcome === "ok" && (
                           <span className="remote-connection-badge remote-connection-badge--ok">
                             <span className="remote-connection-badge-dot" aria-hidden="true" />
-                            已连通
+                            {t("已连通")}
                           </span>
                         )}
                         {outcome === "error" && (
                           <span className="remote-connection-badge remote-connection-badge--error">
                             <span className="remote-connection-badge-dot" aria-hidden="true" />
-                            连接失败
+                            {t("连接失败")}
                           </span>
                         )}
                       </div>
@@ -237,25 +238,25 @@ export function RemoteConnectionSettings({
                   <div className="remote-connection-actions">
                     <Button
                       size="small"
-                      aria-label={`测试 ${target.name}`}
+                      aria-label={t("测试 {{name}}", { name: target.name })}
                       loading={busy === target.id}
                       disabled={!ready || Boolean(busy) || Boolean(draft)}
                       onClick={() => void test(target)}
                     >
-                      测试
+                      {t("测试")}
                     </Button>
                     <Button
                       size="small"
                       variant="ghost"
                       className="remote-connection-remove-btn"
-                      aria-label={`移除 ${target.name}`}
+                      aria-label={t("移除 {{name}}", { name: target.name })}
                       disabled={!ready || Boolean(busy) || Boolean(draft)}
                       onClick={() => {
                         setError(undefined);
                         setRemoving(target);
                       }}
                     >
-                      移除
+                      {t("移除")}
                     </Button>
                   </div>
                 </li>
@@ -281,10 +282,10 @@ export function RemoteConnectionSettings({
 
       <ConfirmDialog
         open={Boolean(removing)}
-        title="移除 SSH 连接"
-        description={`移除「${removing?.name ?? ""}」后，已关联的会话将保留历史，并停止使用这个连接发起新命令。`}
+        title={t("移除 SSH 连接")}
+        description={t("移除「{{name}}」后，已关联的会话将保留历史，并停止使用这个连接发起新命令。", { name: removing?.name ?? "" })}
         isDestructive
-        confirmLabel="移除"
+        confirmLabel={t("移除")}
         busy={busy === "remove"}
         error={error}
         getFallbackFocus={getFallbackFocus}

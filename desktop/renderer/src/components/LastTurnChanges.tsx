@@ -12,6 +12,7 @@ import { useInputContext } from "./InputContext.js";
 import { tokenizeDiffHunks } from "./diff-syntax.js";
 import { ReviewFileHeader } from "./ReviewFileHeader.js";
 import { buildReviewFileMenuItems } from "./review-file-menu.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
 
 function cleanFilePath(file: { oldPath: string; newPath: string }): string {
   const raw = file.newPath && file.newPath !== "/dev/null" ? file.newPath : file.oldPath;
@@ -116,7 +117,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
         const fallbackPath = fallbackItemPath(item);
         const pathKey = fallbackPath ?? `patch-${call.id}`;
         const existing = map.get(pathKey) ?? {
-          path: fallbackPath ?? `补丁 ${call.id.slice(0, 8)}`,
+          path: fallbackPath ?? t("补丁 {{id}}", { id: call.id.slice(0, 8) }),
           additions: 0,
           deletions: 0,
           changes: [],
@@ -173,7 +174,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
       } catch {
         const pathKey = `raw-${call.id}`;
         const existing = map.get(pathKey) ?? {
-          path: `未格式化变更 (${call.id.slice(0, 8)})`,
+          path: t("未格式化变更 ({{id}})", { id: call.id.slice(0, 8) }),
           additions: 0,
           deletions: 0,
           changes: [],
@@ -193,7 +194,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
         return { ...summary, additions: net?.additions, deletions: net?.deletions,
           changes: net && last ? [{ ...last, parsedFile: net.file }] : summary.changes };
       }).sort((a, b) => a.path.localeCompare(b.path));
-  }, [currentItems, focusPath]);
+  }, [currentItems, focusPath, getLanguage()]);
 
   const totalStats = useMemo(() => {
     let additions = 0;
@@ -305,7 +306,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
 
   const copyClipboard = async (text: string, toastMessage: string): Promise<void> => {
     if (!navigator?.clipboard?.writeText) {
-      setError("当前环境不支持剪贴板复制。");
+      setError(t("当前环境不支持剪贴板复制。"));
       return;
     }
     setError("");
@@ -343,7 +344,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
     if (!onFeedback || !draft) return;
     setBusy(true); setSendError("");
     try {
-      await onFeedback(`请处理以下文本修改反馈。以下位置属于工具执行时的 Diff，请先核对当前文件。\n${draft.anchorText}\n用户意见：${draftBody}`);
+      await onFeedback(t("请处理以下文本修改反馈。以下位置属于工具执行时的 Diff，请先核对当前文件。\n{{anchorText}}\n用户意见：{{draftBody}}", { anchorText: draft.anchorText, draftBody }));
       setDraftBody("");
       setDraft(undefined);
     } catch (cause) { setSendError(userFacingError(cause)); }
@@ -356,10 +357,10 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
       [draft.changeKey]: (
         <div className="review-comment-draft">
           <textarea
-            aria-label="本轮修改反馈"
+            aria-label={t("本轮修改反馈")}
             value={draftBody}
             onChange={(event) => setDraftBody(event.target.value)}
-            placeholder="输入针对选中代码行的修改意见..."
+            placeholder={t("输入针对选中代码行的修改意见...")}
             maxLength={8192}
           />
           <div>
@@ -370,14 +371,14 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
               loading={busy}
               onClick={() => void send()}
             >
-              发送反馈
+              {t("发送反馈")}
             </Button>
             <Button
               variant="ghost"
               size="small"
               onClick={() => { setDraft(undefined); setDraftBody(""); setSendError(""); }}
             >
-              取消
+              {t("取消")}
             </Button>
           </div>
           {sendError && <p className="text-review-error" role="alert">{sendError}</p>}
@@ -387,19 +388,19 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
   }
 
   return (
-    <section className="last-turn-changes" aria-label={entireTask ? "整个任务修改记录" : "最近一轮修改"}>
+    <section className="last-turn-changes" aria-label={entireTask ? t("整个任务修改记录") : t("最近一轮修改")}>
       {cursor && (
         <div className="text-review-load-older">
           <Button variant="secondary" size="small" disabled={loading} onClick={() => void loadOlder()}>
-            加载更早的修改记录
+            {t("加载更早的修改记录")}
           </Button>
         </div>
       )}
       {error && <p className="text-review-error" role="alert">{error}</p>}
       <div className="git-review-files">
         {fileSummaries.length > 0 && (
-          <section className="git-file-group" aria-label="修改">
-            <h2>修改 <span>{fileSummaries.length}</span></h2>
+          <section className="git-file-group" aria-label={t("修改")}>
+            <h2>{t("修改")} <span>{fileSummaries.length}</span></h2>
             {fileSummaries.map((file) => {
           const isFileExpanded = expandedKeys.has(file.path);
           return (
@@ -414,7 +415,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                 onToggle={() => toggleFile(file.path)}
                 additions={file.additions}
                 deletions={file.deletions}
-                statsUnknownLabel="行数未完整统计"
+                statsUnknownLabel={t("行数未完整统计")}
                 contextMenuActive={fileContextMenu?.file.path === file.path}
                 onContextMenu={file.openPath ? (event) => {
                   event.preventDefault();
@@ -457,7 +458,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                   className="git-file-diff-scroll"
                 >
                   {focusPath && !file.openPath && (
-                    <p className="text-review-note">完整补丁包含此次工具调用的全部文件。</p>
+                    <p className="text-review-note">{t("完整补丁包含此次工具调用的全部文件。")}</p>
                   )}
                   {file.changes.map((change, idx) => {
                     if (change.hash) {
@@ -498,7 +499,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                                 filePath: file.path,
                                 toolCallId: change.toolCallId,
                                 changeKey: getChangeKey(lineChange),
-                                anchorText: `Run: ${change.item.runId}\nToolCall: ${call.id}\n文件: ${file.openPath ?? file.path}\n位置: ${side ?? "new"} 第 ${line} 行\nBase SHA: ${call.baseSha256 ?? "无"}`,
+                                anchorText: t("Run: {{runId}}\nToolCall: {{id}}\n文件: {{openPath}}\n位置: {{side}} 第 {{line}} 行\nBase SHA: {{baseSha256}}", { runId: change.item.runId, id: call.id, openPath: file.openPath ?? file.path, side: side ?? "new", line, baseSha256: call.baseSha256 ?? t("无") }),
                               });
                               setDraftBody("");
                               setSendError("");
@@ -535,12 +536,12 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
         )}
         {!fileSummaries.length && (
           <div className="text-review-empty">
-            <p>{entireTask ? "整个任务尚无可展示的文本补丁。" : "本轮还没有已记录的文件补丁。"}</p>
+            <p>{entireTask ? t("整个任务尚无可展示的文本补丁。") : t("本轮还没有已记录的文件补丁。")}</p>
           </div>
         )}
         {focusPath && fileSummaries.length > 0 && !hasFocusedChange && (
           <div className="text-review-empty">
-            <p>未找到该文件的历史 Diff。</p>
+            <p>{t("未找到该文件的历史 Diff。")}</p>
           </div>
         )}
       </div>
@@ -553,7 +554,7 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
           <ContextMenu
             x={fileContextMenu.x}
             y={fileContextMenu.y}
-            label={`文件审查操作：${targetPath}`}
+            label={t("文件审查操作：{{targetPath}}", { targetPath })}
             restoreFocusElement={fileContextMenu.element}
             onClose={() => setFileContextMenu(undefined)}
             items={buildReviewFileMenuItems({
@@ -573,9 +574,9 @@ export function LastTurnChanges({ sessionId, previousItemId, items, runId, focus
                     void inputContext.add({ kind: "file", source: absolutePath });
                   }
                 : undefined,
-              onCopyRelativePath: () => void copyClipboard(targetPath, "已复制相对路径"),
-              onCopyAbsolutePath: () => void copyClipboard(absolutePath, "已复制绝对路径"),
-              onCopyDiff: diffText ? () => void copyClipboard(diffText, "已复制 Diff") : undefined,
+              onCopyRelativePath: () => void copyClipboard(targetPath, t("已复制相对路径")),
+              onCopyAbsolutePath: () => void copyClipboard(absolutePath, t("已复制绝对路径")),
+              onCopyDiff: diffText ? () => void copyClipboard(diffText, t("已复制 Diff")) : undefined,
             })}
           />
         );

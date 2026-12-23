@@ -1,6 +1,7 @@
 import React from "react";
 import type { SettingsCategory } from "./settings-types.js";
 import { SettingsCategoryIcon } from "./SettingsIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface SettingsCategoryItem {
   id: SettingsCategory;
@@ -32,8 +33,8 @@ export function SettingsNavigation({
     groups ?? (categories ? [{ title: "", items: categories }] : []);
 
   return (
-    <nav className="settings-nav" aria-label="设置分类">
-      <div className="settings-nav-groups" role="tablist" aria-label="设置分类列表">
+    <nav className="settings-nav" aria-label={t("设置分类")}>
+      <div className="settings-nav-groups" role="tablist" aria-label={t("设置分类列表")}>
         {navGroups.map((group, groupIdx) => (
           <div key={group.title || groupIdx} className="settings-nav-group" role="presentation">
             {group.title ? (

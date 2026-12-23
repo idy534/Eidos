@@ -4,6 +4,7 @@ import { Button } from "./Button.js";
 import { FieldError } from "./FieldError.js";
 import { MarkdownContent } from "./MarkdownContent.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface MarkdownEditorProps {
   /** 标题，显示在编辑器左上方（例如 "Agent.md" 或 "Markdown 正文"） */
@@ -76,7 +77,7 @@ export function MarkdownEditor({
   onExpandChange,
   textareaRef,
   className,
-  emptyPreviewText = "暂无内容，请切换至「源码」编写 Markdown 格式的正文。",
+  emptyPreviewText = t("暂无内容，请切换至「源码」编写 Markdown 格式的正文。"),
 }: MarkdownEditorProps) {
   const [internalViewMode, setInternalViewMode] = useState<"edit" | "preview">("edit");
   const [expanded, setExpanded] = useState(false);
@@ -113,7 +114,7 @@ export function MarkdownEditor({
     }
   }
 
-  const effectiveAriaLabel = ariaLabel ?? title ?? "Markdown 正文";
+  const effectiveAriaLabel = ariaLabel ?? title ?? t("Markdown 正文");
   const shouldShowTitle = Boolean(title) && !hideTitle;
   const shouldShowCount = showCount && !hideCount;
   const hasTitleGroup = shouldShowTitle || shouldShowCount;
@@ -140,7 +141,7 @@ export function MarkdownEditor({
               </span>
             ) : null}
             {shouldShowCount ? (
-              <span className="markdown-editor__bytes-badge agent-editor__bytes-badge" title="字符数">
+              <span className="markdown-editor__bytes-badge agent-editor__bytes-badge" title={t("字符数")}>
                 {value.length}
               </span>
             ) : null}
@@ -151,9 +152,9 @@ export function MarkdownEditor({
           <div
             className="markdown-editor__segmented-bar agent-editor__segmented-bar--sm"
             role="tablist"
-            aria-label="查看方式"
+            aria-label={t("查看方式")}
           >
-            <Tooltip content="查看与编辑源码">
+            <Tooltip content={t("查看与编辑源码")}>
               <button
                 type="button"
                 role="tab"
@@ -162,13 +163,13 @@ export function MarkdownEditor({
                   viewMode === "edit" ? "markdown-editor__toolbar-tab--active agent-editor__toolbar-tab--active" : ""
                 }`}
                 onClick={() => handleViewModeChange("edit")}
-                title="查看与编辑源码"
+                title={t("查看与编辑源码")}
               >
                 <CodeIcon className="markdown-editor__tab-icon agent-editor__tab-icon" />
-                <span>源码</span>
+                <span>{t("源码")}</span>
               </button>
             </Tooltip>
-            <Tooltip content="预览 Markdown 效果">
+            <Tooltip content={t("预览 Markdown 效果")}>
               <button
                 type="button"
                 role="tab"
@@ -177,22 +178,22 @@ export function MarkdownEditor({
                   viewMode === "preview" ? "markdown-editor__toolbar-tab--active agent-editor__toolbar-tab--active" : ""
                 }`}
                 onClick={() => handleViewModeChange("preview")}
-                title="预览 Markdown 效果"
+                title={t("预览 Markdown 效果")}
               >
                 <PreviewIcon className="markdown-editor__tab-icon agent-editor__tab-icon" />
-                <span>预览</span>
+                <span>{t("预览")}</span>
               </button>
             </Tooltip>
           </div>
 
           {allowExpand && (
-            <Tooltip content="放大编辑">
+            <Tooltip content={t("放大编辑")}>
               <button
                 type="button"
                 className="markdown-editor__icon-btn agent-editor__icon-btn"
                 onClick={handleOpenExpand}
-                title="放大编辑"
-                aria-label="放大编辑"
+                title={t("放大编辑")}
+                aria-label={t("放大编辑")}
               >
                 <ExpandIcon />
               </button>
@@ -223,7 +224,7 @@ export function MarkdownEditor({
                 className="markdown-editor__preview-body agent-editor__preview-body eidos-chat-prose"
                 tabIndex={0}
                 role="region"
-                aria-label={`${effectiveAriaLabel} 预览`}
+                aria-label={t("{{effectiveAriaLabel}} 预览", { effectiveAriaLabel })}
               >
                 <MarkdownContent content={value} />
               </div>
@@ -341,11 +342,11 @@ function MarkdownEditorExpandedDialog({
                     titleCodeStyle ? "markdown-editor__label-title--code agent-editor__label-title--code" : ""
                   }`}
                 >
-                  {title ?? "Markdown 编辑"}
+                  {title ?? t("Markdown 编辑")}
                 </span>
               ) : null}
               {shouldShowCount ? (
-                <span className="markdown-editor__bytes-badge agent-editor__bytes-badge" title="字符数">
+                <span className="markdown-editor__bytes-badge agent-editor__bytes-badge" title={t("字符数")}>
                   {value.length}
                 </span>
               ) : null}
@@ -356,9 +357,9 @@ function MarkdownEditorExpandedDialog({
             <div
               className="markdown-editor__segmented-bar agent-editor__segmented-bar--sm"
               role="tablist"
-              aria-label="查看方式"
+              aria-label={t("查看方式")}
             >
-              <Tooltip content="查看与编辑源码">
+              <Tooltip content={t("查看与编辑源码")}>
                 <button
                   type="button"
                   role="tab"
@@ -367,13 +368,13 @@ function MarkdownEditorExpandedDialog({
                     viewMode === "edit" ? "markdown-editor__toolbar-tab--active agent-editor__toolbar-tab--active" : ""
                   }`}
                   onClick={() => onChangeViewMode("edit")}
-                  title="查看与编辑源码"
+                  title={t("查看与编辑源码")}
                 >
                   <CodeIcon className="markdown-editor__tab-icon agent-editor__tab-icon" />
-                  <span>源码</span>
+                  <span>{t("源码")}</span>
                 </button>
               </Tooltip>
-              <Tooltip content="预览 Markdown 效果">
+              <Tooltip content={t("预览 Markdown 效果")}>
                 <button
                   type="button"
                   role="tab"
@@ -382,21 +383,21 @@ function MarkdownEditorExpandedDialog({
                     viewMode === "preview" ? "markdown-editor__toolbar-tab--active agent-editor__toolbar-tab--active" : ""
                   }`}
                   onClick={() => onChangeViewMode("preview")}
-                  title="预览 Markdown 效果"
+                  title={t("预览 Markdown 效果")}
                 >
                   <PreviewIcon className="markdown-editor__tab-icon agent-editor__tab-icon" />
-                  <span>预览</span>
+                  <span>{t("预览")}</span>
                 </button>
               </Tooltip>
             </div>
 
-            <Tooltip content="收起">
+            <Tooltip content={t("收起")}>
               <button
                 type="button"
                 className="markdown-editor__icon-btn agent-editor__icon-btn"
                 onClick={onClose}
-                title="收起"
-                aria-label="收起"
+                title={t("收起")}
+                aria-label={t("收起")}
               >
                 <CompressIcon />
               </button>
@@ -424,7 +425,7 @@ function MarkdownEditorExpandedDialog({
                   className="markdown-editor-expanded-preview-body agent-md-expanded-preview-body eidos-chat-prose"
                   tabIndex={0}
                   role="region"
-                  aria-label={`${ariaLabel} 预览`}
+                  aria-label={t("{{ariaLabel}} 预览", { ariaLabel })}
                 >
                   <MarkdownContent content={value} />
                 </div>
@@ -439,10 +440,10 @@ function MarkdownEditorExpandedDialog({
 
         <footer className="markdown-editor-expanded-footer agent-md-expanded-footer">
           <span className="markdown-editor-expanded-tip agent-md-expanded-tip">
-            按 Esc 或点击完成返回
+            {t("按 Esc 或点击完成返回")}
           </span>
           <Button variant="primary" size="small" onClick={onClose}>
-            完成
+            {t("完成")}
           </Button>
         </footer>
       </div>

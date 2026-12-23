@@ -1,6 +1,7 @@
 import { useReducer, useCallback, useRef } from "react";
 import type { ApprovalRequest } from "../contracts.js";
 import { userFacingError } from "../session-state.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface ApprovalState {
   approvals: ApprovalRequest[];
@@ -255,7 +256,7 @@ export function useApprovalController(): [ApprovalControllerState, ApprovalContr
       } catch (cause) {
         dispatch({
           type: "pending_load_failed",
-          error: "审批状态加载失败，当前任务可能仍在等待你的处理。",
+          error: t("审批状态加载失败，当前任务可能仍在等待你的处理。"),
         });
         return false;
       } finally {
@@ -284,7 +285,7 @@ export function useApprovalController(): [ApprovalControllerState, ApprovalContr
         dispatch({
           type: "response_expired",
           approvalId: request.id,
-          error: "该审批已过期或已被处理。",
+          error: t("该审批已过期或已被处理。"),
         });
       } else {
         dispatch({ type: "response_succeeded", approvalId: request.id });
@@ -317,7 +318,7 @@ export function useApprovalController(): [ApprovalControllerState, ApprovalContr
         dispatch({
           type: "response_expired",
           approvalId: request.id,
-          error: "该审批已过期或已被处理。",
+          error: t("该审批已过期或已被处理。"),
         });
       } else {
         dispatch({ type: "response_succeeded", approvalId: request.id });

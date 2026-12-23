@@ -9,6 +9,7 @@ import { McpCreateDialog } from "./McpCreateDialog";
 import { McpDetailDialog } from "./McpDetailDialog.js";
 import { GitHubIcon } from "./SettingsIcons.js";
 import { mcpCommandLabel } from "./mcpCommand.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface McpSettingsProps {
   servers: McpServerRecord[];
@@ -172,7 +173,7 @@ const MCP_PRESETS: McpPreset[] = [
     executable: "npx",
     argv: ["-y", "@playwright/mcp@latest"],
     permissionProfile: "connector",
-    desc: "网页抓取、UI 交互测试与端到端自动化审查",
+    get desc() { return t("网页抓取、UI 交互测试与端到端自动化审查"); },
   },
   {
     id: "filesystem",
@@ -181,7 +182,7 @@ const MCP_PRESETS: McpPreset[] = [
     executable: "npx",
     argv: ["-y", "@modelcontextprotocol/server-filesystem", "~/Documents"],
     permissionProfile: "workspace_read",
-    desc: "安全读取和分析本地指定受控工作目录",
+    get desc() { return t("安全读取和分析本地指定受控工作目录"); },
   },
   {
     id: "fetch",
@@ -190,7 +191,7 @@ const MCP_PRESETS: McpPreset[] = [
     executable: "uvx",
     argv: ["mcp-server-fetch"],
     permissionProfile: "connector",
-    desc: "转换与读取外部网页内容及公开 HTTP 数据",
+    get desc() { return t("转换与读取外部网页内容及公开 HTTP 数据"); },
   },
   {
     id: "sqlite",
@@ -199,7 +200,7 @@ const MCP_PRESETS: McpPreset[] = [
     executable: "uvx",
     argv: ["mcp-server-sqlite", "--db-path", "~/workspace.db"],
     permissionProfile: "workspace_read",
-    desc: "查询本地 SQLite 数据表结构与执行 SQL 语句",
+    get desc() { return t("查询本地 SQLite 数据表结构与执行 SQL 语句"); },
   },
 ];
 
@@ -258,10 +259,10 @@ export function McpSettings({
     setLocalError(undefined);
     try {
       await onToggleMcp(reviewingServer.pluginId, reviewingServer.serverId, true);
-      onShowToast(`MCP Server “${reviewingServer.serverId}” 已授权并启用`, "success");
+      onShowToast(t("MCP Server “{{serverId}}” 已授权并启用", { serverId: reviewingServer.serverId }), "success");
       setReviewingServer(null);
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "启用 MCP Server 失败";
+      const msg = cause instanceof Error ? cause.message : t("启用 MCP Server 失败");
       onShowToast(msg, "error");
     }
   }
@@ -270,9 +271,9 @@ export function McpSettings({
     setLocalError(undefined);
     try {
       await onToggleMcp(server.pluginId, server.serverId, false);
-      onShowToast(`MCP Server “${server.serverId}” 已停用`, "info");
+      onShowToast(t("MCP Server “{{serverId}}” 已停用", { serverId: server.serverId }), "info");
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "停用 MCP Server 失败";
+      const msg = cause instanceof Error ? cause.message : t("停用 MCP Server 失败");
       onShowToast(msg, "error");
     }
   }
@@ -281,11 +282,11 @@ export function McpSettings({
     setLocalError(undefined);
     try {
       await onCreateMcp(input);
-      onShowToast(`MCP Server “${input.serverId}” 已保存，请审阅后启用`, "success");
+      onShowToast(t("MCP Server “{{serverId}}” 已保存，请审阅后启用", { serverId: input.serverId }), "success");
       setCreateOpen(false);
       setPresetDraft(null);
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "保存 MCP Server 失败";
+      const msg = cause instanceof Error ? cause.message : t("保存 MCP Server 失败");
       onShowToast(msg, "error");
       throw cause;
     }
@@ -295,10 +296,10 @@ export function McpSettings({
     setLocalError(undefined);
     try {
       await onUpdateMcp(input);
-      onShowToast(`MCP Server “${input.serverId}” 已保存，请重新审阅后启用`, "success");
+      onShowToast(t("MCP Server “{{serverId}}” 已保存，请重新审阅后启用", { serverId: input.serverId }), "success");
       setEditingServer(null);
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "保存 MCP Server 失败";
+      const msg = cause instanceof Error ? cause.message : t("保存 MCP Server 失败");
       onShowToast(msg, "error");
       throw cause;
     }
@@ -308,10 +309,10 @@ export function McpSettings({
     setLocalError(undefined);
     try {
       await onRemoveMcp(serverId);
-      onShowToast(`MCP Server “${serverId}” 已卸载`, "success");
+      onShowToast(t("MCP Server “{{serverId}}” 已卸载", { serverId }), "success");
       setEditingServer(null);
     } catch (cause) {
-      const msg = cause instanceof Error ? cause.message : "卸载 MCP Server 失败";
+      const msg = cause instanceof Error ? cause.message : t("卸载 MCP Server 失败");
       onShowToast(msg, "error");
       throw cause;
     }
@@ -350,9 +351,9 @@ export function McpSettings({
       <div className="settings-panel-header">
         <div className="header-title-with-stats">
           <div>
-            <h1>MCP 服务</h1>
+            <h1>{t("MCP 服务")}</h1>
             <p className="settings-panel-subtitle">
-              MCP (Model Context Protocol) 允许 Agent 访问外部工具或数据源。
+              {t("MCP (Model Context Protocol) 允许 Agent 访问外部工具或数据源。")}
             </p>
           </div>
           <Button
@@ -365,7 +366,7 @@ export function McpSettings({
               setCreateOpen(true);
             }}
           >
-            添加 MCP
+            {t("添加 MCP")}
           </Button>
         </div>
       </div>
@@ -376,9 +377,9 @@ export function McpSettings({
           <div className="mcp-empty-icon-wrap">
             <TerminalIcon />
           </div>
-          <h2 className="mcp-empty-title">没有 MCP 服务声明</h2>
+          <h2 className="mcp-empty-title">{t("没有 MCP 服务声明")}</h2>
           <p className="mcp-empty-desc">
-            你可以添加本地 STDIO MCP。插件自带的服务请在插件详情中管理。
+            {t("你可以添加本地 STDIO MCP。插件自带的服务请在插件详情中管理。")}
           </p>
           <Button
             variant="primary"
@@ -388,12 +389,12 @@ export function McpSettings({
               setCreateOpen(true);
             }}
           >
-            添加自定义 MCP
+            {t("添加自定义 MCP")}
           </Button>
 
           {/* Quick Starter Presets */}
           <div className="mcp-presets-container">
-            <div className="mcp-presets-heading">常用 MCP 快速起步推荐</div>
+            <div className="mcp-presets-heading">{t("常用 MCP 快速起步推荐")}</div>
             <div className="mcp-presets-grid">
               {MCP_PRESETS.map((preset) => {
                 const CategoryIcon =
@@ -446,7 +447,7 @@ export function McpSettings({
               <input
                 type="search"
                 className="mcp-search-input"
-                placeholder="搜索 MCP Server、命令或参数..."
+                placeholder={t("搜索 MCP Server、命令或参数...")}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -455,7 +456,7 @@ export function McpSettings({
                   type="button"
                   className="mcp-search-clear"
                   onClick={() => setSearchQuery("")}
-                  title="清除搜索"
+                  title={t("清除搜索")}
                 >
                   ×
                 </button>
@@ -468,21 +469,21 @@ export function McpSettings({
                 className={`mcp-filter-btn ${filterTab === "all" ? "is-active" : ""}`}
                 onClick={() => setFilterTab("all")}
               >
-                全部 ({totalCount})
+                {t("全部 ({{count}})", { count: totalCount })}
               </button>
               <button
                 type="button"
                 className={`mcp-filter-btn ${filterTab === "active" ? "is-active" : ""}`}
                 onClick={() => setFilterTab("active")}
               >
-                已启用 ({activeCount})
+                {t("已启用 ({{count}})", { count: activeCount })}
               </button>
               <button
                 type="button"
                 className={`mcp-filter-btn ${filterTab === "pending" ? "is-active" : ""}`}
                 onClick={() => setFilterTab("pending")}
               >
-                待启用 ({pendingCount})
+                {t("待启用 ({{count}})", { count: pendingCount })}
               </button>
             </div>
           </div>
@@ -490,9 +491,9 @@ export function McpSettings({
           {/* Cards List */}
           {filteredServers.length === 0 ? (
             <div className="mcp-empty-search">
-              <p>未找到匹配 “{searchQuery}” 的 MCP Server</p>
+              <p>{t("未找到匹配 “{{searchQuery}}” 的 MCP Server", { searchQuery })}</p>
               <Button variant="ghost" size="small" onClick={() => { setSearchQuery(""); setFilterTab("all"); }}>
-                重置筛选条件
+                {t("重置筛选条件")}
               </Button>
             </div>
           ) : (
@@ -513,20 +514,20 @@ export function McpSettings({
 
                 // Status logic
                 let statusTone: "success" | "warning" | "danger" | "neutral" = "neutral";
-                let statusLabel = "待启用";
+                let statusLabel = t("待启用");
 
                 if (server.errorCode) {
                   statusTone = "danger";
-                  statusLabel = `异常: ${server.errorCode}`;
+                  statusLabel = t("异常: {{errorCode}}", { errorCode: server.errorCode });
                 } else if (server.consented && server.available) {
                   statusTone = "success";
-                  statusLabel = "可用";
+                  statusLabel = t("可用");
                 } else if (server.consented && !server.available) {
                   statusTone = "warning";
-                  statusLabel = "已授权但不可用";
+                  statusLabel = t("已授权但不可用");
                 } else if (!server.declaredEnabled) {
                   statusTone = "neutral";
-                  statusLabel = "Plugin 处已停用";
+                  statusLabel = t("Plugin 处已停用");
                 }
 
                 return (
@@ -551,7 +552,7 @@ export function McpSettings({
                             <button
                               type="button"
                               className="mcp-card__name-button"
-                              aria-label={`查看 ${server.serverId} 工具`}
+                              aria-label={t("查看 {{serverId}} 工具", { serverId: server.serverId })}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setDetailKey(serverKey);
@@ -585,7 +586,7 @@ export function McpSettings({
                               setEditingServer(server);
                             }}
                           >
-                            编辑
+                            {t("编辑")}
                           </Button>
                         )}
 
@@ -597,7 +598,7 @@ export function McpSettings({
                             loading={isPending && pendingAction?.type === "toggle_mcp"}
                             onClick={() => void handleDisable(server)}
                           >
-                            停用
+                            {t("停用")}
                           </Button>
                         ) : (
                           <Button
@@ -607,7 +608,7 @@ export function McpSettings({
                             loading={isPending && pendingAction?.type === "toggle_mcp"}
                             onClick={() => setReviewingServer(server)}
                           >
-                            启用
+                            {t("启用")}
                           </Button>
                         )}
                       </div>
@@ -638,7 +639,7 @@ export function McpSettings({
                               strokeLinejoin="round"
                             />
                           </svg>
-                          其他设置
+                          {t("其他设置")}
                         </span>
                       </button>
 
@@ -646,7 +647,7 @@ export function McpSettings({
                       {isExpanded && (
                         <div className="mcp-card__details">
                           {/* 1. Terminal / Shell Command Block */}
-                          <CodeBlock className="language-bash" title="启动指令">
+                          <CodeBlock className="language-bash" title={t("启动指令")}>
                             {fullCommand}
                           </CodeBlock>
 
@@ -654,34 +655,34 @@ export function McpSettings({
                           <dl className="mcp-specs-grid">
                             <div className="mcp-spec-tile mcp-spec-tile--wide">
                               <dt>
-                                <FolderIcon /> 工作目录 (CWD)
+                                <FolderIcon /> {t("工作目录 (CWD)")}
                               </dt>
-                              <dd title={server.cwd || `默认 ~/Eidos/eidos-mcp/${server.serverId}`}>
+                              <dd title={server.cwd || t("默认 ~/Eidos/eidos-mcp/{{serverId}}", { serverId: server.serverId })}>
                                 {server.cwd ? (
                                   <code>{server.cwd}</code>
                                 ) : (
-                                  <span className="mcp-spec-muted">默认 (~/Eidos/eidos-mcp/{server.serverId})</span>
+                                  <span className="mcp-spec-muted">{t("默认 (~/Eidos/eidos-mcp/{{serverId}})", { serverId: server.serverId })}</span>
                                 )}
                               </dd>
                             </div>
 
                             <div className="mcp-spec-tile">
                               <dt>
-                                <TimerIcon /> 启动超时
+                                <TimerIcon /> {t("启动超时")}
                               </dt>
-                              <dd>{server.startupTimeoutSeconds} 秒</dd>
+                              <dd>{t("{{startupTimeoutSeconds}} 秒", { startupTimeoutSeconds: server.startupTimeoutSeconds })}</dd>
                             </div>
 
                             <div className="mcp-spec-tile">
                               <dt>
-                                <TimerIcon /> 工具超时
+                                <TimerIcon /> {t("工具超时")}
                               </dt>
-                              <dd>{server.toolTimeoutSeconds} 秒</dd>
+                              <dd>{t("{{toolTimeoutSeconds}} 秒", { toolTimeoutSeconds: server.toolTimeoutSeconds })}</dd>
                             </div>
 
                             <div className="mcp-spec-tile">
                               <dt>
-                                <ShieldIcon /> 权限范围
+                                <ShieldIcon /> {t("权限范围")}
                               </dt>
                               <dd>
                                 <code>{server.permissionProfile}</code>
@@ -690,13 +691,13 @@ export function McpSettings({
 
                             <div className="mcp-spec-tile mcp-spec-tile--wide">
                               <dt>
-                                <KeyIcon /> 声明的环境变量
+                                <KeyIcon /> {t("声明的环境变量")}
                               </dt>
                               <dd>
                                 {server.envNames.length > 0 ? (
                                   <code>{server.envNames.join(", ")}</code>
                                 ) : (
-                                  <span className="mcp-spec-muted">无</span>
+                                  <span className="mcp-spec-muted">{t("无")}</span>
                                 )}
                               </dd>
                             </div>
@@ -707,8 +708,8 @@ export function McpSettings({
                             <div className="mcp-error-callout" role="alert">
                               <WarningIcon />
                               <div className="mcp-error-content">
-                                <strong>运行异常错误码: <code>{server.errorCode}</code></strong>
-                                <p>请核实启动命令的依赖环境（如 Node.js / npx 或 Python uvx）以及指定的工作目录路径有效性。</p>
+                                <strong>{t("运行异常错误码:")} <code>{server.errorCode}</code></strong>
+                                <p>{t("请核实启动命令的依赖环境（如 Node.js / npx 或 Python uvx）以及指定的工作目录路径有效性。")}</p>
                               </div>
                             </div>
                           )}

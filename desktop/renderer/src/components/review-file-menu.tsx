@@ -13,6 +13,7 @@ import {
   UnstageIcon,
   WorkspaceFolderMenuIcon,
 } from "./MenuIcons.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export type ReviewFileMenuGroup = "staged" | "changes" | "untracked" | "conflicts";
 
@@ -62,7 +63,7 @@ export function buildReviewFileMenuItems({
   if (group === "changes") {
     items.push({
       key: "stage",
-      label: "暂存更改",
+      label: t("暂存更改"),
       icon: <StageIcon />,
       disabled: gitMutationDisabled || !onStage,
       ...(onStage ? { onClick: onStage } : {}),
@@ -70,7 +71,7 @@ export function buildReviewFileMenuItems({
   } else if (group === "staged") {
     items.push({
       key: "unstage",
-      label: "取消暂存",
+      label: t("取消暂存"),
       icon: <UnstageIcon />,
       disabled: gitMutationDisabled || !onUnstage,
       ...(onUnstage ? { onClick: onUnstage } : {}),
@@ -78,7 +79,7 @@ export function buildReviewFileMenuItems({
   } else if (group === "untracked") {
     items.push({
       key: "stage-untracked",
-      label: "暂存文件",
+      label: t("暂存文件"),
       icon: <StageIcon />,
       disabled: gitMutationDisabled || !onStage,
       ...(onStage ? { onClick: onStage } : {}),
@@ -86,7 +87,7 @@ export function buildReviewFileMenuItems({
   } else if (group === "conflicts") {
     items.push({
       key: "mark-resolved",
-      label: "标记为已解决",
+      label: t("标记为已解决"),
       icon: <ResolveCheckIcon />,
       disabled: gitMutationDisabled || !onStage,
       ...(onStage ? { onClick: onStage } : {}),
@@ -98,7 +99,7 @@ export function buildReviewFileMenuItems({
   items.push(
     {
       key: "open-workspace",
-      label: "在工作区中打开",
+      label: t("在工作区中打开"),
       icon: <WorkspaceFolderMenuIcon />,
       separator: hasGitSegment,
       disabled: openWorkspaceDisabled || !onOpenInWorkspace,
@@ -106,7 +107,7 @@ export function buildReviewFileMenuItems({
     },
     {
       key: "open-editor",
-      label: "在编辑器中打开",
+      label: t("在编辑器中打开"),
       icon: <ExternalLinkIcon />,
       disabled: openEditorDisabled || !onOpenInEditor,
       ...(onOpenInEditor ? { onClick: onOpenInEditor } : {}),
@@ -116,7 +117,7 @@ export function buildReviewFileMenuItems({
   if (onShowInFinder) {
     items.push({
       key: "reveal-finder",
-      label: revealFileLabel,
+      label: t(revealFileLabel),
       icon: <FinderIcon />,
       disabled: showInFinderDisabled,
       onClick: onShowInFinder,
@@ -128,7 +129,7 @@ export function buildReviewFileMenuItems({
     quoteAdded = true;
     items.push({
       key: "quote-chat",
-      label: "引用到对话",
+      label: t("引用到对话"),
       icon: <QuoteChatIcon />,
       separator: true,
       disabled: quoteDisabled,
@@ -139,14 +140,14 @@ export function buildReviewFileMenuItems({
   items.push(
     {
       key: "copy-relative",
-      label: "复制相对路径",
+      label: t("复制相对路径"),
       icon: <CopyIcon />,
       separator: !quoteAdded,
       onClick: onCopyRelativePath,
     },
     {
       key: "copy-absolute",
-      label: "复制绝对路径",
+      label: t("复制绝对路径"),
       icon: <CopyIcon />,
       onClick: onCopyAbsolutePath,
     },
@@ -155,7 +156,7 @@ export function buildReviewFileMenuItems({
   if (onCopyDiff && group !== "untracked" && group !== "conflicts") {
     items.push({
       key: "copy-diff",
-      label: "复制 Diff",
+      label: t("复制 Diff"),
       icon: <FileDiffIcon />,
       onClick: onCopyDiff,
     });
@@ -164,7 +165,7 @@ export function buildReviewFileMenuItems({
   if (group === "changes") {
     items.push({
       key: "discard",
-      label: "放弃更改…",
+      label: t("放弃更改…"),
       icon: <UndoIcon />,
       separator: true,
       danger: true,
@@ -174,7 +175,7 @@ export function buildReviewFileMenuItems({
   } else if (group === "untracked") {
     items.push({
       key: "discard-untracked",
-      label: "删除未跟踪文件…",
+      label: t("删除未跟踪文件…"),
       icon: <TrashIcon />,
       separator: true,
       danger: true,

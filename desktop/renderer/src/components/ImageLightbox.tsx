@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRightIcon, CloseIcon } from "./MenuIcons.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface LightboxImage {
   /** Alt text, caption and the default dialog name. */
@@ -60,19 +61,19 @@ export function ImageLightbox({ images, index = 0, onIndexChange, onClose }: {
       className={`artifact-image-preview${stepTo ? " artifact-image-preview--gallery" : ""}`}
       role="dialog"
       aria-modal="true"
-      aria-label={image.dialogLabel ?? `${image.name} 图片预览`}
+      aria-label={image.dialogLabel ?? t("{{name}} 图片预览", { name: image.name })}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <button type="button" className="artifact-image-preview__close" aria-label="关闭图片预览" autoFocus onClick={onClose}>
+      <button type="button" className="artifact-image-preview__close" aria-label={t("关闭图片预览")} autoFocus onClick={onClose}>
         <CloseIcon />
       </button>
       {image.url ? (
         // Keyed by URL so the previous image never lingers under the next one's caption.
         <img key={image.url} src={image.url} alt={image.name} />
       ) : (
-        <p role={image.failed ? "alert" : "status"}>{image.status ?? "正在读取图片预览…"}</p>
+        <p role={image.failed ? "alert" : "status"}>{image.status ?? t("正在读取图片预览…")}</p>
       )}
       {stepTo && (
         <>
@@ -80,7 +81,7 @@ export function ImageLightbox({ images, index = 0, onIndexChange, onClose }: {
           <button
             type="button"
             className="artifact-image-preview__step artifact-image-preview__step--previous"
-            aria-label="上一张"
+            aria-label={t("上一张")}
             aria-disabled={current === 0}
             onClick={() => { if (current > 0) stepTo(current - 1); }}
           >
@@ -89,7 +90,7 @@ export function ImageLightbox({ images, index = 0, onIndexChange, onClose }: {
           <button
             type="button"
             className="artifact-image-preview__step artifact-image-preview__step--next"
-            aria-label="下一张"
+            aria-label={t("下一张")}
             aria-disabled={current === last}
             onClick={() => { if (current < last) stepTo(current + 1); }}
           >

@@ -1,5 +1,6 @@
 // Generated from Eidos_File_Icons/manifest.json and SVG resources.
 import { memo, type SVGProps, type ReactElement } from "react";
+import { useLanguage } from "../i18n.js";
 
 export interface IconGlyph {
   viewBox: string;
@@ -445,6 +446,7 @@ export const FileIcon = memo(function FileIcon({
   className = "file-icon-svg",
   ...props
 }: FileIconProps) {
+  useLanguage();
   const resolved = iconPath || resolveIconPath(name || path, isDirectory, isOpen);
   const glyph = FILE_ICON_GLYPHS[resolved] ?? FILE_ICON_GLYPHS[ICON_MANIFEST.defaultIcon]!;
   const rawKind = resolved.split("/").pop()!.replace(/\.svg$/, "");
