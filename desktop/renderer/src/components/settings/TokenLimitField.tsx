@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface Props {
   label: string;
@@ -63,7 +64,7 @@ export function TokenLimitField({ label, value, presets, disabled, placeholder, 
     <div className={`custom-model-token-control${openUp ? " is-up" : ""}`}>
       <input id={`${listId}-input`} role="combobox" aria-label={label} aria-autocomplete="list" aria-expanded={open}
         aria-controls={listId} aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
-        autoComplete="off" inputMode="decimal" maxLength={24} placeholder={placeholder ?? "选择或输入"} value={text} disabled={disabled}
+        autoComplete="off" inputMode="decimal" maxLength={24} placeholder={placeholder ?? t("选择或输入")} value={text} disabled={disabled}
         onFocus={openMenu} onClick={() => { if (!open) openMenu(); }}
         onChange={event => { const next = parse(event.target.value); setText(event.target.value); onChange(next); setActive(presets.indexOf(next)); }}
         onBlur={event => { if (!root.current?.contains(event.relatedTarget as Node)) { setOpen(false); if (value) setText(format(value)); } }}
@@ -81,11 +82,11 @@ export function TokenLimitField({ label, value, presets, disabled, placeholder, 
           else if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); }
           else if (event.key === "Tab") setOpen(false);
         }} />
-      <button type="button" tabIndex={-1} aria-label={`展开${label}预设`} disabled={disabled}
+      <button type="button" tabIndex={-1} aria-label={t("展开{{label}}预设", { label })} disabled={disabled}
         onMouseDown={event => event.preventDefault()} onClick={() => { if (open) setOpen(false); else openMenu(); }}>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
       </button>
-      {open && <div role="listbox" id={listId} aria-label={`${label}预设`} className={`custom-model-options custom-model-token-options${openUp ? " is-up" : ""}`}>
+      {open && <div role="listbox" id={listId} aria-label={t("{{label}}预设", { label })} className={`custom-model-options custom-model-token-options${openUp ? " is-up" : ""}`}>
         {presets.map((preset, index) => <button type="button" role="option" tabIndex={-1} id={`${listId}-${index}`} key={preset}
           className={active === index ? "is-active" : ""} aria-selected={preset === value}
           onMouseDown={event => event.preventDefault()} onMouseEnter={() => setActive(index)} onClick={() => select(preset)}>

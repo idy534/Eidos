@@ -4,6 +4,7 @@ import type { Item } from "../contracts.js";
 import { userFacingError } from "../session-state.js";
 import { AlertBanner } from "./AlertBanner.js";
 import { ShellCopyButton, shellOutputSegments } from "./ExecutionFeed.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export { BackgroundTaskOpener, useBackgroundTaskOpener } from "./background-task-opener.js";
 
@@ -102,17 +103,17 @@ export function isRunning(task: BackgroundTaskSummary): boolean {
 export function taskResult(task: BackgroundTaskSummary): string {
   switch (task.status) {
     case "running":
-      return task.leaderExitCode !== null && task.leaderExitCode !== undefined ? "主进程已退出" : "运行中";
+      return task.leaderExitCode !== null && task.leaderExitCode !== undefined ? t("主进程已退出") : t("运行中");
     case "succeeded":
-      return "成功";
+      return t("成功");
     case "failed":
-      return task.exitCode !== null && task.exitCode !== undefined ? `退出码 ${task.exitCode}` : "失败";
+      return task.exitCode !== null && task.exitCode !== undefined ? t("退出码 {{exitCode}}", { exitCode: task.exitCode }) : t("失败");
     case "stopped":
-      return task.stoppedBy === "user" ? "你已停止" : "已停止";
+      return task.stoppedBy === "user" ? t("你已停止") : t("已停止");
     case "canceled":
-      return "已取消";
+      return t("已取消");
     case "unknown":
-      return "结果未知";
+      return t("结果未知");
   }
 }
 
@@ -202,26 +203,26 @@ export function BackgroundTaskPanel({
   const runningCount = tasks.filter(isRunning).length;
   const visible = tasks.filter((entry) => filter === "all" || (filter === "running") === isRunning(entry));
   const groups = [
-    { label: "本轮", tasks: visible.filter((entry) => entry.runId === latestRunId) },
-    { label: "更早", tasks: visible.filter((entry) => entry.runId !== latestRunId) },
+    { label: t("本轮"), tasks: visible.filter((entry) => entry.runId === latestRunId) },
+    { label: t("更早"), tasks: visible.filter((entry) => entry.runId !== latestRunId) },
   ].filter((group) => group.tasks.length > 0);
 
   return (
-    <section className="agent-workspace background-tasks" aria-label="后台任务">
+    <section className="agent-workspace background-tasks" aria-label={t("后台任务")}>
       {error && <AlertBanner tone="error">{error}</AlertBanner>}
       {!task && (
         <div className="agent-workspace__overview">
           <header className="agent-overview-header">
             <div className="agent-overview-header__title-row">
-              <h2>后台任务</h2>
+              <h2>{t("后台任务")}</h2>
               <span className="agent-overview-count">{tasks.length}</span>
             </div>
             {tasks.length > 0 && (
-              <div className="agent-filter-pills" role="tablist" aria-label="筛选后台任务">
+              <div className="agent-filter-pills" role="tablist" aria-label={t("筛选后台任务")}>
                 {([
-                  ["all", `全部 (${tasks.length})`],
-                  ["running", `运行中 (${runningCount})`],
-                  ["finished", `已完成 (${tasks.length - runningCount})`],
+                  ["all", t("全部 ({{count}})", { count: tasks.length })],
+                  ["running", t("运行中 ({{count}})", { count: runningCount })],
+                  ["finished", t("已完成 ({{count}})", { count: tasks.length - runningCount })],
                 ] as const).map(([value, label]) => (
                   <button
                     key={value}
@@ -238,7 +239,7 @@ export function BackgroundTaskPanel({
             )}
           </header>
           <div className="background-tasks__groups">
-            {tasks.length === 0 && list && <p className="background-tasks__empty">暂无后台任务</p>}
+            {tasks.length === 0 && list && <p className="background-tasks__empty">{t("暂无后台任务")}</p>}
             {groups.map((group) => (
               <section key={group.label} className="background-tasks__group" aria-label={group.label}>
                 <h3 className="background-tasks__group-label">{group.label}</h3>
@@ -288,11 +289,11 @@ function BackgroundTaskDetail({
     <article className="agent-detail-view background-task-detail">
       <header className="agent-detail-header">
         <div className="agent-detail-header__main">
-          <button type="button" className="agent-detail-back-btn" aria-label="返回后台任务列表" onClick={onBack}>
+          <button type="button" className="agent-detail-back-btn" aria-label={t("返回后台任务列表")} onClick={onBack}>
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M10 3.5L5.5 8l4.5 4.5" />
             </svg>
-            <span>全部</span>
+            <span>{t("全部")}</span>
           </button>
           <div className="agent-heading__name-wrap" title={taskTitle(task)}>
             <BackgroundTaskDot task={task} />
@@ -306,7 +307,7 @@ function BackgroundTaskDetail({
               className={`agent-stop-button${stopping ? " agent-stop-button--stopping" : ""}`}
               disabled={stopping}
               onClick={onStop}
-              aria-label={stopping ? "停止中…" : "停止"}
+              aria-label={stopping ? t("停止中…") : t("停止")}
             >
               {stopping ? (
                 <span className="agent-stop-button__spinner" aria-hidden="true" />
@@ -315,7 +316,7 @@ function BackgroundTaskDetail({
                   <rect x="3" y="3" width="10" height="10" rx="2" />
                 </svg>
               )}
-              <span className="agent-stop-button__text">{stopping ? "停止中…" : "停止"}</span>
+              <span className="agent-stop-button__text">{stopping ? t("停止中…") : t("停止")}</span>
             </button>
           )}
         </div>
@@ -323,19 +324,19 @@ function BackgroundTaskDetail({
       <div className="background-task-detail__body">
         <div className="shell-command-zone">
           <ShellCopyButton command={task.command} />
-          <pre className="shell-command" aria-label="命令">
+          <pre className="shell-command" aria-label={t("命令")}>
             <span className="shell-command-prompt" aria-hidden="true">$ </span>
             <code className="shell-command-code">{task.command}</code>
           </pre>
         </div>
         <dl className="background-task-detail__facts">
-          <dt>时长</dt>
+          <dt>{t("时长")}</dt>
           <dd>{taskDuration(task, now)}</dd>
-          <dt>结果</dt>
+          <dt>{t("结果")}</dt>
           <dd className={`background-task-row__result--${task.status}`}>{taskResult(task)}</dd>
         </dl>
-        <pre className="shell-output background-task-detail__output" aria-label="命令输出">
-          {output || (running ? "尚未输出" : "无输出")}
+        <pre className="shell-output background-task-detail__output" aria-label={t("命令输出")}>
+          {output || (running ? t("尚未输出") : t("无输出"))}
         </pre>
       </div>
     </article>

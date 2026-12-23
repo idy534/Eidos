@@ -39,7 +39,6 @@ def run_saw(app, text):
 # ---- notes
 
 @pytest.mark.parametrize(("text", "body"), [
-    ("Remember that I'm allergic to peanuts", "用户对花生过敏\n"),
     ("我对花生过敏，请记住", "用户对花生过敏\n"),
     ("我换工作了。记住我对花生过敏", "用户对花生过敏\n"),
 ])

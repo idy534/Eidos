@@ -1,3 +1,4 @@
+import { t } from "../../../../shared/i18n/index.js";
 interface Props {
   supportsImages: boolean;
   supportsToolCall?: boolean;
@@ -12,11 +13,11 @@ const ImageIcon = () => <svg {...iconProps}><rect x="2" y="3" width="12" height=
 const ToolIcon = () => <svg {...iconProps}><path d="M9.8 2.6a3.2 3.2 0 0 0-3.9 4.1L2.6 10a1.4 1.4 0 0 0 2 2l3.3-3.3a3.2 3.2 0 0 0 4.1-3.9l-1.9 1.9-1.6-.4-.4-1.6Z" /></svg>;
 
 export function ModelInputTypes({ supportsImages, supportsToolCall = true, disabled, onImagesChange, onToolCallChange }: Props) {
-  return <div className="custom-model-capabilities"><span>输入类型</span><div>
-    <label className="custom-model-check" data-locked=""><input type="checkbox" checked disabled /><TextIcon />文本</label>
-    <label className="custom-model-check"><input type="checkbox" checked={supportsImages} disabled={disabled} onChange={event => onImagesChange(event.target.checked)} /><ImageIcon />图像</label>
+  return <div className="custom-model-capabilities"><span>{t("输入类型")}</span><div>
+    <label className="custom-model-check" data-locked=""><input type="checkbox" checked disabled /><TextIcon />{t("文本")}</label>
+    <label className="custom-model-check"><input type="checkbox" checked={supportsImages} disabled={disabled} onChange={event => onImagesChange(event.target.checked)} /><ImageIcon />{t("图像")}</label>
     {onToolCallChange && (
-      <label className="custom-model-check"><input type="checkbox" checked={supportsToolCall} disabled={disabled} onChange={event => onToolCallChange(event.target.checked)} /><ToolIcon />支持工具调用</label>
+      <label className="custom-model-check"><input type="checkbox" checked={supportsToolCall} disabled={disabled} onChange={event => onToolCallChange(event.target.checked)} /><ToolIcon />{t("支持工具调用")}</label>
     )}
   </div></div>;
 }

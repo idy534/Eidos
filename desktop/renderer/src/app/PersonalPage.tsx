@@ -41,6 +41,7 @@ import { useDraftGit } from "./useDraftGit.js";
 import { active, PERSONAL, type usePersonal } from "./usePersonal.js";
 import { usePersonalModel } from "./usePersonalModel.js";
 import { userFacingError } from "../session-state.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
 
 type Controller = ReturnType<typeof usePersonal>;
 
@@ -187,7 +188,7 @@ export function PersonalPage(page: Props) {
     () => new Map(entries.filter((e) => e.workId && e.state === "sent").map((e) => [e.workId!, e.id])),
     [entries],
   );
-  const turnGroups = useMemo(() => groupEntries(entries), [entries]);
+  const turnGroups = useMemo(() => groupEntries(entries), [entries, getLanguage()]);
 
   useLayoutEffect(() => {
     const el = feed.current;
@@ -304,7 +305,7 @@ export function PersonalPage(page: Props) {
   const handleConfirmReset = async () => {
     if (resetting) return;
     if (hasAnyActiveWork) {
-      setResetError("还有活动正在进行中，请先停止后再清理。");
+      setResetError(t("还有活动正在进行中，请先停止后再清理。"));
       return;
     }
     setResetting(true);
@@ -380,7 +381,7 @@ export function PersonalPage(page: Props) {
               <div className="personal-whisper-actions">
                 {isLastSentForActiveWork && active(work) && (
                   <button type="button" className="personal-whisper-chip" onClick={() => supplementWork(work)}>
-                    补充
+                    {t("补充")}
                   </button>
                 )}
                 {isLastSentForActiveWork && active(work) && work.runId && (
@@ -390,11 +391,11 @@ export function PersonalPage(page: Props) {
                     disabled={!ready || stopping.has(work.runId)}
                     onClick={() => void stopRun(work)}
                   >
-                    {stopping.has(work.runId) ? "正在停止" : "停止本轮"}
+                    {stopping.has(work.runId) ? t("正在停止") : t("停止本轮")}
                   </button>
                 )}
                 <button type="button" className="personal-whisper-chip" onClick={() => openSession(work.sessionId)}>
-                  查看过程
+                  {t("查看过程")}
                 </button>
               </div>
             )}
@@ -405,45 +406,45 @@ export function PersonalPage(page: Props) {
           <div className="personal-receipt-held" role="status">
             <span>
               {work ? `${work.title} · ` : ""}
-              {entry.prompt || "已暂存，当前步骤结束后自动送入"}
+              {entry.prompt || t("已暂存，当前步骤结束后自动送入")}
             </span>
             <button type="button" onClick={() => void cancelEntry(entry)}>
-              撤回补充
+              {t("撤回补充")}
             </button>
           </div>
         )}
 
         {entry.state === "sent" && entry.delivery === "canceled" && (
           <div className="personal-receipt">
-            <span>本轮结束前未生效</span>
+            <span>{t("本轮结束前未生效")}</span>
             <button
               type="button"
               className="personal-receipt-action"
               onClick={() => {
                 if (draft.text || draft.references.length) {
-                  c.setError("输入框里还有草稿，请先处理后再继续。");
+                  c.setError(t("输入框里还有草稿，请先处理后再继续。"));
                   return;
                 }
                 if (work) supplementWork(work);
                 drafts.update(PERSONAL, (d) => ({ ...d, text: entry.text }));
               }}
             >
-              继续一轮
+              {t("继续一轮")}
             </button>
           </div>
         )}
 
         {entry.state === "canceled" && (
           <div className="personal-receipt">
-            <span>{entry.prompt || "已停止"}</span>
+            <span>{entry.prompt || t("已停止")}</span>
           </div>
         )}
 
         {entry.state === "failed" && (
           <div className="personal-receipt personal-receipt--error">
-            <span>{entry.prompt || "处理失败"}</span>
+            <span>{entry.prompt || t("处理失败")}</span>
             <button type="button" className="personal-receipt-action" onClick={() => void resolveEntry(entry, "retry")}>
-              重试
+              {t("重试")}
             </button>
           </div>
         )}
@@ -469,7 +470,7 @@ export function PersonalPage(page: Props) {
                             if (done) void cancelEntry(entry);
                           });
                         } else {
-                          c.setError("该轮执行已结束");
+                          c.setError(t("该轮执行已结束"));
                         }
                         return;
                       }
@@ -479,7 +480,7 @@ export function PersonalPage(page: Props) {
                 />
               </div>
               <div className="personal-whisper-actions">
-                <button type="button" className="personal-whisper-btn" aria-label="关闭请求" onClick={() => void cancelEntry(entry)}>
+                <button type="button" className="personal-whisper-btn" aria-label={t("关闭请求")} onClick={() => void cancelEntry(entry)}>
                   <CloseIcon />
                 </button>
               </div>
@@ -499,17 +500,17 @@ export function PersonalPage(page: Props) {
     const moreItems: DropdownMenuItem[] = [];
     if (work) {
       moreItems.push(
-        { key: "detail", label: "查看过程", onClick: () => {
+        { key: "detail", label: t("查看过程"), onClick: () => {
           if (entry.kind !== "result" || !entry.runId) return openSession(work.sessionId);
           setActivityId(entry.runId);
           c.openDrawerTab("activities");
         } },
-        { key: "supplement", label: "补充到这项活动", onClick: () => supplementWork(work) },
+        { key: "supplement", label: t("补充到这项活动"), onClick: () => supplementWork(work) },
       );
       if (entry.text) {
         moreItems.push({
           key: "excerpt",
-          label: "摘录到其他活动",
+          label: t("摘录到其他活动"),
           onClick: () => handleExcerptFromEntry(entry),
         });
       }
@@ -546,11 +547,11 @@ export function PersonalPage(page: Props) {
               ) : null}
             </div>
             <div className="personal-whisper-actions">
-                <Tooltip content="回复这条消息">
+                <Tooltip content={t("回复这条消息")}>
                   <button
                     type="button"
                     className="personal-whisper-btn"
-                    aria-label="继续"
+                    aria-label={t("继续")}
                     onClick={() => {
                       select({ reply: { id: entry.id, title: work?.title ?? entry.text.slice(0, 24) }, ...(projectId ? { projectId } : {}) });
                       focusEditor();
@@ -560,11 +561,11 @@ export function PersonalPage(page: Props) {
                   </button>
                 </Tooltip>
                 {work && entry.text && (
-                  <Tooltip content="摘录到其他活动">
+                  <Tooltip content={t("摘录到其他活动")}>
                     <button
                       type="button"
                       className="personal-whisper-btn"
-                      aria-label="摘录到其他活动"
+                      aria-label={t("摘录到其他活动")}
                       onClick={() => handleExcerptFromEntry(entry)}
                     >
                       <ExcerptIcon width={14} height={14} />
@@ -574,7 +575,7 @@ export function PersonalPage(page: Props) {
                 {work && <DropdownMenu
                   trigger={<MoreHorizontalIcon />}
                   triggerClassName="personal-whisper-btn"
-                  triggerAriaLabel={`回复操作 · ${work.title}`}
+                  triggerAriaLabel={t("回复操作 · {{title}}", { title: work.title })}
                   align="left"
                   items={moreItems}
                 />}
@@ -605,7 +606,7 @@ export function PersonalPage(page: Props) {
           <button
             type="button"
             className="personal-header-companion"
-            aria-label={`${displayName} · 打开资料与活动`}
+            aria-label={t("{{displayName}} · 打开资料与活动", { displayName })}
             aria-hidden={c.listOpen || undefined}
             tabIndex={c.listOpen ? -1 : undefined}
             onClick={() => c.openDrawerTab("activities")}
@@ -626,12 +627,12 @@ export function PersonalPage(page: Props) {
           </button>
 
           <div className="personal-header-right" aria-hidden={c.listOpen || undefined}>
-            <Tooltip content={pendingApprovalCount > 0 ? `活动 · ${pendingApprovalCount} 项待批准` : "活动"}>
+            <Tooltip content={pendingApprovalCount > 0 ? t("活动 · {{count}} 项待批准", { count: pendingApprovalCount }) : t("活动")}>
               <button
                 ref={activityButtonRef}
                 type="button"
                 className="personal-capsule-btn"
-                aria-label={c.attention ? `活动 · ${c.attention}` : "活动"}
+                aria-label={c.attention ? t("活动 · {{attention}}", { attention: c.attention }) : t("活动")}
                 aria-expanded={c.listOpen}
                 aria-pressed={c.listOpen}
                 tabIndex={c.listOpen ? -1 : undefined}
@@ -676,7 +677,7 @@ export function PersonalPage(page: Props) {
                         void c.loadMore();
                       }}
                     >
-                      查看更早消息
+                      {t("查看更早消息")}
                     </Button>
                   </div>
                 )}
@@ -724,7 +725,7 @@ export function PersonalPage(page: Props) {
                           {text ? (
                             <MarkdownContent content={text} isStreaming />
                           ) : (
-                            <span className="personal-mini-triad" role="status" aria-label="思考中">
+                            <span className="personal-mini-triad" role="status" aria-label={t("思考中")}>
                               <ThinkingTriadIcon />
                             </span>
                           )}
@@ -732,7 +733,7 @@ export function PersonalPage(page: Props) {
                         {entry?.state === "replying" && (
                           <div className={text ? "personal-whisper-actions personal-whisper-actions--visible" : "personal-whisper-actions"}>
                             <button type="button" className="personal-whisper-chip" onClick={() => void cancelEntry(entry)}>
-                              停止回复
+                              {t("停止回复")}
                             </button>
                           </div>
                         )}
@@ -758,7 +759,7 @@ export function PersonalPage(page: Props) {
                   }}
                 >
                   <ArrowDownIcon width={13} height={13} />
-                  <span>{unread ? "新消息" : "回到最新"}</span>
+                  <span>{unread ? t("新消息") : t("回到最新")}</span>
                 </button>
               )}
 
@@ -776,7 +777,7 @@ export function PersonalPage(page: Props) {
                           c.refresh();
                         }}
                       >
-                        刷新
+                        {t("刷新")}
                       </Button>
                     }
                   >
@@ -790,10 +791,10 @@ export function PersonalPage(page: Props) {
                       <div className="personal-excerpt">
                         <div className="personal-excerpt-body">
                           <div className="personal-excerpt-label">
-                            摘录 · {byId.get(selection.excerpt.entry.workId ?? "")?.title || "对话内容"}
+                            {t("摘录 · {{title}}", { title: byId.get(selection.excerpt.entry.workId ?? "")?.title || t("对话内容") })}
                           </div>
                           <textarea
-                            aria-label="将要发送的摘录"
+                            aria-label={t("将要发送的摘录")}
                             value={selection.excerpt.text}
                             onChange={(evt) => {
                               const text = evt.target.value;
@@ -804,7 +805,7 @@ export function PersonalPage(page: Props) {
                         <button
                           type="button"
                           className="icon-button personal-excerpt-close"
-                          aria-label="移除摘录"
+                          aria-label={t("移除摘录")}
                           onClick={() => select({})}
                         >
                           <CloseIcon />
@@ -817,12 +818,12 @@ export function PersonalPage(page: Props) {
                         <span className="personal-ctx-chip" title={target?.location}>
                           <span>
                             {target
-                              ? `补充到 ${personalWorkTitle(target)}`
-                              : `引用 ${selection.reply?.title}`}
+                              ? t("补充到 {{personalWorkTitle}}", { personalWorkTitle: personalWorkTitle(target) })
+                              : t("引用 {{title}}", { title: selection.reply?.title })}
                           </span>
                           <button
                             type="button"
-                            aria-label="取消当前上下文"
+                            aria-label={t("取消当前上下文")}
                             onClick={() => select({})}
                           >
                             ×
@@ -833,14 +834,14 @@ export function PersonalPage(page: Props) {
 
                     {shared && !selection.worktree && (
                       <div className="personal-shared-hint">
-                        <span>这个项目还有活动正在本地运行。</span>
+                        <span>{t("这个项目还有活动正在本地运行。")}</span>
                         {project?.gitAvailable && (
                           <button
                             type="button"
                             className="personal-slip-link"
                             onClick={() => select({ ...selection, worktree: true })}
                           >
-                            切到独立工作树
+                            {t("切到独立工作树")}
                           </button>
                         )}
                       </div>
@@ -871,7 +872,7 @@ export function PersonalPage(page: Props) {
                   draftReady={drafts.ready}
                   references={draft.references}
                   teamAvailable={false}
-                  placeholder={customName ? `给 ${displayName} 发消息…` : "发消息，或直接交代想推进的事…"}
+                  placeholder={customName ? t("给 {{displayName}} 发消息…", { displayName }) : t("发消息，或直接交代想推进的事…")}
                   onRemoveReference={(id) =>
                     drafts.update(PERSONAL, (d) => ({
                       text: removeInlineReferenceTokenById(d.text, id),
@@ -902,7 +903,7 @@ export function PersonalPage(page: Props) {
                         !selection.excerpt.text.trim() ||
                         !selection.excerpt.entry.text.includes(selection.excerpt.text))
                     ) {
-                      c.setError("请选择目标活动，摘录请保留连续的原文。");
+                      c.setError(t("请选择目标活动，摘录请保留连续的原文。"));
                       c.openDrawerTab("activities");
                       return;
                     }
@@ -962,21 +963,21 @@ export function PersonalPage(page: Props) {
 
         <ConfirmDialog
           open={confirmResetOpen}
-          title="清空个人助理数据？"
+          title={t("清空个人助理数据？")}
           description={
             <>
               <p>
-                将清空所有个人助理对话记录、活动与审批记录，并重置助理名称。已设好的提醒和记忆会保留，不会影响其他普通会话、项目或磁盘上的文件。
+                {t("将清空所有个人助理对话记录、活动与审批记录，并重置助理名称。已设好的提醒和记忆会保留，不会影响其他普通会话、项目或磁盘上的文件。")}
               </p>
               {hasAnyActiveWork && (
                 <AlertBanner tone="warning" className="personal-reset-warning">
-                  当前有进行中或待处理的活动，请先停止后再清理。
+                  {t("当前有进行中或待处理的活动，请先停止后再清理。")}
                 </AlertBanner>
               )}
             </>
           }
-          confirmLabel="清空并重置"
-          cancelLabel="取消"
+          confirmLabel={t("清空并重置")}
+          cancelLabel={t("取消")}
           isDestructive
           busy={resetting}
           error={resetError}

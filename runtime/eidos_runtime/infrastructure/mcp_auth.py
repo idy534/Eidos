@@ -23,6 +23,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.auth import AuthorizationCodeResult, OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
 from pydantic import Field
 
+from eidos_runtime.i18n import t
 from eidos_runtime.models import EidosFrozenModel
 from eidos_runtime.models.mcp_connections import RemoteMcpAuth
 
@@ -356,7 +357,7 @@ async def oauth_callback() -> AsyncIterator[tuple[str, Callable[[], Awaitable[Au
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write("授权已收到，请返回 Eidos。".encode())
+            self.wfile.write(t("授权已收到，请返回 Eidos。").encode())
             anyio.from_thread.run_sync(received.set)
 
         def log_message(self, format: str, *args: object) -> None:

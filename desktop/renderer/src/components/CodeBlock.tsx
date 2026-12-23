@@ -3,6 +3,8 @@ import { DiffViewer } from "./DiffViewer.js";
 import { MermaidBlock } from "./MermaidBlock.js";
 import { CopyIcon, CheckmarkIcon } from "./MenuIcons.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 
 const LANGUAGE_LABELS: Record<string, string> = {
   ts: "TypeScript",
@@ -103,6 +105,7 @@ export const CodeBlock = memo(function CodeBlock({
   children?: ReactNode;
   isStreaming?: boolean | undefined;
 }) {
+  useLanguage();
   const match = /language-([a-zA-Z0-9_+#.-]+)/.exec(className || "");
   const lang = match ? match[1]! : "";
   const rawCode = String(children ?? "").replace(/\n$/, "");
@@ -146,7 +149,7 @@ export const CodeBlock = memo(function CodeBlock({
   }
 
   if (lang.toLowerCase() === "diff") {
-    return <DiffViewer diff={rawCode} title="代码差异" />;
+    return <DiffViewer diff={rawCode} title={t("代码差异")} />;
   }
 
   const handleCopy = () => {
@@ -159,16 +162,16 @@ export const CodeBlock = memo(function CodeBlock({
   };
 
   return (
-    <div className="code-block-card" role="region" aria-label={`${lang || "代码"}片段`}>
+    <div className="code-block-card" role="region" aria-label={t("{{lang}}片段", { lang: lang || t("代码") })}>
       <div className="code-block-header">
         <span className="code-block-language">{title ?? formatLanguage(lang || "text")}</span>
-        <Tooltip content={copied ? "已复制代码" : "复制代码"}>
+        <Tooltip content={copied ? t("已复制代码") : t("复制代码")}>
           <button
             type="button"
             className="code-copy-btn"
             onClick={handleCopy}
-            aria-label={copied ? "已复制代码" : "复制代码"}
-            title={copied ? "已复制代码" : "复制代码"}
+            aria-label={copied ? t("已复制代码") : t("复制代码")}
+            title={copied ? t("已复制代码") : t("复制代码")}
           >
             {copied ? (
               <CheckmarkIcon className="copy-icon-svg copy-icon-svg--copied" />

@@ -6,6 +6,7 @@ import { SettingRow } from "../SettingRow.js";
 import { SettingSection } from "../SettingSection.js";
 import { Spinner } from "../Spinner.js";
 import { Toggle } from "../Toggle.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export function GeneralSettings() {
   const [access, setAccess] = useState<WebAccessSettings>();
@@ -24,7 +25,7 @@ export function GeneralSettings() {
         setError("");
       }
     } catch {
-      if (id === requestId.current) setError("无法读取联网权限，请重试。");
+      if (id === requestId.current) setError(t("无法读取联网权限，请重试。"));
     }
   }, []);
 
@@ -47,7 +48,7 @@ export function GeneralSettings() {
       const saved = await window.eidosRuntime.saveWebAccess({ expectedRevision: access.revision, automatic });
       if (id === requestId.current) setAccess(saved);
     } catch {
-      if (id === requestId.current) setError("联网权限未能保存，请重新读取后再试。");
+      if (id === requestId.current) setError(t("联网权限未能保存，请重新读取后再试。"));
     } finally {
       busy.current = false;
       if (id === requestId.current) setSaving(false);
@@ -56,21 +57,21 @@ export function GeneralSettings() {
 
   return (
     <div className="settings-panel">
-      <div className="settings-panel-header"><h1>通用</h1></div>
+      <div className="settings-panel-header"><h1>{t("通用")}</h1></div>
       {error && (
-        <AlertBanner tone="error" action={<Button size="small" variant="secondary" onClick={() => void load()}>重新读取</Button>}>
+        <AlertBanner tone="error" action={<Button size="small" variant="secondary" onClick={() => void load()}>{t("重新读取")}</Button>}>
           {error}
         </AlertBanner>
       )}
-      <SettingSection title="联网权限">
+      <SettingSection title={t("联网权限")}>
         {access ? (
           <SettingRow
-            title="自动允许联网"
-            description="个人助理和普通会话可以直接搜索，并打开你给出的或搜到的公开网页，其他网址仍按审批方式处理。关闭后，每轮首次访问网站或搜索服务时会询问你。命令、脚本、定时任务和完全访问模式沿用原有权限。"
+            title={t("自动允许联网")}
+            description={t("个人助理和普通会话可以直接搜索，并打开你给出的或搜到的公开网页，其他网址仍按审批方式处理。关闭后，每轮首次访问网站或搜索服务时会询问你。命令、脚本、定时任务和完全访问模式沿用原有权限。")}
             action={<Toggle checked={access.automatic} disabled={saving || Boolean(error)}
-              label="自动允许联网" onChange={(value) => void save(value)} />}
+              label={t("自动允许联网")} onChange={(value) => void save(value)} />}
           />
-        ) : !error && <Spinner size="md" tone="muted" ariaLabel="正在读取联网权限" />}
+        ) : !error && <Spinner size="md" tone="muted" ariaLabel={t("正在读取联网权限")} />}
       </SettingSection>
     </div>
   );

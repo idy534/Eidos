@@ -10,6 +10,7 @@ import { FolderIcon } from "./InputPicker.js";
 import { formatSessionTime } from "./SidebarTooltip.js";
 import { Select } from "./Select.js";
 import { pathBasename } from "../platform.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
 
 function SearchSnippet({ text, query }: { text: string; query: string }) {
   const matches = findText(text, query, DEFAULT_FIND_OPTIONS).matches;
@@ -43,10 +44,10 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
     && (scope === "projectless" ? !session.project : !scope || session.project?.id === scope))
     .sort(compareSessionsByActivity)
     .slice(0, 10) : [], [recent, sessions, scope]);
-  const recentTimes = useMemo(() => recentSessions.map((session) => formatSessionTime(sessionActivityAt(session))), [recentSessions, now]);
+  const recentTimes = useMemo(() => recentSessions.map((session) => formatSessionTime(sessionActivityAt(session))), [recentSessions, now, getLanguage()]);
   const displayedHits: SearchHit[] = recent ? recentSessions.map((session) => ({
-    sessionId: session.id, title: session.title?.trim() || "新会话", itemId: null, snippet: "", matchKind: "title", occurrence: 0,
-    projectName: session.project ? projects.find((project) => project.id === session.project?.id)?.name?.trim() || session.project.name?.trim() || pathBasename(session.project.workspaceRoot) || "项目" : "",
+    sessionId: session.id, title: session.title?.trim() || t("新会话"), itemId: null, snippet: "", matchKind: "title", occurrence: 0,
+    projectName: session.project ? projects.find((project) => project.id === session.project?.id)?.name?.trim() || session.project.name?.trim() || pathBasename(session.project.workspaceRoot) || t("项目") : "",
   })) : response?.items ?? [];
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -125,9 +126,9 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
     return () => window.removeEventListener("keydown", keydown);
   });
   if (mode === "session") return <FindBar query={query} onQuery={changeQuery} onClose={onClose} onNext={next} onPrevious={back}
-    status={error || (busy && !response ? "正在搜索…" : `${response?.items.length ? selected + 1 : 0}/${response?.items.length ?? 0}${response?.nextCursor || response?.indexing ? "+" : ""}`)} />;
-  return <dialog ref={dialog} className="chat-search-dialog" aria-label="搜索所有会话" onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === dialog.current) onClose(); }}>
-    <div className="chat-search-input"><SearchIcon /><input ref={input} className="field-bare" value={draft} placeholder="搜索所有会话…" aria-label="搜索所有会话" maxLength={256}
+    status={error || (busy && !response ? t("正在搜索…") : `${response?.items.length ? selected + 1 : 0}/${response?.items.length ?? 0}${response?.nextCursor || response?.indexing ? "+" : ""}`)} />;
+  return <dialog ref={dialog} className="chat-search-dialog" aria-label={t("搜索所有会话")} onCancel={(event) => { event.preventDefault(); onClose(); }} onClick={(event) => { if (event.target === dialog.current) onClose(); }}>
+    <div className="chat-search-input"><SearchIcon /><input ref={input} className="field-bare" value={draft} placeholder={t("搜索所有会话…")} aria-label={t("搜索所有会话")} maxLength={256}
       onCompositionStart={() => { composing.current = true; }} onCompositionEnd={(event) => { composing.current = false; changeQuery(event.currentTarget.value); }}
       onChange={(event) => { if (composing.current) setDraft(event.target.value); else changeQuery(event.target.value); }}
       onKeyDown={(event) => {
@@ -135,9 +136,9 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
         if (event.key === "ArrowDown") { event.preventDefault(); setSelected((index) => Math.min(index + 1, Math.max(0, displayedHits.length - 1))); }
         if (event.key === "ArrowUp") { event.preventDefault(); setSelected((index) => Math.max(0, index - 1)); }
         if (event.key === "Enter") { event.preventDefault(); select(selected); }
-      }} /><Select className="chat-search-scope" aria-label="搜索范围" value={scope} onChange={(event) => { setScope(event.target.value); setCursor(undefined); setPrevious([]); }}>
-      <option value="">所有项目</option><option value="projectless">无项目</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name || pathBasename(project.workspaceRoot)}</option>)}
-    </Select><button className="chat-search-close-btn" aria-label="关闭搜索" onClick={onClose}><CloseIcon /></button></div>
+      }} /><Select className="chat-search-scope" aria-label={t("搜索范围")} value={scope} onChange={(event) => { setScope(event.target.value); setCursor(undefined); setPrevious([]); }}>
+      <option value="">{t("所有项目")}</option><option value="projectless">{t("无项目")}</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.name || pathBasename(project.workspaceRoot)}</option>)}
+    </Select><button className="chat-search-close-btn" aria-label={t("关闭搜索")} onClick={onClose}><CloseIcon /></button></div>
     <div ref={results} className={`chat-search-results${recent ? " chat-search-results--recent" : ""}`} aria-busy={busy}>
       {error && (
         <ToastContainer
@@ -153,7 +154,7 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
       {recent && !recentSessions.length && (
         <div className="chat-search-empty-state">
           <div className="chat-search-empty-icon"><SearchIcon /></div>
-          <p className="chat-search-empty">输入关键词，查找所有项目中的聊天记录</p>
+          <p className="chat-search-empty">{t("输入关键词，查找所有项目中的聊天记录")}</p>
         </div>
       )}
       {recent && displayedHits.map((hit, index) => {
@@ -165,24 +166,24 @@ export function ChatSearch({ mode, sessionId, projects, sessions = [], onClose, 
           <time className="chat-search-recent-time" dateTime={new Date(activity).toISOString()} title={recentTimes[index]!.exact}>{recentTimes[index]!.friendly}</time>
         </button>;
       })}
-      {!recent && busy && !response && <p role="status" className="chat-search-status">正在搜索…</p>}
+      {!recent && busy && !response && <p role="status" className="chat-search-status">{t("正在搜索…")}</p>}
       {!recent && response?.items.map((hit, index) => <button key={`${hit.sessionId}:${hit.itemId ?? "title"}`} className={`chat-search-result${selected === index ? " is-selected" : ""}`} onClick={() => select(index)}>
-        <span className="chat-search-result-title"><SearchSnippet text={hit.title} query={query} /></span><span className="chat-search-result-project">{hit.projectName ? `${hit.projectName} · ` : ""}{hit.matchKind === "title" ? "标题" : "正文"}</span><span className="chat-search-result-snippet"><SearchSnippet text={hit.snippet} query={query} /></span>
+        <span className="chat-search-result-title"><SearchSnippet text={hit.title} query={query} /></span><span className="chat-search-result-project">{hit.projectName ? `${hit.projectName} · ` : ""}{hit.matchKind === "title" ? t("标题") : t("正文")}</span><span className="chat-search-result-snippet"><SearchSnippet text={hit.snippet} query={query} /></span>
       </button>)}
       {!recent && Boolean(response?.projects?.length) && <div className="chat-search-projects">
-        <span className="chat-search-projects-label">项目</span>
+        <span className="chat-search-projects-label">{t("项目", { context: "section" })}</span>
         <div className="chat-search-projects-list">{response?.projects?.map((project) => <button key={project.id} onClick={() => { setScope(project.id); changeQuery(""); }}>{project.name}</button>)}</div>
       </div>}
       {!recent && response && !response.indexing && !response.items.length && !busy && (
         <div className="chat-search-empty-state">
           <div className="chat-search-empty-icon"><SearchIcon /></div>
-          <p className="chat-search-empty">没有找到匹配的会话</p>
+          <p className="chat-search-empty">{t("没有找到匹配的会话")}</p>
         </div>
       )}
       {!recent && (response?.nextCursor || previous.length > 0) && (
         <div className="chat-search-pagination">
-          {previous.length > 0 && <button className="chat-search-more" onClick={() => { setCursor(previous.at(-1)); setPrevious((p) => p.slice(0, -1)); }}>上一页</button>}
-          {response?.nextCursor && <button className="chat-search-more" onClick={() => { setPrevious((p) => [...p, cursor]); setCursor(response.nextCursor ?? undefined); }}>下一页</button>}
+          {previous.length > 0 && <button className="chat-search-more" onClick={() => { setCursor(previous.at(-1)); setPrevious((p) => p.slice(0, -1)); }}>{t("上一页")}</button>}
+          {response?.nextCursor && <button className="chat-search-more" onClick={() => { setPrevious((p) => [...p, cursor]); setCursor(response.nextCursor ?? undefined); }}>{t("下一页")}</button>}
         </div>
       )}
     </div>

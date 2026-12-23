@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.mjs?url";
+import { t } from "../../../shared/i18n/index.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -198,7 +199,7 @@ export function PdfViewer({
       } catch {
         if (cancelled) return;
         setLoadFailed(true);
-        onErrorRef.current?.("PDF 无法加载，请检查文件格式。");
+        onErrorRef.current?.(t("PDF 无法加载，请检查文件格式。"));
       }
     }
 
@@ -226,7 +227,7 @@ export function PdfViewer({
       <div ref={scrollAreaRef} className="pdf-viewer__scroll-area">
         {!pdfDoc ? (
           <p className="pdf-viewer__status" role="status">
-            {loadFailed ? "PDF 无法加载，请检查文件格式。" : "正在加载 PDF…"}
+            {loadFailed ? t("PDF 无法加载，请检查文件格式。") : t("正在加载 PDF…")}
           </p>
         ) : (
           pageNumbers.map((num) => (
@@ -243,7 +244,7 @@ export function PdfViewer({
 
       {(showPageCount || onOpenExternal) && <div className={`pdf-pill-toolbar${dimToolbar ? " pdf-pill-toolbar--dimmed" : ""}`}>
         {showPageCount && <span className="pdf-pill-text">
-          第 {currentPage} / {totalPages} 页
+          {t("第 {{currentPage}} / {{totalPages}} 页", { currentPage, totalPages })}
         </span>}
         {onOpenExternal && (
           <>
@@ -251,14 +252,14 @@ export function PdfViewer({
             <button
               type="button"
               className="pdf-pill-action-btn"
-              title="在系统「预览」中打开"
-              aria-label="在系统「预览」中打开"
+              title={t("在系统「预览」中打开")}
+              aria-label={t("在系统「预览」中打开")}
               onClick={onOpenExternal}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M11 4h5v5M10 10l6-6M15 11.5V15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h3.5" />
               </svg>
-              <span>在系统「预览」中打开</span>
+              <span>{t("在系统「预览」中打开")}</span>
             </button>
           </>
         )}

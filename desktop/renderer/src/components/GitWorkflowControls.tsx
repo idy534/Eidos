@@ -24,6 +24,7 @@ import { DropdownMenu } from "./DropdownMenu.js";
 import { ToastContainer, type ToastItem } from "./ToastContainer.js";
 import { Select } from "./Select.js";
 import { GitBranchIcon, PlusIcon } from "./MenuIcons.js";
+import { t } from "../../../shared/i18n/index.js";
 
 
 interface GitWorkflowControlsProps {
@@ -463,7 +464,7 @@ export function GitWorkflowControls({
       ? [
           {
             key: "create-branch",
-            label: localSession ? "创建分支..." : "在此创建分支...",
+            label: localSession ? t("创建分支...") : t("在此创建分支..."),
             icon: <PlusIcon />,
             separator: branches.length > 0,
             disabled: treeChangesDisabled || (localSession && status.dirty),
@@ -489,11 +490,11 @@ export function GitWorkflowControls({
       >
         <div className="git-workflow-dialog-header">
           <div className="git-workflow-title-row">
-            <h3 id="git-workflow-dialog-title">提交和推送</h3>
+            <h3 id="git-workflow-dialog-title">{t("提交和推送")}</h3>
             <button
               type="button"
               className="git-workflow-dialog-close"
-              aria-label="关闭提交和推送"
+              aria-label={t("关闭提交和推送")}
               disabled={isBusy}
               onClick={closeWorkflow}
             >
@@ -509,9 +510,9 @@ export function GitWorkflowControls({
               <circle cx="11.5" cy="6" r="1.5" />
               <path d="M4.5 5v6M11.5 7.5c0 2-2 2.5-7 2.5" />
             </svg>
-            <span className="git-workflow-branch-name">{status.branch ?? "分离头指针"}</span>
+            <span className="git-workflow-branch-name">{status.branch ?? t("分离头指针")}</span>
             {effectiveDiffStats && (effectiveDiffStats.additions > 0 || effectiveDiffStats.deletions > 0) && (
-              <span className="git-review-stats git-workflow-diff-stats" aria-label="变更行数">
+              <span className="git-review-stats git-workflow-diff-stats" aria-label={t("变更行数")}>
                 <span className="git-review-stat git-review-stat--addition">+{effectiveDiffStats.additions}</span>
                 <span className="git-review-stat git-review-stat--deletion">-{effectiveDiffStats.deletions}</span>
               </span>
@@ -529,7 +530,7 @@ export function GitWorkflowControls({
             <textarea
               ref={messageRef}
               className="git-commit-textarea"
-              aria-label="提交信息"
+              aria-label={t("提交信息")}
               rows={3}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
@@ -540,18 +541,18 @@ export function GitWorkflowControls({
                   commitChanges(false);
                 }
               }}
-              placeholder="提交信息（留空将自动生成）"
+              placeholder={t("提交信息（留空将自动生成）")}
               maxLength={16_384}
               disabled={controlsDisabled || status.branch === null}
             />
             <div className="git-include-unstaged">
-              <label htmlFor="git-include-unstaged-toggle">包含未暂存的更改</label>
+              <label htmlFor="git-include-unstaged-toggle">{t("包含未暂存的更改")}</label>
               <Toggle
                 id="git-include-unstaged-toggle"
                 checked={includeUnstaged}
                 onChange={setIncludeUnstaged}
                 disabled={controlsDisabled}
-                label="包含未暂存的更改"
+                label={t("包含未暂存的更改")}
               />
             </div>
             <div className="git-commit-actions">
@@ -562,7 +563,7 @@ export function GitWorkflowControls({
                 loading={job?.kind === "commit"}
                 disabled={controlsDisabled || status.branch === null || !canCommit}
               >
-                提交
+                {t("提交")}
               </Button>
               <Button
                 type="button"
@@ -572,7 +573,7 @@ export function GitWorkflowControls({
                 disabled={controlsDisabled || status.branch === null || !canCommit}
                 onClick={() => commitChanges(true)}
               >
-                提交并推送
+                {t("提交并推送")}
               </Button>
               <Button
                 type="button"
@@ -584,7 +585,7 @@ export function GitWorkflowControls({
                 disabled={isBusy}
                 onClick={() => setMoreOpen((open) => !open)}
               >
-                更多
+                {t("更多")}
                 <svg className="git-workflow-more-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m4 6 4 4 4-4" />
                 </svg>
@@ -600,26 +601,26 @@ export function GitWorkflowControls({
           >
             <div className="git-workflow-more-inner">
               <div className="git-workflow-more-content">
-                <div className="git-remote-actions" role="group" aria-label="远端同步">
+                <div className="git-remote-actions" role="group" aria-label={t("远端同步")}>
                   <Button size="small" className="git-remote-seg-btn" disabled={controlsDisabled} loading={busy === "fetch"}
                     onClick={() => void runRemote(
                       "fetch", `fetch:${remote?.upstream?.remote ?? ""}:${status.head}`,
                       (id) => fetch(sessionId, id),
-                    )}>获取</Button>
+                    )}>{t("获取")}</Button>
                   <Button size="small" className="git-remote-seg-btn" disabled={treeChangesDisabled || status.branch === null}
                     loading={busy === "pull"}
                     onClick={() => void runRemote(
                       "pull", `pull:${remote?.upstream?.remote ?? ""}:${remote?.upstream?.branch ?? ""}:${status.head}`,
                       (id) => pull(sessionId, id),
-                    )}>拉取</Button>
+                    )}>{t("拉取")}</Button>
                   <Button size="small" className="git-remote-seg-btn" disabled={controlsDisabled || status.branch === null}
                     loading={job?.kind === "push"}
-                    onClick={pushChanges}>推送</Button>
+                    onClick={pushChanges}>{t("推送")}</Button>
                 </div>
 
                 <div className="git-advanced-controls">
                   <Select
-                    aria-label="合并或变基目标分支"
+                    aria-label={t("合并或变基目标分支")}
                     value={target}
                     disabled={treeChangesDisabled || status.branch === null || targets.length === 0}
                     onChange={(event) => setTarget(event.target.value)}
@@ -632,14 +633,14 @@ export function GitWorkflowControls({
                       onClick={() => void runOperation(
                         "merge", `merge:${target}:${status.head}`, (id) => merge(sessionId, target, id),
                       )}>
-                      合并
+                      {t("合并")}
                     </Button>
                     <Button size="small" variant="secondary" disabled={treeChangesDisabled || !target || status.branch === null}
                       loading={busy === "rebase"}
                       onClick={() => void runOperation(
                         "rebase", `rebase:${target}:${status.head}`, (id) => rebase(sessionId, target, id),
                       )}>
-                      变基
+                      {t("变基")}
                     </Button>
                   </div>
                 </div>
@@ -648,8 +649,8 @@ export function GitWorkflowControls({
           </div>
 
           {operation?.operationState !== undefined && operation.operationState !== "none" && (
-            <aside className="git-operation-conflict" aria-label="Git 冲突处理">
-              <strong>{operation.operationState === "merge" ? "合并冲突" : "变基冲突"}</strong>
+            <aside className="git-operation-conflict" aria-label={t("Git 冲突处理")}>
+              <strong>{operation.operationState === "merge" ? t("合并冲突") : t("变基冲突")}</strong>
               <ul>{operation.conflictFiles.map((path) => <li key={path} title={path}>{path}</li>)}</ul>
               {operation.operationState === "merge" ? (
                 <div className="git-operation-conflict-actions">
@@ -657,7 +658,7 @@ export function GitWorkflowControls({
                     onClick={() => void runOperation(
                       "merge-abort", "merge-abort", (id) => mergeAbort(sessionId, id),
                     )}>
-                    中止合并
+                    {t("中止合并")}
                   </Button>
                 </div>
               ) : (
@@ -666,13 +667,13 @@ export function GitWorkflowControls({
                     onClick={() => void runOperation(
                       "rebase-abort", "rebase-abort", (id) => rebaseAbort(sessionId, id),
                     )}>
-                    中止变基
+                    {t("中止变基")}
                   </Button>
                   <Button size="small" variant="primary" disabled={treeChangesDisabled}
                     onClick={() => void runOperation(
                       "rebase-continue", "rebase-continue", (id) => rebaseContinue(sessionId, id),
                     )}>
-                    继续变基
+                    {t("继续变基")}
                   </Button>
                 </div>
               )}
@@ -702,7 +703,7 @@ export function GitWorkflowControls({
       }}
     />
   );
-  const progressTitle = job?.phase === "pushing" ? "正在推送" : "正在提交";
+  const progressTitle = job?.phase === "pushing" ? t("正在推送") : t("正在提交");
 
   if (dialogOnly) {
     return (
@@ -716,33 +717,33 @@ export function GitWorkflowControls({
   if (compact) {
     return (
       <div className="git-workflow-controls git-workflow-controls--compact" aria-label="Git workflow">
-        <div className="git-workflow-pill-group" aria-label="提交推送与分支管理">
+        <div className="git-workflow-pill-group" aria-label={t("提交推送与分支管理")}>
           <button
             ref={anchorRef}
             type="button"
             className={`git-workflow-pill-action${expanded ? " git-workflow-pill-action--expanded" : ""}`}
-            aria-label="提交或推送"
+            aria-label={t("提交或推送")}
             aria-haspopup="dialog"
             aria-expanded={workflowOpen}
             aria-busy={jobRunning || undefined}
             disabled={disabled || isBusy}
             onClick={() => setWorkflowOpen(true)}
-            title={jobRunning ? progressTitle : "提交或推送"}
+            title={jobRunning ? progressTitle : t("提交或推送")}
           >
             {jobRunning
               ? <Spinner size={13} />
               : <span className="git-workflow-commit-glyph" aria-hidden="true" />}
-            {expanded && <span className="git-workflow-pill-label">提交或推送</span>}
+            {expanded && <span className="git-workflow-pill-label">{t("提交或推送")}</span>}
           </button>
           <DropdownMenu
             className="git-workflow-branch-dropdown"
             menuClassName="git-workflow-branch-menu"
-            label="切换分支"
-            triggerAriaLabel="切换分支"
+            label={t("切换分支")}
+            triggerAriaLabel={t("切换分支")}
             trigger={(
               <span
                 className="git-workflow-branch-trigger"
-                title={`当前分支: ${status.branch ?? "分离状态"}${remote?.ahead ? ` ↑${remote.ahead}` : ""}${remote?.behind ? ` ↓${remote.behind}` : ""}`}
+                title={t("当前分支: {{branch}}{{value}}{{value2}}", { branch: status.branch ?? t("分离状态"), value: remote?.ahead ? ` ↑${remote.ahead}` : "", value2: remote?.behind ? ` ↓${remote.behind}` : "" })}
               >
                 <span className="git-workflow-branch-glyph" aria-hidden="true" />
                 <span className="dropdown-caret" aria-hidden="true">▾</span>
@@ -750,7 +751,7 @@ export function GitWorkflowControls({
             )}
             items={branchMenuItems.length > 0
               ? branchMenuItems
-              : [{ key: "none", label: status.branch ?? "无可用分支", disabled: true, onClick: () => undefined }]}
+              : [{ key: "none", label: status.branch ?? t("无可用分支"), disabled: true, onClick: () => undefined }]}
           />
         </div>
         {dialogContent}
@@ -764,9 +765,9 @@ export function GitWorkflowControls({
       <div className="git-workflow-observation">
         {localSession && branches.length > 0 ? (
           <label className="git-local-branch-control">
-            <span className="sr-only">当前本地分支</span>
+            <span className="sr-only">{t("当前本地分支")}</span>
             <Select
-              aria-label="当前本地分支"
+              aria-label={t("当前本地分支")}
               value={status.branch ?? ""}
               disabled={treeChangesDisabled || status.dirty}
               onChange={(event) => {
@@ -801,7 +802,7 @@ export function GitWorkflowControls({
           disabled={treeChangesDisabled || (localSession && status.dirty)}
           onClick={onCreateBranch}
         >
-          {localSession ? "创建分支" : "在此创建分支"}
+          {localSession ? t("创建分支") : t("在此创建分支")}
         </Button>
       )}
 
@@ -816,7 +817,7 @@ export function GitWorkflowControls({
         onClick={() => setWorkflowOpen(true)}
       >
         {jobRunning && <Spinner size={13} />}
-        <span>提交或推送</span>
+        <span>{t("提交或推送")}</span>
       </button>
       {dialogContent}
 

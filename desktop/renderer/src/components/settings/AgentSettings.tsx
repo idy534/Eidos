@@ -15,16 +15,15 @@ import { SettingSection } from "./SettingSection.js";
 
 import { userFacingError } from "../../session-state.js";
 import { CopyIcon, TrashIcon } from "../MenuIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 type Editor = { document?: AgentDefinitionDocument; initialDefinition?: AgentDefinition };
 
-const builtinRoles = Object.entries(agentRoleLabels);
-
 const builtinDescriptions: Record<string, string> = {
-  default: "继承父任务的模型与执行上下文，承担通用型任务调度与执行。",
-  explorer: "专注于只读探索、源码搜索与证据收集。",
-  worker: "负责范围明确的实现、修复与验证。",
-  verifier: "依据证据核对结论与改动，给出接受或退回的理由。",
+  get default() { return t("继承父任务的模型与执行上下文，承担通用型任务调度与执行。"); },
+  get explorer() { return t("专注于只读探索、源码搜索与证据收集。"); },
+  get worker() { return t("负责范围明确的实现、修复与验证。"); },
+  get verifier() { return t("依据证据核对结论与改动，给出接受或退回的理由。"); },
 };
 
 export function AgentSettings({ ready, onCountChange, onShowToast }: {
@@ -119,19 +118,19 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
       <div inert={Boolean(editor || removing)}>
         <header className="settings-panel-header header-title-with-stats">
           <div>
-            <h1>智能体</h1>
-            <p className="settings-panel-subtitle">定义子任务的模型与工作方式。</p>
+            <h1>{t("智能体")}</h1>
+            <p className="settings-panel-subtitle">{t("定义子任务的模型与工作方式。")}</p>
           </div>
           <Button variant="primary" disabled={!ready || busy} onClick={() => setEditor({})}>
-            + 创建智能体
+            {t("+ 创建智能体")}
           </Button>
         </header>
 
         <div className="agent-settings__toolbar">
           <SearchInput
             className="agent-settings__search-box"
-            ariaLabel="搜索智能体"
-            placeholder="搜索智能体名称或用途…"
+            ariaLabel={t("搜索智能体")}
+            placeholder={t("搜索智能体名称或用途…")}
             value={query}
             onChange={setQuery}
           />
@@ -141,17 +140,17 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
             disabled={!ready || loading || busy}
             onClick={() => void load()}
           >
-            刷新
+            {t("刷新")}
           </Button>
         </div>
 
-        {!ready && <FieldError>Runtime 尚未就绪。</FieldError>}
-        {loading && <p role="status" className="agent-settings__loading">正在读取智能体…</p>}
+        {!ready && <FieldError>{t("Runtime 尚未就绪。")}</FieldError>}
+        {loading && <p role="status" className="agent-settings__loading">{t("正在读取智能体…")}</p>}
 
         {/* 自定义智能体列表 */}
         {visible.length > 0 && (
           <SettingSection title="" className="agent-section">
-            <div className="agent-settings__list" aria-label="自定义智能体">
+            <div className="agent-settings__list" aria-label={t("自定义智能体")}>
               {visible.map((agent) => {
                 const role = agent.baseRole ?? "default";
                 const unavailable = Boolean(agent.enabled && !agent.available);
@@ -171,12 +170,12 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
                         {unavailable && (
                           <span className="status-badge status-badge--danger">
                             <span className="status-badge-dot" />
-                            {agent.reason ?? "不可用"}
+                            {agent.reason ?? t("不可用")}
                           </span>
                         )}
                       </div>
 
-                      <p className="agent-desc">{agent.description || "配置尚未提供有效的用途说明。"}</p>
+                      <p className="agent-desc">{agent.description || t("配置尚未提供有效的用途说明。")}</p>
 
                       {(agent.modelId || agent.definitionVersion) && (
                         <div className="agent-row-meta">
@@ -201,7 +200,7 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
 
                     <div className="agent-row-actions">
                       <Toggle
-                        label={`启用 ${agent.name}`}
+                        label={t("启用 {{name}}", { name: agent.name })}
                         checked={agent.enabled ?? false}
                         disabled={!ready || busy || !agent.definitionVersion}
                         onChange={(enabled) => void action(async () => {
@@ -220,7 +219,7 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
                         disabled={!ready || busy || !agent.definitionVersion}
                         onClick={() => read(agent, (document) => setEditor({ document }))}
                       >
-                        编辑
+                        {t("编辑")}
                       </Button>
                       <AgentActionMenu
                         agent={agent}
@@ -244,11 +243,11 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
 
         {!loading && ready && !visible.length && (
           <EmptyState
-            title={needle ? "没有匹配的智能体" : "还没有自定义智能体"}
+            title={needle ? t("没有匹配的智能体") : t("还没有自定义智能体")}
             description={
               needle
-                ? "请尝试其他名称或关键词。"
-                : "你可以创建智能体，也可以继续通过 TOML 文件手动配置。"
+                ? t("请尝试其他名称或关键词。")
+                : t("你可以创建智能体，也可以继续通过 TOML 文件手动配置。")
             }
           />
         )}
@@ -270,10 +269,10 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
             >
               <path d="m6 4 4 4-4 4" />
             </svg>
-            内置智能体 · {builtinRoles.length}
+            {t("内置智能体 ·")} {Object.keys(agentRoleLabels).length}
           </summary>
           <div className="setting-section-content agent-builtin-list">
-            {builtinRoles.map(([role, label]) => (
+            {Object.entries(agentRoleLabels).map(([role, label]) => (
               <article className="agent-row" key={role}>
                 <div className="agent-role-avatar" aria-hidden="true">
                   <AgentRoleIcon role={role} size={18} />
@@ -297,11 +296,11 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
                         description: label,
                         baseRole: role as NonNullable<AgentDefinition["baseRole"]>,
                         enabled: true,
-                        instructions: "你需要完成父任务分配的工作，并报告结果、证据和未完成事项。",
+                        instructions: t("你需要完成父任务分配的工作，并报告结果、证据和未完成事项。"),
                       },
                     })}
                   >
-                    复制
+                    {t("复制")}
                   </Button>
                 </div>
               </article>
@@ -320,7 +319,7 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
           onSaved={() => {
             setEditor(undefined);
             requestAnimationFrame(() => searchRef.current?.focus());
-            onShowToast("智能体已保存，将用于后续新任务。", "success");
+            onShowToast(t("智能体已保存，将用于后续新任务。"), "success");
             void load();
           }}
         />
@@ -328,9 +327,9 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
 
       <ConfirmDialog
         open={Boolean(removing)}
-        title={`删除智能体“${removing?.definition.name ?? ""}”？`}
-        description="删除后，新任务将无法选择该智能体。已经开始的任务会继续使用保存的定义。"
-        confirmLabel="删除"
+        title={t("删除智能体“{{name}}”？", { name: removing?.definition.name ?? "" })}
+        description={t("删除后，新任务将无法选择该智能体。已经开始的任务会继续使用保存的定义。")}
+        confirmLabel={t("删除")}
         isDestructive
         busy={busy}
         error={error}
@@ -348,7 +347,7 @@ export function AgentSettings({ ready, onCountChange, onShowToast }: {
               });
               setRemoving(undefined);
               await load();
-              onShowToast("智能体已删除。", "success");
+              onShowToast(t("智能体已删除。"), "success");
             });
           }
         }}
@@ -370,19 +369,19 @@ function AgentActionMenu({ agent, busy, onCopy, onDelete }: AgentActionMenuProps
       trigger="⋯"
       className="agent-settings__more"
       triggerClassName="agent-more-trigger"
-      triggerAriaLabel={`${agent.name} 的更多操作`}
-      label={`${agent.name} 选项`}
+      triggerAriaLabel={t("{{name}} 的更多操作", { name: agent.name })}
+      label={t("{{name}} 选项", { name: agent.name })}
       items={[
         {
           key: "copy",
-          label: "复制为新智能体",
+          label: t("复制为新智能体"),
           icon: <CopyIcon />,
           disabled: busy || !agent.definitionVersion,
           onClick: onCopy,
         },
         {
           key: "delete",
-          label: "删除",
+          label: t("删除"),
           icon: <TrashIcon />,
           danger: true,
           disabled: busy || !agent.definitionVersion,

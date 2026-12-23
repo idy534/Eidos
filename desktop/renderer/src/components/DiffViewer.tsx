@@ -2,6 +2,8 @@ import { memo, useMemo, useState } from "react";
 import { parsePatch } from "diff";
 import { CopyIcon, CheckmarkIcon } from "./MenuIcons.js";
 import { Tooltip } from "./Tooltip.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 
 export interface DiffViewerProps {
   diff?: string | undefined;
@@ -23,7 +25,7 @@ interface ParsedDiffFile {
   rawDiff: string;
 }
 
-export function parseMultiFileDiff(raw: string, defaultTitle = "代码差异"): ParsedDiffFile[] {
+export function parseMultiFileDiff(raw: string, defaultTitle = t("代码差异")): ParsedDiffFile[] {
   if (!raw || !raw.trim()) return [];
 
   let filenames: string[] = [];
@@ -213,12 +215,13 @@ export function pathBasename(path: string): string {
   return idx >= 0 ? normalized.slice(idx + 1) : normalized;
 }
 
-export const DiffViewer = memo(function DiffViewer({ diff = "", title = "代码差异", onOpenFile }: DiffViewerProps) {
+export const DiffViewer = memo(function DiffViewer({ diff = "", title = t("代码差异"), onOpenFile }: DiffViewerProps) {
+  useLanguage();
   const [copiedFileIndex, setCopiedFileIndex] = useState<number | null>(null);
 
   const parsedFiles = useMemo(() => {
     return parseMultiFileDiff(diff, title);
-  }, [diff, title]);
+  }, [diff, title, getLanguage()]);
 
   const handleCopyFile = (rawContent: string, index: number) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -231,14 +234,14 @@ export const DiffViewer = memo(function DiffViewer({ diff = "", title = "代码�
 
   if (parsedFiles.length === 0) {
     return (
-      <div className="diff-viewer-empty" role="region" aria-label="无代码差异">
-        <span className="diff-viewer-empty-hint">暂无代码差异</span>
+      <div className="diff-viewer-empty" role="region" aria-label={t("无代码差异")}>
+        <span className="diff-viewer-empty-hint">{t("暂无代码差异")}</span>
       </div>
     );
   }
 
   return (
-    <div className="diff-viewer-group" role="region" aria-label="代码差异对比">
+    <div className="diff-viewer-group" role="region" aria-label={t("代码差异对比")}>
       {parsedFiles.map((file, fileIdx) => {
         const isCopied = copiedFileIndex === fileIdx;
         const displayFileName = file.filename === title ? title : (pathBasename(file.filename) || file.filename);
@@ -251,21 +254,21 @@ export const DiffViewer = memo(function DiffViewer({ diff = "", title = "代码�
             <div className="diff-file-header diff-viewer-header">
               <div className="diff-file-meta">
                 <span className="diff-file-name">{onOpenFile && file.filename !== title ? (
-                  <Tooltip content={`打开当前文件：${file.filename}`} className="eidos-link-tooltip">
-                    <button type="button" className="diff-file-name-link" title={`打开当前文件：${file.filename}`}
+                  <Tooltip content={t("打开当前文件：{{filename}}", { filename: file.filename })} className="eidos-link-tooltip">
+                    <button type="button" className="diff-file-name-link" title={t("打开当前文件：{{filename}}", { filename: file.filename })}
                       onClick={() => onOpenFile(file.filename)}>{displayFileName}</button>
                   </Tooltip>
                 ) : displayFileName}</span>
                 <span className="diff-stat-add">+{file.additions}</span>
                 <span className="diff-stat-del">-{file.deletions}</span>
               </div>
-              <Tooltip content={isCopied ? "已复制代码差异" : "复制代码差异"}>
+              <Tooltip content={isCopied ? t("已复制代码差异") : t("复制代码差异")}>
                 <button
                   type="button"
                   className="code-copy-btn"
                   onClick={() => handleCopyFile(file.rawDiff || diff, fileIdx)}
-                  aria-label={isCopied ? "已复制代码差异" : "复制代码差异"}
-                  title={isCopied ? "已复制代码差异" : "复制代码差异"}
+                  aria-label={isCopied ? t("已复制代码差异") : t("复制代码差异")}
+                  title={isCopied ? t("已复制代码差异") : t("复制代码差异")}
                 >
                   {isCopied ? (
                     <CheckmarkIcon className="copy-icon-svg copy-icon-svg--copied" />

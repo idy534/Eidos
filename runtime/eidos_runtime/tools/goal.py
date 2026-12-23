@@ -10,6 +10,7 @@ from eidos_runtime.persistence.goals import GoalRepository
 from eidos_runtime.runtime.errors import tool_result
 from eidos_runtime.tools.contracts import StrictToolModel, result_model
 from eidos_runtime.tools.registry import AdapterToolRuntime, ToolProvenance, ToolRegistryEntry, ToolSpec
+from eidos_runtime.i18n import t
 
 if TYPE_CHECKING:
     from eidos_runtime.model.client import ModelToolCall
@@ -44,7 +45,7 @@ class GoalToolRuntime(AdapterToolRuntime):
             # ExecutionRepository revalidates and saves the candidate in the
             # same transaction as this ToolResult. It is not completion yet.
             return HandlerOutcome(tool_result(call.name, "success", "goal_declaration_recorded",
-                "目标声明已记录。Run 通过最终检查后，Runtime 才会确认目标状态。", {"pending": True},
+                t("目标声明已记录。Run 通过最终检查后，Runtime 才会确认目标状态。"), {"pending": True},
                 data_model=GoalData, side_effects_may_exist=True, reconciliation_required=False), "completed")
         except GoalError as error:
             return HandlerOutcome(tool_result(call.name, "error", error.code, str(error), data_model=GoalData,

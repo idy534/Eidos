@@ -17,6 +17,7 @@ import qwenLogo from "../assets/providers/qwen.svg";
 import volcengineLogo from "../assets/providers/volcengine.svg";
 import wenxinLogo from "../assets/providers/wenxin.svg";
 import zhipuLogo from "../assets/providers/zhipu.svg";
+import { t } from "../../../shared/i18n/index.js";
 
 export type CustomModelIcon = NonNullable<CustomModelSettings["icon"]>;
 
@@ -26,18 +27,18 @@ export interface CustomModelIconOption {
 }
 
 export const CUSTOM_MODEL_ICON_OPTIONS: readonly CustomModelIconOption[] = [
-  { id: null, label: "默认" },
+  { id: null, get label() { return t("默认"); } },
   { id: "openai", label: "OpenAI" },
   { id: "anthropic", label: "Claude" },
   { id: "gemini", label: "Gemini" },
   { id: "deepseek", label: "DeepSeek" },
-  { id: "qwen", label: "通义千问" },
-  { id: "zhipu", label: "智谱" },
+  { id: "qwen", get label() { return t("通义千问"); } },
+  { id: "zhipu", get label() { return t("智谱"); } },
   { id: "kimi", label: "Kimi" },
   { id: "minimax", label: "MiniMax" },
-  { id: "doubao", label: "豆包" },
-  { id: "hunyuan", label: "混元" },
-  { id: "wenxin", label: "文心" },
+  { id: "doubao", get label() { return t("豆包"); } },
+  { id: "hunyuan", get label() { return t("混元"); } },
+  { id: "wenxin", get label() { return t("文心"); } },
   { id: "grok", label: "Grok" },
   { id: "meta", label: "Meta" },
   { id: "mistral", label: "Mistral" },
@@ -68,20 +69,20 @@ const providerLogos: Record<string, string> = {
 const monochromeProviders = new Set(["qoder", "openai", "grok"]);
 
 const providerNames: Record<string, string> = {
-  custom: "自定义",
+  get custom() { return t("自定义"); },
   qoder: "Qoder",
-  deepseek: "深度求索",
+  get deepseek() { return t("深度求索"); },
   minimax: "MiniMax",
-  kimi: "月之暗面",
-  volcengine: "火山引擎",
+  get kimi() { return t("月之暗面"); },
+  get volcengine() { return t("火山引擎"); },
   openai: "OpenAI",
   anthropic: "Anthropic",
   gemini: "Google Gemini",
-  qwen: "通义千问",
-  zhipu: "智谱",
-  doubao: "豆包",
-  hunyuan: "混元",
-  wenxin: "文心",
+  get qwen() { return t("通义千问"); },
+  get zhipu() { return t("智谱"); },
+  get doubao() { return t("豆包"); },
+  get hunyuan() { return t("混元"); },
+  get wenxin() { return t("文心"); },
   grok: "Grok",
   meta: "Meta",
   mistral: "Mistral",

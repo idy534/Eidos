@@ -17,27 +17,28 @@ from eidos_runtime.domain.browser import BrowserToolClass, browser_tool_class
 from eidos_runtime.extensions.browser_plugin import BrowserLaunch
 from eidos_runtime.infrastructure.browser_host import BrowserUnavailable
 from eidos_runtime.runtime.errors import tool_error
+from eidos_runtime.i18n import msg, t
 
 MAX_UPLOAD_PATHS = 16
 
-BROWSER_ACCESS_WARNING = (
+BROWSER_ACCESS_WARNING = msg(
     "批准后，本会话中的后续任务都可以在 Eidos 浏览器里打开网页、点击和输入，并使用该浏览器中已登录的账号，"
     "直到你撤销授权。浏览器由所有会话共用，Agent 能看到其他任务打开的页面。"
     "购买、发送、发布或删除前，Agent 仍会先询问你；上传文件每次都需要批准。"
 )
-USER_CHROME_ACCESS_WARNING = (
+USER_CHROME_ACCESS_WARNING = msg(
     "批准后，本会话中的后续任务可以操作你日常使用的 Google Chrome，并使用其中所有已登录的账号，"
     "包括邮箱、支付和工作账号，直到你撤销授权。Chrome 每次连接时还会请你确认。"
     "购买、发送、发布或删除前，Agent 仍会先询问你；上传文件每次都需要批准。"
 )
-CHROME_EXTENSION_ACCESS_WARNING = (
+CHROME_EXTENSION_ACCESS_WARNING = msg(
     "批准后，本会话中的后续任务可以通过 Playwright Extension 操作你日常使用的 Google Chrome，直到你撤销授权。"
     "Agent 只控制标签栏中「Playwright · Eidos · 会话名」标签组里的标签页，你可以把标签页拖进或拖出这个组。"
     "标签组不隔离账号：Agent 可以在组内打开任何网站，并使用你在 Chrome 中已登录的账号，包括邮箱、支付和工作账号，"
     "也能读取这些网站的 Cookie。下载不会被拦截。"
     "购买、发送、发布或删除前，Agent 仍会先询问你；上传文件每次都需要批准。"
 )
-BROWSER_UPLOAD_WARNING = "批准后，这些文件会发送给当前网页所在的网站。"
+BROWSER_UPLOAD_WARNING = msg("批准后，这些文件会发送给当前网页所在的网站。")
 
 
 class BrowserUploadRejected(ValueError):
@@ -157,13 +158,13 @@ def browser_access_description(
     )
     return {
         "kind": "browser_access",
-        "summary": "允许本会话使用你的 Chrome" if user else "允许本会话使用 Eidos 浏览器",
+        "summary": t("允许本会话使用你的 Chrome") if user else t("允许本会话使用 Eidos 浏览器"),
         "toolName": call_name,
         "arguments": arguments,
         "grantScope": "session",
         "profile": profile,
         "access": "interact",
-        "riskWarning": warning,
+        "riskWarning": t(warning),
         # The user's everyday accounts need the user's own decision.
         **({"requiresHumanConfirmation": True} if user else {}),
         **details,
@@ -175,10 +176,10 @@ def browser_upload_description(
 ) -> dict[str, object]:
     return {
         "kind": "external_tool",
-        "summary": "向网页上传本地文件",
+        "summary": t("向网页上传本地文件"),
         "toolName": call_name,
         "arguments": {**arguments, "paths": list(paths)},
-        "riskWarning": BROWSER_UPLOAD_WARNING,
+        "riskWarning": t(BROWSER_UPLOAD_WARNING),
         **details,
     }
 

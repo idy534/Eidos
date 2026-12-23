@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, type FormEvent } from "react";
 import { Button } from "../Button.js";
 import { ToastContainer } from "../ToastContainer.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface RemoteConnectionDraft {
   name: string;
@@ -114,13 +115,13 @@ export function RemoteConnectionDialog({
         aria-labelledby={titleId}
       >
         <div className="modal-header remote-connection-dialog-header">
-          <h3 id={titleId}>新增 SSH 连接</h3>
+          <h3 id={titleId}>{t("新增 SSH 连接")}</h3>
           <button
             type="button"
             className="remote-connection-dialog-close"
             onClick={onClose}
             disabled={busy}
-            aria-label="关闭"
+            aria-label={t("关闭")}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12" />
@@ -132,7 +133,7 @@ export function RemoteConnectionDialog({
           <div className="modal-body">
             <div className="remote-connection-form-grid">
               <div className="remote-connection-field">
-                <label htmlFor={nameInputId}>名称</label>
+                <label htmlFor={nameInputId}>{t("名称")}</label>
                 <input
                   ref={nameInputRef}
                   id={nameInputId}
@@ -141,7 +142,7 @@ export function RemoteConnectionDialog({
                   required
                   maxLength={100}
                   disabled={disabled}
-                  placeholder="例如：GPU 开发机"
+                  placeholder={t("例如：GPU 开发机")}
                   autoComplete="off"
                   spellCheck={false}
                   value={draft.name}
@@ -151,7 +152,7 @@ export function RemoteConnectionDialog({
 
               <div className="remote-connection-form-row remote-connection-form-row--host-port">
                 <div className="remote-connection-field">
-                  <label htmlFor={hostInputId}>主机</label>
+                  <label htmlFor={hostInputId}>{t("主机")}</label>
                   <input
                     id={hostInputId}
                     className="settings-input remote-connection-input--mono"
@@ -167,7 +168,7 @@ export function RemoteConnectionDialog({
                   />
                 </div>
                 <div className="remote-connection-field">
-                  <label htmlFor={portInputId}>端口</label>
+                  <label htmlFor={portInputId}>{t("端口")}</label>
                   <input
                     id={portInputId}
                     className="settings-input remote-connection-input--mono"
@@ -185,7 +186,7 @@ export function RemoteConnectionDialog({
 
               <div className="remote-connection-form-row remote-connection-form-row--user-dir">
                 <div className="remote-connection-field">
-                  <label htmlFor={usernameInputId}>SSH 用户名</label>
+                  <label htmlFor={usernameInputId}>{t("SSH 用户名")}</label>
                   <input
                     id={usernameInputId}
                     className="settings-input remote-connection-input--mono"
@@ -201,7 +202,7 @@ export function RemoteConnectionDialog({
                   />
                 </div>
                 <div className="remote-connection-field">
-                  <label htmlFor={directoryInputId}>远端起始目录</label>
+                  <label htmlFor={directoryInputId}>{t("远端起始目录")}</label>
                   <input
                     id={directoryInputId}
                     className="settings-input remote-connection-input--mono"
@@ -219,7 +220,7 @@ export function RemoteConnectionDialog({
               </div>
 
               <div className="remote-connection-field">
-                <label htmlFor={publicKeyInputId}>主机公钥</label>
+                <label htmlFor={publicKeyInputId}>{t("主机公钥")}</label>
                 <textarea
                   id={publicKeyInputId}
                   className="settings-input remote-connection-input--mono"
@@ -235,17 +236,17 @@ export function RemoteConnectionDialog({
               </div>
 
               <p className="remote-connection-footnote">
-                请从管理员或可信终端取得主机公钥，并在本机 SSH Agent 中加载登录密钥。
+                {t("请从管理员或可信终端取得主机公钥，并在本机 SSH Agent 中加载登录密钥。")}
               </p>
             </div>
           </div>
 
           <div className="modal-footer">
             <Button variant="ghost" size="small" disabled={busy} onClick={onClose}>
-              取消
+              {t("取消")}
             </Button>
             <Button variant="primary" size="small" type="submit" disabled={!ready} loading={busy}>
-              保存
+              {t("保存")}
             </Button>
           </div>
         </form>

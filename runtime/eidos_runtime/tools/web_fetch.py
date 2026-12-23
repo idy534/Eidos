@@ -27,6 +27,7 @@ from eidos_runtime.tools.registry import (
     ToolRegistryEntry,
     ToolSpec,
 )
+from eidos_runtime.i18n import t
 
 if TYPE_CHECKING:
     from eidos_runtime.model.client import ModelToolCall
@@ -184,8 +185,8 @@ class WebFetchRuntime(AdapterToolRuntime):
                 "hosts": [host],
                 "target": target,
                 "summary": (
-                    "读取此公开网页。目标网站会收到完整请求地址。"
-                    "系统只跟随同一来源的跳转，以及同一主机从 HTTP 到 HTTPS 的跳转。"
+                    t("读取此公开网页。目标网站会收到完整请求地址。"
+                    "系统只跟随同一来源的跳转，以及同一主机从 HTTP 到 HTTPS 的跳转。")
                 ),
             }
             if grant_host:

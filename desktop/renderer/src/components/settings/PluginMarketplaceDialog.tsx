@@ -6,6 +6,7 @@ import { CloseIcon, FinderIcon } from "../MenuIcons.js";
 import { PluginsSettingsIcon, githubIcon } from "./SettingsIcons.js";
 import { chromeIconSrc } from "../ChromeIcon.js";
 import { BROWSER_PLUGIN_ID } from "./BrowserSettingsSection.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface PluginMarketplaceDialogProps {
   open: boolean;
@@ -43,7 +44,7 @@ export function PluginMarketplaceDialog({
     window.eidosRuntime?.builtinPlugins({ action: "list" }).then(result => {
       if (active) setPlugins(result.plugins);
     }).catch(() => {
-      if (active) onShowToastRef.current("插件市场暂时无法加载，请稍后重试。", "error");
+      if (active) onShowToastRef.current(t("插件市场暂时无法加载，请稍后重试。"), "error");
     });
     return () => { active = false; };
   }, [open, catalogRevision]);
@@ -87,9 +88,9 @@ export function PluginMarketplaceDialog({
       await onInstall(plugin.id);
       const res = await window.eidosRuntime?.builtinPlugins({ action: "list" });
       if (res?.plugins) setPlugins(res.plugins);
-      onShowToast(`${plugin.name} 已${plugin.updateAvailable ? "更新" : "安装"}，请在已安装列表中查看并配置。`, "success");
+      onShowToast(plugin.updateAvailable ? t("{{name}} 已更新，请在已安装列表中查看并配置。", { name: plugin.name }) : t("{{name}} 已安装，请在已安装列表中查看并配置。", { name: plugin.name }), "success");
     } catch {
-      onShowToast(`安装 ${plugin.name} 插件失败，请稍后重试。`, "error");
+      onShowToast(t("安装 {{name}} 插件失败，请稍后重试。", { name: plugin.name }), "error");
     } finally {
       setBusyId(null);
     }
@@ -120,17 +121,17 @@ export function PluginMarketplaceDialog({
           <div className="plugin-marketplace-header-info">
             <div className="plugin-marketplace-title-row">
               <PluginsSettingsIcon width={22} height={22} className="plugin-marketplace-header-icon" />
-              <h2 id="plugin-marketplace-title">插件市场</h2>
+              <h2 id="plugin-marketplace-title">{t("插件市场")}</h2>
             </div>
             <p className="plugin-marketplace-subtitle">
-              浏览随应用提供的官方内置插件。安装后可在“已安装的 Plugins”中查看、启用与配置。
+              {t("浏览随应用提供的官方内置插件。安装后可在“已安装的 Plugins”中查看、启用与配置。")}
             </p>
           </div>
           <button
             ref={closeRef}
             type="button"
             className="icon-button modal-close-button plugin-marketplace-close"
-            aria-label="关闭插件市场"
+            aria-label={t("关闭插件市场")}
             onClick={onClose}
           >
             <CloseIcon width={16} height={16} />
@@ -138,7 +139,7 @@ export function PluginMarketplaceDialog({
         </header>
 
         <div className="plugin-marketplace-toolbar">
-          <div className="plugin-marketplace-tabs" role="tablist" aria-label="插件分类">
+          <div className="plugin-marketplace-tabs" role="tablist" aria-label={t("插件分类")}>
             <button
               type="button"
               role="tab"
@@ -146,7 +147,7 @@ export function PluginMarketplaceDialog({
               className={`plugin-marketplace-tab ${category === "all" ? "is-active" : ""}`}
               onClick={() => setCategory("all")}
             >
-              全部 ({plugins.length})
+              {t("全部 ({{count}})", { count: plugins.length })}
             </button>
             <button
               type="button"
@@ -155,24 +156,24 @@ export function PluginMarketplaceDialog({
               className={`plugin-marketplace-tab ${category === "builtin" ? "is-active" : ""}`}
               onClick={() => setCategory("builtin")}
             >
-              官方内置
+              {t("官方内置")}
             </button>
           </div>
           <div className="plugin-marketplace-search">
             <input
               type="search"
-              placeholder="搜索插件..."
+              placeholder={t("搜索插件...")}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              aria-label="搜索插件市场"
+              aria-label={t("搜索插件市场")}
             />
           </div>
         </div>
 
-        <div className="plugin-marketplace-body" tabIndex={0} aria-label="插件市场列表">
+        <div className="plugin-marketplace-body" tabIndex={0} aria-label={t("插件市场列表")}>
           {filteredPlugins.length === 0 ? (
             <div className="plugin-marketplace-empty">
-              <p>未找到符合条件的插件</p>
+              <p>{t("未找到符合条件的插件")}</p>
             </div>
           ) : (
             <div className="plugin-marketplace-grid">
@@ -195,10 +196,10 @@ export function PluginMarketplaceDialog({
                       <div className="plugin-marketplace-card-title-group">
                         <div className="plugin-marketplace-card-name-row">
                           <strong className="plugin-marketplace-card-name">{plugin.name}</strong>
-                          <span className="plugin-marketplace-badge">官方内置</span>
+                          <span className="plugin-marketplace-badge">{t("官方内置")}</span>
                           <span className="plugin-marketplace-version">v{plugin.version}</span>
                         </div>
-                        <p className="plugin-marketplace-card-desc">{plugin.description || "未提供插件描述"}</p>
+                        <p className="plugin-marketplace-card-desc">{plugin.description || t("未提供插件描述")}</p>
                       </div>
                     </div>
 
@@ -210,7 +211,7 @@ export function PluginMarketplaceDialog({
                         loading={isBusy}
                         onClick={() => void handleInstall(plugin)}
                       >
-                        {plugin.updateAvailable ? "更新" : plugin.installed ? "已安装" : "安装"}
+                        {plugin.updateAvailable ? t("更新") : plugin.installed ? t("已安装") : t("安装")}
                       </Button>
                     </div>
                   </div>
@@ -222,7 +223,7 @@ export function PluginMarketplaceDialog({
 
         <footer className="plugin-marketplace-dialog-footer">
           <div className="plugin-marketplace-footer-tip">
-            <span>有本地插件包？</span>
+            <span>{t("有本地插件包？")}</span>
             {onImportLocal && (
               <button
                 type="button"
@@ -233,12 +234,12 @@ export function PluginMarketplaceDialog({
                 }}
               >
                 <FinderIcon width={13} height={13} />
-                <span>导入本地 Plugin...</span>
+                <span>{t("导入本地 Plugin...")}</span>
               </button>
             )}
           </div>
           <Button variant="secondary" size="medium" onClick={onClose}>
-            关闭
+            {t("关闭")}
           </Button>
         </footer>
       </div>

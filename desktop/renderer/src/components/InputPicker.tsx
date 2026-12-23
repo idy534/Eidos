@@ -10,6 +10,7 @@ import { Tooltip } from "./Tooltip.js";
 import { SLASH_COMMANDS, type SlashCommandId } from "./slash-commands.js";
 import { CompactionIcon } from "./ContextCompactionRow.js";
 import { ForkIcon } from "./ForkIcon.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export type InputPickerMode = "all" | "skill" | "commands";
 interface Candidate {
@@ -22,12 +23,12 @@ interface Candidate {
   unavailable?: boolean;
 }
 const CATEGORIES = [
-  { id: "all", label: "全部" },
-  { id: "skill", label: "Skill" },
-  { id: "agent", label: "智能体" },
+  { id: "all", get label() { return t("全部"); } },
+  { id: "skill", get label() { return t("Skill"); } },
+  { id: "agent", get label() { return t("智能体"); } },
   { id: "mcp", label: "MCP" },
-  { id: "plugin", label: "插件" },
-  { id: "history", label: "会话" },
+  { id: "plugin", get label() { return t("插件", { context: "section" }); } },
+  { id: "history", get label() { return t("会话"); } },
 ] as const;
 
 const PICKER_MARGIN = 8;
@@ -217,7 +218,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
           if (!value.available || !value.enabled) continue;
           rows.push({
             id: `agent:${value.source}`, label: value.name,
-            detail: value.reason || `${value.description} · ${value.providerId ? `${value.providerId} / ` : ""}${value.modelId || "继承父模型"}`,
+            detail: value.reason || `${value.description} · ${value.providerId ? `${value.providerId} / ` : ""}${value.modelId || t("继承父模型")}`,
             request: { kind: "agent", source: value.name },
           });
         }
@@ -226,13 +227,13 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       if (sessions.status === "fulfilled") for (const value of sessions.value.items) {
         const isProjectless = Boolean(value.projectless || !value.project);
         const projectName = !isProjectless ? (value.project?.name || (value.project?.workspaceRoot ? pathBasename(value.project.workspaceRoot) : undefined)) : undefined;
-        const detail = projectName ? `历史对话 · ${projectName}` : "历史对话";
+        const detail = projectName ? t("历史对话 · {{projectName}}", { projectName }) : t("历史对话");
         rows.push({
-          id: `history:${value.id}`, label: value.title || "未命名对话", detail,
+          id: `history:${value.id}`, label: value.title || t("未命名对话"), detail,
           request: { kind: "history", source: value.id },
         });
       }
-      if ([skills, plugins, mcp, sessions, agents].some((value) => value.status === "rejected")) setError("部分候选未能加载，请关闭后重试。");
+      if ([skills, plugins, mcp, sessions, agents].some((value) => value.status === "rejected")) setError(t("部分候选未能加载，请关闭后重试。"));
       setCatalog(rows); setLoading(false);
     });
     return () => { active = false; };
@@ -332,7 +333,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
         <div className="input-picker__header">
           <div className="input-picker__inline-header">
             <span className="input-picker__inline-title">
-              {mode === "skill" ? "选择 Skill" : mode === "commands" ? "快捷指令" : "选择引用"}
+              {mode === "skill" ? t("选择 Skill") : mode === "commands" ? t("快捷指令") : t("选择引用")}
             </span>
           </div>
         </div>
@@ -343,14 +344,14 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
             <input
               ref={searchInputRef}
               autoFocus
-              aria-label="搜索引用"
-              placeholder="搜索名称、智能体、Skill、扩展…"
+              aria-label={t("搜索引用")}
+              placeholder={t("搜索名称、智能体、Skill、扩展…")}
               value={query}
               onChange={(event) => onQuery(event.target.value)}
               onKeyDown={handleSearchKeyDown}
             />
             {query ? (
-              <Tooltip content="清空搜索">
+              <Tooltip content={t("清空搜索")}>
                 <button
                   type="button"
                   className="input-picker__clear-btn"
@@ -358,14 +359,14 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                     onQuery("");
                     searchInputRef.current?.focus();
                   }}
-                  aria-label="清空搜索"
+                  aria-label={t("清空搜索")}
                   tabIndex={-1}
                 >
                   <ClearIcon />
                 </button>
               </Tooltip>
             ) : (
-              <Tooltip content="收起搜索">
+              <Tooltip content={t("收起搜索")}>
                 <button
                   type="button"
                   className="input-picker__collapse-btn"
@@ -373,9 +374,9 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                     setSearchExpanded(false);
                     onQuery("");
                   }}
-                  aria-label="收起搜索"
+                  aria-label={t("收起搜索")}
                 >
-                  收起
+                  {t("收起")}
                 </button>
               </Tooltip>
             )}
@@ -384,11 +385,11 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       ) : (
         <div className="input-picker__header input-picker__header--actions">
           <div className="input-picker__actions">
-            <Tooltip content="添加文件">
+            <Tooltip content={t("添加文件")}>
               <button
                 type="button"
                 className="input-picker__action-btn"
-                aria-label="添加文件"
+                aria-label={t("添加文件")}
                 onClick={() => {
                   void window.eidosRuntime.pickInputPaths().then((paths) => {
                     if (!paths.length) return;
@@ -398,14 +399,14 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                 }}
               >
                 <UploadFileIcon />
-                <span>文件</span>
+                <span>{t("文件")}</span>
               </button>
             </Tooltip>
-            <Tooltip content="添加文件夹">
+            <Tooltip content={t("添加文件夹")}>
               <button
                 type="button"
                 className="input-picker__action-btn"
-                aria-label="添加文件夹"
+                aria-label={t("添加文件夹")}
                 onClick={() => {
                   void window.eidosRuntime.pickInputPaths(true).then((paths) => {
                     if (!paths.length) return;
@@ -415,7 +416,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                 }}
               >
                 <FolderPlusIcon />
-                <span>文件夹</span>
+                <span>{t("文件夹")}</span>
               </button>
             </Tooltip>
 
@@ -423,13 +424,13 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
 
             {onSelectProject ? (
               <button type="button" className="input-picker__action-btn"
-                onClick={() => { onSelectProject(); onClose(); }}>选择项目</button>
+                onClick={() => { onSelectProject(); onClose(); }}>{t("选择项目")}</button>
             ) : <>
-            <Tooltip content="开始 Plan 模式">
+            <Tooltip content={t("开始 Plan 模式")}>
               <button
                 type="button"
                 className="input-picker__action-btn input-picker__action-btn--plan"
-                aria-label="Plan 模式"
+                aria-label={t("Plan 模式")}
                 onClick={() => {
                   onSelectPlanMode?.();
                   onClose();
@@ -439,42 +440,42 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                 <span>Plan</span>
               </button>
             </Tooltip>
-            <Tooltip content="开始目标模式">
+            <Tooltip content={t("开始目标模式")}>
               <button
                 type="button"
                 className="input-picker__action-btn input-picker__action-btn--goal"
-                aria-label="目标模式"
+                aria-label={t("目标模式")}
                 onClick={() => {
                   onSelectGoalMode?.();
                   onClose();
                 }}
               >
                 <TargetGoalIcon />
-                <span>目标</span>
+                <span>{t("目标")}</span>
               </button>
             </Tooltip>
             </>}
-            {onSelectTeamMode && <Tooltip content="组建 Agent 团队">
+            {onSelectTeamMode && <Tooltip content={t("组建 Agent 团队")}>
               <button
                 type="button"
                 className="input-picker__action-btn input-picker__action-btn--team"
-                aria-label="团队模式"
+                aria-label={t("团队模式")}
                 onClick={() => {
                   onSelectTeamMode();
                   onClose();
                 }}
               >
                 <TeamIcon />
-                <span>团队</span>
+                <span>{t("团队")}</span>
               </button>
             </Tooltip>}
           </div>
 
-          <Tooltip content="搜索引用">
+          <Tooltip content={t("搜索引用")}>
             <button
               type="button"
               className="input-picker__search-trigger"
-              aria-label="搜索引用"
+              aria-label={t("搜索引用")}
               onClick={() => setSearchExpanded(true)}
             >
               <SearchIcon />
@@ -484,7 +485,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       )}
 
       {mode === "all" && !inline && (
-        <div className="input-picker__categories" role="tablist" aria-label="引用分类">
+        <div className="input-picker__categories" role="tablist" aria-label={t("引用分类")}>
           {CATEGORIES.map((tab) => (
             <button
               key={tab.id}
@@ -511,7 +512,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
             onClick={() => setHistory(null)}
           >
             <ChevronLeftIcon />
-            <span>返回历史对话列表</span>
+            <span>{t("返回历史对话列表")}</span>
           </button>
         </div>
       )}
@@ -519,7 +520,7 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
       {loading && (
         <div className="input-picker__status" role="status">
           <span className="input-picker__spinner" />
-          <span>正在读取候选…</span>
+          <span>{t("正在读取候选…")}</span>
         </div>
       )}
 
@@ -530,14 +531,14 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
         </div>
       )}
 
-      <div id={listId} role="listbox" aria-label="引用候选" className="input-picker__list">
+      <div id={listId} role="listbox" aria-label={t("引用候选")} className="input-picker__list">
         {candidates.map((candidate, row) => {
           const isFirstSkill = mode === "commands" && candidate.request?.kind === "skill" && (row === 0 || candidates[row - 1]?.request?.kind !== "skill");
           return (
             <Fragment key={candidate.id}>
               {isFirstSkill && (
                 <div className="input-picker__section-title" aria-hidden="true">
-                  技能
+                  {t("技能")}
                 </div>
               )}
               <div
@@ -564,16 +565,16 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                   <span className="input-picker__item-label">{candidate.label}</span>
                   <span className="input-picker__item-detail">{candidate.detail}</span>
                   {candidate.unavailable && (
-                    <span className="input-picker__badge">不可用</span>
+                    <span className="input-picker__badge">{t("不可用")}</span>
                   )}
                 </button>
                 {candidate.request?.kind === "history" && !candidate.request.itemIds && history === null && (
-                  <Tooltip content="选择消息">
+                  <Tooltip content={t("选择消息")}>
                     <button
                       type="button"
                       className="input-picker__drilldown-btn"
-                      title="选择消息"
-                      aria-label="选择消息"
+                      title={t("选择消息")}
+                      aria-label={t("选择消息")}
                       onClick={(e) => {
                         e.stopPropagation();
                         const source = candidate.request!.source;
@@ -581,18 +582,18 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
                           setCategory("all");
                           onQuery("");
                           setHistory([
-                            { ...candidate, label: "引用整个会话" },
+                            { ...candidate, label: t("引用整个会话") },
                             ...snapshot.items
                               .filter((item) => ["user_message", "assistant_message"].includes(item.kind) && item.content)
                               .map((item) => ({
                                 id: item.id,
                               label: (item.content ?? "").slice(0, 100),
-                              detail: item.kind === "user_message" ? "用户" : "Eidos",
+                              detail: item.kind === "user_message" ? t("用户") : "Eidos",
                               request: {
                                 kind: "history" as const,
                                 source,
                                 itemIds: [item.id],
-                                label: `${candidate.label} · 消息摘录`,
+                                label: t("{{label}} · 消息摘录", { label: candidate.label }),
                               },
                             })),
                         ]);
@@ -610,14 +611,14 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
         {!loading && candidates.length === 0 && (
           <div className="input-picker__empty">
             <SearchEmptyIcon />
-            <p className="input-picker__empty-title">没有匹配项</p>
-            <p className="input-picker__empty-desc">{category === "agent" ? "你可以创建智能体，也可以在设置中管理已有配置。" : "可以通过上方按钮添加本地文件，或直接拖拽文件到输入框。"}</p>
+            <p className="input-picker__empty-title">{t("没有匹配项")}</p>
+            <p className="input-picker__empty-desc">{category === "agent" ? t("你可以创建智能体，也可以在设置中管理已有配置。") : t("可以通过上方按钮添加本地文件，或直接拖拽文件到输入框。")}</p>
           </div>
         )}
       </div>
       {mode === "all" && !inline && category === "agent" && <div className="input-picker__agent-actions">
-        <button type="button" className="btn btn--ghost btn--small" disabled={!onCreateAgent} onClick={onCreateAgent}>+ 创建智能体</button>
-        <button type="button" className="btn btn--ghost btn--small" onClick={() => onCommand("agents")}>管理智能体</button>
+        <button type="button" className="btn btn--ghost btn--small" disabled={!onCreateAgent} onClick={onCreateAgent}>{t("+ 创建智能体")}</button>
+        <button type="button" className="btn btn--ghost btn--small" onClick={() => onCommand("agents")}>{t("管理智能体")}</button>
       </div>}
     </div>,
     document.body,
@@ -626,10 +627,10 @@ export function InputPicker({ mode, query, inline, onQuery, onChoose, onClose, o
 
 function skillSourceLabel(skill: SkillMetadata): string {
   switch (skill.sourceKind) {
-    case "system": return "系统";
-    case "user": return "个人";
-    case "project": return "项目";
-    default: return skill.pluginId || "插件";
+    case "system": return t("系统");
+    case "user": return t("个人");
+    case "project": return t("项目");
+    default: return skill.pluginId || t("插件");
   }
 }
 

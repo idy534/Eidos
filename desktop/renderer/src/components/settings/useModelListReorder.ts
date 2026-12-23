@@ -10,6 +10,7 @@ import {
   type PointerEvent,
 } from "react";
 import type { ModelId, ModelOption } from "../../contracts.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 const DRAG_THRESHOLD_PX = 4;
 const DROP_MARKER_INSET_PX = 14;
@@ -215,19 +216,19 @@ export function useModelListReorder({
       };
       pendingFocusIdRef.current = active.modelId;
       setOptimisticOrder(undefined);
-      announce(`已取消排序，${active.modelName} 回到第 ${active.startIndex + 1} 位`);
+      announce(t("已取消排序，{{modelName}} 回到第 {{startIndex}} 位", { modelName: active.modelName, startIndex: active.startIndex + 1 }));
       return;
     }
 
     if (commit && changed) {
       const newPosition = currentOrder.indexOf(active.modelId) + 1;
-      announce(`已放下 ${active.modelName} 在第 ${newPosition} 位`);
+      announce(t("已放下 {{modelName}} 在第 {{newPosition}} 位", { modelName: active.modelName, newPosition }));
       void persistOrder(currentOrder, active.modelId);
       return;
     }
 
     if (!commit) {
-      announce(`已取消排序，${active.modelName} 保持在第 ${active.startIndex + 1} 位`);
+      announce(t("已取消排序，{{modelName}} 保持在第 {{startIndex}} 位", { modelName: active.modelName, startIndex: active.startIndex + 1 }));
     }
   }, [announce, captureRowRects, persistOrder]);
 
@@ -270,7 +271,7 @@ export function useModelListReorder({
         keepElevated: true,
       };
       const newPosition = nextOrder.indexOf(state.modelId) + 1;
-      announce(`${state.modelName} 已移至第 ${newPosition} 位，共 ${nextOrder.length} 项`);
+      announce(t("{{modelName}} 已移至第 {{newPosition}} 位，共 {{count}} 项", { modelName: state.modelName, newPosition, count: nextOrder.length }));
       void persistOrder(nextOrder, state.modelId);
       return;
     }
@@ -299,7 +300,7 @@ export function useModelListReorder({
     }
 
     if (cancelled) {
-      announce(`已取消调整 ${state.modelName} 的顺序`);
+      announce(t("已取消调整 {{modelName}} 的顺序", { modelName: state.modelName }));
     }
   }, [announce, captureRowRects, clearDropMarker, persistOrder, stopAutoscroll]);
 
@@ -564,7 +565,7 @@ export function useModelListReorder({
           startIndex: index,
         };
         setGrabbedModelId(model.id);
-        announce(`已抓起 ${model.name}，当前第 ${index + 1} 位，使用上下方向键移动，空格放下，Esc 取消`);
+        announce(t("已抓起 {{name}}，当前第 {{index}} 位，使用上下方向键移动，空格放下，Esc 取消", { name: model.name, index: index + 1 }));
       }
       return;
     }
@@ -607,7 +608,7 @@ export function useModelListReorder({
     };
     pendingFocusIdRef.current = model.id;
     setOptimisticOrder(nextOrder);
-    announce(`${model.name} 已移至第 ${targetIndex + 1} 位，共 ${nextOrder.length} 项`);
+    announce(t("{{name}} 已移至第 {{targetIndex}} 位，共 {{count}} 项", { name: model.name, targetIndex: targetIndex + 1, count: nextOrder.length }));
   }, [announce, captureRowRects, enabled, endKeyboardGrab]);
 
   const handleRowBlur = useCallback((model: ModelOption) => (event: FocusEvent<HTMLLIElement>) => {

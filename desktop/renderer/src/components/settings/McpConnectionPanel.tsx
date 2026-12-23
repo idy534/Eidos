@@ -6,23 +6,24 @@ import { Tooltip } from "../Tooltip.js";
 import { ToastContainer } from "../ToastContainer.js";
 import { githubIcon } from "./SettingsIcons.js";
 import { EyeIcon, EyeOffIcon } from "./ChannelIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 const states: Record<string, string> = {
-  disconnected: "尚未连接账号",
-  connecting: "等待授权",
-  connected: "账号已连接",
-  expired: "授权已失效",
-  error: "连接失败",
+  get disconnected() { return t("尚未连接账号"); },
+  get connecting() { return t("等待授权"); },
+  get connected() { return t("账号已连接"); },
+  get expired() { return t("授权已失效"); },
+  get error() { return t("连接失败"); },
 };
 
 const errors: Record<string, string> = {
-  mcp_login_denied: "你取消了服务端授权，可以重新连接。",
-  mcp_login_timeout: "登录已超时，请重新连接。",
-  mcp_login_canceled: "登录已取消。",
-  mcp_login_interrupted: "上次登录已中断，请重新连接。",
-  mcp_login_required: "凭据已失效，请重新连接账号。",
-  mcp_access_denied: "当前账号没有访问权限，请检查仓库和组织授权。",
-  mcp_connection_failed: "Eidos 无法连接服务，请检查网络、令牌和账号权限。",
+  get mcp_login_denied() { return t("你取消了服务端授权，可以重新连接。"); },
+  get mcp_login_timeout() { return t("登录已超时，请重新连接。"); },
+  get mcp_login_canceled() { return t("登录已取消。"); },
+  get mcp_login_interrupted() { return t("上次登录已中断，请重新连接。"); },
+  get mcp_login_required() { return t("凭据已失效，请重新连接账号。"); },
+  get mcp_access_denied() { return t("当前账号没有访问权限，请检查仓库和组织授权。"); },
+  get mcp_connection_failed() { return t("Eidos 无法连接服务，请检查网络、令牌和账号权限。"); },
 };
 
 const GITHUB_CLIENT_ID_STORAGE_KEY = "eidos.mcp.github_client_id";
@@ -77,7 +78,7 @@ export function McpConnectionPanel({
         if (active) setState(value);
       })
       .catch(() => {
-        if (active) setError("账号状态暂时无法加载。");
+        if (active) setError(t("账号状态暂时无法加载。"));
       });
     return () => {
       active = false;
@@ -97,7 +98,7 @@ export function McpConnectionPanel({
           if (next.status !== "connecting") await onChanged?.();
         })
         .catch(() => {
-          if (active) setError("Eidos 暂时无法读取登录结果，请重试。");
+          if (active) setError(t("Eidos 暂时无法读取登录结果，请重试。"));
         });
     }, 1000);
     return () => {
@@ -110,7 +111,7 @@ export function McpConnectionPanel({
     const url = state?.authorizationUrl;
     if (!url || !autoOpen.current || openedUrl.current === url) return;
     openedUrl.current = url;
-    void window.eidosRuntime.openMcpLogin(readRequest).catch(() => setError("浏览器未能打开，请点击“打开授权页面”。"));
+    void window.eidosRuntime.openMcpLogin(readRequest).catch(() => setError(t("浏览器未能打开，请点击“打开授权页面”。")));
   }, [state?.authorizationUrl]);
 
   async function act(
@@ -146,8 +147,8 @@ export function McpConnectionPanel({
       if (mounted.current && currentResource.current === identity)
         setError(
           cause instanceof Error && cause.message.includes("GITHUB_CLIENT_ID_REQUIRED")
-            ? "当前版本尚未配置 GitHub 浏览器登录，请使用个人访问令牌连接。"
-            : "连接操作失败，请稍后重试。"
+            ? t("当前版本尚未配置 GitHub 浏览器登录，请使用个人访问令牌连接。")
+            : t("连接操作失败，请稍后重试。")
         );
     } finally {
       if (mounted.current && currentResource.current === identity) setBusy(false);
@@ -164,7 +165,7 @@ export function McpConnectionPanel({
         void act("connect", "token");
       }}
     >
-      <label htmlFor={`mcp-token-${server.serverId}`}>个人访问令牌</label>
+      <label htmlFor={`mcp-token-${server.serverId}`}>{t("个人访问令牌")}</label>
       <div className="custom-model-secret-input" style={{ width: "100%", position: "relative" }}>
         <input
           id={`mcp-token-${server.serverId}`}
@@ -176,14 +177,14 @@ export function McpConnectionPanel({
           maxLength={8192}
           onChange={(event) => setToken(event.target.value)}
         />
-        <Tooltip content={showToken ? "隐藏令牌" : "显示令牌"}>
+        <Tooltip content={showToken ? t("隐藏令牌") : t("显示令牌")}>
           <Button
             type="button"
             variant="ghost"
             size="small"
             className="custom-model-secret-toggle"
-            aria-label={showToken ? "隐藏令牌" : "显示令牌"}
-            title={showToken ? "隐藏令牌" : "显示令牌"}
+            aria-label={showToken ? t("隐藏令牌") : t("显示令牌")}
+            title={showToken ? t("隐藏令牌") : t("显示令牌")}
             aria-pressed={showToken}
             disabled={busy || !enabled || connecting}
             onClick={() => setShowToken(!showToken)}
@@ -199,7 +200,7 @@ export function McpConnectionPanel({
           size="small"
           disabled={busy || !enabled || connecting || !token.trim()}
         >
-          使用令牌连接
+          {t("使用令牌连接")}
         </Button>
         {server.remote?.authType === "github-device" && (
           <Button
@@ -209,10 +210,10 @@ export function McpConnectionPanel({
             onClick={() =>
               void window.eidosRuntime
                 .openMcpLogin({ ...readRequest, method: "token" })
-                .catch(() => setError("GitHub 令牌设置未能打开。"))
+                .catch(() => setError(t("GitHub 令牌设置未能打开。")))
             }
           >
-            创建 GitHub 令牌
+            {t("创建 GitHub 令牌")}
           </Button>
         )}
       </div>
@@ -225,13 +226,13 @@ export function McpConnectionPanel({
     server.remote?.authType === "github-device";
 
   return (
-    <section className="mcp-connection-panel" aria-label={`${server.serverId} 账号连接`}>
+    <section className="mcp-connection-panel" aria-label={t("{{serverId}} 账号连接", { serverId: server.serverId })}>
       <div className="mcp-connection-bar">
         <div className="mcp-connection-identity">
           {isGitHub && (
             <img className="mcp-connection-icon" src={githubIcon} alt="GitHub" aria-hidden="true" />
           )}
-          <strong className="mcp-connection-title">账号连接</strong>
+          <strong className="mcp-connection-title">{t("账号连接")}</strong>
           {server.remote?.url && <span className="mcp-remote-url">{server.remote.url}</span>}
         </div>
         <div className="mcp-connection-status-action">
@@ -241,27 +242,27 @@ export function McpConnectionPanel({
               connected ? "mcp-status--connected" : connecting ? "mcp-status--connecting" : "mcp-status--idle"
             }`}
           >
-            {state ? states[state.status ?? "disconnected"] : "正在读取账号状态…"}
+            {state ? states[state.status ?? "disconnected"] : t("正在读取账号状态…")}
             {state?.accountLabel ? ` · ${state.accountLabel}` : ""}
           </span>
           {connected && (
             <Button variant="secondary" size="small" disabled={busy} onClick={() => void act("disconnect")}>
-              断开账号连接
+              {t("断开账号连接")}
             </Button>
           )}
           {connecting && (
             <Button variant="secondary" size="small" disabled={busy} onClick={() => void act("cancel")}>
-              取消登录
+              {t("取消登录")}
             </Button>
           )}
           {!connected && !connecting && state?.browserAvailable && (
             <Button variant="primary" size="small" disabled={busy || !enabled} onClick={() => void act("connect")}>
-              在浏览器中登录
+              {t("在浏览器中登录")}
             </Button>
           )}
           {!connected && !connecting && state && server.remote?.authType === "none" && (
             <Button variant="secondary" size="small" disabled={busy || !enabled} onClick={() => void act("connect")}>
-              连接服务
+              {t("连接服务")}
             </Button>
           )}
         </div>
@@ -275,22 +276,22 @@ export function McpConnectionPanel({
       )}
       {state?.errorCode && (
         <ToastContainer
-          toasts={[{ id: `mcp-code-error-${state.errorCode}`, message: errors[state.errorCode] || "连接未完成，请重新连接。", type: "error", duration: 4000 }]}
+          toasts={[{ id: `mcp-code-error-${state.errorCode}`, message: errors[state.errorCode] || t("连接未完成，请重新连接。"), type: "error", duration: 4000 }]}
         />
       )}
-      {!enabled && <p className="mcp-connection-notice">请先启用插件，再连接账号。</p>}
+      {!enabled && <p className="mcp-connection-notice">{t("请先启用插件，再连接账号。")}</p>}
 
       {connecting && (
         <div className="mcp-connecting-details">
           <p>
             {state.userCode
-              ? "请在 GitHub 授权页面输入以下代码。"
+              ? t("请在 GitHub 授权页面输入以下代码。")
               : state.authorizationUrl
-              ? "请在浏览器中完成授权。"
-              : "Eidos 正在准备连接…"}
+              ? t("请在浏览器中完成授权。")
+              : t("Eidos 正在准备连接…")}
           </p>
           {state.userCode && (
-            <code className="mcp-device-code" aria-label="GitHub 设备授权码">
+            <code className="mcp-device-code" aria-label={t("GitHub 设备授权码")}>
               {state.userCode}
             </code>
           )}
@@ -301,10 +302,10 @@ export function McpConnectionPanel({
               onClick={() =>
                 void window.eidosRuntime
                   .openMcpLogin(readRequest)
-                  .catch(() => setError("授权页面未能打开，请重试。"))
+                  .catch(() => setError(t("授权页面未能打开，请重试。")))
               }
             >
-              打开授权页面
+              {t("打开授权页面")}
             </Button>
           )}
         </div>
@@ -314,7 +315,7 @@ export function McpConnectionPanel({
         <div className="mcp-token-details">
           {state.browserAvailable ? (
             <details>
-              <summary>使用个人访问令牌</summary>
+              <summary>{t("使用个人访问令牌")}</summary>
               {tokenForm}
             </details>
           ) : (
@@ -322,7 +323,7 @@ export function McpConnectionPanel({
               {tokenForm}
               {server.remote?.authType === "github-device" && (
                 <details>
-                  <summary>使用 GitHub OAuth Client ID 浏览器登录</summary>
+                  <summary>{t("使用 GitHub OAuth Client ID 浏览器登录")}</summary>
                   <form
                     onSubmit={(event) => {
                       event.preventDefault();
@@ -347,7 +348,7 @@ export function McpConnectionPanel({
                         size="small"
                         disabled={busy || !enabled || connecting || !customClientId.trim()}
                       >
-                        使用 Client ID 浏览器登录
+                        {t("使用 Client ID 浏览器登录")}
                       </Button>
                     </div>
                   </form>

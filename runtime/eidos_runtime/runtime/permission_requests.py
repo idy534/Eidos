@@ -14,6 +14,7 @@ from eidos_runtime.sandbox.permissions import (
     current_grants, materialize_effective_profile,
 )
 from eidos_runtime.sandbox.sensitive import default_scanner
+from eidos_runtime.i18n import t
 
 
 class PermissionIntent(EidosFrozenStrictModel):
@@ -81,7 +82,7 @@ class PermissionRequests:
         description = intent.to_wire_dict()
         if decision.requires_human_confirmation:
             description["requiresHumanConfirmation"] = True
-            description["riskWarning"] = "此请求会开放受保护路径。操作可能读取私有数据，或修改 Eidos 数据、Runtime、系统 Skill 和 Git metadata。权限持续到当前任务结束。"
+            description["riskWarning"] = t("此请求会开放受保护路径。操作可能读取私有数据，或修改 Eidos 数据、Runtime、系统 Skill 和 Git metadata。权限持续到当前任务结束。")
         outcome = self.approval.request(
             run_id, item, description, cancel, request={**description, **(
                 {"completedResult": completed_result} if completed_result is not None else {}

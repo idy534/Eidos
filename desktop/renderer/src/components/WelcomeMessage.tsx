@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { EidosMark } from "./EidosMark.js";
 import { pickWelcomeGreeting, type WelcomeGreetingParts } from "./welcome-greetings.js";
+import { t } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 
 interface WelcomeMessageProps {
   projectName?: string | null | undefined;
@@ -13,17 +15,15 @@ export function WelcomeMessage({ projectName, sessionId }: WelcomeMessageProps) 
     pickWelcomeGreeting({ projectName: normalizedProject }),
   );
   const [swapKey, setSwapKey] = useState(0);
-  const previousContext = useRef<{ projectName: string | null; sessionId: string | undefined }>({
-    projectName: normalizedProject,
-    sessionId,
-  });
+  const language = useLanguage();
+  const previousContext = useRef({ projectName: normalizedProject, sessionId, language });
 
   useEffect(() => {
     const prev = previousContext.current;
-    if (prev.projectName === normalizedProject && prev.sessionId === sessionId) {
+    if (prev.projectName === normalizedProject && prev.sessionId === sessionId && prev.language === language) {
       return;
     }
-    previousContext.current = { projectName: normalizedProject, sessionId };
+    previousContext.current = { projectName: normalizedProject, sessionId, language };
     setGreeting((current) =>
       pickWelcomeGreeting({
         projectName: normalizedProject,
@@ -31,7 +31,7 @@ export function WelcomeMessage({ projectName, sessionId }: WelcomeMessageProps) 
       }),
     );
     setSwapKey((value) => value + 1);
-  }, [normalizedProject, sessionId]);
+  }, [normalizedProject, sessionId, language]);
 
   const handleShuffle = () => {
     setGreeting((current) =>
@@ -49,8 +49,8 @@ export function WelcomeMessage({ projectName, sessionId }: WelcomeMessageProps) 
         type="button"
         className="empty-hero"
         onClick={handleShuffle}
-        aria-label="换一句欢迎语"
-        title="点击换一句"
+        aria-label={t("换一句欢迎语")}
+        title={t("点击换一句")}
       >
         <EidosMark className="empty-logo" variant="hero" />
       </button>

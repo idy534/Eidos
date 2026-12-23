@@ -13,6 +13,7 @@ from eidos_runtime.protocol.goals import GoalRequest
 from eidos_runtime.protocol.methods import RunStartRequestDto
 from eidos_runtime.domain.automation import AutomationModel
 from eidos_runtime.runtime.state_machine import EventType
+from eidos_runtime.i18n import t
 
 ACTIVE_SQL = "('queued','running','waiting_approval','waiting_input','waiting_agents','finalizing')"
 
@@ -173,10 +174,10 @@ def settle_goal_run(connection: sqlite3.Connection, run_id: str, status: str, re
     pause_detail: str | None = None
     if policy.max_tokens_per_cycle is not None and cycle_tokens >= policy.max_tokens_per_cycle:
         pause_reason = "guardrail_tokens_exceeded"
-        pause_detail = f"本轮已使用 {cycle_tokens:,} Token，达到上限 {policy.max_tokens_per_cycle:,}。恢复后将从 0 重新计数。"
+        pause_detail = t("本轮已使用 {cycle_tokens:,} Token，达到上限 {max_tokens_per_cycle:,}。恢复后将从 0 重新计数。", cycle_tokens=cycle_tokens, max_tokens_per_cycle=policy.max_tokens_per_cycle)
     elif policy.max_cost_credits_per_cycle is not None and cycle_cost >= policy.max_cost_credits_per_cycle:
         pause_reason = "guardrail_cost_exceeded"
-        pause_detail = f"本轮累计 {cycle_cost:g} Credits，达到上限 {policy.max_cost_credits_per_cycle:g}。恢复后将从 0 重新计数。"
+        pause_detail = t("本轮累计 {cycle_cost:g} Credits，达到上限 {max_cost_credits_per_cycle:g}。恢复后将从 0 重新计数。", cycle_cost=cycle_cost, max_cost_credits_per_cycle=policy.max_cost_credits_per_cycle)
     elif policy.max_idle_rounds is not None and idle >= policy.max_idle_rounds:
         pause_reason = "idle_runs"
     updates: dict[str, object] = {"consecutive_idle_runs": idle}
@@ -356,20 +357,20 @@ class GoalRepository(Repository):
                 prepare_only: bool = False, connection: sqlite3.Connection | None = None) -> GoalView:
         with self.lock, (nullcontext(connection) if connection is not None else self._connection()) as connection:
             if declaration.status == "complete" and not declaration.evidence:
-                raise GoalError("goal_evidence_required", "完成声明需要逐条列出需求和证据。")
+                raise GoalError("goal_evidence_required", t("完成声明需要逐条列出需求和证据。"))
             row = connection.execute("SELECT * FROM goal_runs WHERE run_id=?", (run_id,)).fetchone()
             if row is None or row["sample_json"] is None:
-                raise GoalError("goal_not_active", "当前请求没有活动目标。")
+                raise GoalError("goal_not_active", t("当前请求没有活动目标。"))
             goal = _goal(connection, row["goal_id"])
             if goal.status != "active":
-                raise GoalError("goal_not_active", "目标已暂停或结束。")
+                raise GoalError("goal_not_active", t("目标已暂停或结束。"))
             if GoalSample.model_validate_json(row["sample_json"]) != goal.sample():
-                raise GoalError("goal_revision_conflict", "目标已修改，请读取新目标后重新审计。")
+                raise GoalError("goal_revision_conflict", t("目标已修改，请读取新目标后重新审计。"))
             run = connection.execute("SELECT status,cancel_requested_at FROM runs WHERE id=?", (run_id,)).fetchone()
             if run is None or run["status"] != "running" or run["cancel_requested_at"] is not None:
-                raise GoalError("goal_not_active", "当前执行已停止。")
+                raise GoalError("goal_not_active", t("当前执行已停止。"))
             if declaration.status == "blocked" and goal.audit_runs < 3:
-                raise GoalError("goal_blocked_too_early", "本次激活至少需要三个目标 Run；模型仍须确认同一阻碍连续存在。")
+                raise GoalError("goal_blocked_too_early", t("本次激活至少需要三个目标 Run；模型仍须确认同一阻碍连续存在。"))
             if not prepare_only:
                 connection.execute("UPDATE goal_runs SET candidate_json=?,candidate_item_id=? WHERE run_id=?", (declaration.model_dump_json(), item_id, run_id))
             return _view(connection, goal)
@@ -410,7 +411,7 @@ class GoalRepository(Repository):
             except GoalError:
                 return
             if goal.status == "active" and goal.sample() == sample:
-                detail = {"MODEL_NOT_AVAILABLE": "目标使用的模型已不可用，请检查模型配置。",
-                    "WORKSPACE_IDENTITY_CHANGED": "工作区路径已变化，请重新打开会话确认。",
-                    "RESOURCE_NOT_FOUND": "目标会话或执行位置已不可用。"}.get(code, "续跑准备失败，请检查模型配置和执行位置。")
+                detail = {"MODEL_NOT_AVAILABLE": t("目标使用的模型已不可用，请检查模型配置。"),
+                    "WORKSPACE_IDENTITY_CHANGED": t("工作区路径已变化，请重新打开会话确认。"),
+                    "RESOURCE_NOT_FOUND": t("目标会话或执行位置已不可用。")}.get(code, t("续跑准备失败，请检查模型配置和执行位置。"))
                 _save(connection, goal.model_copy(update={"status": "blocked", "status_reason": "preparation_failed", "status_detail": detail}))

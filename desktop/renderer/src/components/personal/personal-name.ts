@@ -1,9 +1,10 @@
 import { useCallback, useSyncExternalStore } from "react";
 import type { PersonalizationResponse } from "../../../../shared/personalization.js";
+import { msg, t } from "../../../../shared/i18n/index.js";
 
 /** Older builds kept the name only in this renderer. It is moved to Runtime once, then removed. */
 export const PERSONAL_NAME_KEY = "eidos.personalAssistantName";
-export const DEFAULT_PERSONAL_NAME = "个人助理";
+export const DEFAULT_PERSONAL_NAME = msg("个人助理");
 const MAX_NAME_LENGTH = 24;
 
 type NameState = { name: string | undefined; loaded: boolean };
@@ -143,7 +144,7 @@ export function usePersonalAssistantName() {
 
   return {
     customName: current.name,
-    displayName: current.name ?? DEFAULT_PERSONAL_NAME,
+    displayName: current.name ?? t(DEFAULT_PERSONAL_NAME),
     loaded: current.loaded,
     setName,
     reload: reloadPersonalAssistantName,

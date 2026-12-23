@@ -4,6 +4,7 @@ import type { BrowserAnnotation, BrowserPageState } from "../contracts.js";
 import { userFacingError } from "../session-state.js";
 import { useInputContext } from "./InputContext.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
 
 function isIpv4(hostname: string): boolean {
   const parts = hostname.split(".");
@@ -47,7 +48,7 @@ export function resolveBrowserTarget(input: string): string | undefined {
 
 export function getBrowserTabTitle(url: string): string {
   const target = url.trim();
-  if (!target) return "新标签页";
+  if (!target) return t("新标签页");
   try {
     const parsed = new URL(
       target.startsWith("http://") || target.startsWith("https://") || target.startsWith("eidos-preview://")
@@ -56,7 +57,7 @@ export function getBrowserTabTitle(url: string): string {
     );
     if (parsed.protocol === "eidos-preview:") {
       const parts = parsed.pathname.split("/").filter(Boolean);
-      return parts.at(-1) || "文件预览";
+      return parts.at(-1) || t("文件预览");
     }
     return parsed.hostname || target;
   } catch {
@@ -66,17 +67,17 @@ export function getBrowserTabTitle(url: string): string {
 
 function formatBrowserAnnotationExcerpt(annotation: BrowserAnnotation): string {
   const lines: string[] = [];
-  if (annotation.title.trim()) lines.push(`标题：${annotation.title.trim()}`);
-  if (annotation.url) lines.push(`网址：${annotation.url}`);
-  if (annotation.selection.trim()) lines.push(`选中内容：${annotation.selection.trim()}`);
+  if (annotation.title.trim()) lines.push(t("标题：{{title}}", { title: annotation.title.trim() }));
+  if (annotation.url) lines.push(t("网址：{{url}}", { url: annotation.url }));
+  if (annotation.selection.trim()) lines.push(t("选中内容：{{selection}}", { selection: annotation.selection.trim() }));
   if (annotation.elements.length > 0) {
-    lines.push("可见交互与关键元素：");
+    lines.push(t("可见交互与关键元素："));
     for (const element of annotation.elements.slice(0, 25)) {
       const label = element.text ? ` ${element.text}` : "";
       lines.push(`- <${element.tag}>${label} (${Math.round(element.x)}%, ${Math.round(element.y)}%)`);
     }
   }
-  const text = lines.join("\n").trim() || annotation.url || "网页标注";
+  const text = lines.join("\n").trim() || annotation.url || t("网页标注");
   return text.slice(0, 16_000);
 }
 
@@ -195,7 +196,7 @@ export function BrowserPanel({
         await inputContext.add({
           kind: "excerpt",
           source: annotation.url || `browser:${browserId}`,
-          label: annotation.title?.trim() || getBrowserTabTitle(annotation.url) || "网页标注",
+          label: annotation.title?.trim() || getBrowserTabTitle(annotation.url) || t("网页标注"),
           text: formatBrowserAnnotationExcerpt(annotation),
         });
       }
@@ -245,36 +246,36 @@ export function BrowserPanel({
     };
   }, [active, browserId, sessionId]);
 
-  return <section className="browser-panel" aria-label="网页预览">
+  return <section className="browser-panel" aria-label={t("网页预览")}>
     <form className="browser-navigation" onSubmit={(event) => { event.preventDefault(); void open(address); }}>
-      <div className="browser-navigation__history" aria-label="网页历史导航">
-        <Tooltip content="后退">
+      <div className="browser-navigation__history" aria-label={t("网页历史导航")}>
+        <Tooltip content={t("后退")}>
           <button
             type="button"
             className="browser-navigation__button"
-            aria-label="后退"
+            aria-label={t("后退")}
             disabled={!page.canGoBack}
             onClick={() => void goBack()}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5 7.5 10l5 5" /></svg>
           </button>
         </Tooltip>
-        <Tooltip content="前进">
+        <Tooltip content={t("前进")}>
           <button
             type="button"
             className="browser-navigation__button"
-            aria-label="前进"
+            aria-label={t("前进")}
             disabled={!page.canGoForward}
             onClick={() => void goForward()}
           >
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5" /></svg>
           </button>
         </Tooltip>
-        <Tooltip content={page.loading ? "停止加载" : "刷新"}>
+        <Tooltip content={page.loading ? t("停止加载") : t("刷新")}>
           <button
             type="button"
             className={`browser-navigation__button browser-navigation__button--refresh${page.loading ? " browser-navigation__button--stop" : ""}`}
-            aria-label={page.loading ? "停止加载" : "刷新"}
+            aria-label={page.loading ? t("停止加载") : t("刷新")}
             disabled={!page.loading && (!page.url && !address.trim())}
             onClick={page.loading ? stop : refresh}
           >
@@ -306,17 +307,17 @@ export function BrowserPanel({
         </Tooltip>
       </div>
       <input
-        aria-label="网页地址"
+        aria-label={t("网页地址")}
         className="browser-navigation__address"
         value={address}
         onChange={(event) => { addressDirty.current = true; setAddress(event.target.value); }}
-        placeholder="搜索或输入网址"
+        placeholder={t("搜索或输入网址")}
       />
-      <Tooltip content="标注当前页面并加入对话引用">
+      <Tooltip content={t("标注当前页面并加入对话引用")}>
         <button
           type="button"
           className="browser-navigation__button"
-          aria-label="标注页面"
+          aria-label={t("标注页面")}
           disabled={!page.url || page.loading || annotating}
           onClick={() => void annotatePage()}
         >
@@ -328,7 +329,7 @@ export function BrowserPanel({
       </Tooltip>
     </form>
     {page.loading && (
-      <div className="browser-progress-bar" role="progressbar" aria-label="网页加载进度">
+      <div className="browser-progress-bar" role="progressbar" aria-label={t("网页加载进度")}>
         <div className="browser-progress-bar__indicator" />
       </div>
     )}
@@ -343,7 +344,7 @@ export function BrowserPanel({
               <path d="M4.5 16h23" />
             </svg>
           </div>
-          <strong className="browser-loading__title">正在连接并加载网页…</strong>
+          <strong className="browser-loading__title">{t("正在连接并加载网页…")}</strong>
           {address && (
             <span className="browser-loading__url" title={address}>
               {address}
@@ -353,8 +354,8 @@ export function BrowserPanel({
       )}
       {!page.url && !page.loading && <div className="browser-empty" role="status">
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11.5" /><ellipse cx="16" cy="16" rx="4.5" ry="11.5" /><path d="M4.5 16h23" /></svg>
-        <strong>开始浏览</strong>
-        <span>输入网址或搜索内容</span>
+        <strong>{t("开始浏览")}</strong>
+        <span>{t("输入网址或搜索内容")}</span>
       </div>}
     </div>
   </section>;

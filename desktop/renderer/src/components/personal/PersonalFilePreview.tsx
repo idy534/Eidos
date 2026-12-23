@@ -9,6 +9,7 @@ import { CloseIcon, FinderIcon, GlobeIcon } from "../MenuIcons.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
 import { WorkspaceFileIcon } from "../WorkspaceFileIcon.js";
 import { WorkspacePreview } from "../WorkspaceExplorer.js";
+import { t, msg, getLanguage } from "../../../../shared/i18n/index.js";
 
 export type PersonalFileSource = Pick<PersonalWork, "sessionId" | "projectId">;
 export type OpenPersonalFile = (file: PersonalFile, source: PersonalFileSource) => void;
@@ -21,7 +22,7 @@ interface OpenedFile {
 
 type Opened = OpenedFile | { url: string };
 
-const OPEN_FAILED = "这个文件打不开，可能已被移动或删除。";
+const OPEN_FAILED = msg("这个文件打不开，可能已被移动或删除。");
 
 function readPreview(source: PersonalFileSource, root: string, path: string): Promise<WorkspaceFilePreview> {
   return window.eidosRuntime.readWorkspaceFilePreview(source.sessionId, path, root, source.projectId ?? undefined);
@@ -38,7 +39,7 @@ export function usePersonalFilePreview(onError: (message: string) => void) {
       if (preview.kind === "unavailable") {
         await window.eidosRuntime.showItemInFolder(joinWorkspacePath(file.executionRoot, file.path));
       } else setOpened({ file, source, preview });
-    }).catch(() => { if (token === request.current) onError(OPEN_FAILED); });
+    }).catch(() => { if (token === request.current) onError(t(OPEN_FAILED)); });
   }, [onError]);
   const openLink = useCallback((url: string) => { request.current++; setOpened({ url }); }, []);
   const close = useCallback(() => { request.current++; setOpened(undefined); }, []);
@@ -55,9 +56,9 @@ function PersonalWebPage({ url, source, onAddress }: {
 }) {
   const owner = source?.sessionId;
   const root = source?.root;
-  const failed = source ? "网页无法显示。" : "网页打不开，请检查网络后重试。";
+  const failed = source ? t("网页无法显示。") : t("网页打不开，请检查网络后重试。");
   const frame = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState("正在打开网页…");
+  const [status, setStatus] = useState(t("正在打开网页…"));
   useEffect(() => {
     const api = window.eidosRuntime;
     const browserId = `personal-page-${crypto.randomUUID()}`;
@@ -77,7 +78,7 @@ function PersonalWebPage({ url, source, onAddress }: {
       if (shown) place();
       else void api.setBrowserBounds(sessionId, browserId, null).catch(() => {});
     };
-    setStatus("正在打开网页…");
+    setStatus(t("正在打开网页…"));
     // A page has a title once its content arrives, long before its last image or script does.
     const unsubscribe = api.onBrowserState((event) => {
       if (event.browserId === browserId && (shown || event.state.title || event.state.error)) show(event.state);
@@ -105,7 +106,7 @@ function PersonalHtmlFile({ preview, sessionId, root }: { preview: WorkspaceFile
   const { url, error } = usePreviewUrl(preview.path, preview.version);
   const source = useMemo(() => ({ sessionId, root }), [sessionId, root]);
   if (url) return <PersonalWebPage url={url} source={source} />;
-  return <div className="personal-file-preview-page"><p role="status">{error ? "网页无法显示。" : "正在打开网页…"}</p></div>;
+  return <div className="personal-file-preview-page"><p role="status">{error ? t("网页无法显示。") : t("正在打开网页…")}</p></div>;
 }
 
 function PreviewDialog({ label, title, leading, action, error, focusRef, onClose, children }: {
@@ -143,12 +144,12 @@ function PreviewDialog({ label, title, leading, action, error, focusRef, onClose
   }, [onClose]);
   return createPortal(
     <div className="modal-backdrop" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={dialog} className="modal-dialog personal-file-preview" role="dialog" aria-modal="true" aria-label={`预览 ${label}`}>
+      <div ref={dialog} className="modal-dialog personal-file-preview" role="dialog" aria-modal="true" aria-label={t("预览 {{label}}", { label })}>
         <header className="personal-file-preview-header">
           {leading}
           <span className="personal-file-preview-title" title={title}>{title}</span>
           {action}
-          <button ref={closeButton} type="button" className="personal-whisper-btn" aria-label="关闭预览" onClick={onClose}>
+          <button ref={closeButton} type="button" className="personal-whisper-btn" aria-label={t("关闭预览")} onClick={onClose}>
             <CloseIcon />
           </button>
         </header>
@@ -182,7 +183,7 @@ function FilePreview({ opened, onClose }: { opened: OpenedFile; onClose: () => v
   const openLink = useCallback((url: string | undefined) => { setLink(url); setAddress(url); }, []);
   const reveal = useCallback((path: string) => {
     setError("");
-    void window.eidosRuntime.showItemInFolder(joinWorkspacePath(root, path)).catch(() => setError(OPEN_FAILED));
+    void window.eidosRuntime.showItemInFolder(joinWorkspacePath(root, path)).catch(() => setError(t(OPEN_FAILED)));
   }, [root]);
   const actions = useMemo<ArtifactActions>(() => ({
     sessionId: source.sessionId,
@@ -196,10 +197,10 @@ function FilePreview({ opened, onClose }: { opened: OpenedFile; onClose: () => v
       void readPreview(source, root, target).then((next) => {
         if (next.kind === "unavailable") reveal(target);
         else { openLink(undefined); setPreview(next); }
-      }).catch(() => setError(OPEN_FAILED));
+      }).catch(() => setError(t(OPEN_FAILED)));
     },
     openBrowser: openLink,
-  }), [source, root, reveal, openLink]);
+  }), [source, root, reveal, openLink, getLanguage()]);
 
   const label = file.title?.trim() || pathBasename(file.path);
   const away = link !== undefined || preview.path !== opened.preview.path;
@@ -208,11 +209,11 @@ function FilePreview({ opened, onClose }: { opened: OpenedFile; onClose: () => v
       label={label}
       title={address ?? (away ? pathBasename(preview.path) : label)}
       leading={away
-        ? <Button size="small" variant="ghost" onClick={() => { openLink(undefined); setError(""); setPreview(opened.preview); }}>返回</Button>
+        ? <Button size="small" variant="ghost" onClick={() => { openLink(undefined); setError(""); setPreview(opened.preview); }}>{t("返回")}</Button>
         : <WorkspaceFileIcon name={file.path} size={18} />}
       action={link === undefined && (
         <Button size="small" variant="ghost" icon={<FinderIcon width={14} height={14} />} onClick={() => reveal(preview.path)}>
-          {revealFileLabel}
+          {t(revealFileLabel)}
         </Button>
       )}
       error={error}

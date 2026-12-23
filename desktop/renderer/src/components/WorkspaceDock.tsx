@@ -3,6 +3,7 @@ import { DropdownMenu, ContextMenu } from "./DropdownMenu.js";
 import { ChevronRightIcon, CloseIcon, CloseOthersIcon, QuoteChatIcon } from "./MenuIcons.js";
 import { WorkspaceFileIcon, WorkspaceFolderIcon } from "./WorkspaceFileIcon.js";
 import { pathBasename } from "../platform.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export type WorkspaceToolKind = "text-review" | "plan" | "agent" | "tasks" | "team" | "review" | "terminal" | "files" | "browser";
 
@@ -31,27 +32,27 @@ interface WorkspaceDockProps {
 }
 
 const TOOL_LABELS: Record<WorkspaceToolKind, string> = {
-  "text-review": "文本审查",
-  plan: "计划",
-  agent: "智能体",
-  tasks: "后台任务",
-  team: "团队",
-  review: "审查",
-  terminal: "终端",
-  files: "文件",
-  browser: "网页",
+  get "text-review"() { return t("文本审查"); },
+  get plan() { return t("计划"); },
+  get agent() { return t("智能体"); },
+  get tasks() { return t("后台任务"); },
+  get team() { return t("团队"); },
+  get review() { return t("审查"); },
+  get terminal() { return t("终端"); },
+  get files() { return t("文件"); },
+  get browser() { return t("网页"); },
 };
 
 const TOOL_DESCRIPTIONS: Record<WorkspaceToolKind, string> = {
-  "text-review": "对比本轮与历史文件修改",
-  plan: "查看或编辑当前任务计划",
-  agent: "查看子任务进度与执行记录",
-  tasks: "查看运行中和已完成的后台命令",
-  team: "查看团队看板、成员与任务",
-  review: "查看代码改动与 Git 提交状态",
-  terminal: "在当前项目目录中运行命令",
-  files: "浏览项目目录与查看文件内容",
-  browser: "打开网页或预览本地运行的服务",
+  get "text-review"() { return t("对比本轮与历史文件修改"); },
+  get plan() { return t("查看或编辑当前任务计划"); },
+  get agent() { return t("查看子任务进度与执行记录"); },
+  get tasks() { return t("查看运行中和已完成的后台命令"); },
+  get team() { return t("查看团队看板、成员与任务"); },
+  get review() { return t("查看代码改动与 Git 提交状态"); },
+  get terminal() { return t("在当前项目目录中运行命令"); },
+  get files() { return t("浏览项目目录与查看文件内容"); },
+  get browser() { return t("打开网页或预览本地运行的服务"); },
 };
 
 function ToolIcon({ tool }: { tool: WorkspaceToolKind }) {
@@ -139,7 +140,7 @@ export function WorkspaceDockToggle({
     <button
       type="button"
       className="workspace-dock-toggle"
-      aria-label={open ? "关闭工作区工具" : "打开工作区工具"}
+      aria-label={open ? t("关闭工作区工具") : t("打开工作区工具")}
       aria-expanded={open}
       aria-controls="workspace-dock"
       onClick={onClick}
@@ -180,13 +181,13 @@ export function WorkspaceDock({
   const filesTabs = openTabs.filter((tab) => tab.kind === "files");
   const nonFilesTabs = openTabs.filter((tab) => tab.kind !== "files");
   const activeFilesTab = activeTab?.kind === "files" ? activeTab : filesTabs[0];
-  const displaySessionTitle = sessionTitle?.trim() || "对话";
+  const displaySessionTitle = sessionTitle?.trim() || t("对话");
 
   return (
     <aside
       id="workspace-dock"
       className={`workspace-dock${expanded ? " workspace-dock--expanded" : ""}`}
-      aria-label="工作区工具"
+      aria-label={t("工作区工具")}
     >
       <header className="workspace-dock__header">
         {expanded && sessionTitle !== undefined && (
@@ -194,7 +195,7 @@ export function WorkspaceDock({
             <button
               type="button"
               className="workspace-dock__session-back"
-              title={`返回对话：${displaySessionTitle}`}
+              title={t("返回对话：{{displaySessionTitle}}", { displaySessionTitle })}
               onClick={onToggleExpanded}
             >
               <QuoteChatIcon className="workspace-dock__session-back-icon" />
@@ -207,7 +208,7 @@ export function WorkspaceDock({
         )}
 
         <div className="workspace-dock__tabs-group">
-          <div className="workspace-dock__tabs" role="tablist" aria-label="工作区窗口">
+          <div className="workspace-dock__tabs" role="tablist" aria-label={t("工作区窗口")}>
             {openTabs.map((tab, index) => {
               const previous = index > 0 ? openTabs[index - 1] : undefined;
               const showSeparator = previous !== undefined
@@ -263,13 +264,13 @@ export function WorkspaceDock({
                       </span>
                       <span className="workspace-dock__tab-label">{label}</span>
                       {tab.modified && (
-                        <span className="workspace-dock__tab-dot" aria-hidden="true" title="有未提交更改" />
+                        <span className="workspace-dock__tab-dot" aria-hidden="true" title={t("有未提交更改")} />
                       )}
                     </button>
                     <button
                       className="workspace-dock__tab-close"
                       type="button"
-                      aria-label={`关闭${label}`}
+                      aria-label={t("关闭{{label}}", { label })}
                       onClick={() => onCloseTab(tab.id)}
                     >
                       <CloseIcon />
@@ -290,10 +291,10 @@ export function WorkspaceDock({
                     <path d="M10 4.5v11M4.5 10h11" />
                   </svg>
                 </span>
-                <span className="sr-only">添加窗口</span>
+                <span className="sr-only">{t("添加窗口")}</span>
               </>
             )}
-            label="添加窗口"
+            label={t("添加窗口")}
             items={addableTools.length > 0
               ? addableTools.map((tool) => ({
                   key: tool,
@@ -301,7 +302,7 @@ export function WorkspaceDock({
                   icon: <ToolIcon tool={tool} />,
                   onClick: () => onAddTool(tool),
                 }))
-              : [{ key: "none", label: "全部窗口已打开", disabled: true, onClick: () => undefined }]}
+              : [{ key: "none", label: t("全部窗口已打开"), disabled: true, onClick: () => undefined }]}
           />
         </div>
 
@@ -309,7 +310,7 @@ export function WorkspaceDock({
           <button
             type="button"
             className="icon-button"
-            aria-label={expanded ? "收缩工作区" : "展开工作区"}
+            aria-label={expanded ? t("收缩工作区") : t("展开工作区")}
             aria-pressed={expanded}
             onClick={onToggleExpanded}
           >
@@ -348,7 +349,7 @@ export function WorkspaceDock({
         ))}
         {openTabs.length === 0 && (
           <div className="workspace-dock__empty" role="status">
-            <p className="workspace-dock__empty-title">打开工作区</p>
+            <p className="workspace-dock__empty-title">{t("打开工作区")}</p>
             <div className={`workspace-dock__empty-list${availableTools.length <= 1 ? " workspace-dock__empty-list--single" : ""}`}>
               {availableTools.map((tool) => (
                 <button
@@ -392,13 +393,13 @@ export function WorkspaceDock({
         <ContextMenu
           x={tabContextMenu.x}
           y={tabContextMenu.y}
-          label={`标签操作：${tabLabel(tabContextMenu.tab)}`}
+          label={t("标签操作：{{tabLabel}}", { tabLabel: tabLabel(tabContextMenu.tab) })}
           restoreFocusElement={tabContextMenu.element}
           onClose={() => setTabContextMenu(undefined)}
           items={[
             {
               key: "close",
-              label: "关闭标签页",
+              label: t("关闭标签页"),
               icon: <CloseIcon />,
               onClick: () => {
                 setTabContextMenu(undefined);
@@ -409,7 +410,7 @@ export function WorkspaceDock({
               ? [
                   {
                     key: "close-others",
-                    label: "关闭其他标签页",
+                    label: t("关闭其他标签页"),
                     icon: <CloseOthersIcon />,
                     onClick: () => {
                       const keepId = tabContextMenu.tab.id;

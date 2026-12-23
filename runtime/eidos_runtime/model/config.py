@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from eidos_runtime.infrastructure import local_files
+from eidos_runtime.i18n import msg, t
 
 import json
 import hashlib
@@ -411,7 +412,7 @@ class CatalogProvider(EidosFrozenStrictModel):
 MODEL_PROVIDERS = (
     CatalogProvider(
         id="deepseek",
-        name="深度求索 / DeepSeek",
+        name=msg("深度求索 / DeepSeek"),
         vendor="DeepSeek",
         models=(
             CatalogModel(
@@ -467,7 +468,7 @@ MODEL_PROVIDERS = (
     ),
     CatalogProvider(
         id="kimi",
-        name="月之暗面 / Kimi",
+        name=msg("月之暗面 / Kimi"),
         vendor="Kimi",
         models=(
             CatalogModel(
@@ -499,7 +500,7 @@ MODEL_PROVIDERS = (
     ),
     CatalogProvider(
         id="zhipu",
-        name="智谱 / Zhipu",
+        name=msg("智谱 / Zhipu"),
         vendor="Zhipu",
         models=(
             CatalogModel(
@@ -521,7 +522,7 @@ MODEL_PROVIDERS = (
     ),
     CatalogProvider(
         id="volcengine",
-        name="火山引擎 / Volcengine",
+        name=msg("火山引擎 / Volcengine"),
         vendor="Volcengine",
         # Agent Plan uses a separate endpoint; model-specific request fields
         # still need provider verification.
@@ -1021,7 +1022,7 @@ class ModelCatalog:
             "providers": [
                 {
                     "id": provider.id,
-                    "name": provider.name,
+                    "name": t(provider.name),
                     "models": [
                         model.model_dump(
                             mode="json",

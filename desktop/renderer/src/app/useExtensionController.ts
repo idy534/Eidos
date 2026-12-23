@@ -9,6 +9,7 @@ import type {
 } from "../contracts.js";
 import type { SettingsPendingAction } from "../components/settings/settings-types.js";
 import { userFacingError } from "../session-state.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface ExtensionControllerState {
   plugins: PluginRecord[];
@@ -233,7 +234,7 @@ export function useExtensionController(): [ExtensionControllerState, ExtensionCo
   }, []);
 
   const setSkillEnabled = useCallback(async (qualifiedId: string, enabled: boolean): Promise<void> => {
-    if (!beginSkillMutation(qualifiedId)) throw new Error("该技能正在更新。");
+    if (!beginSkillMutation(qualifiedId)) throw new Error(t("该技能正在更新。"));
     const previousEnabled = skills.find((item) => item.qualifiedId === qualifiedId)?.enabled;
     skillMutationRevision.current += 1;
     setError(undefined);
@@ -257,7 +258,7 @@ export function useExtensionController(): [ExtensionControllerState, ExtensionCo
   }, [beginSkillMutation, finishSkillMutation, skills]);
 
   const removeSkill = useCallback(async (qualifiedId: string): Promise<SkillRemoval> => {
-    if (!beginSkillMutation(qualifiedId)) throw new Error("该技能正在更新。");
+    if (!beginSkillMutation(qualifiedId)) throw new Error(t("该技能正在更新。"));
     skillMutationRevision.current += 1;
     setPendingAction({ type: "remove_skill", qualifiedId });
     setError(undefined);

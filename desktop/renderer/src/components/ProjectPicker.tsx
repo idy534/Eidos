@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useState, type CSSProperties, type RefObjec
 import type { Project } from "../contracts.js";
 import { pathBasename } from "../platform.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
+import { t } from "../../../shared/i18n/index.js";
 
 interface ProjectPickerProps {
   open: boolean;
@@ -106,21 +107,21 @@ export function ProjectPicker({
         aria-labelledby="project-picker-title"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id="project-picker-title" className="sr-only">选择项目</h2>
+        <h2 id="project-picker-title" className="sr-only">{t("选择项目")}</h2>
         <div className="project-picker-search-row">
           <SearchIcon />
           <input
             type="search"
             className="field-bare"
-            aria-label="搜索项目"
-            placeholder="搜索项目"
+            aria-label={t("搜索项目")}
+            placeholder={t("搜索项目")}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <button type="button" className="project-picker-close" aria-label="关闭" onClick={onClose}>×</button>
+          <button type="button" className="project-picker-close" aria-label={t("关闭")} onClick={onClose}>×</button>
         </div>
 
-        <div className="project-picker-list" role="listbox" aria-label="项目列表">
+        <div className="project-picker-list" role="listbox" aria-label={t("项目列表")}>
           {visibleProjects.map((project) => {
             const label = project.name?.trim() || basename(project.workspaceRoot);
             const selected = project.id === selectedProjectId;
@@ -140,13 +141,13 @@ export function ProjectPicker({
             );
           })}
           {visibleProjects.length === 0 && (
-            <p className="project-picker-empty">没有匹配的项目</p>
+            <p className="project-picker-empty">{t("没有匹配的项目")}</p>
           )}
         </div>
 
         <button type="button" className="project-picker-create" onClick={onCreate}>
           <PlusIcon />
-          <span>新建项目</span>
+          <span>{t("新建项目")}</span>
         </button>
       </div>
     </div>

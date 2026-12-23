@@ -5,6 +5,8 @@ import type { Item, Run } from "../contracts.js";
 import { formatInlineReferencesAsPlainText } from "../../../shared/inline-references.js";
 import { isQueuedMessage } from "../session-state.js";
 import { isFeedAtBottom } from "./useFeedScroll.js";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 
 export interface RunAnchor {
   runId: string;
@@ -57,16 +59,16 @@ export function extractUserPreview(item: Item | undefined, run?: Run): string {
   }
   if (run?.teamOrigin) {
     return run.teamOrigin.origin === "user_message"
-      ? "你的团队消息"
+      ? t("你的团队消息")
       : run.teamOrigin.member
-        ? `团队续跑 · ${run.teamOrigin.member}`
-        : "团队续跑";
+        ? t("团队续跑 · {{member}}", { member: run.teamOrigin.member })
+        : t("团队续跑");
   }
   if (run?.goalOrigin && run.goalOrigin.trigger !== "user_input") {
-    const text = run.goalOrigin.trigger === "goal_set" ? "目标执行" : "目标续跑";
-    return `${text} · 第 ${run.goalOrigin.sequence} 轮`;
+    const text = run.goalOrigin.trigger === "goal_set" ? t("目标执行") : t("目标续跑");
+    return t("{{text}} · 第 {{sequence}} 轮", { text, sequence: run.goalOrigin.sequence });
   }
-  return "查看提问";
+  return t("查看提问");
 }
 
 /**
@@ -99,36 +101,36 @@ export function extractAssistantPreview(
 
   // 若无最终回答文本，检查是否有写计划
   if (sorted.some((it) => it.toolCall?.toolName === "write_plan")) {
-    return { preview: "已生成执行计划", isStatusPlaceholder: false };
+    return { preview: t("已生成执行计划"), isStatusPlaceholder: false };
   }
 
   // 状态回退占位文案
   switch (run.status) {
     case "queued":
-      return { preview: "排队中…", isStatusPlaceholder: true };
+      return { preview: t("排队中…"), isStatusPlaceholder: true };
     case "running": {
       const hasToolActive = sorted.some((it) => it.status === "in_progress" && it.kind !== "assistant_message");
-      return { preview: hasToolActive ? "正在执行…" : "正在思考…", isStatusPlaceholder: true };
+      return { preview: hasToolActive ? t("正在执行…") : t("正在思考…"), isStatusPlaceholder: true };
     }
     case "waiting_input":
-      return { preview: "等待回答…", isStatusPlaceholder: true };
+      return { preview: t("等待回答…"), isStatusPlaceholder: true };
     case "waiting_approval":
-      return { preview: "等待批准…", isStatusPlaceholder: true };
+      return { preview: t("等待批准…"), isStatusPlaceholder: true };
     case "waiting_agents":
-      return { preview: "等待子任务…", isStatusPlaceholder: true };
+      return { preview: t("等待子任务…"), isStatusPlaceholder: true };
     case "finalizing":
-      return { preview: "正在整理结果…", isStatusPlaceholder: true };
+      return { preview: t("正在整理结果…"), isStatusPlaceholder: true };
     case "stopped":
-      return { preview: "任务已停止", isStatusPlaceholder: true };
+      return { preview: t("任务已停止"), isStatusPlaceholder: true };
     case "interrupted":
-      return { preview: "任务执行已中断", isStatusPlaceholder: true };
+      return { preview: t("任务执行已中断"), isStatusPlaceholder: true };
     case "canceled":
-      return { preview: "任务已取消", isStatusPlaceholder: true };
+      return { preview: t("任务已取消"), isStatusPlaceholder: true };
     case "failed":
-      return { preview: "任务执行失败", isStatusPlaceholder: true };
+      return { preview: t("任务执行失败"), isStatusPlaceholder: true };
     case "succeeded":
     default:
-      return { preview: "已完成", isStatusPlaceholder: true };
+      return { preview: t("已完成"), isStatusPlaceholder: true };
   }
 }
 
@@ -253,6 +255,7 @@ export const ConversationRunRail = memo(function ConversationRunRail({
   pauseFollowing,
   onEnsureItemMounted,
 }: ConversationRunRailProps) {
+  useLanguage();
   const railRef = useRef<HTMLElement | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number>(-1);
@@ -273,7 +276,7 @@ export const ConversationRunRail = memo(function ConversationRunRail({
       supersededRunIds,
       contextCompactions,
     });
-  }, [runs, items, resultItems, supersededRunIds, contextCompactions]);
+  }, [runs, items, resultItems, supersededRunIds, contextCompactions, getLanguage()]);
 
   // 容器高度感知以自适应行高
   useEffect(() => {
@@ -574,7 +577,7 @@ export const ConversationRunRail = memo(function ConversationRunRail({
     <nav
       ref={railRef}
       className="conversation-run-rail"
-      aria-label="会话导航"
+      aria-label={t("会话导航")}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -598,7 +601,7 @@ export const ConversationRunRail = memo(function ConversationRunRail({
               type="button"
               className="conversation-run-rail-item__btn"
               tabIndex={isCurrentActive || (activeId === null && index === 0) ? 0 : -1}
-              aria-label={`跳转到：${anchor.userPreview}`}
+              aria-label={t("跳转到：{{userPreview}}", { userPreview: anchor.userPreview })}
               aria-current={isCurrentActive ? "step" : undefined}
               onClick={() => {
                 if (suppressNextClickRef.current) {

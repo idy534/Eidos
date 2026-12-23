@@ -1,4 +1,5 @@
 import { Button } from "./Button.js";
+import { t } from "../../../shared/i18n/index.js";
 
 interface ApprovalRecoveryBannerProps {
   error: string;
@@ -38,9 +39,9 @@ export function ApprovalRecoveryBanner({
         disabled={loading}
         loading={loading}
         onClick={onRetry}
-        aria-label="重试加载审批"
+        aria-label={t("重试加载审批")}
       >
-        {loading ? "加载中…" : "重试加载审批"}
+        {loading ? t("加载中…") : t("重试加载审批")}
       </Button>
     </div>
   );

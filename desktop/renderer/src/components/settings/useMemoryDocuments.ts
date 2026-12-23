@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MemoryState } from "../../../../shared/memory.generated.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export type MemoryScopeChoice = "current" | "global";
 
@@ -27,7 +28,7 @@ export function useMemoryDocuments(projectId: string | undefined, scope: MemoryS
       void window.eidosRuntime.memory("memory/list", {
         projectId: projectId ?? null, scope, query, cursor, includeArchived: true,
       }).then((value) => { if (active) setState(value); })
-        .catch(() => { if (active) setError("记忆无法读取，请重试。"); })
+        .catch(() => { if (active) setError(t("记忆无法读取，请重试。")); })
         .finally(() => { if (active) setLoading(false); });
     }, query ? 250 : 0);
     return () => { active = false; window.clearTimeout(timer); };

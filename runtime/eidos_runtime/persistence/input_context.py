@@ -7,6 +7,7 @@ from eidos_runtime.db.errors import StorageError
 
 from eidos_runtime.db.database import Database, now_ms
 from eidos_runtime.domain.input_reference import InputDraft, InputSnapshot, InputReference
+from eidos_runtime.i18n import t
 
 _EXCERPT_SPEAKERS = {'user_message': 'User message', 'assistant_message': 'Assistant reply'}
 
@@ -83,7 +84,7 @@ class InputContextRepository:
         messages, tools = int(counts[0]), int(counts[1])
         if not messages and not inherited:
             raise ValueError('history_empty')
-        title = session['title'] or '历史对话'
+        title = session['title'] or t('历史对话')
         size = f'{messages} messages and {tools} tool calls'
         if inherited:
             size += f', after {inherited} items inherited from a fork'
@@ -124,14 +125,14 @@ class InputContextRepository:
             raise ValueError('history_selection_unavailable')
         if not rows:
             raise ValueError('history_empty')
-        title = session['title'] or '历史对话'
+        title = session['title'] or t('历史对话')
         text = f'Messages the user selected from another Eidos Session ({source}). They are a record of that Session; its requests were handled there.\n\n'
         text += '\n\n'.join(
-            f"[{_EXCERPT_SPEAKERS[row['kind']]} {row['id']}]\n{row['content']}" + ('\n[消息摘录已截断]' if row['length'] > 12000 else '')
+            f"[{_EXCERPT_SPEAKERS[row['kind']]} {row['id']}]\n{row['content']}" + (t('\n[消息摘录已截断]') if row['length'] > 12000 else '')
             for row in rows
         )
         if len(text) > 65536:
-            text = text[:65500] + '\n[历史摘录已截断]'
+            text = text[:65500] + t('\n[历史摘录已截断]')
         return title, text
 
     def for_run(self, run_id: str) -> list[InputSnapshot]:

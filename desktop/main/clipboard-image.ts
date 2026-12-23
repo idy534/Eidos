@@ -4,6 +4,7 @@ import { open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { t } from "../shared/i18n/index.js";
 
 export const MAX_PASTED_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -87,33 +88,33 @@ export async function readPastedImageFile(
   options: { clipboardPaths: readonly string[]; dataDirectory: string },
 ): Promise<{ bytes: Buffer; extension: string }> {
   if (typeof source !== "string" || !source || source.length > 4096 || source.includes("\0") || !path.isAbsolute(source)) {
-    throw new Error("图片路径无效。");
+    throw new Error(t("图片路径无效。"));
   }
   // Compare resolved paths so /tmp and /private/tmp spellings of one file match.
   // A path that is not listed fails the same way whether or not it exists.
   const resolved = await realpath(path.normalize(source)).catch(() => undefined);
   const listed = await Promise.all(options.clipboardPaths.map((value) => realpath(value).catch(() => undefined)));
-  if (resolved === undefined || !listed.includes(resolved)) throw new Error("剪贴板中没有这个文件。");
+  if (resolved === undefined || !listed.includes(resolved)) throw new Error(t("剪贴板中没有这个文件。"));
   const data = await realpath(options.dataDirectory).catch(() => path.resolve(options.dataDirectory));
   const relation = path.relative(data, resolved);
   if (!relation || (!path.isAbsolute(relation) && relation !== ".." && !relation.startsWith(`..${path.sep}`))) {
-    throw new Error("不能粘贴 Eidos 数据目录中的文件。");
+    throw new Error(t("不能粘贴 Eidos 数据目录中的文件。"));
   }
   const checked = await stat(resolved, { bigint: true });
-  if (!checked.isFile()) throw new Error("图片文件已变化，请重新复制。");
+  if (!checked.isFile()) throw new Error(t("图片文件已变化，请重新复制。"));
   const handle = await open(resolved, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const opened = await handle.stat({ bigint: true });
     if (!opened.isFile() || opened.dev !== checked.dev || opened.ino !== checked.ino) {
-      throw new Error("图片文件已变化，请重新复制。");
+      throw new Error(t("图片文件已变化，请重新复制。"));
     }
-    if (opened.size > BigInt(MAX_PASTED_IMAGE_BYTES)) throw new Error("图片不能超过 10 MiB。");
+    if (opened.size > BigInt(MAX_PASTED_IMAGE_BYTES)) throw new Error(t("图片不能超过 10 MiB。"));
     const size = Number(opened.size);
     const bytes = Buffer.alloc(size);
     let offset = 0;
     while (offset < size) {
       const { bytesRead } = await handle.read(bytes, offset, size - offset, offset);
-      if (bytesRead === 0) throw new Error("图片文件已变化，请重新复制。");
+      if (bytesRead === 0) throw new Error(t("图片文件已变化，请重新复制。"));
       offset += bytesRead;
     }
     const extension = path.extname(resolved).toLowerCase();

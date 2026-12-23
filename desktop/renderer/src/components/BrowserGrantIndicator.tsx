@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button.js";
 import { ChromeIcon } from "./ChromeIcon.js";
+import { t } from "../../../shared/i18n/index.js";
 
 /** A Chrome icon in the Session header while the browser is granted; clicking it shows the grant and a revoke button. */
 export function BrowserGrantIndicator({ sessionId, onShowToast }: {
@@ -69,16 +70,16 @@ export function BrowserGrantIndicator({ sessionId, onShowToast }: {
     try {
       await window.eidosRuntime.revokeBrowserAgentGrant({ sessionId });
       setGranted(false);
-      onShowToast("已撤销本会话的浏览器授权。之后操作网页前会重新询问。", "success");
+      onShowToast(t("已撤销本会话的浏览器授权。之后操作网页前会重新询问。"), "success");
     } catch {
-      onShowToast("撤销浏览器授权失败，请稍后重试。", "error");
+      onShowToast(t("撤销浏览器授权失败，请稍后重试。"), "error");
     } finally {
       setRevoking(false);
     }
   }
 
   if (!granted) return null;
-  const label = userChrome ? "Chrome 已授权" : "浏览器已授权";
+  const label = userChrome ? t("Chrome 已授权") : t("浏览器已授权");
   return (
     <div className="browser-grant-indicator" ref={rootRef}>
       <button
@@ -95,11 +96,11 @@ export function BrowserGrantIndicator({ sessionId, onShowToast }: {
         <ChromeIcon className="browser-grant-icon" />
       </button>
       {open && (
-        <div className="browser-grant-popover" id={popoverId} role="dialog" aria-label="浏览器授权">
+        <div className="browser-grant-popover" id={popoverId} role="dialog" aria-label={t("浏览器授权")}>
           <span className="browser-grant-label">{label}</span>
           <Button variant="ghost" size="small" className="browser-grant-revoke" loading={revoking} disabled={revoking}
-            onClick={() => void revoke()} aria-label="撤销本会话的浏览器授权">
-            撤销
+            onClick={() => void revoke()} aria-label={t("撤销本会话的浏览器授权")}>
+            {t("撤销")}
           </Button>
         </div>
       )}

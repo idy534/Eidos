@@ -27,6 +27,7 @@ import {
   formatTokens, memberRolePillClass, memberStatusDotClass,
 } from "./team-labels.js";
 import type { useTeam } from "./useTeam.js";
+import { t, getLanguage, uiLocale } from "../../../../shared/i18n/index.js";
 
 type TeamActions = Pick<ReturnType<typeof useTeam>, "execute" | "refresh" | "revision" | "busy" | "error">;
 type View = "board" | "members" | "tasks";
@@ -55,8 +56,8 @@ function totalUsage(usage: readonly TeamUsage[]): { total: number; incomplete: b
 type MemberStateTone = "running" | "waiting" | "idle" | "removed";
 
 function memberState(member: TeamMemberView): string {
-  if (member.status === "removed") return "已移除";
-  return member.runStatus && ACTIVE_RUN.has(member.runStatus) ? statusText(member.runStatus) : "空闲";
+  if (member.status === "removed") return t("已移除");
+  return member.runStatus && ACTIVE_RUN.has(member.runStatus) ? statusText(member.runStatus) : t("空闲");
 }
 
 function memberStateTone(member: TeamMemberView): MemberStateTone {
@@ -110,9 +111,9 @@ function activeOwnedTask(allTasks: readonly TeamTaskView[], memberName: string):
 }
 
 function deliveryLabel(status: string | null | undefined): string | undefined {
-  if (status === "integrated") return "已整合";
-  if (status === "partially_integrated") return "部分整合";
-  if (status) return "待整合";
+  if (status === "integrated") return t("已整合");
+  if (status === "partially_integrated") return t("部分整合");
+  if (status) return t("待整合");
   return undefined;
 }
 
@@ -231,7 +232,7 @@ export function TeamPanel(input: TeamPanelProps) {
   const tokensLabel = formatTokens(usageSummary.total, usageSummary.incomplete);
   const defaultModelDisplay = useMemo(
     () => resolveModelLabel(team.runSettings.modelId, props.models),
-    [team.runSettings.modelId, props.models],
+    [team.runSettings.modelId, props.models, getLanguage()],
   );
 
   const handleFocusTask = useCallback((taskKey: string) => {
@@ -247,21 +248,21 @@ export function TeamPanel(input: TeamPanelProps) {
   const showStatusBadge = team.status !== "active" || busyMembers > 0;
   const statusTone: StatusTone = team.status === "active" ? "success" : team.status === "paused" ? "neutral" : "danger";
   const statusLabel = team.status === "active" && isWide && busyMembers > 0
-    ? `${busyMembers}/${activeMembers.length} 运行中`
+    ? t("{{busyMembers}}/{{count}} 运行中", { busyMembers, count: activeMembers.length })
     : TEAM_STATUS_LABELS[team.status];
 
   const statusTooltipRows: TooltipRow[] = [
     ...(team.status === "active"
-      ? [{ label: "成员", value: `${busyMembers} / ${activeMembers.length} 运行中`, tone: "running" as const }]
-      : [{ label: "成员", value: `${activeMembers.length} 名` }]),
-    { label: "自动续跑", value: team.autoWakeLead ? "开启" : "关闭" },
-    ...(totalApprovals > 0 ? [{ label: "待审批", value: `${totalApprovals} 项`, tone: "waiting" as const }] : []),
-    ...(tokensLabel ? [{ label: "累计用量", value: tokensLabel }] : []),
+      ? [{ label: t("成员"), value: t("{{busyMembers}} / {{count}} 运行中", { busyMembers, count: activeMembers.length }), tone: "running" as const }]
+      : [{ label: t("成员"), value: t("{{count}} 名", { count: activeMembers.length }) }]),
+    { label: t("自动续跑"), value: team.autoWakeLead ? t("开启") : t("关闭", { context: "off" }) },
+    ...(totalApprovals > 0 ? [{ label: t("待审批"), value: t("{{totalApprovals}} 项", { totalApprovals }), tone: "waiting" as const }] : []),
+    ...(tokensLabel ? [{ label: t("累计用量"), value: tokensLabel }] : []),
   ];
   const statusTooltip = (
     <TeamTooltipCard
       title={TEAM_STATUS_LABELS[team.status]}
-      badge={`${activeMembers.length} 名成员`}
+      badge={t("{{count}} 名成员", { count: activeMembers.length })}
       rows={statusTooltipRows}
     />
   );
@@ -269,20 +270,20 @@ export function TeamPanel(input: TeamPanelProps) {
   const headerMenuItems: DropdownMenuItem[] = [
     {
       key: "auto-wake",
-      label: "自动续跑",
+      label: t("自动续跑"),
       checked: team.autoWakeLead,
       disabled: actions.busy,
       onClick: () => void actions.execute("team/updateSettings", { teamId: team.id, autoWakeLead: !team.autoWakeLead }),
     },
     {
       key: "stop-members",
-      label: busyMembers > 0 ? `停止运行中成员 (${busyMembers})` : "停止运行中成员",
+      label: busyMembers > 0 ? t("停止运行中成员 ({{busyMembers}})", { busyMembers }) : t("停止运行中成员"),
       disabled: actions.busy || busyMembers === 0,
       onClick: () => void actions.execute("team/stopMembers", { teamId: team.id }),
     },
     {
       key: "dissolve",
-      label: "解散团队…",
+      label: t("解散团队…"),
       separator: true,
       danger: true,
       disabled: actions.busy,
@@ -296,7 +297,7 @@ export function TeamPanel(input: TeamPanelProps) {
     <section
       ref={panelRef}
       className={`team-panel${isWide ? " team-panel--wide" : ""}`}
-      aria-label="团队"
+      aria-label={t("团队")}
     >
       {showTeamHeader && (
         <header className="team-panel__header">
@@ -322,16 +323,16 @@ export function TeamPanel(input: TeamPanelProps) {
             )}
 
             {!closed && !team.autoWakeLead && (
-              <Tooltip content="已关闭自动续跑，成员汇报后不会自动唤醒 Lead" placement="bottom">
-                <span className="team-panel__manual-chip">手动</span>
+              <Tooltip content={t("已关闭自动续跑，成员汇报后不会自动唤醒 Lead")} placement="bottom">
+                <span className="team-panel__manual-chip">{t("手动")}</span>
               </Tooltip>
             )}
 
-            <Tooltip content="刷新团队进度" placement="bottom">
+            <Tooltip content={t("刷新团队进度")} placement="bottom">
               <button
                 type="button"
                 className="icon-button team-panel__icon-btn"
-                aria-label="刷新"
+                aria-label={t("刷新")}
                 disabled={refreshing}
                 onClick={handleManualRefresh}
               >
@@ -341,11 +342,11 @@ export function TeamPanel(input: TeamPanelProps) {
 
             {!closed && (
               <>
-                <Tooltip content={team.status === "paused" ? "继续团队" : "暂停团队"} placement="bottom">
+                <Tooltip content={team.status === "paused" ? t("继续团队") : t("暂停团队")} placement="bottom">
                   <button
                     type="button"
                     className="icon-button team-panel__icon-btn"
-                    aria-label={team.status === "paused" ? "继续" : "暂停"}
+                    aria-label={team.status === "paused" ? t("继续") : t("暂停")}
                     disabled={actions.busy}
                     onClick={() => void actions.execute("team/setStatus", { teamId: team.id, status: team.status === "paused" ? "active" : "paused" })}
                   >
@@ -354,9 +355,9 @@ export function TeamPanel(input: TeamPanelProps) {
                 </Tooltip>
                 <DropdownMenu
                   align="right"
-                  label="更多团队操作"
-                  title="更多团队操作"
-                  triggerAriaLabel="更多团队操作"
+                  label={t("更多团队操作")}
+                  title={t("更多团队操作")}
+                  triggerAriaLabel={t("更多团队操作")}
                   triggerClassName="team-panel__icon-btn"
                   trigger={<MoreHorizontalIcon />}
                   items={headerMenuItems}
@@ -369,7 +370,7 @@ export function TeamPanel(input: TeamPanelProps) {
 
       {!isWide && !member && (
         <div className="team-panel__nav">
-          <div className="team-panel__views" role="tablist" aria-label="团队视图">
+          <div className="team-panel__views" role="tablist" aria-label={t("团队视图")}>
             <button
               type="button"
               role="tab"
@@ -377,7 +378,7 @@ export function TeamPanel(input: TeamPanelProps) {
               className={`team-panel__view${view === "board" ? " team-panel__view--active" : ""}`}
               onClick={() => setView("board")}
             >
-              看板
+              {t("看板")}
             </button>
             <button
               type="button"
@@ -386,7 +387,7 @@ export function TeamPanel(input: TeamPanelProps) {
               className={`team-panel__view${view === "members" ? " team-panel__view--active" : ""}`}
               onClick={() => setView("members")}
             >
-              <span>成员</span>
+              <span>{t("成员")}</span>
               <span className="team-panel__view-count">{activeMembers.length}</span>
               {totalApprovals > 0 && <span className="team-panel__view-alert" aria-hidden="true" />}
             </button>
@@ -397,7 +398,7 @@ export function TeamPanel(input: TeamPanelProps) {
               className={`team-panel__view${view === "tasks" ? " team-panel__view--active" : ""}`}
               onClick={() => setView("tasks")}
             >
-              <span>任务</span>
+              <span>{t("任务")}</span>
               {allTasks.length > 0 && <span className="team-panel__view-count">{doneTasks}/{allTasks.length}</span>}
             </button>
           </div>
@@ -425,10 +426,10 @@ export function TeamPanel(input: TeamPanelProps) {
               <TeamBoard team={team} actions={actions} refreshNonce={refreshNonce} onFocusTask={handleFocusTask} />
             )}
           </div>
-          <aside className="team-panel__rail" aria-label="成员与任务概览">
-            <section className="team-rail__section" aria-label="团队成员">
+          <aside className="team-panel__rail" aria-label={t("成员与任务概览")}>
+            <section className="team-rail__section" aria-label={t("团队成员")}>
               <header className="team-rail__section-head">
-                <h3>成员</h3>
+                <h3>{t("成员")}</h3>
               </header>
               <TeamMembers
                 team={team}
@@ -441,7 +442,7 @@ export function TeamPanel(input: TeamPanelProps) {
                 onOpen={props.onOpenMember}
               />
             </section>
-            <section className="team-rail__section" aria-label="团队任务">
+            <section className="team-rail__section" aria-label={t("团队任务")}>
               <TeamTasks
                 team={team}
                 actions={actions}
@@ -496,11 +497,11 @@ export function TeamPanel(input: TeamPanelProps) {
 
       <ConfirmDialog
         open={confirmDissolve}
-        title="解散团队"
+        title={t("解散团队")}
         isDestructive
-        confirmLabel="解散"
+        confirmLabel={t("解散")}
         busy={actions.busy}
-        description="停止所有成员，删除成员的 Worktree。未整合的变更会丢失。"
+        description={t("停止所有成员，删除成员的 Worktree。未整合的变更会丢失。")}
         onCancel={() => setConfirmDissolve(false)}
         onConfirm={() => { setConfirmDissolve(false); void actions.execute("team/setStatus", { teamId: team.id, status: "dissolving" }); }}
       />
@@ -556,15 +557,15 @@ function summarizeSystemRun(run: readonly TeamMessageView[]): string {
     else if (/joined the team/i.test(item.content)) joined += 1;
   }
   const parts: string[] = [];
-  if (joined > 0) parts.push(`${joined} 名成员加入`);
-  if (assigned > 0) parts.push(`分派 ${assigned} 项任务`);
+  if (joined > 0) parts.push(t("{{count}} 名成员加入", { count: joined }));
+  if (assigned > 0) parts.push(t("分派 {{count}} 项任务", { count: assigned }));
   const rest = run.length - joined - assigned;
-  if (rest > 0) parts.push(`${rest} 条通知`);
-  return parts.length > 0 ? parts.join("，") : `${run.length} 条系统动态`;
+  if (rest > 0) parts.push(t("{{count}} 条通知", { count: rest }));
+  return parts.length > 0 ? parts.join(t("，")) : t("{{count}} 条系统动态", { count: run.length });
 }
 
 function formatMessageTime(timestamp: number): string {
-  return new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(timestamp).toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit" });
 }
 
 function TeamBoard({ team, actions, refreshNonce, onFocusTask }: {
@@ -676,14 +677,14 @@ function TeamBoard({ team, actions, refreshNonce, onFocusTask }: {
     [messages, effectiveShowSystem],
   );
   const memberFilterItems: DropdownMenuItem[] = useMemo(() => [
-    { key: "__all__", label: "全部成员", checked: memberFilter === "", onClick: () => setMemberFilter("") },
+    { key: "__all__", label: t("全部成员"), checked: memberFilter === "", onClick: () => setMemberFilter("") },
     ...members(team).map((entry) => ({
       key: entry.name,
       label: entry.name,
       checked: memberFilter === entry.name,
       onClick: () => setMemberFilter(entry.name),
     })),
-  ], [team, memberFilter]);
+  ], [team, memberFilter, getLanguage()]);
 
   const toggleGroup = (id: string) => setExpandedGroups((previous) => {
     const next = new Set(previous);
@@ -694,11 +695,11 @@ function TeamBoard({ team, actions, refreshNonce, onFocusTask }: {
   return (
     <div className="team-board">
       <div className="team-board__filters">
-        <div className="team-board__channel-pills" role="group" aria-label="按频道筛选">
+        <div className="team-board__channel-pills" role="group" aria-label={t("按频道筛选")}>
           {([
-            { id: "", label: "全部" },
-            { id: "board", label: "看板" },
-            { id: "direct", label: "私聊" },
+            { id: "", label: t("全部") },
+            { id: "board", label: t("看板") },
+            { id: "direct", label: t("私聊") },
           ] as const).map((entry) => (
             <button
               key={entry.id || "all"}
@@ -715,16 +716,16 @@ function TeamBoard({ team, actions, refreshNonce, onFocusTask }: {
 
         <div className="team-board__right-filters">
           {systemCount > 0 && channelFilter !== "direct" && (
-            <Tooltip content={showSystem ? "隐藏系统入队与分派日志" : `显示系统日志（${systemCount} 条）`}>
+            <Tooltip content={showSystem ? t("隐藏系统入队与分派日志") : t("显示系统日志（{{count}} 条）", { count: systemCount })}>
               <button
                 type="button"
                 aria-pressed={showSystem}
-                aria-label={`系统日志（${systemCount} 条）`}
+                aria-label={t("系统日志（{{count}} 条）", { count: systemCount })}
                 className={`team-filter-chip team-filter-chip--system${showSystem ? " team-filter-chip--active" : ""}`}
                 onClick={() => setShowSystem((value) => !value)}
               >
                 <HistoryIcon width={12} height={12} />
-                <span>系统</span>
+                <span>{t("系统")}</span>
                 <span className="team-filter-chip__count">{systemCount}</span>
               </button>
             </Tooltip>
@@ -737,7 +738,7 @@ function TeamBoard({ team, actions, refreshNonce, onFocusTask }: {
                 <button
                   type="button"
                   className="team-filter-chip__clear"
-                  aria-label="清除成员筛选"
+                  aria-label={t("清除成员筛选")}
                   onClick={() => setMemberFilter("")}
                 >
                   <CloseIcon width={10} height={10} />
@@ -746,10 +747,10 @@ function TeamBoard({ team, actions, refreshNonce, onFocusTask }: {
             ) : (
               <DropdownMenu
                 align="right"
-                label="按成员筛选"
-                triggerAriaLabel="按成员筛选"
+                label={t("按成员筛选")}
+                triggerAriaLabel={t("按成员筛选")}
                 triggerClassName="team-filter-dropdown-trigger"
-                trigger={<><span>成员</span><ChevronDownIcon width={11} height={11} /></>}
+                trigger={<><span>{t("成员")}</span><ChevronDownIcon width={11} height={11} /></>}
                 items={memberFilterItems}
               />
             )}
@@ -764,19 +765,19 @@ function TeamBoard({ team, actions, refreshNonce, onFocusTask }: {
           <EmptyState
             className="team-empty"
             icon={<TeamIcon />}
-            title="等待成员发言"
+            title={t("等待成员发言")}
             action={
               <Button size="small" variant="ghost" onClick={() => setShowSystem(true)}>
-                查看 {systemCount} 条系统动态
+                {t("查看 {{count}} 条系统动态", { count: systemCount })}
               </Button>
             }
           />
         ) : (
-          <EmptyState className="team-empty" icon={<TeamIcon />} title="暂无消息" />
+          <EmptyState className="team-empty" icon={<TeamIcon />} title={t("暂无消息")} />
         )
       ) : (
-        <ol className="team-board__messages" aria-label="团队消息">
-          {truncated && <li className="team-board__more">更多消息未加载</li>}
+        <ol className="team-board__messages" aria-label={t("团队消息")}>
+          {truncated && <li className="team-board__more">{t("更多消息未加载")}</li>}
           {timeline.map((entry) => {
             if (entry.kind === "time-divider") {
               return (
@@ -861,7 +862,7 @@ function TeamMessage({ message, role, task, onFocusTask, compactSystem = false }
     return () => observer.disconnect();
   }, [message.content, message.authorKind]);
 
-  const recipients = message.toAll ? ["全体"] : (message.recipients ?? []).map((entry) => (entry === "all" ? "全体" : entry));
+  const recipients = message.toAll ? [t("全体")] : (message.recipients ?? []).map((entry) => (entry === "all" ? t("全体") : entry));
   const timeText = formatMessageTime(message.createdAt);
   const isoTime = new Date(message.createdAt).toISOString();
 
@@ -872,7 +873,7 @@ function TeamMessage({ message, role, task, onFocusTask, compactSystem = false }
         <span className="team-system-line">
           {recipients.length > 0 && <span className="team-system-line__target">→ {recipients.join(", ")}</span>}
           {message.task && (
-            <Tooltip content={task ? `定位任务：${task.title}` : message.task}>
+            <Tooltip content={task ? t("定位任务：{{title}}", { title: task.title }) : message.task}>
               <button type="button" className="team-message__task" onClick={() => onFocusTask(message.task!)}>
                 #{message.task}
               </button>
@@ -894,10 +895,10 @@ function TeamMessage({ message, role, task, onFocusTask, compactSystem = false }
         <div className="team-user-bubble">
           <div className="team-user-bubble__head">
             <span className="team-user-bubble__target">
-              {recipients.length > 0 ? `发给 ${recipients.join(", ")}` : "你"}
+              {recipients.length > 0 ? t("发给 {{recipients}}", { recipients: recipients.join(", ") }) : t("你")}
               {isDirect && (
-                <Tooltip content="私聊消息">
-                  <span className="team-message__direct-icon" aria-label="私聊"><LockIcon size={10.5} /></span>
+                <Tooltip content={t("私聊消息")}>
+                  <span className="team-message__direct-icon" aria-label={t("私聊")}><LockIcon size={10.5} /></span>
                 </Tooltip>
               )}
             </span>
@@ -906,7 +907,7 @@ function TeamMessage({ message, role, task, onFocusTask, compactSystem = false }
           <MarkdownContent content={message.content} className="team-message__markdown" />
           {message.task && (
             <div className="team-message__foot">
-              <Tooltip content={task ? `定位任务：${task.title}` : message.task}>
+              <Tooltip content={task ? t("定位任务：{{title}}", { title: task.title }) : message.task}>
                 <button type="button" className="team-message__task" onClick={() => onFocusTask(message.task!)}>
                   #{message.task}
                 </button>
@@ -929,8 +930,8 @@ function TeamMessage({ message, role, task, onFocusTask, compactSystem = false }
         <span className="team-message__author">{message.author}</span>
         {recipients.length > 0 && <span className="team-message__to">→ {recipients.join(", ")}</span>}
         {isDirect && (
-          <Tooltip content="私聊消息">
-            <span className="team-message__direct-icon" aria-label="私聊"><LockIcon size={11} /></span>
+          <Tooltip content={t("私聊消息")}>
+            <span className="team-message__direct-icon" aria-label={t("私聊")}><LockIcon size={11} /></span>
           </Tooltip>
         )}
         <time className="team-message__time" dateTime={isoTime}>{timeText}</time>
@@ -951,12 +952,12 @@ function TeamMessage({ message, role, task, onFocusTask, compactSystem = false }
                 aria-expanded={expanded}
                 onClick={() => setExpanded((value) => !value)}
               >
-                <span>{expanded ? "收起" : "显示更多"}</span>
+                <span>{expanded ? t("收起") : t("显示更多")}</span>
                 <ChevronDownIcon className={`user-message-expand-icon${expanded ? " is-expanded" : ""}`} />
               </button>
             )}
             {message.task && (
-              <Tooltip content={task ? `定位任务：${task.title}` : message.task}>
+              <Tooltip content={task ? t("定位任务：{{title}}", { title: task.title }) : message.task}>
                 <button type="button" className="team-message__task" onClick={() => onFocusTask(message.task!)}>
                   #{message.task}
                 </button>
@@ -977,7 +978,7 @@ function TeamPostComposer({ team, actions, member }: { team: TeamView; actions: 
   const target = member?.name ?? recipient;
   const isDirect = target !== "all" && (member ? true : direct);
   const canSend = text.trim().length > 0 && !actions.busy && !closed;
-  const targetDisplay = target === "all" ? "全体" : target;
+  const targetDisplay = target === "all" ? t("全体") : target;
 
   const send = async () => {
     const value = text.trim();
@@ -995,8 +996,8 @@ function TeamPostComposer({ team, actions, member }: { team: TeamView; actions: 
           rows={2}
           value={text}
           disabled={closed}
-          aria-label={`发给 ${targetDisplay}`}
-          placeholder={member ? `给 ${member.name} 发私聊…` : `发给 ${targetDisplay}…`}
+          aria-label={t("发给 {{targetDisplay}}", { targetDisplay })}
+          placeholder={member ? t("给 {{name}} 发私聊…", { name: member.name }) : t("发给 {{targetDisplay}}…", { targetDisplay })}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -1008,8 +1009,8 @@ function TeamPostComposer({ team, actions, member }: { team: TeamView; actions: 
         <div className="team-post__bar">
           <div className="team-post__controls">
             {member ? (
-              <Tooltip content={`私聊 ${member.name}`}>
-                <span className="team-post__lock-hint" aria-label={`私聊 ${member.name}`}>
+              <Tooltip content={t("私聊 {{name}}", { name: member.name })}>
+                <span className="team-post__lock-hint" aria-label={t("私聊 {{name}}", { name: member.name })}>
                   <LockIcon size={12} />
                 </span>
               </Tooltip>
@@ -1018,7 +1019,7 @@ function TeamPostComposer({ team, actions, member }: { team: TeamView; actions: 
                 <span className="team-post__recipient-pill">
                   <span className="team-post__at" aria-hidden="true">@</span>
                   <Select
-                    aria-label="发给"
+                    aria-label={t("发给")}
                     className="team-post__select"
                     value={recipient}
                     disabled={closed}
@@ -1031,38 +1032,38 @@ function TeamPostComposer({ team, actions, member }: { team: TeamView; actions: 
                     {members(team).filter((entry) => entry.status === "active").map((entry) => (
                       <option key={entry.name} value={entry.name}>{entry.name}</option>
                     ))}
-                    <option value="all">全体</option>
+                    <option value="all">{t("全体")}</option>
                   </Select>
                 </span>
                 {recipient !== "all" && (
-                  <Tooltip content={isDirect ? "私聊：只发给收件人（点击切回公开看板）" : "公开看板：全员可见（点击切换为私聊）"}>
+                  <Tooltip content={isDirect ? t("私聊：只发给收件人（点击切回公开看板）") : t("公开看板：全员可见（点击切换为私聊）")}>
                     <button
                       type="button"
                       className={`team-post__direct-btn${isDirect ? " team-post__direct-btn--active" : ""}`}
                       aria-pressed={isDirect}
-                      aria-label="私聊"
+                      aria-label={t("私聊")}
                       disabled={closed}
                       onClick={() => setDirect((value) => !value)}
                     >
                       <LockIcon size={11} />
-                      {isDirect && <span>私聊</span>}
+                      {isDirect && <span>{t("私聊")}</span>}
                     </button>
                   </Tooltip>
                 )}
               </>
             )}
           </div>
-          <Tooltip content="发送">
+          <Tooltip content={t("发送")}>
             <Button
               type="submit"
               variant="primary"
               size="medium"
               className={`composer-submit-btn team-post__submit${!canSend ? " composer-submit-btn--empty" : ""}`}
               disabled={!canSend}
-              aria-label="发送"
+              aria-label={t("发送")}
               icon={<UpArrowIcon />}
             >
-              <span className="sr-only">发送</span>
+              <span className="sr-only">{t("发送")}</span>
             </Button>
           </Tooltip>
         </div>
@@ -1095,7 +1096,7 @@ function TeamMembers({
   const allTasks = tasks(team);
 
   return (
-    <ul className={`team-members${compact ? " team-members--compact" : ""}`} aria-label="团队成员">
+    <ul className={`team-members${compact ? " team-members--compact" : ""}`} aria-label={t("团队成员")}>
       {members(team).map((member) => {
         const busy = member.runStatus ? ACTIVE_RUN.has(member.runStatus) : false;
         const pending = approvals.get(member.sessionId) ?? 0;
@@ -1113,14 +1114,14 @@ function TeamMembers({
 
         const tooltipRows: TooltipRow[] = [
           {
-            label: "状态",
+            label: t("状态"),
             value: stateLabel,
             tone: stateTone === "running" ? "running" : stateTone === "waiting" ? "waiting" : "muted",
           },
-          ...(modelDisplay ? [{ label: "模型", value: modelDisplay }] : []),
-          { label: "工作区", value: member.workspaceMode === "worktree" ? "独立 Worktree" : "共享工作区" },
-          ...(tokensLabel ? [{ label: "用量", value: tokensLabel }] : []),
-          ...(pending > 0 ? [{ label: "待审批", value: `${pending} 项`, tone: "waiting" as const }] : []),
+          ...(modelDisplay ? [{ label: t("模型"), value: modelDisplay }] : []),
+          { label: t("工作区"), value: member.workspaceMode === "worktree" ? t("独立 Worktree") : t("共享工作区") },
+          ...(tokensLabel ? [{ label: t("用量"), value: tokensLabel }] : []),
+          ...(pending > 0 ? [{ label: t("待审批"), value: t("{{pending}} 项", { pending }), tone: "waiting" as const }] : []),
         ];
         const tooltipContent = (
           <TeamTooltipCard title={member.name} badge={roleLabel} rows={tooltipRows} />
@@ -1131,7 +1132,7 @@ function TeamMembers({
             <Tooltip content={tooltipContent} placement={compact ? "left" : "top"} className="team-detail-tooltip">
               <button
                 type="button"
-                aria-label={`${member.name} · ${roleLabel} · ${stateLabel}${pending > 0 ? ` · ${pending} 个待审批` : ""}`}
+                aria-label={`${member.name} · ${roleLabel} · ${stateLabel}${pending > 0 ? t(" · {{pending}} 个待审批", { pending }) : ""}`}
                 className={`team-member${busy ? " team-member--busy" : ""}${selected ? " team-member--selected" : ""}${member.status === "removed" ? " team-member--removed" : ""}`}
                 onClick={() => onOpen(member.name)}
               >
@@ -1141,14 +1142,14 @@ function TeamMembers({
                     <span className="team-member__name">{member.name}</span>
                     <span className={memberRolePillClass(member.role)}>{roleLabel}</span>
                     {member.workspaceMode === "worktree" && (
-                      <span className="team-member__worktree" aria-label="独立 Worktree">
+                      <span className="team-member__worktree" aria-label={t("独立 Worktree")}>
                         <GitBranchIcon width={12} height={12} />
                       </span>
                     )}
                   </span>
                   <span className="team-member__aside">
                     {pending > 0 && (
-                      <span className="agent-approval-badge" aria-label={`${pending} 个待审批`}>{pending}</span>
+                      <span className="agent-approval-badge" aria-label={t("{{pending}} 个待审批", { pending })}>{pending}</span>
                     )}
                     <span className={`team-member__state team-member__state--${stateTone}`}>{stateLabel}</span>
                     <span className="team-member__chevron" aria-hidden="true">
@@ -1198,14 +1199,14 @@ function TeamMemberDetail(props: TeamPanelProps & {
 
   const identityTooltipRows: TooltipRow[] = [
     {
-      label: "状态",
+      label: t("状态"),
       value: stateLabel,
       tone: stateTone === "running" ? "running" : stateTone === "waiting" ? "waiting" : "muted",
     },
-    ...(modelDisplay ? [{ label: "模型", value: modelDisplay }] : []),
-    { label: "工作区", value: member.workspaceMode === "worktree" ? "独立 Worktree" : "共享工作区" },
-    ...(tokensLabel ? [{ label: "用量", value: tokensLabel }] : []),
-    ...(currentTask ? [{ label: "当前任务", value: currentTask.title }] : []),
+    ...(modelDisplay ? [{ label: t("模型"), value: modelDisplay }] : []),
+    { label: t("工作区"), value: member.workspaceMode === "worktree" ? t("独立 Worktree") : t("共享工作区") },
+    ...(tokensLabel ? [{ label: t("用量"), value: tokensLabel }] : []),
+    ...(currentTask ? [{ label: t("当前任务"), value: currentTask.title }] : []),
   ];
   const identityTooltip = (
     <TeamTooltipCard title={member.name} badge={roleLabel} rows={identityTooltipRows} />
@@ -1217,17 +1218,17 @@ function TeamMemberDetail(props: TeamPanelProps & {
   };
 
   return (
-    <article className="team-member-detail" aria-label={`成员 ${member.name}`}>
+    <article className="team-member-detail" aria-label={t("成员 {{name}}", { name: member.name })}>
       <header className="team-member-detail__header">
         <div className="team-member-detail__left">
           <button
             type="button"
             className="agent-detail-back-btn"
-            aria-label={embedded ? "返回看板" : "返回团队"}
+            aria-label={embedded ? t("返回看板") : t("返回团队")}
             onClick={props.onBack}
           >
             <ChevronLeftIcon />
-            <span>{embedded ? "看板" : "成员"}</span>
+            <span>{embedded ? t("看板") : t("成员")}</span>
           </button>
 
           <Tooltip content={identityTooltip} placement="bottom" className="team-detail-tooltip">
@@ -1237,7 +1238,7 @@ function TeamMemberDetail(props: TeamPanelProps & {
               <span className={memberRolePillClass(member.role)}>{roleLabel}</span>
               <span className={`team-member-detail__state team-member-detail__state--${stateTone}`}>{stateLabel}</span>
               {member.workspaceMode === "worktree" && (
-                <span className="team-member__worktree" aria-label="独立 Worktree">
+                <span className="team-member__worktree" aria-label={t("独立 Worktree")}>
                   <GitBranchIcon width={12} height={12} />
                 </span>
               )}
@@ -1248,11 +1249,11 @@ function TeamMemberDetail(props: TeamPanelProps & {
 
         <div className="team-member-detail__actions">
           {!embedded && (
-            <Tooltip content="刷新成员进度" placement="bottom">
+            <Tooltip content={t("刷新成员进度")} placement="bottom">
               <button
                 type="button"
                 className="icon-button team-panel__icon-btn"
-                aria-label="刷新"
+                aria-label={t("刷新")}
                 disabled={refreshing}
                 onClick={onRefresh}
               >
@@ -1265,27 +1266,27 @@ function TeamMemberDetail(props: TeamPanelProps & {
               type="button"
               className="agent-stop-button"
               onClick={() => props.onCancelRun(member.runId!, member.sessionId)}
-              aria-label="停止"
-              title="停止该成员当前运行"
+              aria-label={t("停止")}
+              title={t("停止该成员当前运行")}
             >
               <svg viewBox="0 0 16 16" width="10" height="10" fill="currentColor" aria-hidden="true" className="agent-stop-button__icon">
                 <rect x="3" y="3" width="10" height="10" rx="2" />
               </svg>
-              <span className="agent-stop-button__text">停止</span>
+              <span className="agent-stop-button__text">{t("停止")}</span>
             </button>
           )}
           {open && (
             <DropdownMenu
               align="right"
-              label="成员操作"
-              title="成员操作"
-              triggerAriaLabel="成员操作"
+              label={t("成员操作")}
+              title={t("成员操作")}
+              triggerAriaLabel={t("成员操作")}
               triggerClassName="team-panel__icon-btn"
               trigger={<MoreHorizontalIcon />}
               items={[
                 {
                   key: "remove",
-                  label: "移除成员…",
+                  label: t("移除成员…"),
                   danger: true,
                   disabled: actions.busy,
                   onClick: () => setConfirmRemove("keep"),
@@ -1300,7 +1301,7 @@ function TeamMemberDetail(props: TeamPanelProps & {
         <AlertBanner
           tone="error"
           action={actions.error === RUNTIME_ERROR_MESSAGES.TEAM_MEMBER_HAS_CHANGES && open
-            ? <Button size="small" variant="danger" onClick={() => setConfirmRemove("discard")}>放弃变更并移除</Button>
+            ? <Button size="small" variant="danger" onClick={() => setConfirmRemove("discard")}>{t("放弃变更并移除")}</Button>
             : undefined}
         >
           {actions.error}
@@ -1332,18 +1333,18 @@ function TeamMemberDetail(props: TeamPanelProps & {
           refreshNonce={refreshNonce}
         />
       ) : (
-        <EmptyState className="team-empty" icon={<TeamIcon />} title="尚未运行" />
+        <EmptyState className="team-empty" icon={<TeamIcon />} title={t("尚未运行")} />
       )}
 
       {open && <TeamPostComposer team={team} actions={actions} member={member} />}
 
       <ConfirmDialog
         open={confirmRemove !== undefined}
-        title={`移除 ${member.name}`}
+        title={t("移除 {{name}}", { name: member.name })}
         isDestructive
-        confirmLabel={confirmRemove === "discard" ? "放弃变更并移除" : "移除"}
+        confirmLabel={confirmRemove === "discard" ? t("放弃变更并移除") : t("移除")}
         busy={actions.busy}
-        description={confirmRemove === "discard" ? "成员 Worktree 中未整合的变更会被删除。" : "成员的运行会停止，未完成的任务回到待领取。"}
+        description={confirmRemove === "discard" ? t("成员 Worktree 中未整合的变更会被删除。") : t("成员的运行会停止，未完成的任务回到待领取。")}
         onCancel={() => setConfirmRemove(undefined)}
         onConfirm={() => void remove(confirmRemove === "discard")}
       />
@@ -1398,9 +1399,9 @@ function TeamMemberChangesView({ team, member, refreshNonce }: {
     <details className="team-member-changes">
       <summary className="team-member-changes__summary">
         <GitBranchIcon width={13} height={13} />
-        <span>Worktree 变更 · {files.length} 个文件</span>
+        <span>{t("Worktree 变更 · {{count}} 个文件", { count: files.length })}</span>
       </summary>
-      <section className="agent-changes" aria-label="变更">
+      <section className="agent-changes" aria-label={t("变更")}>
         {error && <AlertBanner tone="error">{error}</AlertBanner>}
         {files.length > 0 && (
           <ul className="agent-changes__files">
@@ -1415,7 +1416,7 @@ function TeamMemberChangesView({ team, member, refreshNonce }: {
         {changes?.diff && <pre className="agent-changes__diff">{changes.diff}</pre>}
         {changes?.diffHasMore && (
           <button type="button" className="agent-changes__more" disabled={loading} onClick={() => void more()}>
-            {loading ? "加载中…" : "加载更多"}
+            {loading ? t("加载中…") : t("加载更多")}
           </button>
         )}
       </section>
@@ -1481,21 +1482,21 @@ function TeamTasks({
         }
         bucket.get(task.milestone)!.push(task);
       }
-      order.sort((a, b) => a.localeCompare(b, "zh-Hans-CN", { numeric: true }));
+      order.sort((a, b) => a.localeCompare(b, uiLocale() ?? "zh-Hans-CN", { numeric: true }));
       const result = order.map((label) => ({
         id: `ms:${label}`,
         label,
         tasks: bucket.get(label)!,
       }));
-      if (ungrouped.length > 0) result.push({ id: "ms:__other__", label: "其他", tasks: ungrouped });
+      if (ungrouped.length > 0) result.push({ id: "ms:__other__", label: t("其他"), tasks: ungrouped });
       return result;
     }
     return TASK_ORDER
       .map((status) => ({ id: `st:${status}`, label: TASK_STATUS_LABELS[status], tasks: allTasks.filter((task) => task.status === status) }))
       .filter((group) => group.tasks.length > 0);
-  }, [allTasks, effectiveGroupBy]);
+  }, [allTasks, effectiveGroupBy, getLanguage()]);
 
-  if (allTasks.length === 0) return <EmptyState className="team-empty" icon={<TeamIcon />} title="暂无任务" />;
+  if (allTasks.length === 0) return <EmptyState className="team-empty" icon={<TeamIcon />} title={t("暂无任务")} />;
 
   const doneCount = allTasks.filter((task) => task.status === "done").length;
   const pct = Math.round((doneCount / allTasks.length) * 100);
@@ -1513,22 +1514,22 @@ function TeamTasks({
     <div className={`team-tasks${compact ? " team-tasks--compact" : ""}`}>
       <div className="team-tasks__toolbar">
         <div className="team-tasks__progress-group">
-          <span className="team-tasks__heading">任务</span>
+          <span className="team-tasks__heading">{t("任务")}</span>
           <span className="team-tasks__ratio">{doneCount}/{allTasks.length}</span>
           <div className="team-tasks__progress-track" aria-hidden="true">
             <div className="team-tasks__progress-fill" style={{ width: `${pct}%` }} />
           </div>
         </div>
         {hasMilestones && (
-          <Tooltip content={effectiveGroupBy === "milestone" ? "当前按里程碑分组（点击切为按状态）" : "当前按状态分组（点击切为按里程碑）"}>
+          <Tooltip content={effectiveGroupBy === "milestone" ? t("当前按里程碑分组（点击切为按状态）") : t("当前按状态分组（点击切为按里程碑）")}>
             <button
               type="button"
               className="icon-button team-tasks__group-btn"
-              aria-label="切换任务分组方式"
+              aria-label={t("切换任务分组方式")}
               onClick={() => setGroupPreference((current) => ((current ?? effectiveGroupBy) === "milestone" ? "status" : "milestone"))}
             >
               <TaskScopeIcon width={13} height={13} />
-              <span>{effectiveGroupBy === "milestone" ? "里程碑" : "状态"}</span>
+              <span>{effectiveGroupBy === "milestone" ? t("里程碑") : t("状态")}</span>
             </button>
           </Tooltip>
         )}
@@ -1547,7 +1548,7 @@ function TeamTasks({
               if (!closed && task.status === "done" && !isGate && task.milestone) {
                 secondaryMenuItems.push({
                   key: "reopen",
-                  label: "重新打开…",
+                  label: t("重新打开…"),
                   disabled: actions.busy,
                   onClick: () => { setRejecting(task.key); setNote(""); },
                 });
@@ -1555,7 +1556,7 @@ function TeamTasks({
               if (!closed && (task.status === "open" || task.status === "in_progress")) {
                 secondaryMenuItems.push({
                   key: "cancel",
-                  label: "取消任务",
+                  label: t("取消任务"),
                   danger: true,
                   disabled: actions.busy,
                   onClick: () => op(task, "cancel"),
@@ -1563,18 +1564,18 @@ function TeamTasks({
               }
 
               const taskTooltipRows: TooltipRow[] = [
-                { label: "负责人", value: task.owner ? `@${task.owner}` : "未分配" },
-                ...(task.reviewer ? [{ label: "审查者", value: `@${task.reviewer}` }] : []),
+                { label: t("负责人"), value: task.owner ? `@${task.owner}` : t("未分配") },
+                ...(task.reviewer ? [{ label: t("审查者"), value: `@${task.reviewer}` }] : []),
                 ...(task.blocked && (task.dependsOn?.length ?? 0) > 0
-                  ? [{ label: "阻塞等待", value: task.dependsOn!.join(", "), tone: "waiting" as const }]
+                  ? [{ label: t("阻塞等待"), value: task.dependsOn!.join(", "), tone: "waiting" as const }]
                   : []),
-                ...((task.evidence?.length ?? 0) > 0 ? [{ label: "证据", value: `${task.evidence!.length} 项` }] : []),
-                ...(delivery ? [{ label: "整合状态", value: delivery }] : []),
-                ...(task.note ? [{ label: "说明", value: task.note }] : []),
+                ...((task.evidence?.length ?? 0) > 0 ? [{ label: t("证据"), value: t("{{count}} 项", { count: task.evidence!.length }) }] : []),
+                ...(delivery ? [{ label: t("整合状态"), value: delivery }] : []),
+                ...(task.note ? [{ label: t("说明"), value: task.note }] : []),
               ];
               const taskTooltip = (
                 <TeamTooltipCard
-                  title={`#${task.key}${isGate ? " · 关口" : ""}`}
+                  title={`#${task.key}${isGate ? t(" · 关口") : ""}`}
                   badge={TASK_STATUS_LABELS[task.status]}
                   rows={taskTooltipRows}
                 />
@@ -1611,17 +1612,17 @@ function TeamTasks({
                             @{task.owner}
                           </button>
                         ) : (
-                          <span>未分配</span>
+                          <span>{t("未分配")}</span>
                         )}
                         {effectiveGroupBy === "status" && task.milestone && <span>· {task.milestone}</span>}
                         {delivery && <span className="team-task__delivery">· {delivery}</span>}
                         {task.note && (
-                          <Tooltip content={noteExpanded ? "收起说明" : "查看说明"}>
+                          <Tooltip content={noteExpanded ? t("收起说明") : t("查看说明")}>
                             <button
                               type="button"
                               className={`team-task__note-toggle${noteExpanded ? " is-open" : ""}`}
                               aria-expanded={noteExpanded}
-                              aria-label="查看任务说明"
+                              aria-label={t("查看任务说明")}
                               onClick={() => toggleNote(task.key)}
                             >
                               <FileDiffIcon width={11.5} height={11.5} />
@@ -1635,8 +1636,8 @@ function TeamTasks({
                       <div className="team-task__menu">
                         <DropdownMenu
                           align="right"
-                          label={`${task.title} 操作`}
-                          triggerAriaLabel={`${task.title} 操作`}
+                          label={t("{{title}} 操作", { title: task.title })}
+                          triggerAriaLabel={t("{{title}} 操作", { title: task.title })}
                           triggerClassName="team-task__menu-trigger"
                           trigger={<MoreHorizontalIcon />}
                           items={secondaryMenuItems}
@@ -1649,8 +1650,8 @@ function TeamTasks({
 
                   {!closed && isReview && rejecting !== task.key && (
                     <div className="team-task__actions">
-                      <Button size="small" variant="primary" disabled={actions.busy} onClick={() => op(task, "accept")}>接受</Button>
-                      <Button size="small" variant="secondary" disabled={actions.busy} onClick={() => { setRejecting(task.key); setNote(""); }}>退回</Button>
+                      <Button size="small" variant="primary" disabled={actions.busy} onClick={() => op(task, "accept")}>{t("接受")}</Button>
+                      <Button size="small" variant="secondary" disabled={actions.busy} onClick={() => { setRejecting(task.key); setNote(""); }}>{t("退回")}</Button>
                     </div>
                   )}
 
@@ -1666,8 +1667,8 @@ function TeamTasks({
                     >
                       <textarea
                         rows={2}
-                        aria-label="原因"
-                        placeholder={task.status === "done" ? "重新打开原因…" : "退回原因…"}
+                        aria-label={t("原因")}
+                        placeholder={task.status === "done" ? t("重新打开原因…") : t("退回原因…")}
                         value={note}
                         maxLength={2000}
                         autoFocus
@@ -1686,9 +1687,9 @@ function TeamTasks({
                       />
                       <div className="team-task__reject-actions">
                         <Button type="submit" size="small" variant="primary" disabled={!note.trim() || actions.busy}>
-                          {task.status === "done" ? "确认" : "退回"}
+                          {task.status === "done" ? t("确认") : t("退回")}
                         </Button>
-                        <Button size="small" variant="ghost" onClick={() => setRejecting(undefined)}>取消</Button>
+                        <Button size="small" variant="ghost" onClick={() => setRejecting(undefined)}>{t("取消")}</Button>
                       </div>
                     </form>
                   )}

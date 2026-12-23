@@ -14,10 +14,12 @@ import { HookHistoryDialog } from "./HookHistoryDialog.js";
 import { ChevronDownIcon } from "./MemoryIcons.js";
 import { CodeIcon, FinderIcon } from "../MenuIcons.js";
 import { hookCommandText } from "./hook-command.js";
+import { t } from "../../../../shared/i18n/index.js";
+import { withElements } from "../../i18n.js";
 
 function getHookSourceTitle(source: HookSourceReview): string {
   if (source.scope === "user") {
-    return "个人 Hook";
+    return t("个人 Hook");
   }
   const firstPath = source.paths?.[0] || "";
   const parts = firstPath.split(/[\\/]/).filter(Boolean);
@@ -28,7 +30,7 @@ function getHookSourceTitle(source: HookSourceReview): string {
   if (parts.length >= 2 && parts[parts.length - 2]) {
     return parts[parts.length - 2]!;
   }
-  return "项目";
+  return t("项目");
 }
 
 export function HookSourceSettings({ sessionId }: { sessionId?: string | undefined }) {
@@ -138,8 +140,8 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
     <>
       <div inert={Boolean(review || history)}>
         <SettingSection
-          title="Hook"
-          description="个人目录中的 hooks.json、config.toml，以及当前项目 .eidos 下的同名文件可以提供 Hook。"
+          title={t("Hook")}
+          description={t("个人目录中的 hooks.json、config.toml，以及当前项目 .eidos 下的同名文件可以提供 Hook。")}
           headerAction={
             <Button
               variant="secondary"
@@ -148,7 +150,7 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
               loading={loading}
               onClick={() => void load()}
             >
-              刷新配置
+              {t("刷新配置")}
             </Button>
           }
         >
@@ -162,7 +164,7 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
           {loading && !sources.length && (
             <div className="hook-loading-state" role="status">
               <div className="hook-spinner" />
-              <span>正在读取 Hook 配置…</span>
+              <span>{t("正在读取 Hook 配置…")}</span>
             </div>
           )}
 
@@ -173,9 +175,9 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
                   <path d="M12 2v4a3 3 0 0 1-3 3H4M4 9l3-3M4 9l3 3" />
                 </svg>
               </div>
-              <p className="hook-empty-title">尚未发现本地 Hook 配置。</p>
+              <p className="hook-empty-title">{t("尚未发现本地 Hook 配置。")}</p>
               <p className="hook-empty-hint">
-                可在个人配置目录或当前项目 <code>.eidos/</code> 目录下定义生命周期事件钩子，配置文件保存后点击上方刷新即可载入。
+                {withElements(t("可在个人配置目录或当前项目 <folder/> 目录下定义生命周期事件钩子，配置文件保存后点击上方刷新即可载入。"), { folder: <code>.eidos/</code> })}
               </p>
             </div>
           )}
@@ -190,7 +192,7 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
             const menuItems: DropdownMenuItem[] = [
               {
                 key: "open-file",
-                label: `打开 ${fileName}`,
+                label: t("打开 {{fileName}}", { fileName }),
                 icon: <CodeIcon />,
                 disabled: !firstPath,
                 onClick: () => {
@@ -199,7 +201,7 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
               },
               {
                 key: "show-in-finder",
-                label: revealFileLabel,
+                label: t(revealFileLabel),
                 icon: <FinderIcon />,
                 disabled: !firstPath,
                 onClick: () => {
@@ -231,7 +233,7 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
                     <span className="hook-source-title-text">{title}</span>
                     {source.errorCode && (
                       <StatusBadge tone="danger" dot>
-                        配置无效
+                        {t("配置无效")}
                       </StatusBadge>
                     )}
                   </div>
@@ -244,7 +246,7 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
                 action={
                   <div className="hook-row-actions">
                     <Toggle
-                      label={`启用或停用${title}`}
+                      label={t("启用或停用{{title}}", { title })}
                       checked={isChecked}
                       disabled={busy || Boolean(source.errorCode)}
                       onChange={(enabled) => void handleToggle(source, enabled)}
@@ -257,12 +259,12 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
                         disabled={busy || Boolean(source.errorCode)}
                         onClick={() => setReview(source)}
                       >
-                        查看
+                        {t("查看")}
                       </Button>
                       <DropdownMenu
                         className="hook-split-button-dropdown"
                         triggerClassName="hook-split-button-caret"
-                        triggerAriaLabel={`更多 ${title} 选项`}
+                        triggerAriaLabel={t("更多 {{title}} 选项", { title })}
                         align="right"
                         trigger={<ChevronDownIcon width={13} height={13} className="split-button-caret-icon" />}
                         items={menuItems}
@@ -274,7 +276,7 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
                       disabled={busy}
                       onClick={() => setHistory(source.id)}
                     >
-                      执行记录
+                      {t("执行记录")}
                     </Button>
                   </div>
                 }
@@ -286,10 +288,10 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
 
       <ConfirmDialog
         open={Boolean(review)}
-        title="查看本地 Hook"
+        title={t("查看本地 Hook")}
         busy={busy}
         error={error}
-        confirmLabel="关闭"
+        confirmLabel={t("关闭")}
         description={
           <div className="hook-review-container">
             <div className="hook-review-list">
@@ -299,10 +301,10 @@ export function HookSourceSettings({ sessionId }: { sessionId?: string | undefin
                     <span className="hook-event-tag">{hook.event}</span>
                     <span className="hook-handler-type">{hook.handlerType}</span>
                     {hook.matcher && <span className="hook-matcher-tag">{hook.matcher}</span>}
-                    {hook.background && <span className="hook-bg-tag">后台</span>}
+                    {hook.background && <span className="hook-bg-tag">{t("后台")}</span>}
                   </div>
                   <pre className="plugin-hook-command">
-                    {hookCommandText(hook, "（不执行）")}
+                    {hookCommandText(hook, t("（不执行）"))}
                   </pre>
                 </div>
               ))}

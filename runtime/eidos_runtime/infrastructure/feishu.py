@@ -12,6 +12,7 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from eidos_runtime.domain.channels import ChannelConnection, ChannelError, ChannelMessage
 from eidos_runtime.infrastructure.channel_adapter import ChannelSendError
+from eidos_runtime.i18n import t
 
 if TYPE_CHECKING:
     from eidos_runtime.infrastructure.feishu_stream import FeishuStream
@@ -51,7 +52,7 @@ def normalize_feishu(payload: dict[str, JsonValue], bot_id: str, app_id: str) ->
                     text = text.replace(key, "")
     return ChannelMessage(msg_id=message.get("message_id"), corp_id=header.get("tenant_key"), robot_code=app_id,
         conversation_id=message.get("chat_id"), conversation_type="1" if chat_type == "p2p" else "2",
-        sender_id=identity.get("open_id"), sender_name="飞书用户", mentioned=mentioned,
+        sender_id=identity.get("open_id"), sender_name=t("飞书用户"), mentioned=mentioned,
         text=text.strip(), supported=message.get("message_type") == "text")
 
 
@@ -74,29 +75,29 @@ class FeishuAdapter:
             async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as client:
                 async with client.stream(method, "https://open.feishu.cn" + path, json=payload, headers=headers) as response:
                     if response.status_code == 429:
-                        raise ChannelSendError("飞书发送限流，系统将稍后重试。", retry=True)
+                        raise ChannelSendError(t("飞书发送限流，系统将稍后重试。"), retry=True)
                     if response.status_code >= 500:
-                        raise ChannelSendError("飞书服务响应异常，发送结果未知。", uncertain=True)
+                        raise ChannelSendError(t("飞书服务响应异常，发送结果未知。"), uncertain=True)
                     if response.status_code >= 400:
-                        raise ChannelSendError("飞书拒绝请求，请检查应用权限和会话。")
+                        raise ChannelSendError(t("飞书拒绝请求，请检查应用权限和会话。"))
                     raw = bytearray()
                     async for chunk in response.aiter_bytes(chunk_size=8192):
                         raw.extend(chunk)
                         if len(raw) > 128 * 1024:
-                            raise ChannelSendError("飞书响应过大，发送结果未知。", uncertain=True)
+                            raise ChannelSendError(t("飞书响应过大，发送结果未知。"), uncertain=True)
             result = _JSON.validate_json(raw)
             code = result.get("code")
             if type(code) is not int:
                 raise ValueError("invalid response status")
             if code != 0:
                 if code in {99991661, 99991663, 99991664, 99991668}:
-                    raise ChannelSendError("飞书访问凭据已失效，系统将刷新后重试。", retry=True)
+                    raise ChannelSendError(t("飞书访问凭据已失效，系统将刷新后重试。"), retry=True)
                 if code == 99991400:
-                    raise ChannelSendError("飞书发送限流，系统将稍后重试。", retry=True)
-                raise ChannelSendError("飞书拒绝请求，请检查应用权限和会话。")
+                    raise ChannelSendError(t("飞书发送限流，系统将稍后重试。"), retry=True)
+                raise ChannelSendError(t("飞书拒绝请求，请检查应用权限和会话。"))
             return result
         except (httpx.TransportError, ValueError, UnicodeError) as error:
-            raise ChannelSendError("飞书请求中断或响应无效，发送结果未知。", uncertain=True) from error
+            raise ChannelSendError(t("飞书请求中断或响应无效，发送结果未知。"), uncertain=True) from error
 
     async def token(self, connection: ChannelConnection, secret: str) -> str:
         key = (connection.config.client_id, connection.secret_ref)
@@ -108,7 +109,7 @@ class FeishuAdapter:
                 if not isinstance(token, str) or not token or type(expiry) is not int or expiry <= 0:
                     raise ValueError("invalid token response")
             except (ChannelSendError, ValueError) as error:
-                raise ChannelSendError("无法取得飞书访问凭据，请检查凭证和网络。", retry=True) from error
+                raise ChannelSendError(t("无法取得飞书访问凭据，请检查凭证和网络。"), retry=True) from error
             self._token, self._token_key = token, key
             self._token_until = time.monotonic() + max(0, expiry - 60)
         assert self._token is not None
@@ -124,7 +125,7 @@ class FeishuAdapter:
         bot = identity.get("bot")
         bot_id = bot.get("open_id") if isinstance(bot, dict) else None
         if not isinstance(bot_id, str) or not bot_id:
-            raise ChannelError("无法读取飞书机器人身份，请检查应用是否已启用机器人。")
+            raise ChannelError(t("无法读取飞书机器人身份，请检查应用是否已启用机器人。"))
 
         def handle(payload: dict[str, JsonValue]) -> None:
             try:
@@ -154,4 +155,4 @@ class FeishuAdapter:
             raise
         data = result.get("data")
         if not isinstance(data, dict) or not isinstance(data.get("message_id"), str) or not data["message_id"]:
-            raise ChannelSendError("飞书未返回发送凭据，发送结果未知。", uncertain=True)
+            raise ChannelSendError(t("飞书未返回发送凭据，发送结果未知。"), uncertain=True)

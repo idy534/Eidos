@@ -13,6 +13,7 @@ from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.runtime.errors import tool_result
 from eidos_runtime.tools.contracts import StrictToolModel, result_model
 from eidos_runtime.tools.registry import AdapterToolRuntime, ToolProvenance, ToolRegistryEntry, ToolSpec
+from eidos_runtime.i18n import t
 
 if TYPE_CHECKING:
     from eidos_runtime.application.automations import AutomationApplication
@@ -58,7 +59,7 @@ class AutomationToolRuntime(AdapterToolRuntime):
             response = self.application.execute(request,
                 context_session_id=session_id, run_id=run_id, operation_id=operation_id, cancel=cancel)
             return HandlerOutcome(tool_result(call.name, "success", "automation_" + request.mode,
-                "定时任务已保存。" if response.changed else "定时任务信息已读取。",
+                t("定时任务已保存。") if response.changed else t("定时任务信息已读取。"),
                 {"response": response.to_wire_dict()}, data_model=AutomationData,
                 side_effects_may_exist=response.changed or response.replayed, reconciliation_required=False), "completed", "completed")
         except (AutomationError, ValidationError, ApplicationError) as error:

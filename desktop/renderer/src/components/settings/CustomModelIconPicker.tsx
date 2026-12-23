@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CUSTOM_MODEL_ICON_OPTIONS, ProviderLogo, type CustomModelIcon } from "../ProviderLogo.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface Props {
   value: CustomModelIcon | null;
@@ -98,12 +99,12 @@ export function CustomModelIconPicker({ value, disabled, onChange }: Props) {
 
   return (
     <div className="custom-model-icon-field">
-      <span>图标</span>
+      <span>{t("图标")}</span>
       <button
         ref={triggerRef}
         type="button"
         className="custom-model-icon-trigger"
-        aria-label="选择模型图标"
+        aria-label={t("选择模型图标")}
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen((prev) => !prev)}
@@ -118,7 +119,7 @@ export function CustomModelIconPicker({ value, disabled, onChange }: Props) {
           ref={popoverRef}
           className="custom-model-icon-popover"
           role="group"
-          aria-label="选择模型厂商图标"
+          aria-label={t("选择模型厂商图标")}
           style={{ top: `${position.top}px`, left: `${position.left}px` }}
         >
           <div className="custom-model-icon-grid" onKeyDown={handleGridKeyDown}>

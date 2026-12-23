@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { McpServerRecord } from "../../contracts.js";
 import type { McpToolDetail, McpToolsResponse } from "../../../../shared/mcp-details.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export function useMcpTools(server: McpServerRecord | null) {
   const [query, setQuery] = useState("");
@@ -39,14 +40,14 @@ export function useMcpTools(server: McpServerRecord | null) {
       setPage(result);
       if (result.state === "ready") setDescription(result.description ?? null);
       if (result.state === "error") {
-        setError(`无法获取工具列表（${result.errorCode || "MCP_DISCOVERY_FAILED"}）。请重试。`);
+        setError(t("无法获取工具列表（{{errorCode}}）。请重试。", { errorCode: result.errorCode || "MCP_DISCOVERY_FAILED" }));
       } else {
         setTools(previous => append ? [...previous, ...(result.tools ?? [])] : result.tools ?? []);
       }
     } catch (cause) {
       if (generation.current !== token) return;
       const expired = cause instanceof Error && cause.message.includes("INVALID_CURSOR");
-      setError(expired ? "工具目录已过期或配置已变化，请重新加载。" : "无法获取工具列表，请重试。");
+      setError(expired ? t("工具目录已过期或配置已变化，请重新加载。") : t("无法获取工具列表，请重试。"));
       if (expired) catalog.current = null;
     } finally {
       busy.current = false;

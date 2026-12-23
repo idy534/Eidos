@@ -12,7 +12,8 @@ export interface StructuredReviewFinding {
 
 const FINDING_HEADER_RE =
   /^(?:#{1,6}\s+|[-*]\s+)?\[(P[0-3])\]\s+(.+?)\s+[—–-]{1,2}\s+`?([^\s`:]+):(\d+)`?\s*$/;
-const SUGGESTION_LABEL_RE = /^\*\*建议修改\*\*\s*[：:]/;
+// The review prompt asks for one of these labels, depending on the interface language.
+const SUGGESTION_LABEL_RE = /^\*\*(?:建议修改|Suggested change)\*\*\s*[：:]/i;
 
 export function parseStructuredReviewFindings(
   markdown: string,

@@ -257,6 +257,7 @@ from eidos_runtime.extensions.skills import (
     SkillReadError,
     deploy_system_skills,
 )
+from eidos_runtime.i18n import Language, set_interface_language, speaking, t
 
 
 MAX_MESSAGE_BYTES = 1024 * 1024
@@ -329,7 +330,9 @@ def valid_request_id(value: object) -> bool:
 
 
 def valid_initialize_params(params: object) -> bool:
-    if not isinstance(params, dict) or set(params) != {"client", "protocolVersion"}:
+    if not isinstance(params, dict) or set(params) - {"language"} != {"client", "protocolVersion"}:
+        return False
+    if params.get("language", "en") not in ("zh-CN", "en"):
         return False
     client = params.get("client")
     return (
@@ -1196,6 +1199,8 @@ class RuntimeServer:
              lambda _id, request: self._remote_connections_application().add(request)),
             ("remoteConnections/remove", RemoteConnectionRequest, RemoteConnectionsResponse,
              lambda _id, request: self._remote_connections_application().remove(request)),
+            ("interfaceLanguage/set", method_dtos.InterfaceLanguageRequest, method_dtos.InterfaceLanguageResponse,
+             lambda _id, request: self._set_interface_language(request.language)),
             ("guardrails/read", GuardrailsReadRequest, GuardrailsResponse, lambda _id, _request: self._guardrails_application().read()),
             ("guardrails/save", GuardrailsSaveRequest, GuardrailsResponse, lambda _id, request: self._guardrails_save(request)),
             ("webAccess/read", WebAccessReadRequest, WebAccessSettings, lambda _id, _request: self._web_search_application().read_access()),
@@ -2376,7 +2381,7 @@ class RuntimeServer:
             if after < 0:
                 raise ValueError
         except ValueError:
-            raise AutomationError("invalid_arguments", "分页游标无效。") from None
+            raise AutomationError("invalid_arguments", t("分页游标无效。")) from None
         items, cursor = repository.history(request.id, after)
         return AutomationResponse(kind="history", occurrences=items, next_cursor=cursor)
 
@@ -2384,22 +2389,25 @@ class RuntimeServer:
         """A reminder needs no model: write it into the personal chat and ask Desktop to show it."""
         from datetime import datetime
 
-        from eidos_runtime.persistence.personal import record_notice
+        from eidos_runtime.persistence.personal import record_notice, task_language
 
         occurrence = application.repository.occurrence(occurrence_id)
-        text = "提醒你：" + occurrence.snapshot.prompt
         try:
-            if not occurrence.scheduled_for.startswith("manual:"):  # 立即执行 has no planned time to be late for.
-                planned = datetime.fromisoformat(occurrence.scheduled_for)
-                if (application.clock() - planned).total_seconds() > 120:
-                    local = planned.astimezone()
-                    text += f"（原定 {local.hour}:{local.minute:02d}）"
+            with self.store.database.read_transaction() as db:
+                language = task_language(db, occurrence.snapshot)
+            with speaking(language):
+                text = t("提醒你：{prompt}", prompt=occurrence.snapshot.prompt)
+                if not occurrence.scheduled_for.startswith("manual:"):  # 立即执行 has no planned time to be late for.
+                    planned = datetime.fromisoformat(occurrence.scheduled_for)
+                    if (application.clock() - planned).total_seconds() > 120:
+                        local = planned.astimezone()
+                        text += t("（原定 {hour}:{minute:02d}）", hour=local.hour, minute=local.minute)
             if application.repository.deliver(occurrence_id, lambda db, item: record_notice(db, item.id, text)):
                 self.supervisor.events.publish_transient("personal/reminder", {"text": text})
         except Exception:
             # An occurrence left in preparation would block every later time of this reminder.
             logger.exception("Reminder could not be delivered: %s", occurrence.automation_id)
-            application.repository.finish(occurrence_id, "提醒没能送达。")
+            application.repository.finish(occurrence_id, t("提醒没能送达。"))
         self.supervisor.events.deliver_pending()
 
     def _refresh_automation_schedule(self) -> AutomationResponse:
@@ -2417,7 +2425,7 @@ class RuntimeServer:
             task = occurrence.snapshot
             try:
                 if cancel.is_set():
-                    raise AutomationError("automation_canceled", "执行准备已停止。")
+                    raise AutomationError("automation_canceled", t("执行准备已停止。"))
                 applications = self._applications_or_error()
                 application.resolve_model(task.model)
                 session_id = task.target.session_id
@@ -2436,7 +2444,7 @@ class RuntimeServer:
                     application.repository.prepared_session(occurrence.id, session_id)
                     self.store.rename_session(session_id, task.session_title())
                 if cancel.is_set() or self.supervisor.control_state is not RuntimeControlState.RUNNING:
-                    raise AutomationError("automation_canceled", "执行准备已停止。")
+                    raise AutomationError("automation_canceled", t("执行准备已停止。"))
                 outcome = applications.runs.start(method_dtos.RunStartRequestDto(
                     sessionId=session_id, userInput=task.prompt, modelId=task.model.model_id,
                     reasoningSelection=task.model.reasoning_selection, approvalMode=task.approval_mode,
@@ -2448,16 +2456,16 @@ class RuntimeServer:
                 logger.exception("Scheduled task preparation failed: %s", task.id)
                 code = error.code if isinstance(error, (ApplicationError, AutomationError)) else ""
                 reasons = {
-                    "MODEL_NOT_AVAILABLE": "任务模型已不可用，请重新选择模型。",
-                    "INVALID_PARAMS": "任务的思考配置已不适用于当前模型，请重新选择。",
-                    "RESOURCE_NOT_FOUND": "目标会话或项目已不存在。",
-                    "WORKSPACE_IDENTITY_CHANGED": "工作区身份已改变，请检查执行目录。",
-                    "WORKSPACE_BOUNDARY_VIOLATION": "执行目录不符合工作区要求，请重新选择。",
-                    "GIT_WORKTREE_MISSING": "本地工作树已清理，请先恢复工作树。",
-                    "WORKTREE_RESTORE_REQUIRED": "本地工作树需要恢复，请先处理原会话。",
-                    "GIT_WORKTREE_INVALID": "工作树或起始分支不可用，请检查执行配置。",
+                    "MODEL_NOT_AVAILABLE": t("任务模型已不可用，请重新选择模型。"),
+                    "INVALID_PARAMS": t("任务的思考配置已不适用于当前模型，请重新选择。"),
+                    "RESOURCE_NOT_FOUND": t("目标会话或项目已不存在。"),
+                    "WORKSPACE_IDENTITY_CHANGED": t("工作区身份已改变，请检查执行目录。"),
+                    "WORKSPACE_BOUNDARY_VIOLATION": t("执行目录不符合工作区要求，请重新选择。"),
+                    "GIT_WORKTREE_MISSING": t("本地工作树已清理，请先恢复工作树。"),
+                    "WORKTREE_RESTORE_REQUIRED": t("本地工作树需要恢复，请先处理原会话。"),
+                    "GIT_WORKTREE_INVALID": t("工作树或起始分支不可用，请检查执行配置。"),
                 }
-                reason = str(error) if isinstance(error, AutomationError) else reasons.get(code, "任务准备失败，请检查执行位置后重试。")
+                reason = str(error) if isinstance(error, AutomationError) else reasons.get(code, t("任务准备失败，请检查执行位置后重试。"))
                 application.repository.finish(occurrence_id, reason, pause=code in {
                     "MODEL_NOT_AVAILABLE", "INVALID_PARAMS", "RESOURCE_NOT_FOUND", "WORKSPACE_IDENTITY_CHANGED", "WORKSPACE_BOUNDARY_VIOLATION",
                     "GIT_WORKTREE_MISSING", "WORKTREE_RESTORE_REQUIRED", "GIT_WORKTREE_INVALID",
@@ -2465,7 +2473,7 @@ class RuntimeServer:
                 }, skipped=code in {"automation_revision_conflict", "automation_session_busy", "automation_canceled"})
                 self.supervisor.events.deliver_pending()
         if not self.supervisor.start_managed_task("automation-prepare", execute):
-            application.repository.finish(occurrence_id, "应用正在关闭或重新配置。")
+            application.repository.finish(occurrence_id, t("应用正在关闭或重新配置。"))
 
     def _agent_definitions(self) -> AgentDefinitionsApplication:
         return AgentDefinitionsApplication(AgentCatalog(self.store.database.data_directory, self.model_config))
@@ -2608,6 +2616,10 @@ class RuntimeServer:
         self._checkpoint_application = app
         return app
 
+    def _set_interface_language(self, language: Language) -> method_dtos.InterfaceLanguageResponse:
+        set_interface_language(language)
+        return method_dtos.InterfaceLanguageResponse(language=language)
+
     def initialize(self, request_id: str, params: object) -> None:
         if not valid_initialize_params(params):
             self.send(protocol_error(request_id, -32602, "Invalid params"))
@@ -2619,6 +2631,8 @@ class RuntimeServer:
             self.send(business_error(request_id, "PROTOCOL_VERSION_UNSUPPORTED"))
             return
 
+        # Set before storage opens: recovery writes messages of its own.
+        set_interface_language(params.get("language", "zh-CN"))
         startup_started = time.perf_counter()
         model_configured = False
         mxc_executor: ThreadPoolExecutor | None = None
@@ -3118,7 +3132,7 @@ class RuntimeServer:
         if cancel.is_set():
             self.store.cancel_async_operation(async_operation_id)
             return
-        title = title or clean_session_title(user_input) or "新任务"
+        title = title or clean_session_title(user_input) or t("新任务")
         completed = self.store.finish_title_generation_committed(
             session_id, title, failure_reason=failure_reason
         )

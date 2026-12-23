@@ -10,6 +10,7 @@ from eidos_runtime.db.database import Repository, now_ms
 from eidos_runtime.db.events import append_event
 from eidos_runtime.db.repositories.sessions import _collect_declared_batch, _read_declared_outputs
 from eidos_runtime.domain.personal import (
+    PersonalError,
     PersonalApproval,
     PersonalAttachment,
     PersonalCancel,
@@ -24,7 +25,8 @@ from eidos_runtime.domain.personal import (
     PersonalSnapshot,
     PersonalWork,
 )
-from eidos_runtime.persistence.personalization import write_names
+from eidos_runtime.i18n import conversation_language, speaking, t
+from eidos_runtime.persistence.personalization import read_settings, write_names
 from eidos_runtime.persistence.queued_runs import insert_steering_input
 from eidos_runtime.persistence.personal_turns import (
     PersonalTurnRepository, publish_question, publish_run_result, read_question, receive_link,
@@ -87,6 +89,24 @@ def _files(db, run_id):
     return [PersonalFile.model_validate(v) for v in list(batch.values())[-20:]]
 
 
+def request_language(db, request_json, mid=None):
+    """The language of the message a stored request holds, for what is written back to it."""
+    try:
+        text = json.loads(request_json or "{}").get("text") or ""
+    except json.JSONDecodeError:
+        text = ""
+    earlier = (row[0] for row in db.execute(
+        "SELECT text FROM personal_entries WHERE kind='user' AND seq<COALESCE("
+        "(SELECT seq FROM personal_entries WHERE id=?),9223372036854775807) ORDER BY seq DESC LIMIT 5", (mid,)
+    ).fetchall())
+    return conversation_language(text, read_settings(db).preferences.response_language, earlier)
+
+
+def task_language(db, task):
+    """A notice about a scheduled task is written in the language it was asked in."""
+    return conversation_language(task.prompt, read_settings(db).preferences.response_language)
+
+
 def _summarize_text(raw: str | None, limit: int = 160) -> str | None:
     if not raw:
         return None
@@ -121,34 +141,34 @@ def _approval_fields(request_raw: str) -> tuple[str, str, str | None, str | None
     tool_name = payload.get("toolName") or payload.get("tool_name")
     path = payload.get("path")
     if kind == "command_execution":
-        title = summary_text or "执行终端命令"
+        title = summary_text or t("执行终端命令")
         remote = payload.get("remoteTarget")
         if isinstance(remote, dict):
             detail = remote.get("name") or remote.get("host") or payload.get("cwd")
         else:
             detail = payload.get("cwd") or remote
     elif kind == "file_change":
-        title = summary_text or (f"修改文件 {path}" if path else "修改文件")
+        title = summary_text or (t("修改文件 {path}", path=path) if path else t("修改文件"))
         detail = path if isinstance(path, str) else None
     elif kind == "browser_access":
-        title = summary_text or "访问浏览器页面"
+        title = summary_text or t("访问浏览器页面")
         detail = payload.get("url") if isinstance(payload.get("url"), str) else payload.get("toolName")
     elif kind == "network_access":
-        title = summary_text or "发起网络访问"
+        title = summary_text or t("发起网络访问")
         hosts = payload.get("hosts")
         detail = payload.get("target") or payload.get("host") or payload.get("url") or (
             ", ".join(str(h) for h in hosts) if isinstance(hosts, list) and hosts else None
         )
     elif kind == "permission_request":
-        title = summary_text or "申请权限"
+        title = summary_text or t("申请权限")
         detail = payload.get("reason") or payload.get("cwd")
     elif kind == "external_tool":
-        title = summary_text or (f"调用工具 {tool_name}" if tool_name else "调用外部工具")
+        title = summary_text or (t("调用工具 {name}", name=tool_name) if tool_name else t("调用外部工具"))
         detail = str(tool_name) if tool_name else None
     else:
-        title = summary_text or "请求执行授权"
+        title = summary_text or t("请求执行授权")
         detail = str(tool_name) if tool_name else None
-    return kind, _summarize_text(title, 120) or "请求执行授权", _summarize_text(str(detail) if detail else None, 180), command
+    return kind, _summarize_text(title, 120) or t("请求执行授权"), _summarize_text(str(detail) if detail else None, 180), command
 
 
 def _approvals(db, work_id=None) -> list[PersonalApproval]:
@@ -276,7 +296,7 @@ def _works(db, work_id=None, *, files=True, include_summary=True, page=None):
 def _guard(db, message_id, attempt):
     row = db.execute("SELECT * FROM personal_dispatches WHERE id=? AND attempt=?", (message_id, attempt)).fetchone()
     if not row or row["state"] not in _BUSY:
-        raise ValueError("这条消息已经处理或取消")
+        raise PersonalError(t("这条消息已经处理或取消"))
     return row
 
 
@@ -325,15 +345,16 @@ def work_transition(db, session_id, run_id, status, stamp):
             (run_id,),
         ).fetchall():
             if status in FINISHED:
-                _move(
-                    db,
-                    held["id"],
-                    "choice",
-                    "本轮已结束，补充未生效。",
-                    [
-                        {"id": "continue", "label": "继续一轮", "workId": work_id, "runId": run_id},
-                    ],
-                )
+                with speaking(request_language(db, held["request_json"], held["id"])):
+                    _move(
+                        db,
+                        held["id"],
+                        "choice",
+                        t("本轮已结束，补充未生效。"),
+                        [
+                            {"id": "continue", "label": t("继续一轮"), "workId": work_id, "runId": run_id},
+                        ],
+                    )
                 continue
             # Never reopen a decision already made by the user. A waiting supplement
             # carries no permission until the original question has been resolved.
@@ -347,15 +368,16 @@ def work_transition(db, session_id, run_id, status, stamp):
                 or request.excerpt
                 or not details["independent"]
             ):
-                _move(
-                    db,
-                    held["id"],
-                    "choice",
-                    "原请求已处理。现在发送补充吗？",
-                    [
-                        {"id": "continue", "label": "发送补充", "workId": work_id, "runId": run_id},
-                    ],
-                )
+                with speaking(request_language(db, held["request_json"], held["id"])):
+                    _move(
+                        db,
+                        held["id"],
+                        "choice",
+                        t("原请求已处理。现在发送补充吗？"),
+                        [
+                            {"id": "continue", "label": t("发送补充"), "workId": work_id, "runId": run_id},
+                        ],
+                    )
                 continue
             input_id, _ = insert_steering_input(db, session_id, run_id, request.text, "[]", stamp)
             _move(db, held["id"], "sent", input_id=input_id)
@@ -400,42 +422,47 @@ def report_schedule_problem(db, task, key, text):
     if task.delivery == "message" or task.created_from_session_id and db.execute(
         "SELECT 1 FROM personal_work WHERE session_id=?", (task.created_from_session_id,)
     ).fetchone():
-        record_notice(db, key, f"「{task.name}」{text}")
+        record_notice(db, key, t("「{name}」{text}", name=task.name, text=text))
 
 
 def recent_notices(db, since):
     """Reminders shown since a time, newest first, so a reply such as 10 分钟后再提醒我 has a referent."""
-    return [re.sub(r"（原定 [^）]*）$", "", row[0].removeprefix("提醒你：")) for row in db.execute(
+    # The prefixes and lateness notes of a delivered reminder, in both languages it can be written in.
+    return [re.sub(r"（原定 [^）]*）$| \(was due [^)]*\)$", "", row[0].removeprefix("提醒你：").removeprefix("Reminder: "))
+            for row in db.execute(
         "SELECT e.text FROM personal_entries e JOIN scheduled_occurrences o ON o.id=e.source_id "
-        "WHERE e.kind='reply' AND e.text LIKE '提醒你：%' AND e.created_at>=? ORDER BY e.seq DESC LIMIT 3", (since,),
+        "WHERE e.kind='reply' AND (e.text LIKE '提醒你：%' OR e.text LIKE 'Reminder: %') AND e.created_at>=? "
+        "ORDER BY e.seq DESC LIMIT 3", (since,),
     )]
 
 
 def change_queued(db, run_id, text, target, input_id):
     rows = db.execute(
-        "SELECT d.id, a.message_id FROM personal_dispatches d "
+        "SELECT d.id, a.message_id, d.request_json FROM personal_dispatches d "
         "JOIN personal_run_details a ON a.run_id=d.run_id "
         "WHERE d.run_id=? AND d.state='sent' AND d.input_id IS NULL", (run_id,),
     ).fetchall()
-    for mid, root in rows:
-        if target:
-            _move(db, mid, "sent", run_id=target, input_id=input_id)
-        elif text is None:
-            _move(db, mid, "canceled", "排队消息已删除")
-        elif mid == root:
-            db.execute("UPDATE personal_entries SET text=? WHERE id=?", (text, mid))
-            changed(db, mid)
-        else:
-            # Editing the combined input replaces it as a whole. Preserve the
-            # original bubbles without treating their text as live instructions.
-            _move(db, mid, "canceled", "排队消息已编辑，补充内容以编辑后的消息为准", run_id=None)
+    for mid, root, request_json in rows:
+        with speaking(request_language(db, request_json, mid)):
+            if target:
+                _move(db, mid, "sent", run_id=target, input_id=input_id)
+            elif text is None:
+                _move(db, mid, "canceled", t("排队消息已删除"))
+            elif mid == root:
+                db.execute("UPDATE personal_entries SET text=? WHERE id=?", (text, mid))
+                changed(db, mid)
+            else:
+                # Editing the combined input replaces it as a whole. Preserve the
+                # original bubbles without treating their text as live instructions.
+                _move(db, mid, "canceled", t("排队消息已编辑，补充内容以编辑后的消息为准"), run_id=None)
 
 
 def remove_personal_session(db, session_id):
     row = db.execute("SELECT id FROM personal_work WHERE session_id=?", (session_id,)).fetchone()
     if row:
-        for item in db.execute("SELECT id FROM personal_dispatches WHERE work_id=?", (row[0],)).fetchall():
-            _move(db, item[0], "canceled", "工作已删除", request_json="{}")
+        for item in db.execute("SELECT id,request_json FROM personal_dispatches WHERE work_id=?", (row[0],)).fetchall():
+            with speaking(request_language(db, item[1], item[0])):
+                _move(db, item[0], "canceled", t("工作已删除"), request_json="{}")
         changed(db, row[0])
 
 
@@ -452,10 +479,11 @@ def cancel_restored_dispatches(db):
     # A backup predates any work the original Runtime accepted after the copy.
     # Preserve the transcript, but never deliver an old instruction or confirmation.
     rows = db.execute(
-        "SELECT id FROM personal_dispatches WHERE state IN ('pending','preparing','replying','held','choice')"
+        "SELECT id,request_json FROM personal_dispatches WHERE state IN ('pending','preparing','replying','held','choice')"
     ).fetchall()
-    for (mid,) in rows:
-        _move(db, mid, "canceled", "此消息不会再次执行")
+    for mid, request_json in rows:
+        with speaking(request_language(db, request_json, mid)):
+            _move(db, mid, "canceled", t("此消息不会再次执行"))
 
 
 class PersonalRepository(Repository):
@@ -471,7 +499,8 @@ class PersonalRepository(Repository):
                 (mid, str(uuid4()), request.model_dump_json(by_alias=True)),
             )
             if receive_link(db, mid, request):
-                _save_reply(db, mid, "已取消这次修改。")
+                with speaking(request_language(db, request.model_dump_json(by_alias=True), mid)):
+                    _save_reply(db, mid, t("已取消这次修改。"))
                 _move(db, mid, "answered")
             else:
                 changed(db, mid)
@@ -521,7 +550,7 @@ class PersonalRepository(Repository):
                 (entry_id,),
             ).fetchone()
             if not row:
-                raise ValueError("引用已失效")
+                raise PersonalError(t("引用已失效"))
             return (
                 row["work_id"],
                 _result(db, row["result_run_id"]) if row["result_run_id"] else row["text"],
@@ -561,8 +590,8 @@ class PersonalRepository(Repository):
                     if result:
                         text = _result(db, result)
                         if r["result_status"] != "succeeded":
-                            text = {"canceled": "本轮已停止", "interrupted": "执行已中断"}.get(
-                                r["result_status"], "本轮未完成，请查看过程。"
+                            text = {"canceled": t("本轮已停止"), "interrupted": t("执行已中断")}.get(
+                                r["result_status"], t("本轮未完成，请查看过程。")
                             )
                     ref_ids = original.get("referenceIds", [])
                     att_items = _attachment_items(db, ref_ids) if ref_ids else []
@@ -621,7 +650,7 @@ class PersonalRepository(Repository):
             if state == "failed" and row["state"] == "preparing":
                 options = json.loads(row["options_json"])  # A retry replays the same workspace creation.
             if partial:
-                _save_reply(db, mid, partial + "\n\n（回复中断）")
+                _save_reply(db, mid, partial + "\n\n" + t("（回复中断）"))
             _move(db, mid, state, prompt, options, **fields)
 
     def answer(self, mid, attempt, text, work_id=None, run_id=None, *, question=None, suggestions=(), targets=(),
@@ -640,7 +669,7 @@ class PersonalRepository(Repository):
             # A rename is kept only with the reply that confirms it; a canceled attempt saves neither.
             write_names(db, **names)
         if work_id and not db.execute("SELECT 1 FROM personal_work WHERE id=?", (work_id,)).fetchone():
-            raise ValueError("工作已被删除")
+            raise PersonalError(t("工作已被删除"))
         # Suggestions belong to the reply. They never authorize a dispatch via resolve().
         publish_question(db, eid, work_id, question, suggestions, targets)
         _move(db, mid, "answered", work_id=work_id, run_id=run_id)
@@ -657,7 +686,7 @@ class PersonalRepository(Repository):
                 (mid, question, mid),
             )
             if not claimed.rowcount:
-                raise ValueError("原问题已更新，请查看最新回复。")
+                raise PersonalError(t("原问题已更新，请查看最新回复。"))
             db.execute("UPDATE personal_turn_links SET source_entry_id=? WHERE message_id=?", (question, mid))
             request = json.loads(row["request_json"])
             for key in ("questionId", "optionId", "expectedQuestionRevision"):
@@ -675,7 +704,7 @@ class PersonalRepository(Repository):
             if bound is None:
                 db.execute("INSERT INTO personal_work(id,session_id,title) VALUES(?,?,?)", (mid, session_id, title))
             elif bound["session_id"] != session_id:
-                raise ValueError("工作状态已变化，请重新选择")
+                raise PersonalError(t("工作状态已变化，请重新选择"))
             _move(db, mid, "preparing", work_id=mid)
             return _works(db, mid, files=False)[0]
 
@@ -685,9 +714,9 @@ class PersonalRepository(Repository):
         if not current or current[0] != work.model_copy(
             update={"files": [], "summary": None, "updated_at": current[0].updated_at}
         ):
-            raise ValueError("工作状态已变化，请重新选择")
+            raise PersonalError(t("工作状态已变化，请重新选择"))
         if work.needs_check:
-            raise ValueError("请先核对上次操作的结果")
+            raise PersonalError(t("请先核对上次操作的结果"))
 
     def accept(self, mid, attempt, work, extra, ack, create):
         with self.database.transaction() as db:
@@ -695,7 +724,7 @@ class PersonalRepository(Repository):
             for message in extra:
                 pending = _guard(db, message["id"], message["attempt"])
                 if pending["state"] != "pending" or pending["revision"] != message["revision"]:
-                    raise ValueError("补充内容有变化，请核对后再发送。")
+                    raise PersonalError(t("补充内容有变化，请核对后再发送。"))
             created, item = create(db)
             db.execute(
                 "INSERT INTO personal_run_details(run_id,work_id,message_id,title) "
@@ -713,22 +742,22 @@ class PersonalRepository(Repository):
         with self.database.transaction() as db:
             self._check(db, mid, attempt, work)
             if work.pending_input and work.status == "running":
-                raise ValueError("请先回答助理提出的必要问题，再发送补充。")
+                raise PersonalError(t("请先回答助理提出的必要问题，再发送补充。"))
             if work.status in WAITING:
                 _move(
                     db,
                     mid,
                     "held",
-                    "待投递。若要阻止原操作，请先在原审批中拒绝。"
+                    t("待投递。若要阻止原操作，请先在原审批中拒绝。")
                     if work.status == "waiting_approval"
-                    else "待投递。请先回答工作中的问题。",
+                    else t("待投递。请先回答工作中的问题。"),
                     [{"revision": work.revision, "independent": independent}],
                     work_id=work.id,
                     run_id=work.run_id,
                 )
                 return
             if work.status not in {"running", "waiting_agents"}:
-                raise ValueError("当前工作无法接收补充")
+                raise PersonalError(t("当前工作无法接收补充"))
             input_id, _ = insert_steering_input(
                 db, work.session_id, work.run_id, text, json.dumps([r.to_wire_dict() for r in references]), now_ms()
             )
@@ -739,7 +768,7 @@ class PersonalRepository(Repository):
             if isinstance(request, PersonalSetCompleted):
                 works = _works(db, request.work_id, files=False)
                 if not works or works[0].revision != request.expected_revision:
-                    raise ValueError("工作已经变化")
+                    raise PersonalError(t("工作已经变化"))
                 work = works[0]
                 if request.completed and (
                     work.status in ACTIVE
@@ -749,7 +778,7 @@ class PersonalRepository(Repository):
                         (work.id,),
                     ).fetchone()
                 ):
-                    raise ValueError("请先处理未完成的操作")
+                    raise PersonalError(t("请先处理未完成的操作"))
                 db.execute(
                     "UPDATE personal_work SET revision=revision+1,completed_at=? WHERE id=?",
                     (now_ms() if request.completed else None, work.id),
@@ -759,32 +788,33 @@ class PersonalRepository(Repository):
             mid = request.message_id
             row = db.execute("SELECT * FROM personal_dispatches WHERE id=?", (mid,)).fetchone()
             if not row or row["state"] in {"sent", "answered", "canceled"}:
-                raise ValueError("这条消息已处理")
+                raise PersonalError(t("这条消息已处理"))
             if isinstance(request, PersonalCancel):
                 if row["attempt"] != request.attempt_id:
-                    raise ValueError("这条消息已经变化")
+                    raise PersonalError(t("这条消息已经变化"))
                 if row["state"] == "preparing":
                     # The Session may already exist. Canceling now would leave it unbound.
-                    raise ValueError("正在准备，请稍候")
-                if partial and row["state"] == "replying":
-                    _save_reply(db, mid, partial + "\n\n（已停止）")
-                _move(db, mid, "canceled", "已停止")
+                    raise PersonalError(t("正在准备，请稍候"))
+                with speaking(request_language(db, row["request_json"], mid)):
+                    if partial and row["state"] == "replying":
+                        _save_reply(db, mid, partial + "\n\n" + t("（已停止）"))
+                    _move(db, mid, "canceled", t("已停止"))
                 return {"id": mid}
             if row["revision"] != request.expected_revision or row["state"] not in {"failed", "choice"}:
-                raise ValueError("选择已过期")
+                raise PersonalError(t("选择已过期"))
             decision = next(
                 (item for item in json.loads(row["options_json"]) if item.get("id") == request.choice_id), None
             )
             if request.choice_id == "retry" and row["state"] == "failed":
                 decision = next(iter(json.loads(row["options_json"])), {})
             if decision is None:
-                raise ValueError("目标不在选项内")
+                raise PersonalError(t("目标不在选项内"))
             if request.project_id:
                 if decision.get("id") != "project":
-                    raise ValueError("无法切换项目")
+                    raise PersonalError(t("无法切换项目"))
                 decision["projectId"] = request.project_id
             if decision.get("id") == "project" and not request.project_id:
-                raise ValueError("请选择项目")
+                raise PersonalError(t("请选择项目"))
             if "part" in decision:
                 child = str(uuid4())
                 req = PersonalSend.model_validate_json(row["request_json"]).model_copy(
@@ -813,7 +843,8 @@ class PersonalRepository(Repository):
                     "SELECT ?,visible_through FROM personal_turn_links WHERE message_id=?", (child, mid)
                 )
                 rest = [v for v in json.loads(row["options_json"]) if v != decision]
-                _move(db, mid, "choice" if rest else "answered", "选择下一项" if rest else "已分项处理", rest)
+                with speaking(request_language(db, row["request_json"], mid)):
+                    _move(db, mid, "choice" if rest else "answered", t("选择下一项") if rest else t("已分项处理"), rest)
             else:
                 _move(
                     db,
@@ -836,22 +867,22 @@ class PersonalRepository(Repository):
         with self.database.transaction() as db:
             works = _works(db, files=False, include_summary=False)
             if any(w.status in ACTIVE for w in works):
-                raise ValueError("还有活动正在进行中，请先停止后再清理。")
+                raise PersonalError(t("还有活动正在进行中，请先停止后再清理。"))
             if db.execute("SELECT 1 FROM personal_dispatches WHERE state='preparing' LIMIT 1").fetchone():
-                raise ValueError("有活动正在准备，请稍后再清理。")
+                raise PersonalError(t("有活动正在准备，请稍后再清理。"))
             for row in db.execute(
                 "SELECT id FROM personal_dispatches WHERE state IN ('pending','replying')"
             ).fetchall():
-                _move(db, row["id"], "canceled", "已停止")
+                _move(db, row["id"], "canceled", t("已停止"))
             return [w.session_id for w in works]
 
     def finalize_reset(self, request: PersonalReset):
         def write(db):
             works = _works(db, files=False, include_summary=False)
             if any(w.status in ACTIVE for w in works):
-                raise ValueError("还有活动正在进行中，请先停止后再清理。")
+                raise PersonalError(t("还有活动正在进行中，请先停止后再清理。"))
             if db.execute("SELECT 1 FROM personal_dispatches WHERE state='preparing' LIMIT 1").fetchone():
-                raise ValueError("有活动正在准备，请稍后再清理。")
+                raise PersonalError(t("有活动正在准备，请稍后再清理。"))
             db.execute("DELETE FROM personal_dispatches")
             db.execute("DELETE FROM personal_entries")
             db.execute("DELETE FROM personal_work")
@@ -873,27 +904,30 @@ class PersonalRepository(Repository):
             # Older inboxes stored conversational questions as route pickers. Keep
             # the question in chat history without reopening the removed actions.
             for row in db.execute(
-                "SELECT id,state,prompt,options_json FROM personal_dispatches WHERE state IN ('choice','pending')"
+                "SELECT id,state,prompt,options_json,request_json FROM personal_dispatches WHERE state IN ('choice','pending')"
             ).fetchall():
                 ids = [opt.get("id", "") for opt in json.loads(row["options_json"])]
-                if row["state"] == "pending" and "redirect" in ids:
-                    _move(db, row["id"], "canceled", "已停止")
-                elif row["state"] == "choice" and "new" in ids and "project" not in ids:
-                    _save_reply(db, row["id"], row["prompt"] or "能再说说你想做什么吗？")
-                    _move(db, row["id"], "answered")
+                with speaking(request_language(db, row["request_json"], row["id"])):
+                    if row["state"] == "pending" and "redirect" in ids:
+                        _move(db, row["id"], "canceled", t("已停止"))
+                    elif row["state"] == "choice" and "new" in ids and "project" not in ids:
+                        _save_reply(db, row["id"], row["prompt"] or t("能再说说你想做什么吗？"))
+                        _move(db, row["id"], "answered")
             for row in db.execute(
-                "SELECT id,options_json FROM personal_dispatches WHERE state IN ('replying','preparing')"
+                "SELECT id,options_json,request_json FROM personal_dispatches WHERE state IN ('replying','preparing')"
             ).fetchall():
                 options = json.loads(row["options_json"])
-                if options and options[0].get("id") == "create":
-                    _move(db, row["id"], "choice", "准备时中断了，请核对后继续。", options)
-                else:
-                    _move(db, row["id"], "failed", "上次处理已中断，请核对后重试。")
+                with speaking(request_language(db, row["request_json"], row["id"])):
+                    if options and options[0].get("id") == "create":
+                        _move(db, row["id"], "choice", t("准备时中断了，请核对后继续。"), options)
+                    else:
+                        _move(db, row["id"], "failed", t("上次处理已中断，请核对后重试。"))
             for row in db.execute(
-                "SELECT d.id FROM personal_dispatches d LEFT JOIN runs r ON r.id=d.run_id "
+                "SELECT d.id,d.request_json FROM personal_dispatches d LEFT JOIN runs r ON r.id=d.run_id "
                 "WHERE d.state='held' AND (r.id IS NULL OR r.status NOT IN ('waiting_input','waiting_approval'))"
             ).fetchall():
-                _move(db, row[0], "failed", "上次补充未生效，请重新选择工作。")
+                with speaking(request_language(db, row[1], row[0])):
+                    _move(db, row[0], "failed", t("上次补充未生效，请重新选择工作。"))
             for row in db.execute(
                 "SELECT r.id,r.updated_at FROM runs r JOIN personal_work w ON w.session_id=r.session_id "
                 "LEFT JOIN personal_entries e ON e.result_run_id=r.id WHERE e.id IS NULL "

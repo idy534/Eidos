@@ -160,6 +160,7 @@ EXCLUSIVE_WRITES = frozenset({
     "personal/send", "personal/resolve", "personal/cancel", "personal/setCompleted", "personal/reset",
     "data/backup",
     "guardrails/save",
+    "interfaceLanguage/set",
     "mcp/connection",
     "mcp/create",
     "mcp/remove",

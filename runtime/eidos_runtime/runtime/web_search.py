@@ -13,6 +13,7 @@ from eidos_runtime.tools.web_search import (
     WebSearchToolRuntime,
     search_error,
 )
+from eidos_runtime.i18n import t
 
 if TYPE_CHECKING:
     from eidos_runtime.model.client import ModelToolCall
@@ -34,12 +35,12 @@ def invoke_web_search(
         call.arguments.get("count")
         or snapshot.config.options(snapshot.provider).default_count
     )
-    provider_name = PROVIDER_NAMES[snapshot.provider]
+    provider_name = t(PROVIDER_NAMES[snapshot.provider])
     prepared = runtime.prepare(context, call.arguments, cancel)
     execution = PreparedToolExecution(
         approval_description={
             "kind": "network_access",
-            "summary": f"本次搜索使用 {provider_name}，最多请求 {count} 条结果。Eidos 会将查询发送给该服务，服务可能计费。",
+            "summary": t("本次搜索使用 {provider_name}，最多请求 {count} 条结果。Eidos 会将查询发送给该服务，服务可能计费。", provider_name=provider_name, count=count),
             "toolName": "web_search",
             "hosts": [host],
             "target": call.arguments.get("query"),
@@ -74,7 +75,7 @@ def invoke_web_search(
         if approval.decision != "approve":
             return HandlerOutcome(
                 search_error(
-                    "user_rejected_network", approval.feedback or "用户拒绝了本次网页搜索。"
+                    "user_rejected_network", approval.feedback or t("用户拒绝了本次网页搜索。")
                 ),
                 "declined",
             )
@@ -89,7 +90,7 @@ def invoke_web_search(
         )
     if context.async_kernel is None:
         return HandlerOutcome(
-            search_error("web_search_unavailable", "搜索执行环境尚未就绪。"),
+            search_error("web_search_unavailable", t("搜索执行环境尚未就绪。")),
             "completed",
         )
 

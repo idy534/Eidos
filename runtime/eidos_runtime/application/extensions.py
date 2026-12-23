@@ -33,6 +33,7 @@ from eidos_runtime.db.errors import (
 )
 from eidos_runtime.db.repositories.async_operations import AsyncOperation
 from eidos_runtime.extensions.plugins import PluginCatalog, PluginImportError
+from eidos_runtime.i18n import t
 from eidos_runtime.extensions.skills import SkillCatalog, SkillReadError
 from eidos_runtime.extensions.skill_management import SkillManagement
 from eidos_runtime.models.skill_settings import ManagedSkill, SkillDetail, SkillRemoval
@@ -118,6 +119,14 @@ class PluginRecord(EidosFrozenStrictModel):
     @classmethod
     def from_wire(cls, value: object) -> "PluginRecord":
         return _validated(cls, value, "plugin result is invalid")
+
+
+Described = TypeVar("Described", PluginRecord, ManagedSkill)
+
+
+def _in_interface_language(item: Described) -> Described:
+    """Plugins and skills shipped with Eidos are described in Chinese; show them in the interface language."""
+    return item.model_copy(update={"name": t(item.name), "description": t(item.description)})
 
 
 class SkillMetadata(EidosFrozenStrictModel):
@@ -298,7 +307,7 @@ class ExtensionApplication:
     def list_plugins(self) -> PluginList:
         return PluginList(
             plugins=tuple(
-                PluginRecord.from_wire(plugin)
+                _in_interface_language(PluginRecord.from_wire(plugin))
                 for plugin in self._plugins_or_error().list_plugins()
             )
         )
@@ -418,7 +427,7 @@ class ExtensionApplication:
         manager = SkillManagement(self._skill_catalog())
         try:
             with manager.store.lock:
-                return SkillList(skills=manager.list(workspace))
+                return SkillList(skills=tuple(map(_in_interface_language, manager.list(workspace))))
         except (SkillReadError, PluginImportError, OSError) as error:
             raise ApplicationError("SKILL_CATALOG_UNAVAILABLE") from error
 
@@ -434,7 +443,7 @@ class ExtensionApplication:
         manager = SkillManagement(self._skill_catalog())
         try:
             with manager.store.lock:
-                return manager.set_enabled(qualified_id, enabled)
+                return _in_interface_language(manager.set_enabled(qualified_id, enabled))
         except (SkillReadError, PluginImportError, OSError) as error:
             raise ApplicationError("SKILL_UNAVAILABLE") from error
 
@@ -630,7 +639,7 @@ class ExtensionApplication:
     def read_extensions(self) -> ExtensionRead:
         plugins = self._plugins_or_error()
         return ExtensionRead(
-            plugins=tuple(PluginRecord.from_wire(plugin) for plugin in plugins.list_plugins()),
+            plugins=self.list_plugins().plugins,
             skills=self.list_skills().skills,
             servers=tuple(McpServerRecord.from_wire(server) for server in plugins.list_mcp_servers()),
             through_event_id=self._store.extension_event_waterline(),

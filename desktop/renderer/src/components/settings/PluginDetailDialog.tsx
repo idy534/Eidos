@@ -17,6 +17,7 @@ import { mcpCommandLabel } from "./mcpCommand.js";
 import { BROWSER_PLUGIN_ID, BrowserSettingsSection } from "./BrowserSettingsSection.js";
 import { chromeIconSrc } from "../ChromeIcon.js";
 import { hookCommandText } from "./hook-command.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface PluginDetailDialogProps {
   plugin: PluginRecord | undefined;
@@ -120,7 +121,7 @@ export function PluginDetailDialog({
     try {
       await onToggleMcp(server.pluginId, server.serverId, enabled);
       setReviewId(undefined);
-      onShowToast(enabled ? "MCP 服务已授权并启用" : "MCP 服务已停用", "info");
+      onShowToast(enabled ? t("MCP 服务已授权并启用") : t("MCP 服务已停用"), "info");
     } catch (cause) {
       setError(userFacingError(cause));
     } finally {
@@ -165,16 +166,16 @@ export function PluginDetailDialog({
                 <div className="plugin-resource-title-row">
                   <h2 id="plugin-resource-title">{plugin.name}</h2>
                   <StatusBadge tone={plugin.enabled ? "success" : "neutral"} dot>
-                    {plugin.enabled ? "已启用" : "已停用"}
+                    {plugin.enabled ? t("已启用") : t("已停用")}
                   </StatusBadge>
                   <span className="plugin-version-pill">
                     {plugin.compatibility && !plugin.compatibility.declaredVersion
-                      ? "未声明版本"
+                      ? t("未声明版本")
                       : `v${plugin.version}`}
                   </span>
                 </div>
                 <p className="plugin-resource-subtitle">
-                  {plugin.description || "插件未提供说明。"}
+                  {plugin.description || t("插件未提供说明。")}
                 </p>
               </div>
             </div>
@@ -182,7 +183,7 @@ export function PluginDetailDialog({
               ref={closeRef}
               type="button"
               className="skill-detail-close-btn plugin-detail-close-btn"
-              aria-label="关闭插件详情"
+              aria-label={t("关闭插件详情")}
               disabled={busy}
               onClick={onClose}
             >
@@ -190,14 +191,14 @@ export function PluginDetailDialog({
             </button>
           </header>
 
-          <div className="plugin-resource-body" tabIndex={0} aria-label="插件资源">
+          <div className="plugin-resource-body" tabIndex={0} aria-label={t("插件资源")}>
             {!plugin.enabled && (
               <div className="plugin-disabled-notice" role="status">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="plugin-notice-icon" aria-hidden="true">
                   <circle cx="8" cy="8" r="6.5" />
                   <path d="M8 5v3.5M8 11.5h.01" />
                 </svg>
-                <span>插件已停用。启用插件后，已开启并获得授权的资源才会生效。</span>
+                <span>{t("插件已停用。启用插件后，已开启并获得授权的资源才会生效。")}</span>
               </div>
             )}
 
@@ -206,7 +207,7 @@ export function PluginDetailDialog({
 
             {plugin.id === BROWSER_PLUGIN_ID && <BrowserSettingsSection key={plugin.contentHash} onShowToast={onShowToast} onDialogChange={setSectionDialog} />}
 
-            <section className="plugin-resource-section" aria-label="插件技能">
+            <section className="plugin-resource-section" aria-label={t("插件技能")}>
               <div className="plugin-section-header">
                 <div className="plugin-section-title-wrap">
                   <SkillsSettingsIcon className="plugin-section-icon" width={16} height={16} />
@@ -226,12 +227,12 @@ export function PluginDetailDialog({
                       <SkillIcon name={skill.name} icon={skill.icon} />
                       <div className="plugin-skill-item-text">
                         <strong className="plugin-skill-title">{skill.name}</strong>
-                        <span className="plugin-resource-description">{skill.description || "未提供技能说明"}</span>
+                        <span className="plugin-resource-description">{skill.description || t("未提供技能说明")}</span>
                       </div>
                     </div>
                     <div className="plugin-skill-item-right">
                       <span className={`plugin-resource-state ${skill.enabled ? "plugin-state--enabled" : "plugin-state--disabled"}`}>
-                        {skill.enabled ? "已开启" : "已关闭"}
+                        {skill.enabled ? t("已开启") : t("已关闭")}
                       </span>
                       <span className="plugin-chevron" aria-hidden="true">
                         ›
@@ -241,13 +242,13 @@ export function PluginDetailDialog({
                 ))}
                 {!pluginSkills.length && !resourceError && (
                   <div className="plugin-resource-empty-box">
-                    <p className="plugin-resource-empty">插件未提供 Skill。</p>
+                    <p className="plugin-resource-empty">{t("插件未提供 Skill。")}</p>
                   </div>
                 )}
               </div>
             </section>
 
-            <section className="plugin-resource-section" aria-label="插件 MCP 服务">
+            <section className="plugin-resource-section" aria-label={t("插件 MCP 服务")}>
               <div className="plugin-section-header">
                 <div className="plugin-section-title-wrap">
                   <McpSettingsIcon className="plugin-section-icon" width={16} height={16} />
@@ -270,27 +271,27 @@ export function PluginDetailDialog({
                     ? "plugin-state--warning"
                     : "plugin-state--disabled";
                   const statusLabel = server.errorCode
-                    ? "服务异常"
+                    ? t("服务异常")
                     : !server.declaredEnabled
-                    ? "未开放"
+                    ? t("未开放")
                     : server.available
-                    ? "可用"
+                    ? t("可用")
                     : server.consented
-                    ? "已授权，暂不可用"
-                    : "等待授权";
+                    ? t("已授权，暂不可用")
+                    : t("等待授权");
                   const serverDescription = server.errorCode
                     ? server.errorCode
                     : isGitHubServer
-                    ? "提供 GitHub 仓库、Issue 和 Pull Request 等操作工具"
+                    ? t("提供 GitHub 仓库、Issue 和 Pull Request 等操作工具")
                     : server.remote
-                    ? (server.remote.url ? `远程 MCP 服务 · ${server.remote.url}` : "远程 MCP 工具服务")
-                    : (server.executable ? `本地服务 · ${mcpCommandLabel(server)}` : "本地 MCP 工具服务");
+                    ? (server.remote.url ? t("远程 MCP 服务 · {{url}}", { url: server.remote.url }) : t("远程 MCP 工具服务"))
+                    : (server.executable ? t("本地服务 · {{mcpCommandLabel}}", { mcpCommandLabel: mcpCommandLabel(server) }) : t("本地 MCP 工具服务"));
                   return (
                     <div key={server.serverId} className="plugin-card-item plugin-mcp-item">
                       <button
                         type="button"
                         className="plugin-resource-link plugin-resource-server"
-                        aria-label={`查看 ${server.serverId} 的工具`}
+                        aria-label={t("查看 {{serverId}} 的工具", { serverId: server.serverId })}
                         onClick={() => setServerId(server.serverId)}
                       >
                         <div className="plugin-server-item-left">
@@ -334,7 +335,7 @@ export function PluginDetailDialog({
                               else setReviewId(server.serverId);
                             }}
                           >
-                            {server.consented ? "停用" : "启用"}
+                            {server.consented ? t("停用") : t("启用")}
                           </Button>
                         </div>
                       )}
@@ -353,13 +354,13 @@ export function PluginDetailDialog({
                   ))}
                 {!pluginServers.length && !resourceError && (
                   <div className="plugin-resource-empty-box">
-                    <p className="plugin-resource-empty">插件没有已接入的 MCP 服务。其他声明可在兼容信息中查看。</p>
+                    <p className="plugin-resource-empty">{t("插件没有已接入的 MCP 服务。其他声明可在兼容信息中查看。")}</p>
                   </div>
                 )}
               </div>
             </section>
 
-            <section className="plugin-resource-section" aria-label="插件 Hook">
+            <section className="plugin-resource-section" aria-label={t("插件 Hook")}>
               <div className="plugin-section-header plugin-resource-section-heading">
                 <div className="plugin-section-title-wrap">
                   <svg className="plugin-section-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -371,10 +372,10 @@ export function PluginDetailDialog({
                 {hooks.length > 0 && (
                   <div className="plugin-section-actions">
                     <Button variant="secondary" size="small" disabled={busy} onClick={onReviewHooks}>
-                      审阅 Hook
+                      {t("审阅 Hook")}
                     </Button>
                     <Button variant="secondary" size="small" onClick={() => setHookHistory(true)}>
-                      执行记录
+                      {t("执行记录")}
                     </Button>
                   </div>
                 )}
@@ -383,7 +384,7 @@ export function PluginDetailDialog({
               {hooks.length > 0 && (
                 <div className={`plugin-hook-trust-banner ${plugin.hookReview?.trusted ? "trust--ok" : "trust--warn"}`}>
                   <span className="hook-status-dot" aria-hidden="true" />
-                  <p>{plugin.hookReview?.trusted ? "此版本的 Hook 已信任。" : "Hook 需要用户审阅并信任后才会执行。"}</p>
+                  <p>{plugin.hookReview?.trusted ? t("此版本的 Hook 已信任。") : t("Hook 需要用户审阅并信任后才会执行。")}</p>
                 </div>
               )}
 
@@ -398,7 +399,7 @@ export function PluginDetailDialog({
                         <span className="plugin-hook-event-tag">
                           {hook.event}
                           {hook.matcher ? ` · ${hook.matcher}` : ""} · {hook.handlerType}
-                          {hook.background ? " · 后台" : ""}
+                          {hook.background ? t(" · 后台") : ""}
                         </span>
                       </span>
                     </summary>
@@ -411,21 +412,21 @@ export function PluginDetailDialog({
                 ))}
                 {!hooks.length && !resourceError && (
                   <div className="plugin-resource-empty-box">
-                    <p className="plugin-resource-empty">插件未提供 Hook。</p>
+                    <p className="plugin-resource-empty">{t("插件未提供 Hook。")}</p>
                   </div>
                 )}
               </div>
             </section>
 
             {issues.length > 0 && (
-              <section className="plugin-resource-section" aria-label="插件兼容信息">
+              <section className="plugin-resource-section" aria-label={t("插件兼容信息")}>
                 <div className="plugin-section-header">
                   <div className="plugin-section-title-wrap">
                     <svg className="plugin-section-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                       <circle cx="8" cy="8" r="6.5" />
                       <path d="M8 5v3.5M8 11.5h.01" />
                     </svg>
-                    <h3>兼容信息</h3>
+                    <h3>{t("兼容信息")}</h3>
                   </div>
                 </div>
                 <div className="plugin-compatibility-card">
@@ -464,21 +465,21 @@ export function PluginDetailDialog({
       <HookHistoryDialog open={hookHistory} sourceId={plugin.id} onClose={() => setHookHistory(false)} />
       <ConfirmDialog
         open={Boolean(reviewing)}
-        title="启用 MCP 服务"
+        title={t("启用 MCP 服务")}
         isDestructive
         busy={busy}
         error={error}
-        confirmLabel="授权并启用"
+        confirmLabel={t("授权并启用")}
         description={
           reviewing && (
             <>
-              <p>请检查 {reviewing.serverId} 的启动命令和权限。</p>
+              <p>{t("请检查 {{serverId}} 的启动命令和权限。", { serverId: reviewing.serverId })}</p>
               <pre className="plugin-hook-command">{[reviewing.executable, ...reviewing.argv].join(" ")}</pre>
-              <p>权限：{reviewing.permissionProfile}</p>
-              <p>环境变量：{reviewing.envNames.join(", ") || "无"}</p>
-              {reviewing.cwd && <p>工作目录：{reviewing.cwd}</p>}
+              <p>{t("权限：{{permissionProfile}}", { permissionProfile: reviewing.permissionProfile })}</p>
+              <p>{t("环境变量：{{envNames}}", { envNames: reviewing.envNames.join(", ") || t("无") })}</p>
+              {reviewing.cwd && <p>{t("工作目录：{{cwd}}", { cwd: reviewing.cwd })}</p>}
               <p>
-                启动超时：{reviewing.startupTimeoutSeconds} 秒；工具超时：{reviewing.toolTimeoutSeconds} 秒。
+                {t("启动超时：{{startupTimeoutSeconds}} 秒；工具超时：{{toolTimeoutSeconds}} 秒。", { startupTimeoutSeconds: reviewing.startupTimeoutSeconds, toolTimeoutSeconds: reviewing.toolTimeoutSeconds })}
               </p>
             </>
           )

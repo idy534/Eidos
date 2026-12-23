@@ -13,6 +13,7 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from eidos_runtime.domain.channels import ChannelConnection, ChannelError, ChannelMessage
 from eidos_runtime.infrastructure.channel_adapter import ChannelSendError
+from eidos_runtime.i18n import t
 
 _JSON_RESPONSE = TypeAdapter(dict[str, JsonValue])
 _LOGGER = logging.getLogger("eidos.dingtalk")
@@ -89,7 +90,7 @@ class DingTalkAdapter:
                     message = ChannelMessage(
                         msg_id=data.get("msgId"), corp_id=data.get("senderCorpId"), robot_code=data.get("robotCode"),
                         conversation_id=data.get("conversationId"), conversation_type=data.get("conversationType"),
-                        sender_id=data.get("senderStaffId"), sender_name=data.get("senderNick", "钉钉用户"),
+                        sender_id=data.get("senderStaffId"), sender_name=data.get("senderNick", t("钉钉用户")),
                         mentioned=data.get("isInAtList", False),
                         text=content.get("content", "") if isinstance(content, dict) else "",
                         supported=data.get("msgtype") == "text")
@@ -130,23 +131,23 @@ class DingTalkAdapter:
         try:
             async with client.stream("POST", "https://api.dingtalk.com" + path, json=payload, headers=headers) as response:
                 if response.status_code == 429:
-                    raise DingTalkSendError("钉钉发送限流，系统将稍后重试。", retry=True)
+                    raise DingTalkSendError(t("钉钉发送限流，系统将稍后重试。"), retry=True)
                 if response.status_code == 401:
-                    raise DingTalkSendError("钉钉访问凭据已失效，系统将刷新后重试。", retry=True)
+                    raise DingTalkSendError(t("钉钉访问凭据已失效，系统将刷新后重试。"), retry=True)
                 if response.status_code >= 500:
-                    raise DingTalkSendError("钉钉服务响应异常，发送结果未知。", uncertain=True)
+                    raise DingTalkSendError(t("钉钉服务响应异常，发送结果未知。"), uncertain=True)
                 if response.status_code >= 400:
-                    raise DingTalkSendError("钉钉拒绝发送，请检查应用权限和会话。")
+                    raise DingTalkSendError(t("钉钉拒绝发送，请检查应用权限和会话。"))
                 raw = bytearray()
                 async for chunk in response.aiter_bytes(chunk_size=8192):
                     raw.extend(chunk)
                     if len(raw) > 64 * 1024:
-                        raise DingTalkSendError("钉钉响应过大，发送结果未知。", uncertain=True)
+                        raise DingTalkSendError(t("钉钉响应过大，发送结果未知。"), uncertain=True)
             return _JSON_RESPONSE.validate_json(raw)
         except httpx.TransportError as error:
-            raise DingTalkSendError("网络中断，发送结果未知。", uncertain=True) from error
+            raise DingTalkSendError(t("网络中断，发送结果未知。"), uncertain=True) from error
         except (ValueError, UnicodeError) as error:
-            raise DingTalkSendError("钉钉响应无效，发送结果未知。", uncertain=True) from error
+            raise DingTalkSendError(t("钉钉响应无效，发送结果未知。"), uncertain=True) from error
 
     async def send(self, connection: ChannelConnection, secret: str, message: ChannelMessage, text: str) -> None:
         async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False,
@@ -158,10 +159,10 @@ class DingTalkAdapter:
                         {"appKey": connection.config.client_id, "appSecret": secret})
                 except DingTalkSendError as error:
                     # Token acquisition has no IM side effect, so timeout is retryable.
-                    raise DingTalkSendError("无法取得钉钉访问凭据，请检查凭证、权限和网络。", retry=True) from error
+                    raise DingTalkSendError(t("无法取得钉钉访问凭据，请检查凭证、权限和网络。"), retry=True) from error
                 token, expiry = result.get("accessToken"), result.get("expireIn")
                 if not isinstance(token, str) or not isinstance(expiry, (int, float)) or expiry <= 0:
-                    raise DingTalkSendError("钉钉应用凭证无效，请重新配置。")
+                    raise DingTalkSendError(t("钉钉应用凭证无效，请重新配置。"))
                 self._token, self._token_key = token, key
                 self._token_until = time.monotonic() + max(0, expiry - 60)
             payload: dict[str, JsonValue] = {"robotCode": message.robot_code, "msgKey": "sampleMarkdown",
@@ -179,8 +180,8 @@ class DingTalkAdapter:
                     self._token_until = 0
                 raise
             if result.get("code") or result.get("errcode"):
-                raise DingTalkSendError("钉钉未接受回复，请检查应用权限和会话。")
+                raise DingTalkSendError(t("钉钉未接受回复，请检查应用权限和会话。"))
             if result.get("invalidStaffIdList") or result.get("flowControlledStaffIdList"):
-                raise DingTalkSendError("钉钉未接受目标用户的回复，请检查用户 ID 和发送限制。")
+                raise DingTalkSendError(t("钉钉未接受目标用户的回复，请检查用户 ID 和发送限制。"))
             if not isinstance(result.get("processQueryKey"), str) or not result["processQueryKey"]:
-                raise DingTalkSendError("钉钉未返回发送回执，发送结果未知。", uncertain=True)
+                raise DingTalkSendError(t("钉钉未返回发送回执，发送结果未知。"), uncertain=True)

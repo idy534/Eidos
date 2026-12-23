@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { t } from "../../../shared/i18n/index.js";
 
 export type ToastType = "error" | "warning" | "info" | "success";
 
@@ -117,7 +118,7 @@ function SingleToast({ toast, onDismiss = () => {} }: SingleToastProps) {
           e.preventDefault();
           handleDismiss();
         }}
-        aria-label="关闭提示"
+        aria-label={t("关闭提示")}
       >
         ✕
       </button>

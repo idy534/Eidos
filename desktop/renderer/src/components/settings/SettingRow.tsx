@@ -1,4 +1,5 @@
 import React from "react";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface SettingRowProps {
   title: React.ReactNode;
@@ -46,7 +47,7 @@ export function SettingRow({
             aria-expanded={isExpanded}
             onClick={onToggleExpand}
           >
-            <span>{isExpanded ? "收起技术参数" : "展开技术参数"}</span>
+            <span>{isExpanded ? t("收起技术参数") : t("展开技术参数")}</span>
             <span className={`expand-chevron ${isExpanded ? "expand-chevron--open" : ""}`}>▾</span>
           </button>
           {isExpanded && <div className="setting-row-details-content">{expandableDetails}</div>}

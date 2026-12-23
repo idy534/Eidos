@@ -1,3 +1,4 @@
+import { t, msg } from "../../shared/i18n/index.js";
 export function isWindowsPlatform(
   userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "",
 ): boolean {
@@ -7,8 +8,8 @@ export function isWindowsPlatform(
 export const isWindows = isWindowsPlatform();
 
 export const revealFileLabel = isWindows
-  ? "在文件资源管理器中显示"
-  : "在 Finder 中显示";
+  ? msg("在文件资源管理器中显示")
+  : msg("在 Finder 中显示");
 
 export function formatPlatformShortcut(macShortcut: string, windows = isWindowsPlatform()): string {
   if (!windows) return macShortcut;
@@ -21,7 +22,7 @@ export function formatPlatformShortcut(macShortcut: string, windows = isWindowsP
 }
 
 export function currentOsUserLabel(windows = isWindowsPlatform()): string {
-  return windows ? "当前 Windows 用户" : "当前 macOS 用户";
+  return windows ? t("当前 Windows 用户") : t("当前 macOS 用户");
 }
 
 export function applyPlatformDataset(

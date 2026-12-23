@@ -13,6 +13,7 @@ import { ModelInputTypes } from "./ModelInputTypes.js";
 import { CustomModelIconPicker } from "./CustomModelIconPicker.js";
 import { inferCustomModelIcon } from "./infer-custom-model-icon.js";
 import { EyeIcon, EyeOffIcon } from "./ChannelIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 type CustomField = keyof CustomModelSettings;
 interface Props { draft: ModelDraft; busy: boolean; onChange: (draft: ModelDraft) => void; }
@@ -67,8 +68,8 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
       if (!edited.current.has(key)) Object.assign(next, { [key]: values[key] });
     }
     onChange({ ...draft, modelId: model.id, custom: next });
-    const missing = [!model.contextWindowTokens && "上下文窗口", !model.maxOutputTokens && "最大输出"].filter(Boolean);
-    setSource(missing.length ? `接口未提供${missing.join("、")}，未填写将使用默认值。` : undefined);
+    const missing = [!model.contextWindowTokens && t("上下文窗口"), !model.maxOutputTokens && t("最大输出")].filter(Boolean);
+    setSource(missing.length ? t("接口未提供{{missing}}，未填写将使用默认值。", { missing: missing.join(t("、")) }) : undefined);
   };
   const test = async () => {
     const version = ++requestVersion.current;
@@ -83,23 +84,23 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
       });
       if (version === requestVersion.current) setResult(response);
     } catch {
-      if (version === requestVersion.current) setResult({ state: "error", message: "连接测试失败，请检查接口地址和 API Key。", models: [] });
+      if (version === requestVersion.current) setResult({ state: "error", message: t("连接测试失败，请检查接口地址和 API Key。"), models: [] });
     } finally { if (version === requestVersion.current) setTesting(false); }
   };
   const inlineStatus = (testing && showProgress) || (!testing && result?.state === "success" && Boolean(result.models?.length));
   return <>
     <div className="custom-model-grid custom-model-provider-row">
-      <label><span>提供商 ID <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label="提供商 ID" aria-required="true" maxLength={64} value={custom.providerId ?? ""} disabled={busy}
+      <label><span>{t("提供商 ID")} <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label={t("提供商 ID")} aria-required="true" maxLength={64} value={custom.providerId ?? ""} disabled={busy}
         onChange={event => {
           const providerId = event.target.value;
           const followId = !edited.current.has("providerName") && (!custom.providerName || custom.providerName === custom.providerId);
           onChange({ ...draft, custom: { ...custom, providerId, ...(followId ? { providerName: providerId } : {}) } });
         }} placeholder="my-provider" autoCapitalize="none" spellCheck={false} /></label>
-      <label><span>提供商名称 <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label="提供商名称" aria-required="true" maxLength={64} value={custom.providerName} disabled={busy}
+      <label><span>{t("提供商名称")} <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label={t("提供商名称")} aria-required="true" maxLength={64} value={custom.providerName} disabled={busy}
         onChange={event => update("providerName", event.target.value)} placeholder="my-provider" /></label>
     </div>
     <div className="custom-model-grid custom-model-endpoint-row">
-    <label><span>接口地址 <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label="接口地址" aria-required="true" type="url" maxLength={2048}
+    <label><span>{t("接口地址")} <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label={t("接口地址")} aria-required="true" type="url" maxLength={2048}
       value={custom.baseUrl} disabled={busy} placeholder="https://api.example.com/v1"
       onChange={event => update("baseUrl", event.target.value)}
       onBlur={event => {
@@ -108,7 +109,7 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
         else if (raw.endsWith("/responses")) onChange({ ...draft, custom: { ...custom, baseUrl: raw.slice(0, -10), wireApi: "openai_responses", reasoningFormat: "openai" } });
         else if (raw !== custom.baseUrl) onChange({ ...draft, custom: { ...custom, baseUrl: raw } });
       }} /></label>
-    <label><span>接口协议</span><Select aria-label="接口协议" value={custom.wireApi ?? "chat_completions"} disabled={busy}
+    <label><span>{t("接口协议")}</span><Select aria-label={t("接口协议")} value={custom.wireApi ?? "chat_completions"} disabled={busy}
       onChange={event => onChange({ ...draft, custom: { ...custom, wireApi: event.target.value as NonNullable<CustomModelSettings["wireApi"]>, reasoningFormat: "openai", reasoning: null, reasoningControl: "provider_default" } })}>
       <option value="chat_completions">Chat Completions</option><option value="openai_responses">Responses</option>
     </Select></label>
@@ -119,24 +120,24 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
       <input aria-label="API Key" type={showKey ? "text" : "password"} autoComplete="off" spellCheck={false} maxLength={512}
         placeholder="" value={draft.apiKey} disabled={busy}
         onChange={event => { setShowKey(false); onChange({ ...draft, apiKey: event.target.value, apiKeyEdited: true }); }} />
-      <Tooltip content={showKey ? "隐藏 API Key" : "显示 API Key"}>
-        <Button type="button" variant="ghost" size="small" className="custom-model-secret-toggle" aria-label={showKey ? "隐藏 API Key" : "显示 API Key"}
-          title={showKey ? "隐藏 API Key" : "显示 API Key"} aria-pressed={showKey} disabled={busy} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOffIcon /> : <EyeIcon />}</Button>
+      <Tooltip content={showKey ? t("隐藏 API Key") : t("显示 API Key")}>
+        <Button type="button" variant="ghost" size="small" className="custom-model-secret-toggle" aria-label={showKey ? t("隐藏 API Key") : t("显示 API Key")}
+          title={showKey ? t("隐藏 API Key") : t("显示 API Key")} aria-pressed={showKey} disabled={busy} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOffIcon /> : <EyeIcon />}</Button>
       </Tooltip>
       </div>
     </div></label>
       <div className="custom-model-test-actions">
       {inlineStatus && <div role="status" aria-live="polite" className={`custom-model-status${!testing ? " is-success" : ""}`}>
-        {testing ? "正在获取模型…" : result?.message}{result?.truncated && "（前 500 项）"}
+        {testing ? t("正在获取模型…") : result?.message}{result?.truncated && t("（前 500 项）")}
       </div>}
-      <Button type="button" variant="secondary" aria-busy={testing || undefined} disabled={busy || testing || !custom.baseUrl.trim()} onClick={() => void test()}>测试连接</Button>
+      <Button type="button" variant="secondary" aria-busy={testing || undefined} disabled={busy || testing || !custom.baseUrl.trim()} onClick={() => void test()}>{t("测试连接")}</Button>
       </div>
     </div>
     {result && !inlineStatus && <div role="status" aria-live="polite" className="custom-model-status">
       {result.message}
-      {result?.truncated && " 仅显示前 500 个模型。"}
+      {result?.truncated && t(" 仅显示前 500 个模型。")}
     </div>}
-    <div className="custom-model-section-heading"><strong>模型设置</strong></div>
+    <div className="custom-model-section-heading"><strong>{t("模型设置")}</strong></div>
     <ModelIdCombobox value={draft.modelId} models={result?.models ?? []} disabled={busy}
       onChange={modelId => {
         const nextCustom = edited.current.has("icon")
@@ -147,7 +148,7 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
     {source && <p className="custom-model-hint">{source}</p>}
     <div className="custom-model-identity-row">
       <CustomModelIconPicker value={custom.icon ?? null} disabled={busy} onChange={icon => update("icon", icon)} />
-      <label><span>展示名 <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label="展示名" aria-required="true" value={custom.name} maxLength={120} disabled={busy}
+      <label><span>{t("展示名")} <small className="custom-model-required" aria-hidden="true">*</small></span><input aria-label={t("展示名")} aria-required="true" value={custom.name} maxLength={120} disabled={busy}
         onChange={event => {
           const name = event.target.value;
           edited.current.add("name");
@@ -155,11 +156,11 @@ export function CustomModelFields({ draft, busy, onChange }: Props) {
             ? { ...custom, name }
             : { ...custom, name, icon: inferCustomModelIcon(draft.modelId, name) };
           onChange({ ...draft, custom: nextCustom });
-        }} placeholder="模型在 Eidos 中显示的名称" /></label>
+        }} placeholder={t("模型在 Eidos 中显示的名称")} /></label>
     </div>
     <div className="custom-model-grid">
-      <TokenLimitField label="上下文窗口" value={custom.contextWindowTokens} presets={[262144, 524288, 1048576]} placeholder="默认 128K" disabled={busy} onChange={value => update("contextWindowTokens", value)} />
-      <TokenLimitField label="最大输出" value={custom.maxOutputTokens} presets={[32768, 65536, 131072]} placeholder="默认 8K" disabled={busy} onChange={value => update("maxOutputTokens", value)} />
+      <TokenLimitField label={t("上下文窗口")} value={custom.contextWindowTokens} presets={[262144, 524288, 1048576]} placeholder={t("默认 128K")} disabled={busy} onChange={value => update("contextWindowTokens", value)} />
+      <TokenLimitField label={t("最大输出")} value={custom.maxOutputTokens} presets={[32768, 65536, 131072]} placeholder={t("默认 8K")} disabled={busy} onChange={value => update("maxOutputTokens", value)} />
     </div>
     <ModelInputTypes supportsImages={custom.supportsImages ?? false} disabled={busy}
       onImagesChange={value => update("supportsImages", value)} />

@@ -1,3 +1,4 @@
+import { t } from "./i18n/index.js";
 export interface ExcerptAnchor {
   sessionId: string;
   itemId: string;
@@ -36,7 +37,7 @@ export function parseAnchoredExcerptSource(source: string): ExcerptAnchor | unde
 /** Collapse whitespace into a concise single-line label for an excerpt reference. */
 export function buildExcerptLabel(text: string): string {
   const normalized = text.replace(/\s+/g, " ").trim();
-  if (!normalized) return "选中内容";
+  if (!normalized) return t("选中内容");
   return normalized.length > 120 ? normalized.slice(0, 120) : normalized;
 }
 

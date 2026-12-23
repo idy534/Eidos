@@ -20,6 +20,7 @@ import { ConfirmDialog } from "../ConfirmDialog.js";
 import { SettingSection } from "../SettingSection.js";
 import { SettingRow } from "../SettingRow.js";
 import { useModelListReorder } from "./useModelListReorder.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface ModelSettingsProps {
   modelList?: ModelListResult | undefined;
@@ -52,7 +53,7 @@ export function ModelSettings({
     void window.eidosRuntime.listModelPresets().then((result) => {
       if (active) setPresets(result);
     }).catch(() => {
-      if (active) onShowToast("内置模型目录加载失败", "error");
+      if (active) onShowToast(t("内置模型目录加载失败"), "error");
     });
     return () => { active = false; };
   }, [onShowToast]);
@@ -98,11 +99,11 @@ export function ModelSettings({
 
   async function save() {
     if (!draft || (!draft.custom && !draft.qoder && !draft.apiKey.trim())) {
-      setLocalError("API Key 必填");
+      setLocalError(t("API Key 必填"));
       return;
     }
     if (draft.custom && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(draft.custom.providerId ?? "")) {
-      setLocalError("请填写提供商 ID，只能使用字母、数字、点、下划线和短横线，并以字母或数字开头。");
+      setLocalError(t("请填写提供商 ID，只能使用字母、数字、点、下划线和短横线，并以字母或数字开头。"));
       return;
     }
     const resolveTokenLimit = (value: number | undefined, defaultValue: number): number => {
@@ -122,11 +123,11 @@ export function ModelSettings({
       || !resolvedCustom.providerName.trim() || !Number.isSafeInteger(resolvedCustom.contextWindowTokens) || !Number.isSafeInteger(resolvedCustom.maxOutputTokens)
       || resolvedCustom.contextWindowTokens <= 0 || resolvedCustom.maxOutputTokens <= 0
       || resolvedCustom.contextWindowTokens > 100000000 || resolvedCustom.maxOutputTokens > 100000000)) {
-      setLocalError("请填写模型 ID、展示名、接口地址和有效的 Token 上限。");
+      setLocalError(t("请填写模型 ID、展示名、接口地址和有效的 Token 上限。"));
       return;
     }
     if (resolvedCustom && resolvedCustom.contextWindowTokens <= resolvedCustom.maxOutputTokens) {
-      setLocalError("上下文窗口必须大于最大输出。");
+      setLocalError(t("上下文窗口必须大于最大输出。"));
       return;
     }
     if (resolvedCustom) {
@@ -141,21 +142,21 @@ export function ModelSettings({
 
     if (resolvedQoder && (!draft.modelId.trim() || !Number.isSafeInteger(resolvedQoder.contextWindowTokens)
         || !Number.isSafeInteger(resolvedQoder.maxOutputTokens))) {
-      setLocalError("请先登录并选择模型，检查上下文和输出上限。");
+      setLocalError(t("请先登录并选择模型，检查上下文和输出上限。"));
       return;
     }
     if (resolvedQoder && (resolvedQoder.contextWindowTokens < QODER_TOKEN_LIMITS.contextMin
         || resolvedQoder.contextWindowTokens > (resolvedQoder.contextWindowLimit ?? QODER_TOKEN_LIMITS.contextMax))) {
-      setLocalError(`Qoder 上下文窗口必须在 ${QODER_TOKEN_LIMITS.contextMin}～${resolvedQoder.contextWindowLimit ?? QODER_TOKEN_LIMITS.contextMax} Tokens 之间。`);
+      setLocalError(t("Qoder 上下文窗口必须在 {{contextMin}}～{{contextWindowLimit}} Tokens 之间。", { contextMin: QODER_TOKEN_LIMITS.contextMin, contextWindowLimit: resolvedQoder.contextWindowLimit ?? QODER_TOKEN_LIMITS.contextMax }));
       return;
     }
     if (resolvedQoder && (resolvedQoder.maxOutputTokens < QODER_TOKEN_LIMITS.outputMin
         || resolvedQoder.maxOutputTokens > (resolvedQoder.outputTokenLimit ?? QODER_TOKEN_LIMITS.outputMax))) {
-      setLocalError(`Qoder 最大输出必须在 ${QODER_TOKEN_LIMITS.outputMin}～${resolvedQoder.outputTokenLimit ?? QODER_TOKEN_LIMITS.outputMax} Tokens 之间。`);
+      setLocalError(t("Qoder 最大输出必须在 {{outputMin}}～{{outputTokenLimit}} Tokens 之间。", { outputMin: QODER_TOKEN_LIMITS.outputMin, outputTokenLimit: resolvedQoder.outputTokenLimit ?? QODER_TOKEN_LIMITS.outputMax }));
       return;
     }
     if (resolvedQoder && resolvedQoder.contextWindowTokens <= resolvedQoder.maxOutputTokens) {
-      setLocalError("上下文窗口必须大于最大输出。");
+      setLocalError(t("上下文窗口必须大于最大输出。"));
       return;
     }
     setBusy(true);
@@ -180,9 +181,9 @@ export function ModelSettings({
       }
       await onModelsChanged();
       setDraft(undefined);
-      onShowToast("模型已保存", "success");
+      onShowToast(t("模型已保存"), "success");
     } catch {
-      onShowToast("模型保存失败，请检查配置后重试。", "error");
+      onShowToast(t("模型保存失败，请检查配置后重试。"), "error");
     } finally {
       setBusy(false);
     }
@@ -196,9 +197,9 @@ export function ModelSettings({
       await window.eidosRuntime.deleteModel(modelToDelete.id);
       await onModelsChanged();
       setModelToDelete(undefined);
-      onShowToast("模型已删除", "success");
+      onShowToast(t("模型已删除"), "success");
     } catch {
-      onShowToast("模型删除失败，请稍后重试。", "error");
+      onShowToast(t("模型删除失败，请稍后重试。"), "error");
     } finally {
       setBusy(false);
     }
@@ -210,9 +211,9 @@ export function ModelSettings({
     try {
       await window.eidosRuntime.reorderModels(nextOrder);
       await onModelsChanged();
-      onShowToast("模型顺序已保存", "success");
+      onShowToast(t("模型顺序已保存"), "success");
     } catch {
-      onShowToast("模型顺序保存失败，请稍后重试。", "error");
+      onShowToast(t("模型顺序保存失败，请稍后重试。"), "error");
     } finally {
       setBusy(false);
     }
@@ -241,30 +242,30 @@ export function ModelSettings({
   return (
     <div className="settings-panel model-settings-panel">
       <div className="settings-panel-header">
-        <h1>模型</h1>
+        <h1>{t("模型", { context: "section" })}</h1>
       </div>
 
       <SettingSection title="">
         <SettingRow
-          title="本地配置文件"
-          description="管理写入 ~/.eidos/models.json"
+          title={t("本地配置文件")}
+          description={t("管理写入 ~/.eidos/models.json")}
           action={
             <Button variant="primary" disabled={!storageHealthReady || !presets || busy} onClick={openCreate}>
-              添加模型
+              {t("添加模型")}
             </Button>
           }
         />
       </SettingSection>
 
-      <SettingSection title="已保存模型" className="saved-models-section">
+      <SettingSection title={t("已保存模型")} className="saved-models-section">
         {modelLoading && !orderedModels.length ? (
-          <SettingRow title="正在加载模型…" />
+          <SettingRow title={t("正在加载模型…")} />
         ) : orderedModels.length ? (
           <>
             <ul
               ref={listRef}
               className="saved-model-list"
-              aria-label="已保存模型"
+              aria-label={t("已保存模型")}
             >
               {orderedModels.map((model, index) => {
                 const isGrabbed = grabbedModelId === model.id;
@@ -276,7 +277,7 @@ export function ModelSettings({
                     data-reorderable={canReorder ? "true" : undefined}
                     data-grabbed={isGrabbed ? "true" : undefined}
                     tabIndex={reorderAvailable ? 0 : undefined}
-                    aria-label={reorderAvailable ? `调整 ${model.name} 的顺序，当前第 ${index + 1} 项，共 ${orderedModels.length} 项` : undefined}
+                    aria-label={reorderAvailable ? t("调整 {{name}} 的顺序，当前第 {{index}} 项，共 {{count}} 项", { name: model.name, index: index + 1, count: orderedModels.length }) : undefined}
                     onPointerDown={handleRowPointerDown(model, index)}
                     onLostPointerCapture={handleRowLostPointerCapture}
                     onKeyDown={handleRowKeyDown(model, index)}
@@ -294,7 +295,7 @@ export function ModelSettings({
                             </span>
                             {canReorder && (
                               <span className="saved-model-kbd-hint" aria-hidden="true">
-                                {isGrabbed ? "↑↓ 移动 · 空格放下 · Esc 取消" : "空格排序"}
+                                {isGrabbed ? t("↑↓ 移动 · 空格放下 · Esc 取消") : t("空格排序")}
                               </span>
                             )}
                           </div>
@@ -306,28 +307,28 @@ export function ModelSettings({
                             <Button
                               size="small"
                               variant="secondary"
-                              aria-label={`复制 ${model.name}`}
+                              aria-label={t("复制 {{name}}", { name: model.name })}
                               disabled={busy}
                               onClick={() => openCopy(model)}
-                            >复制</Button>
+                            >{t("复制")}</Button>
                           )}
                           <Button
                             size="small"
                             variant="secondary"
-                            aria-label={`编辑 ${model.name}`}
+                            aria-label={t("编辑 {{name}}", { name: model.name })}
                             disabled={busy}
                             onClick={() => openEdit(model)}
-                          >编辑</Button>
+                          >{t("编辑")}</Button>
                           <Button
                             size="small"
                             variant="ghost"
-                            aria-label={`删除 ${model.name}`}
+                            aria-label={t("删除 {{name}}", { name: model.name })}
                             disabled={busy}
                             onClick={() => {
                               setLocalError(undefined);
                               setModelToDelete(model);
                             }}
-                          >删除</Button>
+                          >{t("删除")}</Button>
                         </div>
                       </div>
                     </div>
@@ -340,7 +341,7 @@ export function ModelSettings({
             </div>
           </>
         ) : (
-          <SettingRow title="尚未添加模型" description="添加后即可在 Session 的模型选择器中使用。" />
+          <SettingRow title={t("尚未添加模型")} description={t("添加后即可在 Session 的模型选择器中使用。")} />
         )}
       </SettingSection>
 
@@ -356,10 +357,10 @@ export function ModelSettings({
       />
       <ConfirmDialog
         open={Boolean(modelToDelete)}
-        title={`删除模型 “${modelToDelete?.name ?? ""}”？`}
-        description={`确定要删除模型 “${modelToDelete?.name ?? ""}” 吗？删除后该模型将从本地配置中移除，无法在会话中继续使用。`}
-        confirmLabel="删除"
-        cancelLabel="取消"
+        title={t("删除模型 “{{name}}”？", { name: modelToDelete?.name ?? "" })}
+        description={t("确定要删除模型 “{{name}}” 吗？删除后该模型将从本地配置中移除，无法在会话中继续使用。", { name: modelToDelete?.name ?? "" })}
+        confirmLabel={t("删除")}
+        cancelLabel={t("取消")}
         isDestructive
         busy={busy}
         onConfirm={() => void confirmDelete()}

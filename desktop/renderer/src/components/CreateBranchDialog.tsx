@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "./Button.js";
 import { ToastContainer } from "./ToastContainer.js";
 import { useDialogFocusLifecycle } from "./useDialogFocusLifecycle.js";
+import { t } from "../../../shared/i18n/index.js";
 
 interface CreateBranchDialogProps {
   open: boolean;
@@ -95,9 +96,9 @@ export function CreateBranchDialog({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h3 id="create-branch-dialog-title">创建分支</h3>
+          <h3 id="create-branch-dialog-title">{t("创建分支")}</h3>
           <p className="modal-subtitle" id="create-branch-dialog-description">
-            {mode === "local" ? "基于当前本地分支创建并切换到新分支。" : "在当前分离状态的工作树上创建分支。"}
+            {mode === "local" ? t("基于当前本地分支创建并切换到新分支。") : t("在当前分离状态的工作树上创建分支。")}
           </p>
         </div>
         <form
@@ -108,7 +109,7 @@ export function CreateBranchDialog({
         >
           <div className="modal-body create-branch-dialog-body">
             <label className="create-session-ref-field" htmlFor="create-branch-name">
-              <span>分支名称</span>
+              <span>{t("分支名称")}</span>
               <input
                 ref={inputRef}
                 id="create-branch-name"
@@ -123,10 +124,10 @@ export function CreateBranchDialog({
           </div>
           <div className="modal-footer">
             <Button ref={cancelButtonRef} variant="ghost" disabled={busy} onClick={onCancel}>
-              取消
+              {t("取消")}
             </Button>
             <Button type="submit" variant="primary" loading={busy} disabled={!trimmed}>
-              创建
+              {t("创建")}
             </Button>
           </div>
         </form>

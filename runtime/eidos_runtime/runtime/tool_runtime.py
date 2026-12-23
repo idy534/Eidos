@@ -198,6 +198,7 @@ from eidos_runtime.runtime.shell_process_manager import (
     ShellProcessSessionNotFound,
     ShellSessionFinalizationError,
 )
+from eidos_runtime.i18n import t
 
 
 def _host_platform_label() -> str:
@@ -495,7 +496,7 @@ class FileChangeToolHandler:
         if executor.dangerous_write:
             request["requiresHumanConfirmation"] = True
         if executor.dangerous_write or unsandboxed:
-            request["riskWarning"] = "此操作会修改受保护路径或在沙盒外写入。它可能改变 Eidos 数据、Runtime、系统 Skill 或 Git metadata。批准仅适用于本次文件变更。"
+            request["riskWarning"] = t("此操作会修改受保护路径或在沙盒外写入。它可能改变 Eidos 数据、Runtime、系统 Skill 或 Git metadata。批准仅适用于本次文件变更。")
         # In request-approval mode the approved path scope covers later writes
         # in this task. Protected and unsandboxed writes stay one-off.
         # Only existing files qualify: a new file's scope is its nearest
@@ -1446,8 +1447,7 @@ class ShellToolHandler:
                 description["requiresHumanConfirmation"] = True
             if human_confirmation or mode == "unsandboxed":
                 description["riskWarning"] = (
-                    f"此命令会开放受保护路径，或使用当前 {platform_label} 用户的权限在沙盒外执行。"
-                    "沙盒外命令及其子进程可能读取、修改工作区外文件并访问网络。批准仅适用于本次命令。"
+                    t("此命令会开放受保护路径，或使用当前 {platform_label} 用户的权限在沙盒外执行。沙盒外命令及其子进程可能读取、修改工作区外文件并访问网络。批准仅适用于本次命令。", platform_label=platform_label)
                 )
             # One approval of network access or Git metadata writes covers the
             # rest of the task, like a permission request. Auto review sees
@@ -2193,12 +2193,12 @@ class ToolCallRuntime:
                 "failed", "failed", execution_skipped=True,
             )
         description = {
-            "kind": "command_execution", "summary": "批准远端 SSH 命令",
+            "kind": "command_execution", "summary": t("批准远端 SSH 命令"),
             "command": request.command, "cwd": target.directory,
             "timeoutSeconds": request.timeout_seconds, "networkEnabled": True,
             "remoteTarget": target.target().model_dump(mode="json", by_alias=True),
             "requiresHumanConfirmation": True,
-            "riskWarning": "远端命令可使用该账号的文件和网络权限。起始目录不限制访问范围。",
+            "riskWarning": t("远端命令可使用该账号的文件和网络权限。起始目录不限制访问范围。"),
         }
         approval = self.controller.authorize_side_effect(
             run_id=run_id, item=item, cancel=cancel,

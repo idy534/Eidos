@@ -7,6 +7,7 @@ import { MarkdownEditor } from "../MarkdownEditor.js";
 import { StatusBadge } from "../StatusBadge.js";
 import { Select } from "../Select.js";
 import type { MemoryScopeChoice } from "./useMemoryDocuments.js";
+import { t, uiLocale } from "../../../../shared/i18n/index.js";
 
 export function MemoryNoteEditor({
   projectId,
@@ -106,10 +107,10 @@ export function MemoryNoteEditor({
         result ??= value;
         content += value.content;
         if (value.nextOffset == null) return { ...result, content };
-        if (value.nextOffset <= offset) throw new Error("记忆分页无效。");
+        if (value.nextOffset <= offset) throw new Error(t("记忆分页无效。"));
         offset = value.nextOffset;
       }
-      throw new Error("笔记过长，请通过分页工具读取。");
+      throw new Error(t("笔记过长，请通过分页工具读取。"));
     }
 
     void load()
@@ -124,7 +125,7 @@ export function MemoryNoteEditor({
       })
       .catch(() => {
         if (active) {
-          onShowToast?.("笔记无法读取，可能已更新或删除。请重新读取。", "error");
+          onShowToast?.(t("笔记无法读取，可能已更新或删除。请重新读取。"), "error");
         }
       })
       .finally(() => {
@@ -176,29 +177,29 @@ export function MemoryNoteEditor({
   const index = path === "MEMORY.md";
   const current = !read || read.revision === read.currentRevision;
   const subtitle = index
-    ? "模型先读取这份索引，再按需打开笔记。"
+    ? t("模型先读取这份索引，再按需打开笔记。")
     : read?.document?.archived
-      ? "这份笔记已归档，后续对话不会自动使用。你可以恢复它或彻底删除。"
+      ? t("这份笔记已归档，后续对话不会自动使用。你可以恢复它或彻底删除。")
       : null;
 
   return (
     <section
       className={`memory-note ${editing ? "memory-note--editing" : ""}`}
-      aria-label="记忆正文"
+      aria-label={t("记忆正文")}
       aria-busy={loading || busy}
     >
       <header className="memory-note-heading">
         <div className="memory-note-title-wrap">
           <div className="memory-note-tag-row">
-            <h2>{path ?? "新建笔记"}</h2>
+            <h2>{path ?? t("新建笔记")}</h2>
             {index ? (
               <StatusBadge tone="neutral" className="memory-tag-badge">
-                系统索引
+                {t("系统索引")}
               </StatusBadge>
             ) : read?.revision != null && !editing ? (
               <span className="memory-revision-badge">
                 v{read.revision}
-                {current ? "（最新）" : "（历史）"}
+                {current ? t("（最新）") : t("（历史）")}
               </span>
             ) : null}
           </div>
@@ -208,7 +209,7 @@ export function MemoryNoteEditor({
         {editing ? (
           <div className="memory-note-actions-header">
             {dirty && (
-              <span className="memory-dirty-indicator">尚未保存</span>
+              <span className="memory-dirty-indicator">{t("尚未保存")}</span>
             )}
             <Button
               type="button"
@@ -223,7 +224,7 @@ export function MemoryNoteEditor({
                 else setReload((value) => value + 1);
               }}
             >
-              取消编辑
+              {t("取消编辑")}
             </Button>
             <Button
               type="button"
@@ -236,7 +237,7 @@ export function MemoryNoteEditor({
               }
               onClick={() => void save("write")}
             >
-              {busy ? "正在保存…" : "保存笔记"}
+              {busy ? t("正在保存…") : t("保存笔记")}
             </Button>
           </div>
         ) : read ? (
@@ -251,27 +252,27 @@ export function MemoryNoteEditor({
                   aria-haspopup="dialog"
                   onClick={() => setHistoryOpen(!historyOpen)}
                 >
-                  来源和版本
+                  {t("来源和版本")}
                 </Button>
 
                 {historyOpen && (
                   <div
                     className="memory-history-popover"
                     role="dialog"
-                    aria-label="来源和版本"
+                    aria-label={t("来源和版本")}
                   >
                     <div className="memory-popover-section">
                       <p className="memory-meta-updated">
-                        更新时间：{new Date(read.document.updatedAt).toLocaleString()}
+                        {t("更新时间：{{value}}", { value: new Date(read.document.updatedAt).toLocaleString(uiLocale()) })}
                       </p>
                       <p className="memory-meta-updated">
-                        上次读取：{read.document.lastReadAt ? new Date(read.document.lastReadAt).toLocaleString() : "尚未读取"}
+                        {t("上次读取：{{value}}", { value: read.document.lastReadAt ? new Date(read.document.lastReadAt).toLocaleString(uiLocale()) : t("尚未读取") })}
                       </p>
                       <label className="memory-meta-version-select">
-                        <span>版本</span>
+                        <span>{t("版本")}</span>
                         <div className="memory-select-wrapper">
                           <Select
-                            aria-label="记忆版本"
+                            aria-label={t("记忆版本")}
                             value={read.revision}
                             onChange={(event) => {
                               setRevision(Number(event.target.value));
@@ -281,7 +282,7 @@ export function MemoryNoteEditor({
                             {(read.revisions ?? []).map((value) => (
                               <option key={value} value={value}>
                                 v{value}
-                                {value === read.currentRevision ? "（当前）" : ""}
+                                {value === read.currentRevision ? t("（当前）") : ""}
                               </option>
                             ))}
                           </Select>
@@ -302,7 +303,7 @@ export function MemoryNoteEditor({
                               onOpenSource?.(source.sessionId);
                             }}
                           >
-                            {source.evidenceClass === "observed_external" ? "查看外部来源" : "查看来源对话"}
+                            {source.evidenceClass === "observed_external" ? t("查看外部来源") : t("查看来源对话")}
                           </Button>
                         ))}
                       </div>
@@ -316,7 +317,7 @@ export function MemoryNoteEditor({
                             setDeleting(true);
                           }}
                         >
-                          删除笔记
+                          {t("删除笔记")}
                         </Button>
                       )}
                     </div>
@@ -334,7 +335,7 @@ export function MemoryNoteEditor({
                   read.document?.archived ? void save("write") : setEditing(true)
                 }
               >
-                {read.document?.archived ? (busy ? "正在恢复…" : "恢复笔记") : "编辑"}
+                {read.document?.archived ? (busy ? t("正在恢复…") : t("恢复笔记")) : t("编辑")}
               </Button>
             )}
           </div>
@@ -344,7 +345,7 @@ export function MemoryNoteEditor({
       {loading ? (
         <div className="memory-note-loading" role="status">
           <div className="memory-spinner" />
-          <p>正在读取笔记…</p>
+          <p>{t("正在读取笔记…")}</p>
         </div>
       ) : editing ? (
         <form
@@ -356,9 +357,9 @@ export function MemoryNoteEditor({
         >
           {path === null && (
             <label className="memory-form-item">
-              <span className="memory-form-label">文件名</span>
+              <span className="memory-form-label">{t("文件名")}</span>
               <input
-                aria-label="笔记文件名"
+                aria-label={t("笔记文件名")}
                 placeholder="feedback_testing.md"
                 maxLength={200}
                 value={draft.path}
@@ -371,10 +372,10 @@ export function MemoryNoteEditor({
           )}
 
           <label className="memory-form-item">
-            <span className="memory-form-label">简短摘要</span>
+            <span className="memory-form-label">{t("简短摘要")}</span>
             <input
-              aria-label="笔记摘要"
-              placeholder="可选，留空时会自动补充摘要…"
+              aria-label={t("笔记摘要")}
+              placeholder={t("可选，留空时会自动补充摘要…")}
               maxLength={240}
               value={draft.summary}
               disabled={busy}
@@ -386,10 +387,10 @@ export function MemoryNoteEditor({
 
           <div className="memory-form-item memory-form-item--grow">
             <MarkdownEditor
-              title="Markdown 正文"
-              ariaLabel="笔记正文"
+              title={t("Markdown 正文")}
+              ariaLabel={t("笔记正文")}
               value={draft.content}
-              placeholder="输入正文内容，支持标准 Markdown…"
+              placeholder={t("输入正文内容，支持标准 Markdown…")}
               maxLength={65536}
               disabled={busy}
               fillParent
@@ -410,9 +411,9 @@ export function MemoryNoteEditor({
 
       <ConfirmDialog
         open={deleting}
-        title="删除这份记忆"
-        description="正文和历史版本将被删除，相关上下文将被撤销。原始聊天会保留。"
-        confirmLabel="删除笔记"
+        title={t("删除这份记忆")}
+        description={t("正文和历史版本将被删除，相关上下文将被撤销。原始聊天会保留。")}
+        confirmLabel={t("删除笔记")}
         isDestructive
         busy={busy}
         onConfirm={() => void save("delete")}
@@ -425,10 +426,10 @@ export function MemoryNoteEditor({
 function saveFailureMessage(error: unknown): string {
   const code = error instanceof Error ? error.message : "";
   if (code.endsWith(":MEMORY_UNSAFE_TEXT")) {
-    return "笔记包含不可见的格式控制字符。你的编辑仍在此处，请删除这些字符后保存。";
+    return t("笔记包含不可见的格式控制字符。你的编辑仍在此处，请删除这些字符后保存。");
   }
   if (code.endsWith(":MEMORY_SENSITIVE_CONTENT")) {
-    return "笔记包含疑似凭据。你的编辑仍在此处，请移除相关内容后保存。";
+    return t("笔记包含疑似凭据。你的编辑仍在此处，请移除相关内容后保存。");
   }
-  return "保存失败，笔记可能已被其他任务修改。你的编辑仍在此处，请重新核对后保存。";
+  return t("保存失败，笔记可能已被其他任务修改。你的编辑仍在此处，请重新核对后保存。");
 }

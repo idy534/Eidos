@@ -13,6 +13,7 @@ import websockets
 
 from eidos_runtime.domain.channels import ChannelConnection, ChannelError, ChannelMessage
 from eidos_runtime.infrastructure.channel_adapter import ChannelSendError
+from eidos_runtime.i18n import t
 
 _JSON = TypeAdapter(dict[str, JsonValue])
 _LOGGER = logging.getLogger("eidos.wecom")
@@ -40,7 +41,7 @@ def normalize_wecom(frame: dict[str, JsonValue], bot_id: str) -> ChannelMessage 
     content = body.get("text")
     return ChannelMessage(msg_id=body.get("msgid"), corp_id=bot_id, robot_code=bot_id,
         conversation_id=sender.get("userid") if direct else body.get("chatid"),
-        conversation_type="1" if direct else "2", sender_id=sender.get("userid"), sender_name="企业微信用户",
+        conversation_type="1" if direct else "2", sender_id=sender.get("userid"), sender_name=t("企业微信用户"),
         # WeCom delivers group bot callbacks after platform mention routing.
         # The protocol has no separate mention flag; never require DingTalk's
         # isInAtList or parse a visible @name as proof of a mention.
@@ -80,7 +81,7 @@ class _ManagedConnection(WsConnectionManager):
     async def _authentication_deadline(self) -> None:
         await anyio.sleep(10)
         if not self.authenticated:
-            raise ChannelError("企业微信鉴权失败或超时，请检查 Bot ID 和 Secret。")
+            raise ChannelError(t("企业微信鉴权失败或超时，请检查 Bot ID 和 Secret。"))
 
     async def listen(self) -> None:
         # Do not call SDK connect()/disconnect(): those schedule receive and
@@ -117,7 +118,7 @@ class _ManagedConnection(WsConnectionManager):
                     self._clear_pending_messages("Connection closed")
                     with anyio.move_on_after(4):
                         await socket.close()
-        raise ChannelError("企业微信连接已关闭，系统将重新连接。")
+        raise ChannelError(t("企业微信连接已关闭，系统将重新连接。"))
 
     async def send_message(self, target: str, text: str) -> None:
         req_id = generate_req_id(WsCmd.SEND_MSG)
@@ -125,11 +126,11 @@ class _ManagedConnection(WsConnectionManager):
             with anyio.fail_after(10):
                 receipt = await self.send_reply(req_id, {"chatid": target, "msgtype": "markdown", "markdown": {"content": text}}, WsCmd.SEND_MSG)
                 if type(receipt.get("errcode")) is not int or receipt["errcode"] != 0:
-                    raise ChannelSendError("企业微信回执无效，发送结果未知。", uncertain=True)
+                    raise ChannelSendError(t("企业微信回执无效，发送结果未知。"), uncertain=True)
         except Exception as error:
             if req_id in self.rejected:
-                raise ChannelSendError("企业微信拒绝发送，请检查机器人可用范围和发送权限。") from error
-            raise ChannelSendError("企业微信发送中断或回执超时，发送结果未知。", uncertain=True) from error
+                raise ChannelSendError(t("企业微信拒绝发送，请检查机器人可用范围和发送权限。")) from error
+            raise ChannelSendError(t("企业微信发送中断或回执超时，发送结果未知。"), uncertain=True) from error
         finally:
             self.rejected.discard(req_id)
 
@@ -166,6 +167,6 @@ class WeComAdapter:
 
     async def send(self, connection: ChannelConnection, secret: str, message: ChannelMessage, text: str) -> None:
         if not self.connected or self._connection != connection:
-            raise ChannelSendError("企业微信尚未连接，系统将稍后重试。", retry=True)
+            raise ChannelSendError(t("企业微信尚未连接，系统将稍后重试。"), retry=True)
         target = message.sender_id if message.conversation_type == "1" else message.conversation_id
         await self.client.send_message(target, text)

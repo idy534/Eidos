@@ -57,6 +57,7 @@ from eidos_runtime.telemetry.tracing import (
     record_current_exception,
     tool_call_span,
 )
+from eidos_runtime.i18n import t
 
 if TYPE_CHECKING:
     from eidos_runtime.runtime.async_kernel import RuntimeAsyncTask
@@ -420,7 +421,7 @@ class ToolExecutionController:
             mutation = self.store.resolve_approval_committed(
                 str(item["id"]), "approve", None,
                 review=ApprovalReview(source="mode", decision="approve",
-                    reason_code="legacy_full_access", rationale="恢复旧版完全访问执行，未请求审批。"),
+                    reason_code="legacy_full_access", rationale=t("恢复旧版完全访问执行，未请求审批。")),
             )
             self.events.publish(mutation, run=self.store.read_run(str(run_id)), item=mutation.value)
         if not self._execution_state.intent_started:
@@ -768,7 +769,7 @@ class ToolExecutionController:
                             # remains raw in the aggregate result.
                             interrupted.result["data"] = outcome.result.get("data", {})
                         if known_automation:
-                            interrupted.result["summary"] = "计划已保存，当前对话已停止。"
+                            interrupted.result["summary"] = t("计划已保存，当前对话已停止。")
                             interrupted.result["reconciliationRequired"] = False
                         interrupted.result["sideEffectsMayExist"] = (
                             self.execution_started or outcome.workspace_changed

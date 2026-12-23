@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../ConfirmDialog.js";
 import { Select } from "../Select.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
 import { EyeIcon, EyeOffIcon } from "./ChannelIcons.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 interface McpCreateDialogProps {
   open: boolean;
@@ -118,22 +119,22 @@ export function McpCreateDialog({
     const envRows = draft.env.filter((row) => row.name.trim());
     const envNames = draft.envNames.map((value) => value.trim()).filter(Boolean);
     if (!SERVER_ID.test(serverId)) {
-      setLocalError("Server ID 必须以小写字母开头，只能包含小写字母、数字、下划线和连字符。");
+      setLocalError(t("Server ID 必须以小写字母开头，只能包含小写字母、数字、下划线和连字符。"));
       return;
     }
     if (!executable) {
-      setLocalError("请填写启动命令。");
+      setLocalError(t("请填写启动命令。"));
       return;
     }
     const configuredEnv: Record<string, string> = {};
     for (const row of envRows) {
       const name = row.name.trim();
       if (!ENV_NAME.test(name)) {
-        setLocalError(`环境变量名无效：${name}`);
+        setLocalError(t("环境变量名无效：{{name}}", { name }));
         return;
       }
       if (configuredEnv[name] !== undefined) {
-        setLocalError(`环境变量名重复：${name}`);
+        setLocalError(t("环境变量名重复：{{name}}", { name }));
         return;
       }
       configuredEnv[name] = row.value;
@@ -141,7 +142,7 @@ export function McpCreateDialog({
     const seenPassthrough = new Set<string>();
     for (const name of envNames) {
       if (!ENV_NAME.test(name) || seenPassthrough.has(name)) {
-        setLocalError(`环境变量透传名无效或重复：${name}`);
+        setLocalError(t("环境变量透传名无效或重复：{{name}}", { name }));
         return;
       }
       seenPassthrough.add(name);
@@ -172,7 +173,7 @@ export function McpCreateDialog({
       await onRemove(server.serverId);
       setConfirmRemove(false);
     } catch (cause) {
-      setLocalError(cause instanceof Error ? cause.message : "卸载 MCP Server 失败");
+      setLocalError(cause instanceof Error ? cause.message : t("卸载 MCP Server 失败"));
     }
   }
 
@@ -187,8 +188,8 @@ export function McpCreateDialog({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="modal-header">
-          <h3 id="mcp-create-title">{server ? "编辑 MCP Server" : "连接至自定义 MCP"}</h3>
-          <p className="modal-subtitle">配置一个本地 STDIO MCP Server。保存后，Eidos 会先等待你的审阅。</p>
+          <h3 id="mcp-create-title">{server ? t("编辑 MCP Server") : t("连接至自定义 MCP")}</h3>
+          <p className="modal-subtitle">{t("配置一个本地 STDIO MCP Server。保存后，Eidos 会先等待你的审阅。")}</p>
         </div>
         <div className="modal-body mcp-create-body">
           {formError && (
@@ -196,17 +197,17 @@ export function McpCreateDialog({
               toasts={[{ id: `mcp-create-error-${formError}`, message: formError, type: "error", duration: 4000 }]}
             />
           )}
-          <div className="mcp-create-type-row" aria-label="MCP 类型">
-            <span className="mcp-create-type-label">类型</span>
+          <div className="mcp-create-type-row" aria-label={t("MCP 类型")}>
+            <span className="mcp-create-type-label">{t("类型")}</span>
             <button type="button" className="mcp-create-type-button is-active" disabled>STDIO</button>
-            <button type="button" className="mcp-create-type-button" disabled>流式 HTTP（暂不支持）</button>
+            <button type="button" className="mcp-create-type-button" disabled>{t("流式 HTTP（暂不支持）")}</button>
           </div>
           <label>
-            <span>名称</span>
+            <span>{t("名称")}</span>
             <input
               ref={serverIdRef}
-              aria-label="名称"
-              placeholder="例如 filesystem"
+              aria-label={t("名称")}
+              placeholder={t("例如 filesystem")}
               value={draft.serverId}
               disabled={busy || removeBusy}
               readOnly={Boolean(server)}
@@ -214,22 +215,22 @@ export function McpCreateDialog({
             />
           </label>
           <label>
-            <span>启动命令</span>
+            <span>{t("启动命令")}</span>
             <input
-              aria-label="启动命令"
-              placeholder="例如 npx 或 python3"
+              aria-label={t("启动命令")}
+              placeholder={t("例如 npx 或 python3")}
               value={draft.executable}
               disabled={busy}
               onChange={(event) => setDraft({ ...draft, executable: event.target.value })}
             />
           </label>
           <div className="mcp-create-list-field">
-            <span>参数</span>
+            <span>{t("参数")}</span>
             {draft.argv.map((value, index) => (
               <div className="mcp-create-entry" key={`arg-${index}`}>
                 <input
-                  aria-label={`参数 ${index + 1}`}
-                  placeholder="参数"
+                  aria-label={t("参数 {{index}}", { index: index + 1 })}
+                  placeholder={t("参数")}
                   value={value}
                   disabled={busy}
                   onChange={(event) => setDraft({
@@ -242,23 +243,23 @@ export function McpCreateDialog({
                   size="small"
                   disabled={busy || draft.argv.length === 1}
                   onClick={() => setDraft({ ...draft, argv: draft.argv.filter((_, itemIndex) => itemIndex !== index) })}
-                  aria-label={`删除参数 ${index + 1}`}
+                  aria-label={t("删除参数 {{index}}", { index: index + 1 })}
                 >
-                  删除
+                  {t("删除")}
                 </Button>
               </div>
             ))}
             <Button variant="ghost" size="small" disabled={busy} onClick={() => setDraft({ ...draft, argv: [...draft.argv, ""] })}>
-              + 添加参数
+              {t("+ 添加参数")}
             </Button>
           </div>
           <div className="mcp-create-list-field">
-            <span>环境变量</span>
+            <span>{t("环境变量")}</span>
             {draft.env.map((row, index) => (
               <div className="mcp-create-entry mcp-create-env-entry" key={`env-${index}`}>
                 <input
-                  aria-label={`环境变量名 ${index + 1}`}
-                  placeholder="名称"
+                  aria-label={t("环境变量名 {{index}}", { index: index + 1 })}
+                  placeholder={t("名称")}
                   value={row.name}
                   disabled={busy}
                   onChange={(event) => setDraft({
@@ -268,10 +269,10 @@ export function McpCreateDialog({
                 />
                 <div className="custom-model-secret-input" style={{ flex: 1, minWidth: 0, position: "relative" }}>
                   <input
-                    aria-label={`环境变量值 ${index + 1}`}
+                    aria-label={t("环境变量值 {{index}}", { index: index + 1 })}
                     type={showEnv[index] ? "text" : "password"}
                     autoComplete="off"
-                    placeholder="值"
+                    placeholder={t("值")}
                     value={row.value}
                     disabled={busy}
                     onChange={(event) => setDraft({
@@ -279,14 +280,14 @@ export function McpCreateDialog({
                       env: draft.env.map((item, itemIndex) => itemIndex === index ? { ...item, value: event.target.value } : item),
                     })}
                   />
-                  <Tooltip content={showEnv[index] ? "隐藏变量值" : "显示变量值"}>
+                  <Tooltip content={showEnv[index] ? t("隐藏变量值") : t("显示变量值")}>
                     <Button
                       type="button"
                       variant="ghost"
                       size="small"
                       className="custom-model-secret-toggle"
-                      aria-label={showEnv[index] ? "隐藏变量值" : "显示变量值"}
-                      title={showEnv[index] ? "隐藏变量值" : "显示变量值"}
+                      aria-label={showEnv[index] ? t("隐藏变量值") : t("显示变量值")}
+                      title={showEnv[index] ? t("隐藏变量值") : t("显示变量值")}
                       aria-pressed={Boolean(showEnv[index])}
                       disabled={busy}
                       onClick={() => setShowEnv((prev) => ({ ...prev, [index]: !prev[index] }))}
@@ -300,23 +301,23 @@ export function McpCreateDialog({
                   size="small"
                   disabled={busy || draft.env.length === 1}
                   onClick={() => setDraft({ ...draft, env: draft.env.filter((_, itemIndex) => itemIndex !== index) })}
-                  aria-label={`删除环境变量 ${index + 1}`}
+                  aria-label={t("删除环境变量 {{index}}", { index: index + 1 })}
                 >
-                  删除
+                  {t("删除")}
                 </Button>
               </div>
             ))}
             <Button variant="ghost" size="small" disabled={busy} onClick={() => setDraft({ ...draft, env: [...draft.env, { name: "", value: "" }] })}>
-              + 添加环境变量
+              {t("+ 添加环境变量")}
             </Button>
           </div>
           <div className="mcp-create-list-field">
-            <span>环境变量透传</span>
+            <span>{t("环境变量透传")}</span>
             {draft.envNames.map((value, index) => (
               <div className="mcp-create-entry" key={`env-name-${index}`}>
                 <input
-                  aria-label={`环境变量透传名 ${index + 1}`}
-                  placeholder="例如 PATH"
+                  aria-label={t("环境变量透传名 {{index}}", { index: index + 1 })}
+                  placeholder={t("例如 PATH")}
                   value={value}
                   disabled={busy}
                   onChange={(event) => setDraft({
@@ -329,30 +330,30 @@ export function McpCreateDialog({
                   size="small"
                   disabled={busy || draft.envNames.length === 1}
                   onClick={() => setDraft({ ...draft, envNames: draft.envNames.filter((_, itemIndex) => itemIndex !== index) })}
-                  aria-label={`删除环境变量透传名 ${index + 1}`}
+                  aria-label={t("删除环境变量透传名 {{index}}", { index: index + 1 })}
                 >
-                  删除
+                  {t("删除")}
                 </Button>
               </div>
             ))}
             <Button variant="ghost" size="small" disabled={busy} onClick={() => setDraft({ ...draft, envNames: [...draft.envNames, ""] })}>
-              + 添加透传名
+              {t("+ 添加透传名")}
             </Button>
           </div>
           <label>
-            <span>工作目录</span>
+            <span>{t("工作目录")}</span>
             <input
-              aria-label="工作目录"
-              placeholder={`留空使用 ~/Eidos/eidos-mcp/${draft.serverId.trim() || "<服务名>"}/`}
+              aria-label={t("工作目录")}
+              placeholder={t("留空使用 ~/Eidos/eidos-mcp/{{serverId}}/", { serverId: draft.serverId.trim() || t("<服务名>") })}
               value={draft.cwd}
               disabled={busy}
               onChange={(event) => setDraft({ ...draft, cwd: event.target.value })}
             />
           </label>
           <label>
-            <span>权限配置</span>
+            <span>{t("权限配置")}</span>
             <Select
-              aria-label="权限配置"
+              aria-label={t("权限配置")}
               value={draft.permissionProfile}
               disabled={busy}
               onChange={(event) => setDraft({
@@ -360,8 +361,8 @@ export function McpCreateDialog({
                 permissionProfile: event.target.value as McpCreateInput["permissionProfile"],
               })}
             >
-              <option value="workspace_read">workspace_read：只读工作区</option>
-              <option value="connector">connector：允许联网连接器</option>
+              <option value="workspace_read">{t("workspace_read：只读工作区")}</option>
+              <option value="connector">{t("connector：允许联网连接器")}</option>
             </Select>
           </label>
         </div>
@@ -372,20 +373,20 @@ export function McpCreateDialog({
               disabled={busy || removeBusy}
               onClick={() => setConfirmRemove(true)}
             >
-              卸载
+              {t("卸载")}
             </Button>
           ) : <span />}
           <div className="mcp-create-footer-actions">
-            <Button variant="ghost" disabled={busy || removeBusy} onClick={onCancel}>取消</Button>
-            <Button variant="primary" loading={busy} disabled={busy || removeBusy} onClick={() => void save()}>保存</Button>
+            <Button variant="ghost" disabled={busy || removeBusy} onClick={onCancel}>{t("取消")}</Button>
+            <Button variant="primary" loading={busy} disabled={busy || removeBusy} onClick={() => void save()}>{t("保存")}</Button>
           </div>
         </div>
       </div>
       <ConfirmDialog
         open={confirmRemove}
-        title="卸载 MCP Server？"
-        description={`确定要卸载“${server?.serverId ?? ""}”吗？卸载后需要重新添加才能使用。`}
-        confirmLabel="卸载"
+        title={t("卸载 MCP Server？")}
+        description={t("确定要卸载“{{serverId}}”吗？卸载后需要重新添加才能使用。", { serverId: server?.serverId ?? "" })}
+        confirmLabel={t("卸载")}
         isDestructive
         busy={removeBusy}
         error={localError}

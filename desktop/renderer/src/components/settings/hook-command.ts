@@ -1,4 +1,5 @@
 import type { HookDefinition } from "../../../../shared/hooks.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 type ReviewedHook = Pick<HookDefinition, "handlerType" | "command" | "commandWindows" | "mcpServer" | "mcpTool" | "mcpInput">;
 
@@ -13,7 +14,7 @@ export function hookCommandText(hook: ReviewedHook, missingSuffix = ""): string 
   const command = hook.command || "";
   const windows = hook.commandWindows || "";
   if (windows && windows !== command) {
-    return command ? `macOS：${command}\nWindows：${windows}` : `Windows：${windows}`;
+    return command ? t("macOS：{{command}}\nWindows：{{windows}}", { command, windows }) : t("Windows：{{windows}}", { windows });
   }
-  return command || `处理器：${hook.handlerType}${missingSuffix}`;
+  return command || t("处理器：{{handlerType}}{{missingSuffix}}", { handlerType: hook.handlerType, missingSuffix });
 }

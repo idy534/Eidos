@@ -3,6 +3,7 @@ import type { ContextDetails } from "../../../shared/context-management.js";
 import { formatContextUsage } from "../context-usage.js";
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { ContextDetailsPanel } from "./ContextDetailsPanel.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface ContextIndicatorHandle {
   open(): void;
@@ -54,14 +55,14 @@ export const ContextIndicator = forwardRef<ContextIndicatorHandle, ContextIndica
       role="region"
       aria-label={formattedUsage}
       aria-live="polite"
-      title="当前模型当前上下文使用量"
+      title={t("当前模型当前上下文使用量")}
     >
       <button
         ref={triggerRef}
         className="context-indicator-trigger"
         type="button"
         disabled={!runId}
-        aria-label="查看上下文详情"
+        aria-label={t("查看上下文详情")}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}

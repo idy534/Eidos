@@ -13,6 +13,7 @@ import {
 import { getProviderName, ProviderLogo } from "./ProviderLogo.js";
 import { SegmentedControl } from "./SegmentedControl.js";
 import { CAPSULE_GROW_INSET, useCapsuleGrow } from "./useCapsuleGrow.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface ModelSelectorProps {
   models: ModelOption[];
@@ -25,10 +26,10 @@ export interface ModelSelectorProps {
 }
 
 const INPUT_MODALITY_LABELS: Record<"text" | "image" | "audio" | "video", string> = {
-  text: "文本",
-  image: "图像",
-  audio: "音频",
-  video: "视频",
+  get text() { return t("文本"); },
+  get image() { return t("图像"); },
+  get audio() { return t("音频"); },
+  get video() { return t("视频"); },
 };
 
 function getModelProviderDisplay(model: ModelOption): string {
@@ -40,17 +41,17 @@ function getModelInputDisplay(model: ModelOption): string {
     return model.inputModalities.map((modality) => INPUT_MODALITY_LABELS[modality] ?? modality).join(", ");
   }
   if (model.supportsImages) {
-    return "文本, 图像";
+    return t("文本, 图像");
   }
-  return "文本";
+  return t("文本");
 }
 
 function getModelReasoningDisplay(model: ModelOption): string {
   if (model.custom) {
-    if (!model.custom.reasoningControl || model.custom.reasoningControl === "provider_default") return "由服务商决定";
-    if (model.reasoning?.selections.length === 1 && model.reasoning.selections[0] === "none") return "已关闭思考";
+    if (!model.custom.reasoningControl || model.custom.reasoningControl === "provider_default") return t("由服务商决定");
+    if (model.reasoning?.selections.length === 1 && model.reasoning.selections[0] === "none") return t("已关闭思考");
   }
-  return model.supportsReasoning ? "支持推理" : "不支持推理";
+  return model.supportsReasoning ? t("支持推理") : t("不支持推理");
 }
 
 function getModelContextDisplay(model: ModelOption): string {
@@ -90,10 +91,10 @@ export function ModelSelector({
     ? selection
     : fallbackSelection;
   const invalidSelection = Boolean(selectedModel && selection && !selections.includes(selection));
-  const currentLabel = invalidSelection ? "思考配置已变更" : REASONING_SELECTION_LABELS[selectedSelection ?? "none"];
-  const modelName = selectedModel?.name ?? (selectedModelId ? "已保存的模型不可用" : "选择模型");
+  const currentLabel = invalidSelection ? t("思考配置已变更") : REASONING_SELECTION_LABELS[selectedSelection ?? "none"];
+  const modelName = selectedModel?.name ?? (selectedModelId ? t("已保存的模型不可用") : t("选择模型"));
   const providerName = selectedModel ? getModelProviderDisplay(selectedModel) : "";
-  const modelLabel = providerName ? `${modelName}，${providerName}` : modelName;
+  const modelLabel = providerName ? t("{{modelName}}，{{providerName}}", { modelName, providerName }) : modelName;
   const effortOptions = selections.map((value) => ({ value, label: REASONING_SELECTION_LABELS[value] }));
 
   useEffect(() => {
@@ -227,8 +228,8 @@ export function ModelSelector({
         type="button"
         className="model-selector__trigger"
         aria-label={canAdjustReasoning
-          ? `${modelLabel}，思考强度 ${currentLabel}，打开模型和思考强度菜单`
-          : `${modelLabel}，选择模型`}
+          ? t("{{modelLabel}}，思考强度 {{currentLabel}}，打开模型和思考强度菜单", { modelLabel, currentLabel })
+          : t("{{modelLabel}}，选择模型", { modelLabel })}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -254,9 +255,9 @@ export function ModelSelector({
           className={`model-selector model-selector__panel${morph ? " model-selector__panel--morph" : ""}`}
           style={panelPosition}
           role="dialog"
-          aria-label="模型与思考强度"
+          aria-label={t("模型与思考强度")}
         >
-          <h2 className="model-selector__section-title" id={`${panelId}-models`}>模型</h2>
+          <h2 className="model-selector__section-title" id={`${panelId}-models`}>{t("模型", { context: "section" })}</h2>
           <fieldset className="model-selector__model-list" aria-labelledby={`${panelId}-models`}>
             {models.map((model) => (
               <label
@@ -271,7 +272,7 @@ export function ModelSelector({
                   type="radio"
                   name={modelRadioName}
                   value={model.id}
-                  aria-label={`${model.name}，${getModelProviderDisplay(model)}`}
+                  aria-label={t("{{name}}，{{modelProviderDisplay}}", { name: model.name, modelProviderDisplay: getModelProviderDisplay(model) })}
                   checked={model.id === selectedModelId}
                   disabled={disabled}
                   onChange={() => selectModel(model.id)}
@@ -292,31 +293,31 @@ export function ModelSelector({
               aria-live="polite"
             >
               <div className="model-selector__info-row">
-                <span className="model-selector__info-label">模型</span>
+                <span className="model-selector__info-label">{t("模型")}</span>
                 <span className="model-selector__info-value" title={hoveredModel.name}>
                   {hoveredModel.name}
                 </span>
               </div>
               <div className="model-selector__info-row">
-                <span className="model-selector__info-label">提供商</span>
+                <span className="model-selector__info-label">{t("提供商")}</span>
                 <span className="model-selector__info-value" title={getModelProviderDisplay(hoveredModel)}>
                   {getModelProviderDisplay(hoveredModel)}
                 </span>
               </div>
               <div className="model-selector__info-row">
-                <span className="model-selector__info-label">输入</span>
+                <span className="model-selector__info-label">{t("输入", { context: "modality" })}</span>
                 <span className="model-selector__info-value">
                   {getModelInputDisplay(hoveredModel)}
                 </span>
               </div>
               <div className="model-selector__info-row">
-                <span className="model-selector__info-label">推理</span>
+                <span className="model-selector__info-label">{t("推理")}</span>
                 <span className="model-selector__info-value">
                   {getModelReasoningDisplay(hoveredModel)}
                 </span>
               </div>
               <div className="model-selector__info-row">
-                <span className="model-selector__info-label">上下文</span>
+                <span className="model-selector__info-label">{t("上下文")}</span>
                 <span className="model-selector__info-value">
                   {getModelContextDisplay(hoveredModel)}
                 </span>
@@ -325,9 +326,9 @@ export function ModelSelector({
           )}
           {canAdjustReasoning && (
             <div className="model-selector__effort">
-              <h2 className="model-selector__section-title">思考强度</h2>
+              <h2 className="model-selector__section-title">{t("思考强度")}</h2>
               <SegmentedControl
-                ariaLabel={`${modelName} 思考强度`}
+                ariaLabel={t("{{modelName}} 思考强度", { modelName })}
                 className="eidos-segmented--fill"
                 value={(selectedSelection ?? "none") as ModelReasoningSelection}
                 options={effortOptions}

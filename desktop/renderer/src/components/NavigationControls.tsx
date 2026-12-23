@@ -1,5 +1,6 @@
 import { formatPlatformShortcut } from "../platform.js";
 import { Tooltip } from "./Tooltip.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export interface NavigationControlsProps {
   sidebarOpen: boolean;
@@ -27,11 +28,11 @@ export function NavigationControls({
     <div className={`navigation-controls ${className}`.trim()}>
       {showTrafficSpacer && <div className="window-traffic-spacer" aria-hidden="true" />}
       <div className="navigation-controls__buttons">
-        <Tooltip content={sidebarOpen ? "收起侧边栏" : "展开侧边栏"} shortcut={formatPlatformShortcut("⌘B")} placement="bottom">
+        <Tooltip content={sidebarOpen ? t("收起侧边栏") : t("展开侧边栏")} shortcut={formatPlatformShortcut("⌘B")} placement="bottom">
           <button
             type="button"
             className={`nav-icon-btn nav-sidebar-toggle${sidebarOpen ? " nav-sidebar-toggle--open" : ""}`}
-            aria-label={sidebarOpen ? "收起侧边栏" : "展开侧边栏"}
+            aria-label={sidebarOpen ? t("收起侧边栏") : t("展开侧边栏")}
             aria-expanded={sidebarOpen}
             onClick={onToggleSidebar}
           >
@@ -42,11 +43,11 @@ export function NavigationControls({
           </button>
         </Tooltip>
 
-        <Tooltip content="后退" shortcut={formatPlatformShortcut("⌘[")} placement="bottom">
+        <Tooltip content={t("后退")} shortcut={formatPlatformShortcut("⌘[")} placement="bottom">
           <button
             type="button"
             className="nav-icon-btn nav-back-btn"
-            aria-label="后退"
+            aria-label={t("后退")}
             disabled={!canGoBack}
             onClick={onGoBack}
           >
@@ -56,11 +57,11 @@ export function NavigationControls({
           </button>
         </Tooltip>
 
-        <Tooltip content="前进" shortcut={formatPlatformShortcut("⌘]")} placement="bottom">
+        <Tooltip content={t("前进")} shortcut={formatPlatformShortcut("⌘]")} placement="bottom">
           <button
             type="button"
             className="nav-icon-btn nav-forward-btn"
-            aria-label="前进"
+            aria-label={t("前进")}
             disabled={!canGoForward}
             onClick={onGoForward}
           >

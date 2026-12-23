@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { t } from "../../shared/i18n/index.js";
 
 export const EIDOS_SESSION_DRAG_MIME = "application/x-eidos-session";
 
@@ -44,7 +45,7 @@ export function canDropSessionInto(
 
 export function normalizeSessionDragTitle(title: string | undefined): string {
   const trimmed = typeof title === "string" ? title.replace(/[\r\n]+/g, " ").trim() : "";
-  return trimmed || "新任务";
+  return trimmed || t("新任务");
 }
 
 export function serializeSessionDragPayload(payload: SessionDragPayload): string {

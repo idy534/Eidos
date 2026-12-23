@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from "react";
 import { Button } from "../Button.js";
 import { ToastContainer } from "../ToastContainer.js";
 import { useDialogFocusLifecycle } from "../useDialogFocusLifecycle.js";
+import { t } from "../../../../shared/i18n/index.js";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -36,8 +37,8 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = "确认",
-  cancelLabel = "取消",
+  confirmLabel = t("确认"),
+  cancelLabel = t("取消"),
   isDestructive = false,
   initialFocus = isDestructive ? "cancel" : "confirm",
   className,

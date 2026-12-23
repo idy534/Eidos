@@ -7,6 +7,7 @@ import { reloadPersonalAssistantName } from "../components/personal/personal-nam
 import type { ApprovalControllerState } from "./useApprovalController.js";
 import { useInputDrafts } from "./useInputDrafts.js";
 import { userFacingError } from "../session-state.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export const PERSONAL = "personal";
 export const active = (w: PersonalWork) =>
@@ -40,7 +41,7 @@ export function pendingDecisions(
 }
 
 export function workGroup(w: PersonalWork) {
-  return needsDecision(w) ? "需要你处理" : active(w) ? "进行中" : w.completed ? "已完成" : "最近结果";
+  return needsDecision(w) ? t("需要你处理") : active(w) ? t("进行中") : w.completed ? t("已完成") : t("最近结果");
 }
 
 export interface PersonalDraft {

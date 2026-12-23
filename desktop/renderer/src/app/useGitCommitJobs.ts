@@ -7,6 +7,7 @@ import type {
 } from "../contracts.js";
 import type { ToastType } from "../components/ToastContainer.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
+import { t } from "../../../shared/i18n/index.js";
 
 /**
  * Commit and push run as background jobs so the commit dialog can close at once.
@@ -104,10 +105,10 @@ function successMessage(
   generated: boolean,
   pushed: GitPushResult | undefined,
 ): string {
-  const subject = generated ? `：${subjectOf(message)}` : "";
-  if (request.kind === "push" && pushed) return `已推送到 ${pushTarget(request, pushed)}`;
-  if (pushed) return `已提交并推送到 ${pushTarget(request, pushed)}${subject}`;
-  return `已提交到 ${request.branch}${subject}`;
+  const subject = generated ? t("：{{subjectOf}}", { subjectOf: subjectOf(message) }) : "";
+  if (request.kind === "push" && pushed) return t("已推送到 {{pushTarget}}", { pushTarget: pushTarget(request, pushed) });
+  if (pushed) return t("已提交并推送到 {{pushTarget}}{{subject}}", { pushTarget: pushTarget(request, pushed), subject });
+  return t("已提交到 {{branch}}{{subject}}", { branch: request.branch, subject });
 }
 
 function failureOf(
@@ -119,20 +120,20 @@ function failureOf(
   const reason = cause instanceof EmptyCommitMessageError ? cause.message : userFacingError(cause);
   const base = { kind: request.kind, includeUnstaged: request.includeUnstaged };
   if (phase === "pushing") {
-    const lead = outcomeUnknown(cause) ? "推送结果未知" : "推送失败";
+    const lead = outcomeUnknown(cause) ? t("推送结果未知") : t("推送失败");
     return request.kind === "push"
-      ? { ...base, error: `${lead}：${reason}` }
-      : { ...base, error: `已提交，${lead}：${reason}`, message: "" };
+      ? { ...base, error: t("{{lead}}：{{reason}}", { lead, reason }) }
+      : { ...base, error: t("已提交，{{lead}}：{{reason}}", { lead, reason }), message: "" };
   }
   if (phase === "committing") {
-    const lead = outcomeUnknown(cause) ? "提交结果未知" : "提交失败";
+    const lead = outcomeUnknown(cause) ? t("提交结果未知") : t("提交失败");
     // Keep the exact message so a retry replays the same commit operation.
-    return { ...base, error: `${lead}：${reason}`, message: commitMessage };
+    return { ...base, error: t("{{lead}}：{{reason}}", { lead, reason }), message: commitMessage };
   }
   if (cause instanceof EmptyCommitMessageError) {
     return { ...base, error: reason, message: request.message };
   }
-  return { ...base, error: `提交失败：${reason}`, message: request.message };
+  return { ...base, error: t("提交失败：{{reason}}", { reason }), message: request.message };
 }
 
 export function useGitCommitJobs(notify: GitCommitJobNotify): GitCommitJobs {
@@ -206,7 +207,7 @@ export function useGitCommitJobs(notify: GitCommitJobNotify): GitCommitJobs {
           enter("generating");
           const suggested = await api.suggestCommitMessage(sessionId, false, request.modelId);
           message = suggested.message.trim();
-          if (!message) throw new EmptyCommitMessageError("未能自动生成提交信息，请手动输入。");
+          if (!message) throw new EmptyCommitMessageError(t("未能自动生成提交信息，请手动输入。"));
           generated = true;
         }
         enter("committing");

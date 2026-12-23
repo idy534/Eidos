@@ -38,6 +38,8 @@ import { Tooltip } from "./Tooltip.js";
 import { CompanionOrb } from "./personal/PersonalIcons.js";
 import { usePersonalAssistantName } from "./personal/personal-name.js";
 import settingsIcon from "./settings.svg";
+import { t, getLanguage } from "../../../shared/i18n/index.js";
+import { useLanguage } from "../i18n.js";
 
 export const COLLAPSED_PROJECTS_KEY = "eidos.sidebarCollapsedProjects";
 
@@ -132,6 +134,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   canReferenceSession = false, onReferenceSession,
   navigationSlot, footerAccessory, onOpenPersonal, personalSelected, personalAttention, onOpenAutomations, onOpenAutomation, onSearch,
 }: Props) {
+  useLanguage();
   const { displayName: personalDisplayName } = usePersonalAssistantName();
   const visibleSessions = useMemo(
     () => sessions.filter(
@@ -141,7 +144,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   );
   const projects = useMemo(
     () => groupSessionsByProject(visibleSessions, catalogProjects),
-    [visibleSessions, catalogProjects],
+    [visibleSessions, catalogProjects, getLanguage()],
   );
   const sidebar = useMemo(
     () => projectSidebarGroups(projects, pins),
@@ -480,7 +483,7 @@ export const SessionSidebar = memo(function SessionSidebar({
     gitStatusBySessionId,
     onEnsureSessionGitStatus,
     disabled,
-    hoverGitOutcome,
+    hoverGitOutcome, getLanguage(),
   ]);
 
   const activeSessionTooltipId = resolvedTooltip?.kind === "session" ? resolvedTooltip.session.id : undefined;
@@ -510,7 +513,7 @@ export const SessionSidebar = memo(function SessionSidebar({
     };
   }, [shouldFetchTooltipGit, activeSessionTooltipId, onEnsureSessionGitStatus]);
 
-  const renderSessionList = (project: ProjectSessionGroup, isExpanded: boolean, emptyLabel = "暂无会话") => (
+  const renderSessionList = (project: ProjectSessionGroup, isExpanded: boolean, emptyLabel = t("暂无会话")) => (
     <ProjectSessionList
       project={project}
       isExpanded={isExpanded}
@@ -688,7 +691,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             {!project.projectless && (
               <button
                 className="workspace-add"
-                aria-label={`在 ${project.displayName} 中新建会话`}
+                aria-label={t("在 {{displayName}} 中新建会话", { displayName: project.displayName })}
                 disabled={disabled}
                 onClick={() => {
                   dismissTooltipImmediately();
@@ -716,7 +719,7 @@ export const SessionSidebar = memo(function SessionSidebar({
                   );
                 }}
                 onMouseLeave={handleTriggerLeave}
-              >＋</button>
+              >{t("＋")}</button>
             )}
           </div>
           <div
@@ -725,7 +728,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             style={{ visibility: isExpanded ? "visible" : "hidden" }}
           >
             <div className="workspace-collapse-inner">
-              {renderSessionList(project, isExpanded, project.sessions.length === 0 && projects.some((group) => group.key === project.key && group.sessions.length > 0) ? "会话已置顶" : "暂无会话")}
+              {renderSessionList(project, isExpanded, project.sessions.length === 0 && projects.some((group) => group.key === project.key && group.sessions.length > 0) ? t("会话已置顶") : t("暂无会话"))}
             </div>
           </div>
         </section>
@@ -737,7 +740,7 @@ export const SessionSidebar = memo(function SessionSidebar({
   const dotClass = `runtime-pulse-dot runtime-pulse-dot--${runtimePresentation.tone}${runtimePresentation.animated ? " runtime-pulse-dot--animated" : ""}`;
 
   return (
-    <aside className="sidebar" aria-label="任务导航" inert={collapsed} aria-hidden={collapsed}>
+    <aside className="sidebar" aria-label={t("任务导航")} inert={collapsed} aria-hidden={collapsed}>
       {navigationSlot && <div className="sidebar-top-bar">{navigationSlot}</div>}
       <div className="brand-row">
         <div className="brand-titles">
@@ -751,13 +754,13 @@ export const SessionSidebar = memo(function SessionSidebar({
           </span>
           <span className="brand-badge">Desktop</span>
         </div>
-        <Tooltip content="搜索所有会话" shortcut={formatPlatformShortcut("⌘K")}>
-          <button className="brand-search" aria-label="搜索所有会话" disabled={disabled} onClick={onSearch}><SearchIcon /></button>
+        <Tooltip content={t("搜索所有会话")} shortcut={formatPlatformShortcut("⌘K")}>
+          <button className="brand-search" aria-label={t("搜索所有会话")} disabled={disabled} onClick={onSearch}><SearchIcon /></button>
         </Tooltip>
       </div>
       <PrimaryActionButton
         size="compact"
-        label="新建会话"
+        label={t("新建会话")}
         shortcut={formatPlatformShortcut("⌘N")}
         disabled={disabled}
         onClick={() => {
@@ -768,7 +771,7 @@ export const SessionSidebar = memo(function SessionSidebar({
       <nav
         ref={navRef}
         className={isNavScrolling ? "is-scrolling" : undefined}
-        aria-label="项目与最近"
+        aria-label={t("项目与最近")}
         onScroll={handleNavScroll}
       >
         {onOpenPersonal && (
@@ -800,16 +803,16 @@ export const SessionSidebar = memo(function SessionSidebar({
               type="button"
               className="sidebar-automation-entry"
               onClick={onOpenAutomations}
-              aria-label="打开定时任务"
+              aria-label={t("打开定时任务")}
             >
               <AutomationsIcon className="sidebar-automation-icon" />
-              <span className="sidebar-automation-label">定时任务</span>
+              <span className="sidebar-automation-label">{t("定时任务")}</span>
             </button>
           </div>
         )}
         {sidebar.pinned.length > 0 && (
-          <section className="sidebar-pinned" aria-label="置顶">
-            <p className="nav-label">置顶</p>
+          <section className="sidebar-pinned" aria-label={t("置顶")}>
+            <p className="nav-label">{t("置顶")}</p>
             <ul className="workspace-list">
               {sidebar.pinned.map((entry) => entry.kind === "project"
                 ? renderProject(entry.project)
@@ -821,9 +824,9 @@ export const SessionSidebar = memo(function SessionSidebar({
         )}
         {(sidebar.projects.length > 0 || sidebar.pinned.length === 0) && (
           <>
-            <p className="nav-label">项目</p>
+            <p className="nav-label">{t("项目", { context: "section" })}</p>
             {projects.length === 0 ? (
-              <p className="nav-empty">还没有任务，点击上方按键创建</p>
+              <p className="nav-empty">{t("还没有任务，点击上方按键创建")}</p>
             ) : (
               <ul className="workspace-list">
                 {sidebar.projects.map(renderProject)}
@@ -833,9 +836,9 @@ export const SessionSidebar = memo(function SessionSidebar({
         )}
       </nav>
       <div className="sidebar-footer">
-        <button className="settings-entry" onClick={onOpenSettings} aria-label="打开设置">
+        <button className="settings-entry" onClick={onOpenSettings} aria-label={t("打开设置")}>
           <img src={settingsIcon} alt="" className="settings-icon" />
-          <span>设置</span>
+          <span>{t("设置")}</span>
           {/* Real status dot — no longer hardcoded green */}
           <span
             className={dotClass}
@@ -850,13 +853,13 @@ export const SessionSidebar = memo(function SessionSidebar({
         <ContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
-          label={`任务操作：${contextMenu.session.title ?? "新任务"}`}
+          label={t("任务操作：{{title}}", { title: contextMenu.session.title ?? t("新任务") })}
           restoreFocusElement={contextMenu.element}
           onClose={() => setContextMenu(undefined)}
           items={[
             {
               key: "pin",
-              label: pins.some((pin) => pin.kind === "session" && pin.id === contextMenu.session.id) ? "取消置顶" : "置顶",
+              label: pins.some((pin) => pin.kind === "session" && pin.id === contextMenu.session.id) ? t("取消置顶") : t("置顶", { context: "action" }),
               icon: <PinIcon />,
               disabled: pinningDisabled || !onSetPinned || contextMenu.session.id.startsWith("draft-")
                 || pendingPinTargets?.has(sidebarTargetKey({ kind: "session", id: contextMenu.session.id })) === true,
@@ -867,7 +870,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             },
             {
               key: "reference-in-composer",
-              label: "引用到当前输入框",
+              label: t("引用到当前输入框"),
               icon: <ChatHistoryIcon />,
               disabled: disabled || !onReferenceSession || !canReferenceSession
                 || contextMenu.session.id === selectedId
@@ -880,15 +883,15 @@ export const SessionSidebar = memo(function SessionSidebar({
             },
             {
               key: "copy",
-              label: "复制",
+              label: t("复制"),
               icon: <CopyIcon />,
               children: [
                 {
                   key: "copy-name",
-                  label: "复制名称",
+                  label: t("复制名称"),
                   icon: <CopyIcon />,
                   onClick: () => {
-                    const sessionName = contextMenu.session.title?.trim() || "新任务";
+                    const sessionName = contextMenu.session.title?.trim() || t("新任务");
                     if (typeof navigator !== "undefined" && navigator?.clipboard?.writeText) {
                       void navigator.clipboard.writeText(sessionName);
                     }
@@ -896,7 +899,7 @@ export const SessionSidebar = memo(function SessionSidebar({
                 },
                 {
                   key: "copy-workspace",
-                  label: "复制项目目录",
+                  label: t("复制项目目录"),
                   icon: <CopyIcon />,
                   onClick: () => {
                     const workspacePath = contextMenu.session.project?.workspaceRoot || contextMenu.session.workspaceRoot || "";
@@ -909,7 +912,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             },
             {
               key: "rename",
-              label: "编辑标题",
+              label: t("编辑标题"),
               separator: true,
               icon: <EditIcon />,
               onClick: () => {
@@ -919,7 +922,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             },
             {
               key: "delete",
-              label: "删除任务",
+              label: t("删除任务"),
               icon: <TrashIcon />,
               danger: true,
               disabled: contextMenu.session.taskStatus === "in_progress",
@@ -935,13 +938,13 @@ export const SessionSidebar = memo(function SessionSidebar({
         <ContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
-          label={`项目操作：${contextMenu.project.name ?? contextMenu.project.workspaceRoot}`}
+          label={t("项目操作：{{name}}", { name: contextMenu.project.name ?? contextMenu.project.workspaceRoot })}
           restoreFocusElement={contextMenu.element}
           onClose={() => setContextMenu(undefined)}
           items={[
             {
               key: "pin",
-              label: pins.some((pin) => pin.kind === "project" && pin.id === contextMenu.project.id) ? "取消置顶" : "置顶",
+              label: pins.some((pin) => pin.kind === "project" && pin.id === contextMenu.project.id) ? t("取消置顶") : t("置顶", { context: "action" }),
               icon: <PinIcon />,
               disabled: pinningDisabled || !onSetPinned
                 || pendingPinTargets?.has(sidebarTargetKey({ kind: "project", id: contextMenu.project.id })) === true,
@@ -951,12 +954,12 @@ export const SessionSidebar = memo(function SessionSidebar({
               },
             },
             {
-              key: "edit-project", label: "编辑项目", icon: <EditIcon />, disabled: !onEditProject,
+              key: "edit-project", label: t("编辑项目"), icon: <EditIcon />, disabled: !onEditProject,
               onClick: () => { setContextMenu(undefined); onEditProject?.(contextMenu.project); },
             },
             {
               key: "show-in-finder",
-              label: revealFileLabel,
+              label: t(revealFileLabel),
               icon: <FinderIcon />,
               onClick: () => {
                 setContextMenu(undefined);
@@ -965,7 +968,7 @@ export const SessionSidebar = memo(function SessionSidebar({
             },
             {
               key: "delete-project",
-              label: "删除项目",
+              label: t("删除项目"),
               icon: <TrashIcon />,
               danger: true,
               disabled: contextMenu.hasSessions,
@@ -1030,7 +1033,7 @@ interface ProjectSessionListProps {
 function ProjectSessionList({
   project,
   isExpanded,
-  emptyLabel = "暂无会话",
+  emptyLabel = t("暂无会话"),
   selectedId,
   disabled,
   readCompletedSessions,
@@ -1114,7 +1117,7 @@ function ProjectSessionList({
                   onDismissContextMenu();
                   const payload = {
                     sessionId: session.id,
-                    title: session.title?.trim() || "新任务",
+                    title: session.title?.trim() || t("新任务"),
                   };
                   if (event.dataTransfer) {
                     event.dataTransfer.effectAllowed = "copy";
@@ -1187,11 +1190,11 @@ function ProjectSessionList({
               >
                 <span className="session-labels">
                   <span className="session-title-row">
-                    <span className="session-title">{session.title ?? "新任务"}</span>
-                    {session.forkedFrom && <span className="session-fork-indicator" role="img" aria-label="分叉会话" title="分叉会话">
+                    <span className="session-title">{session.title ?? t("新任务")}</span>
+                    {session.forkedFrom && <span className="session-fork-indicator" role="img" aria-label={t("分叉会话")} title={t("分叉会话")}>
                       <ForkIcon />
                     </span>}
-                    {session.automationOrigin && <span className="session-automation-indicator" role="img" aria-label="定时任务会话" title="定时任务会话">
+                    {session.automationOrigin && <span className="session-automation-indicator" role="img" aria-label={t("定时任务会话")} title={t("定时任务会话")}>
                       <AutomationsIcon />
                     </span>}
                   </span>
@@ -1204,13 +1207,13 @@ function ProjectSessionList({
                 {(isLoading || (project.gitAvailable && gitStatus?.dirty) || status) && (
                   <span className="session-indicators">
                     {isLoading && (
-                      <span className="session-loading-dot" aria-label="加载中" />
+                      <span className="session-loading-dot" aria-label={t("加载中")} />
                     )}
                     {project.gitAvailable && gitStatus?.dirty && !isLoading && (
                       <span
                         className="git-dirty-indicator"
-                        aria-label="有未提交改动"
-                        title="有未提交改动"
+                        aria-label={t("有未提交改动")}
+                        title={t("有未提交改动")}
                       />
                     )}
                     {status && !isLoading && (
@@ -1234,7 +1237,7 @@ function ProjectSessionList({
           onClick={() => setShowAll(true)}
         >
           <ChevronDownIcon />
-          展开全部
+          {t("展开全部")}
         </button>
       )}
     </>

@@ -1,5 +1,6 @@
 import type { ContextUsage } from "./contracts.js";
 import type { ContextDetails } from "../../shared/context-management.js";
+import { t } from "../../shared/i18n/index.js";
 
 export type { ContextUsage } from "./contracts.js";
 
@@ -21,12 +22,12 @@ export function formatTokenCount(tokens: number): string {
 
 export function formatContextUsage(usage: ContextUsage | undefined): string {
   if (!usage) {
-    return "上下文 --";
+    return t("上下文 --");
   }
   const percent = `${usage.percentUsed.toFixed(1).replace(/\.0$/, "")}%`;
   const estimated = usage.source === "estimated";
   const marker = estimated ? "≈" : "";
-  return `上下文 ${marker}${percent} · ${marker}${formatTokenCount(usage.activeTokens)} / ${formatTokenCount(usage.windowTokens)}`;
+  return t("上下文 {{marker}}{{percent}} · {{marker2}}{{count}} / {{tokenCount}}", { marker, percent, marker2: marker, count: formatTokenCount(usage.activeTokens), tokenCount: formatTokenCount(usage.windowTokens) });
 }
 
 export function contextUsageFromDetails(details: ContextDetails): ContextUsage | undefined {

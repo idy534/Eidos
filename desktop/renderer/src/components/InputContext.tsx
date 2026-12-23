@@ -16,6 +16,7 @@ import { FileIcon, FolderIcon, AgentIcon, SkillIcon, ServerIcon, PuzzleIcon, Cha
 import { AgentDefinitionDialog } from "./AgentDefinitionDialog.js";
 import { McpDetailDialog } from "./settings/McpDetailDialog.js";
 import { SkillDetailDialog } from "./settings/SkillDetailDialog.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export { isInlineReference, isShelfReference };
 
@@ -194,7 +195,7 @@ export function InputContextProvider({
     explicitRange?: { start: number; end: number },
   ) => {
     if (!sessionId) return;
-    if (!ready) { setErrors((previous) => ({ ...previous, [sessionId]: "草稿尚未恢复，请稍后再添加引用。" })); return; }
+    if (!ready) { setErrors((previous) => ({ ...previous, [sessionId]: t("草稿尚未恢复，请稍后再添加引用。") })); return; }
     const owner = sessionId;
     setCounts((previous) => ({ ...previous, [owner]: (previous[owner] ?? 0) + 1 }));
     if (clearError) setErrors((previous) => ({ ...previous, [owner]: undefined }));
@@ -252,7 +253,7 @@ export function InputContextProvider({
   ): Promise<InputReference | null> => {
     if (!sessionId) return null;
     if (!ready) {
-      setErrors((previous) => ({ ...previous, [sessionId]: "草稿尚未恢复，请稍后再添加引用。" }));
+      setErrors((previous) => ({ ...previous, [sessionId]: t("草稿尚未恢复，请稍后再添加引用。") }));
       return null;
     }
     const owner = sessionId;
@@ -289,7 +290,7 @@ export function InputContextProvider({
   ): Promise<InputReference | null> => {
     if (!sessionId) return null;
     if (!ready) {
-      setErrors((previous) => ({ ...previous, [sessionId]: "草稿尚未恢复，请稍后再编辑评论。" }));
+      setErrors((previous) => ({ ...previous, [sessionId]: t("草稿尚未恢复，请稍后再编辑评论。") }));
       return null;
     }
     const owner = sessionId;
@@ -333,7 +334,7 @@ export function InputContextProvider({
 
   const preparePaths = useCallback(async (paths: string[], pasted: boolean) => {
     if (paths.length > 20) {
-      if (sessionId) setErrors((previous) => ({ ...previous, [sessionId]: "一次最多添加 20 个引用。" }));
+      if (sessionId) setErrors((previous) => ({ ...previous, [sessionId]: t("一次最多添加 20 个引用。") }));
       return;
     }
     // Each selection is prepared in order; a failure never discards accepted files.
@@ -356,7 +357,7 @@ export function InputContextProvider({
   const pasteText = useCallback(async (text: string) => {
     if (!sessionId) return;
     if (!pastedTextFitsReference(text)) {
-      setErrors((previous) => ({ ...previous, [sessionId]: "粘贴的文本太长，请保存为文件后再添加。" }));
+      setErrors((previous) => ({ ...previous, [sessionId]: t("粘贴的文本太长，请保存为文件后再添加。") }));
       return;
     }
     const existing = (currentReferencesRef.current ?? []).filter((reference) => reference.kind === "text").length;
@@ -364,7 +365,7 @@ export function InputContextProvider({
       kind: "text",
       source: "clipboard:text",
       origin: "clipboard",
-      label: `粘贴文本 ${existing + 1}.txt`,
+      label: t("粘贴文本 {{existing}}.txt", { existing: existing + 1 }),
       text,
       ...(!sessionId.startsWith("draft-") ? { sessionId } : {}),
     }));
@@ -453,7 +454,7 @@ export function InputContextProvider({
   ) => {
     if (!sessionId || !pasteQueryRef.current) return;
     if (!ready) {
-      setErrors((previous) => ({ ...previous, [sessionId]: "草稿尚未恢复，请稍后再添加引用。" }));
+      setErrors((previous) => ({ ...previous, [sessionId]: t("草稿尚未恢复，请稍后再添加引用。") }));
       return;
     }
     const owner = sessionId;
@@ -515,29 +516,29 @@ export function InputDropZone({ children }: { children: ReactNode }) {
       if (paths.length) void context?.paths(paths);
     }}>
     {children}
-    {dragging && <div className="input-drop-overlay">添加到当前草稿；文件不会自动发送</div>}
+    {dragging && <div className="input-drop-overlay">{t("添加到当前草稿；文件不会自动发送")}</div>}
   </div>;
 }
 
 export function getReferenceButtonTitle(reference: InputReference): string {
   switch (reference.kind) {
     case "history":
-      return "跳转到该对话";
+      return t("跳转到该对话");
     case "file":
     case "directory":
-      return `${revealFileLabel}：${reference.source}`;
+      return t("{{revealFileLabel}}：{{source}}", { revealFileLabel: t(revealFileLabel), source: reference.source });
     case "skill":
-      return `查看技能详情：${reference.label}`;
+      return t("查看技能详情：{{label}}", { label: reference.label });
     case "agent":
-      return `查看智能体详情：${reference.label}`;
+      return t("查看智能体详情：{{label}}", { label: reference.label });
     case "mcp":
-      return `查看 MCP 详情：${reference.label}`;
+      return t("查看 MCP 详情：{{label}}", { label: reference.label });
     case "plugin":
-      return `查看插件详情：${reference.label}`;
+      return t("查看插件详情：{{label}}", { label: reference.label });
     case "excerpt":
-      return `查看引用文本：${reference.label}`;
+      return t("查看引用文本：{{label}}", { label: reference.label });
     case "text":
-      return `查看粘贴文本：${reference.label}`;
+      return t("查看粘贴文本：{{label}}", { label: reference.label });
     default:
       return reference.source;
   }
@@ -737,7 +738,7 @@ export function InputReferenceCards({
         className={`input-reference-list input-reference-list--${variant} input-reference-list--${placement}`}
         data-variant={variant}
         data-placement={placement}
-        aria-label={placement === "inline" ? "内联输入引用" : "输入引用"}
+        aria-label={placement === "inline" ? t("内联输入引用") : t("输入引用")}
       >
         {otherReferences.map((reference) => {
           const cat = getReferenceCategory(reference);
@@ -800,7 +801,7 @@ export function InputReferenceCards({
                     </span>
                     <span className="input-reference__dir-meta">
                       <span className="input-reference__label">{reference.label}</span>
-                      <span className="input-reference__sublabel">文件夹</span>
+                      <span className="input-reference__sublabel">{t("文件夹")}</span>
                     </span>
                   </>
                 ) : (
@@ -818,8 +819,8 @@ export function InputReferenceCards({
                 <button
                   type="button"
                   className="input-reference-remove"
-                  aria-label={`移除 ${reference.label}`}
-                  title={`移除 ${reference.label}`}
+                  aria-label={t("移除 {{label}}", { label: reference.label })}
+                  title={t("移除 {{label}}", { label: reference.label })}
                   onClick={(e) => {
                     e.stopPropagation();
                     onRemove(reference.id);
@@ -881,13 +882,13 @@ function ReferenceTextPreviewDialog({
     preview.reference.kind === "mcp"
       ? "MCP"
       : preview.reference.kind === "plugin"
-        ? "插件"
+        ? t("插件")
         : preview.reference.kind === "excerpt"
-          ? "引用文本"
+          ? t("引用文本")
           : preview.reference.kind === "text"
-            ? "粘贴文本"
-            : "引用详情";
-  const closeLabel = `关闭${kindLabel}详情`;
+            ? t("粘贴文本")
+            : t("引用详情");
+  const closeLabel = t("关闭{{kindLabel}}详情", { kindLabel });
   return createPortal(
     <div className="modal-backdrop skill-detail-backdrop" onClick={onClose}>
       <div
@@ -942,7 +943,7 @@ function ReferenceTextPreviewDialog({
             ref={bodyRef}
             tabIndex={0}
             className="agent-definition-content"
-            aria-label={`${kindLabel}内容`}
+            aria-label={t("{{kindLabel}}内容", { kindLabel })}
           >
             {preview.text}
           </pre>
@@ -974,7 +975,7 @@ function ImageLightboxModal({
         void window.eidosRuntime.releaseInputPreview(previewUrl).catch(() => {});
       }
     }).catch((err) => {
-      if (active) setError(err instanceof Error ? err.message : "无法加载原图预览。");
+      if (active) setError(err instanceof Error ? err.message : t("无法加载原图预览。"));
     });
     return () => {
       active = false;
@@ -989,7 +990,7 @@ function ImageLightboxModal({
       images={[{
         name: preview.reference.label,
         url: url || preview.thumbnail || undefined,
-        status: error || "正在读取图片预览…",
+        status: error || t("正在读取图片预览…"),
         failed: Boolean(error),
       }]}
       onClose={onClose}

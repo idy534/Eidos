@@ -11,7 +11,9 @@ from eidos_runtime.db.events import append_event
 from eidos_runtime.domain.channels import (
     ChannelConnection, ChannelDelivery, ChannelError, ChannelInbound, ChannelKind, ChannelMessage, ChannelOrigin,
 )
+from eidos_runtime.persistence.personalization import read_settings
 from eidos_runtime.runtime.state_machine import EventType
+from eidos_runtime.i18n import Language, conversation_language, msg, speaking, t
 
 _STORED_CONNECTION = TypeAdapter(dict[str, JsonValue])
 
@@ -25,6 +27,12 @@ def _read_connection(raw: str) -> ChannelConnection:
         for key in ("robot_code", "corp_id", "allowed_user_ids", "allowed_conversation_ids", "allow_direct_messages"):
             config.pop(key, None)
     return ChannelConnection.model_validate(value)
+
+
+def _reply_language(connection: sqlite3.Connection, message_json: str) -> Language:
+    """A reply sent out follows the language of the message it answers."""
+    text = ChannelMessage.model_validate_json(message_json).text
+    return conversation_language(text, read_settings(connection).preferences.response_language)
 
 
 def stable_id(value: str) -> str:
@@ -44,12 +52,12 @@ class ChannelRepository(Repository):
         with self.database.transaction() as connection:
             old = self.connection(value.channel)
             if (old.revision if old else 0) != expected:
-                raise ChannelError("渠道配置已经改变，请刷新后重试。")
+                raise ChannelError(t("渠道配置已经改变，请刷新后重试。"))
             if value.revision != expected + 1 or (old is not None and old.id != value.id):
-                raise ChannelError("渠道配置的身份或版本无效。")
+                raise ChannelError(t("渠道配置的身份或版本无效。"))
             identity = connection.execute("SELECT connection_json FROM channel_connections WHERE id=?", (value.id,)).fetchone()
             if identity and _read_connection(identity[0]).channel != value.channel:
-                raise ChannelError("渠道配置的身份无效。")
+                raise ChannelError(t("渠道配置的身份无效。"))
             connection.execute("INSERT INTO channel_connections VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,connection_json=excluded.connection_json",
                                (value.id, value.revision, value.model_dump_json()))
             self.changed(connection)
@@ -67,13 +75,13 @@ class ChannelRepository(Repository):
     def require_current(self, snapshot: ChannelConnection) -> None:
         current = self.connection(snapshot.channel)
         if current is None or not current.config.enabled or current != snapshot:
-            raise ChannelError("渠道已经停用或配置已经改变。")
+            raise ChannelError(t("渠道已经停用或配置已经改变。"))
 
     def inbound(self, identifier: str) -> ChannelInbound:
         with self.lock:
             row = self._connection().execute("SELECT * FROM channel_inbound WHERE id=?", (identifier,)).fetchone()
         if row is None:
-            raise ChannelError("渠道消息已不可用。")
+            raise ChannelError(t("渠道消息已不可用。"))
         return ChannelInbound(id=row["id"], connection=_read_connection(row["snapshot_json"]),
                               message=ChannelMessage.model_validate_json(row["message_json"]), status=row["status"],
                               session_id=row["session_id"], run_id=row["run_id"])
@@ -96,7 +104,7 @@ class ChannelRepository(Repository):
         with self.lock:
             row = self._connection().execute("SELECT workspace_root FROM projects WHERE id=?", (project_id,)).fetchone()
         if row is None:
-            raise ChannelError("渠道绑定的项目已经不存在。")
+            raise ChannelError(t("渠道绑定的项目已经不存在。"))
         return row[0]
 
     def accept(self, identifier: str, session_id: str,
@@ -105,7 +113,7 @@ class ChannelRepository(Repository):
             incoming = self.inbound(identifier)
             self.require_current(incoming.connection)
             if incoming.status != "pending":
-                raise ChannelError("这条渠道消息已经处理。")
+                raise ChannelError(t("这条渠道消息已经处理。"))
             run_id = write(connection)
             origin = ChannelOrigin(channel=incoming.connection.channel, message_id=identifier, sender_id=incoming.message.sender_id,
                                    conversation_id=incoming.message.conversation_id)
@@ -115,11 +123,14 @@ class ChannelRepository(Repository):
             self.changed(connection)
             return run_id
 
-    def reject(self, identifier: str, text: str) -> None:
+    def reject(self, identifier: str, reason: str) -> None:
+        """Answer a message that started no task. ``reason`` is a source string marked with ``msg``."""
         with self.database.transaction() as connection:
             changed = connection.execute("UPDATE channel_inbound SET status='rejected' WHERE id=? AND status='pending'", (identifier,)).rowcount
             if changed:
-                self._reply(connection, identifier, "final", text)
+                message = connection.execute("SELECT message_json FROM channel_inbound WHERE id=?", (identifier,)).fetchone()[0]
+                with speaking(_reply_language(connection, message)):
+                    self._reply(connection, identifier, "final", t(reason))
 
     def origin(self, run_id: str) -> ChannelOrigin | None:
         with self.lock:
@@ -139,7 +150,7 @@ class ChannelRepository(Repository):
         limit = 3000 if self.inbound(identifier).connection.channel == "wecom" else 6000
         raw = text.encode("utf-8")
         if len(raw) > 24_000:
-            raw = raw[:24_000].decode("utf-8", errors="ignore").encode() + "\n内容较长，请在 Eidos 查看完整回答。".encode()
+            raw = raw[:24_000].decode("utf-8", errors="ignore").encode() + ("\n" + t("内容较长，请在 Eidos 查看完整回答。")).encode()
         parts = []
         while raw:
             part = raw[:limit].decode("utf-8", errors="ignore")
@@ -154,23 +165,25 @@ class ChannelRepository(Repository):
 
     def collect_replies(self) -> None:
         with self.database.transaction() as connection:
-            rows = connection.execute("SELECT c.id,r.status,r.reconciliation_required,r.id AS run_id FROM channel_inbound c JOIN runs r ON r.id=c.run_id WHERE c.status='submitted' AND r.status IN ('waiting_approval','waiting_input','succeeded','failed','stopped','canceled','interrupted') AND NOT EXISTS(SELECT 1 FROM channel_deliveries d WHERE d.inbound_id=c.id AND (d.kind='final:0' OR (r.status='waiting_approval' AND d.kind='approval:0') OR (r.status='waiting_input' AND d.kind='input:0'))) ORDER BY c.sequence LIMIT 100").fetchall()
+            rows = connection.execute("SELECT c.id,c.message_json,r.status,r.reconciliation_required,r.id AS run_id FROM channel_inbound c JOIN runs r ON r.id=c.run_id WHERE c.status='submitted' AND r.status IN ('waiting_approval','waiting_input','succeeded','failed','stopped','canceled','interrupted') AND NOT EXISTS(SELECT 1 FROM channel_deliveries d WHERE d.inbound_id=c.id AND (d.kind='final:0' OR (r.status='waiting_approval' AND d.kind='approval:0') OR (r.status='waiting_input' AND d.kind='input:0'))) ORDER BY c.sequence LIMIT 100").fetchall()
             for row in rows:
-                status = row["status"]
-                if status == "waiting_approval":
-                    self._reply(connection, row["id"], "approval", "任务需要在本机 Eidos 确认后继续。")
-                elif status == "waiting_input":
-                    self._reply(connection, row["id"], "input", "任务需要补充信息，请在本机 Eidos 打开会话继续。")
-                elif status in {"succeeded", "failed", "stopped", "canceled", "interrupted"}:
-                    text = ""
-                    if status == "succeeded":
-                        item = connection.execute("SELECT content FROM items WHERE run_id=? AND kind='assistant_message' AND status='completed' AND incomplete=0 ORDER BY ordinal DESC LIMIT 1", (row["run_id"],)).fetchone()
-                        text = item[0] if item and item[0] else "任务已完成，请在 Eidos 查看结果。"
-                    else:
-                        text = {"failed": "任务执行失败，请在 Eidos 查看原因。", "stopped": "任务已停止。", "canceled": "任务已取消。", "interrupted": "任务因本机中断而停止，请在 Eidos 查看。"}[status]
-                    if row["reconciliation_required"]:
-                        text += "\n部分操作结果尚未确认，详情保留在执行记录中。"
-                    self._reply(connection, row["id"], "final", text)
+                with speaking(_reply_language(connection, row["message_json"])):
+                    status = row["status"]
+                    if status == "waiting_approval":
+                        self._reply(connection, row["id"], "approval", t("任务需要在本机 Eidos 确认后继续。"))
+                    elif status == "waiting_input":
+                        self._reply(connection, row["id"], "input", t("任务需要补充信息，请在本机 Eidos 打开会话继续。"))
+                    elif status in {"succeeded", "failed", "stopped", "canceled", "interrupted"}:
+                        text = ""
+                        if status == "succeeded":
+                            item = connection.execute("SELECT content FROM items WHERE run_id=? AND kind='assistant_message' AND status='completed' AND incomplete=0 ORDER BY ordinal DESC LIMIT 1", (row["run_id"],)).fetchone()
+                            text = item[0] if item and item[0] else t("任务已完成，请在 Eidos 查看结果。")
+                        else:
+                            text = t({"failed": msg("任务执行失败，请在 Eidos 查看原因。"), "stopped": msg("任务已停止。"),
+                                      "canceled": msg("任务已取消。"), "interrupted": msg("任务因本机中断而停止，请在 Eidos 查看。")}[status])
+                        if row["reconciliation_required"]:
+                            text += "\n" + t("部分操作结果尚未确认，详情保留在执行记录中。")
+                        self._reply(connection, row["id"], "final", text)
 
     @staticmethod
     def _delivery(row: sqlite3.Row) -> ChannelDelivery:
@@ -197,12 +210,12 @@ class ChannelRepository(Repository):
                                (retry, status, reason, now_ms() + 60_000, identifier))
             current = connection.execute("SELECT inbound_id,sequence,kind,status FROM channel_deliveries WHERE id=?", (identifier,)).fetchone()
             if current and current["kind"].startswith("final:") and current["status"] in {"failed", "unknown"}:
-                connection.execute("UPDATE channel_deliveries SET status='failed',reason='前一部分未确认发送，后续部分已停止。' WHERE inbound_id=? AND sequence>? AND kind LIKE 'final:%' AND status='pending'", (current["inbound_id"], current["sequence"]))
+                connection.execute("UPDATE channel_deliveries SET status='failed',reason=? WHERE inbound_id=? AND sequence>? AND kind LIKE 'final:%' AND status='pending'", (t("前一部分未确认发送，后续部分已停止。"), current["inbound_id"], current["sequence"]))
             self.changed(connection)
 
     def recover(self) -> None:
         with self.database.transaction() as connection:
-            changed = connection.execute("UPDATE channel_deliveries SET status='unknown',reason='应用在发送期间退出，发送结果未知。' WHERE status='sending'").rowcount
-            changed += connection.execute("UPDATE channel_deliveries AS d SET status='failed',reason='前一部分未确认发送，后续部分已停止。' WHERE d.status='pending' AND d.kind LIKE 'final:%' AND EXISTS(SELECT 1 FROM channel_deliveries p WHERE p.inbound_id=d.inbound_id AND p.sequence<d.sequence AND p.kind LIKE 'final:%' AND p.status IN ('failed','unknown'))").rowcount
+            changed = connection.execute("UPDATE channel_deliveries SET status='unknown',reason=? WHERE status='sending'", (t("应用在发送期间退出，发送结果未知。"),)).rowcount
+            changed += connection.execute("UPDATE channel_deliveries AS d SET status='failed',reason=? WHERE d.status='pending' AND d.kind LIKE 'final:%' AND EXISTS(SELECT 1 FROM channel_deliveries p WHERE p.inbound_id=d.inbound_id AND p.sequence<d.sequence AND p.kind LIKE 'final:%' AND p.status IN ('failed','unknown'))", (t("前一部分未确认发送，后续部分已停止。"),)).rowcount
             if changed:
                 self.changed(connection)

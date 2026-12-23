@@ -1,4 +1,5 @@
 import type { ModelReasoningSelection } from "./contracts.js";
+import { t } from "../../shared/i18n/index.js";
 
 export const REASONING_SELECTION_ORDER: readonly ModelReasoningSelection[] = [
   "none",
@@ -30,13 +31,13 @@ export const DEFAULT_REASONING_SELECTION_PRIORITY: readonly ModelReasoningSelect
 ];
 
 export const REASONING_SELECTION_LABELS: Record<ModelReasoningSelection, string> = {
-  none: "关闭思考",
-  thinking: "启用思考",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "超高",
-  max: "最高",
+  get none() { return t("关闭思考"); },
+  get thinking() { return t("启用思考"); },
+  get low() { return t("低"); },
+  get medium() { return t("中"); },
+  get high() { return t("高"); },
+  get xhigh() { return t("超高"); },
+  get max() { return t("最高"); },
 };
 
 export function sortReasoningSelections(

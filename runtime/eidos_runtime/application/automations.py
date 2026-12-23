@@ -17,6 +17,7 @@ from eidos_runtime.domain.automation import (
 from eidos_runtime.infrastructure.automation_time import future_times, normalize
 from eidos_runtime.persistence.automations import AutomationRepository
 from eidos_runtime.domain.approval_policy import FULL_ACCESS_WARNING_VERSION
+from eidos_runtime.i18n import t
 
 
 class AutomationApplication:
@@ -48,13 +49,13 @@ class AutomationApplication:
         if run_id:
             from eidos_runtime.persistence.collaboration import CollaborationRepository
             if CollaborationRepository(self.store.database).is_internal(str(self.store.read_run(run_id)["sessionId"])):
-                raise AutomationError("automation_source_not_allowed", "子任务不能管理定时任务。")
+                raise AutomationError("automation_source_not_allowed", t("子任务不能管理定时任务。"))
         if origin is not None and not (
             request.mode == "update" and request.id == origin.automation_id
             and request.expected_revision == origin.revision and request.changes is not None
             and request.changes.model_fields_set == {"status"} and request.changes.status == "PAUSED"
         ):
-            raise AutomationError("automation_source_not_allowed", "自动任务只能暂停自身计划。")
+            raise AutomationError("automation_source_not_allowed", t("自动任务只能暂停自身计划。"))
         if request.mode == "view":
             if request.id:
                 return self.detail(self.repository.read(request.id))
@@ -65,7 +66,7 @@ class AutomationApplication:
             times = future_times(request.kind, schedule, self.clock())
             return AutomationResponse(kind="preview", schedule=schedule, next_runs=times, next_run_at=times[0] if times else None)
         if operation_id is None:
-            raise AutomationError("automation_operation_conflict", "写入操作缺少请求标识。")
+            raise AutomationError("automation_operation_conflict", t("写入操作缺少请求标识。"))
         wire = request.receipt_request()
         if full_access_confirmation is not None:
             wire["fullAccessConfirmation"] = full_access_confirmation
@@ -74,7 +75,7 @@ class AutomationApplication:
         try:
             replay = self.repository.replay(operation_id, wire)
         except (OperationConflictError, OperationInProgressError):
-            raise AutomationError("automation_operation_conflict", "请求标识已使用或请求仍在处理中。") from None
+            raise AutomationError("automation_operation_conflict", t("请求标识已使用或请求仍在处理中。")) from None
         if replay is not None:
             return self.detail(replay).model_copy(update={"kind": "mutation", "replayed": True})
         if request.mode == "create":
@@ -86,7 +87,7 @@ class AutomationApplication:
                 profile = self.store.read_model_profile(run_id)
                 default_model = AutomationModel(model_id=profile.model_id, reasoning_selection=profile.reasoning_selection)
             if request.model is None and default_model is None:
-                raise AutomationError("automation_model_unavailable", "请选择执行任务使用的模型。")
+                raise AutomationError("automation_model_unavailable", t("请选择执行任务使用的模型。"))
             selected = request.model or default_model
             assert selected is not None
             model = self.resolve_model(selected)
@@ -109,11 +110,11 @@ class AutomationApplication:
                 safe_pause = changes.model_fields_set == {"status"} and changes.status == "PAUSED"
                 downgrade = changes.approval_mode in {"manual", "auto_review"}
                 if not safe_pause and not downgrade:
-                    raise AutomationError("automation_source_not_allowed", "完全访问任务请在定时任务页面手动编辑；对话中可以暂停、删除或降低审批权限。")
+                    raise AutomationError("automation_source_not_allowed", t("完全访问任务请在定时任务页面手动编辑；对话中可以暂停、删除或降低审批权限。"))
             if current.deleted_at is not None and request.mode == "update":
-                raise AutomationError("automation_not_found", "这个定时任务已删除，不能继续修改。")
+                raise AutomationError("automation_not_found", t("这个定时任务已删除，不能继续修改。"))
             if current.revision != request.expected_revision:
-                raise AutomationError("automation_revision_conflict", "任务已被修改，请重新查看后再更新。")
+                raise AutomationError("automation_revision_conflict", t("任务已被修改，请重新查看后再更新。"))
             # A repeated ToolCall must reach the receipt before revision validation.
             task = current
             expected = request.expected_revision
@@ -151,26 +152,26 @@ class AutomationApplication:
                 request=wire, cancel=cancel.is_set if cancel else lambda: False,
                 record=(lambda connection, saved: record(connection, self.detail(saved))) if record else None)
         except (OperationConflictError, OperationInProgressError):
-            raise AutomationError("automation_operation_conflict", "请求标识已使用或请求仍在处理中。") from None
+            raise AutomationError("automation_operation_conflict", t("请求标识已使用或请求仍在处理中。")) from None
         self.publish()
         response = self.detail(mutation.value)
         return response.model_copy(update={"kind": "mutation", "changed": bool(mutation.events), "replayed": not mutation.events and mutation.value != task})
 
     def _validate_future(self, kind: str, schedule: Schedule) -> None:
         if not future_times(kind, schedule, self.clock(), 1):
-            raise AutomationError("automation_time_in_past", "执行时间已过去，请设置未来时间。")
+            raise AutomationError("automation_time_in_past", t("执行时间已过去，请设置未来时间。"))
 
     @staticmethod
     def _require_full_access_confirmation(run_id: str | None, confirmation: str | None) -> None:
         if run_id is not None or confirmation != FULL_ACCESS_WARNING_VERSION:
-            raise AutomationError("automation_confirmation_required", "开启完全访问需要在定时任务页面由用户确认。")
+            raise AutomationError("automation_confirmation_required", t("开启完全访问需要在定时任务页面由用户确认。"))
 
     def _binding(self, session_id: str | None, project_id: str | None, explicit_project: bool,
                  execution: AutomationExecution | None, context_session_id: str | None) -> AutomationBinding:
         if session_id is not None:
             binding = self.repository.binding(session_id)
             if explicit_project and project_id != binding.project_id:
-                raise AutomationError("automation_target_unavailable", "项目与目标会话不一致。")
+                raise AutomationError("automation_target_unavailable", t("项目与目标会话不一致。"))
             return binding
         if not explicit_project and context_session_id:
             project_id = self.repository.binding(context_session_id).project_id
@@ -179,7 +180,7 @@ class AutomationApplication:
             if execution:
                 self.repository.validate_execution(project_id, execution)
         if execution and execution.execution_mode == "worktree" and project_id is None:
-            raise AutomationError("automation_target_unavailable", "无项目任务不能使用工作树。")
+            raise AutomationError("automation_target_unavailable", t("无项目任务不能使用工作树。"))
         return AutomationBinding(kind="new_session", project_id=project_id, execution=execution or AutomationExecution())
 
     def detail(self, task: Automation) -> AutomationResponse:
@@ -194,7 +195,7 @@ class AutomationApplication:
             if after < 0:
                 raise ValueError
         except ValueError:
-            raise AutomationError("invalid_arguments", "分页游标无效。") from None
+            raise AutomationError("invalid_arguments", t("分页游标无效。")) from None
         items: list[AutomationSummary] = []
         rows = self.repository.list(after, 200)
         last = after

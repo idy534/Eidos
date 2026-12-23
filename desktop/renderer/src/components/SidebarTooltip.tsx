@@ -9,6 +9,7 @@ import {
 } from "../session-state.js";
 import { pathBasename } from "../platform.js";
 import { ChatHistoryIcon } from "./InputPicker.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export type SessionTooltipGitLoadState = "idle" | "loading" | "error";
 
@@ -102,7 +103,7 @@ export function buildProjectTooltipRoots(project: {
  */
 export function formatSessionTime(timestamp: number): { friendly: string; exact: string } {
   if (!timestamp || isNaN(timestamp) || timestamp <= 0) {
-    return { friendly: "刚刚", exact: "" };
+    return { friendly: t("刚刚"), exact: "" };
   }
 
   const date = new Date(timestamp);
@@ -122,12 +123,12 @@ export function formatSessionTime(timestamp: number): { friendly: string; exact:
 
   // Within 1 minute
   if (diffMs < 60 * 1000 && diffMs >= -30 * 1000) {
-    return { friendly: "刚刚", exact };
+    return { friendly: t("刚刚"), exact };
   }
 
   // Within 1 hour
   if (diffMin < 60 && diffMin > 0) {
-    return { friendly: `${diffMin} 分钟前`, exact };
+    return { friendly: t("{{diffMin}} 分钟前", { diffMin }), exact };
   }
 
   // Same calendar day
@@ -136,7 +137,7 @@ export function formatSessionTime(timestamp: number): { friendly: string; exact:
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate();
   if (isToday) {
-    return { friendly: `今天 ${hours}:${minutes}`, exact };
+    return { friendly: t("今天 {{hours}}:{{minutes}}", { hours, minutes }), exact };
   }
 
   // Yesterday
@@ -147,16 +148,16 @@ export function formatSessionTime(timestamp: number): { friendly: string; exact:
     date.getMonth() === yesterday.getMonth() &&
     date.getDate() === yesterday.getDate();
   if (isYesterday) {
-    return { friendly: `昨天 ${hours}:${minutes}`, exact };
+    return { friendly: t("昨天 {{hours}}:{{minutes}}", { hours, minutes }), exact };
   }
 
   // Same year
   if (date.getFullYear() === now.getFullYear()) {
-    return { friendly: `${date.getMonth() + 1}月${date.getDate()}日 ${hours}:${minutes}`, exact };
+    return { friendly: t("{{month}}月{{date}}日 {{hours}}:{{minutes}}", { month: date.getMonth() + 1, date: date.getDate(), hours, minutes }), exact };
   }
 
   // Older years
-  return { friendly: `${year}年${date.getMonth() + 1}月${date.getDate()}日`, exact };
+  return { friendly: t("{{year}}年{{month}}月{{date}}日", { year, month: date.getMonth() + 1, date: date.getDate() }), exact };
 }
 
 function FolderIconSvg() {
@@ -218,7 +219,7 @@ function renderSessionGitSection(state: SessionTooltipData): ReactNode {
   if (!hasGitContext || session.remoteConnection) return null;
 
   const isWorktree = Boolean(worktree || session.executionMode === "worktree" || gitStatus?.worktreeId);
-  const modeLabel = isWorktree ? "工作树" : "本地";
+  const modeLabel = isWorktree ? t("工作树") : t("本地");
   const worktreeUnavailable = Boolean(worktree && worktree.state !== "active");
   const branchLabel = gitStatus
     ? (gitStatus.branch ?? "Detached HEAD")
@@ -227,7 +228,7 @@ function renderSessionGitSection(state: SessionTooltipData): ReactNode {
       : undefined;
 
   if (worktreeUnavailable) {
-    const unavailableLabel = worktree?.state === "invalid" ? "工作树不可用" : "工作树已移除";
+    const unavailableLabel = worktree?.state === "invalid" ? t("工作树不可用") : t("工作树已移除");
     return (
       <div className="sidebar-hover-card__git">
         <div className="sidebar-hover-card__git-top">
@@ -247,16 +248,16 @@ function renderSessionGitSection(state: SessionTooltipData): ReactNode {
   if (gitStatus) {
     const countItems: Array<{ key: string; className: string; text: string }> = [];
     if (gitStatus.conflictCount > 0) {
-      countItems.push({ key: "conflict", className: "sidebar-hover-card__git-count--conflict", text: `冲突 ${gitStatus.conflictCount}` });
+      countItems.push({ key: "conflict", className: "sidebar-hover-card__git-count--conflict", text: t("冲突 {{count}}", { count: gitStatus.conflictCount }) });
     }
     if (gitStatus.stagedCount > 0) {
-      countItems.push({ key: "staged", className: "sidebar-hover-card__git-count--staged", text: `暂存 ${gitStatus.stagedCount}` });
+      countItems.push({ key: "staged", className: "sidebar-hover-card__git-count--staged", text: t("暂存 {{count}}", { count: gitStatus.stagedCount }) });
     }
     if (gitStatus.unstagedCount > 0) {
-      countItems.push({ key: "unstaged", className: "sidebar-hover-card__git-count--unstaged", text: `修改 ${gitStatus.unstagedCount}` });
+      countItems.push({ key: "unstaged", className: "sidebar-hover-card__git-count--unstaged", text: t("修改 {{count}}", { count: gitStatus.unstagedCount }) });
     }
     if (gitStatus.untrackedCount > 0) {
-      countItems.push({ key: "untracked", className: "sidebar-hover-card__git-count--untracked", text: `未跟踪 ${gitStatus.untrackedCount}` });
+      countItems.push({ key: "untracked", className: "sidebar-hover-card__git-count--untracked", text: t("未跟踪 {{count}}", { count: gitStatus.untrackedCount }) });
     }
     const shortHead = gitStatus.head ? gitStatus.head.slice(0, 7) : undefined;
     const hasDetailRow = countItems.length > 0 || Boolean(shortHead);
@@ -270,14 +271,14 @@ function renderSessionGitSection(state: SessionTooltipData): ReactNode {
             <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
           </span>
           {gitStatus.conflictCount > 0 ? (
-            <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--conflict">存在冲突</span>
+            <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--conflict">{t("存在冲突")}</span>
           ) : gitStatus.dirty ? (
             <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--dirty">
               <span className="sidebar-hover-card__git-dirty-dot" aria-hidden="true" />
-              <span>未提交改动</span>
+              <span>{t("未提交改动")}</span>
             </span>
           ) : (
-            <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--clean">工作区干净</span>
+            <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--clean">{t("工作区干净")}</span>
           )}
         </div>
         {hasDetailRow && (
@@ -292,7 +293,7 @@ function renderSessionGitSection(state: SessionTooltipData): ReactNode {
                 ))}
               </span>
             ) : (
-              <span className="sidebar-hover-card__git-commit-label">当前提交</span>
+              <span className="sidebar-hover-card__git-commit-label">{t("当前提交")}</span>
             )}
             {shortHead && <span className="sidebar-hover-card__git-sha">{shortHead}</span>}
           </div>
@@ -314,13 +315,13 @@ function renderSessionGitSection(state: SessionTooltipData): ReactNode {
           ) : (
             <span className="sidebar-hover-card__git-branch-wrap sidebar-hover-card__git-branch-wrap--muted">
               <BranchIconSvg />
-              <span>Git 状态</span>
+              <span>{t("Git 状态")}</span>
               <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
             </span>
           )}
           <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--loading" role="status">
             <GitLoadingSpinnerSvg />
-            <span>读取中…</span>
+            <span>{t("读取中…")}</span>
           </span>
         </div>
       </div>
@@ -340,11 +341,11 @@ function renderSessionGitSection(state: SessionTooltipData): ReactNode {
           ) : (
             <span className="sidebar-hover-card__git-branch-wrap sidebar-hover-card__git-branch-wrap--muted">
               <BranchIconSvg />
-              <span>Git 状态</span>
+              <span>{t("Git 状态")}</span>
               <span className="sidebar-hover-card__git-mode">{modeLabel}</span>
             </span>
           )}
-          <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--error">暂不可读取</span>
+          <span className="sidebar-hover-card__git-state sidebar-hover-card__git-state--error">{t("暂不可读取")}</span>
         </div>
       </div>
     );
@@ -470,17 +471,17 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
               {state.projectName}
             </span>
             {state.projectless ? (
-              <span className="sidebar-hover-card__badge">最近会话</span>
+              <span className="sidebar-hover-card__badge">{t("最近会话")}</span>
             ) : (
               <div className="sidebar-hover-card__meta-group">
                 {typeof state.sessionCount === "number" && (
-                  <span className="sidebar-hover-card__session-count" title={`${state.sessionCount} 次对话`}>
+                  <span className="sidebar-hover-card__session-count" title={t("{{count}} 次对话", { count: state.sessionCount })}>
                     <SessionIconSvg width={11} height={11} />
-                    <span>{`${state.sessionCount} 次对话`}</span>
+                    <span>{t("{{count}} 次对话", { count: state.sessionCount })}</span>
                   </span>
                 )}
                 {state.isPinned && (
-                  <span className="sidebar-hover-card__pin-badge" title="已置顶" aria-label="已置顶">
+                  <span className="sidebar-hover-card__pin-badge" title={t("已置顶")} aria-label={t("已置顶")}>
                     <PinIconSvg />
                   </span>
                 )}
@@ -490,13 +491,13 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
           <div className="sidebar-hover-card__body sidebar-hover-card__body--project">
             {state.projectless && !state.workspaceRoot ? (
               <div className="sidebar-hover-card__section">
-                <span className="sidebar-hover-card__label">工作区说明</span>
+                <span className="sidebar-hover-card__label">{t("工作区说明")}</span>
                 <div className="sidebar-hover-card__path-box">
-                  <span className="sidebar-hover-card__path-empty">未关联独立项目目录（临时工作区）</span>
+                  <span className="sidebar-hover-card__path-empty">{t("未关联独立项目目录（临时工作区）")}</span>
                 </div>
               </div>
             ) : (
-              <div className="sidebar-hover-card__roots-list" role="list" aria-label="项目目录列表">
+              <div className="sidebar-hover-card__roots-list" role="list" aria-label={t("项目目录列表")}>
                 {(() => {
                   const roots = state.roots && state.roots.length > 0
                     ? state.roots
@@ -534,45 +535,45 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
             <span className="sidebar-hover-card__icon sidebar-hover-card__icon--session" aria-hidden="true">
               <SessionIconSvg />
             </span>
-            <span className="sidebar-hover-card__title" title={state.session.title ?? "新任务"}>
-              {state.session.title?.trim() || "新任务"}
+            <span className="sidebar-hover-card__title" title={state.session.title ?? t("新任务")}>
+              {state.session.title?.trim() || t("新任务")}
             </span>
           </div>
           <div className="sidebar-hover-card__body">
             {state.session.automationOrigin && (
               <div className="sidebar-hover-card__row">
-                <span className="sidebar-hover-card__label">会话来源</span>
+                <span className="sidebar-hover-card__label">{t("会话来源")}</span>
                 <button type="button" className="sidebar-hover-card__value sidebar-hover-card__source-link"
-                  aria-label="打开来源定时任务" data-source-automation-id={state.session.automationOrigin.automationId}
+                  aria-label={t("打开来源定时任务")} data-source-automation-id={state.session.automationOrigin.automationId}
                   disabled={disabled || !onOpenAutomation}
                   onClick={() => onOpenAutomation?.(state.session.automationOrigin!.automationId)}>
-                  定时任务
+                  {t("定时任务")}
                 </button>
               </div>
             )}
             {state.session.forkedFrom && (
               <div className="sidebar-hover-card__row">
-                <span className="sidebar-hover-card__label">来源会话</span>
+                <span className="sidebar-hover-card__label">{t("来源会话")}</span>
                 {sourceSession ? (
                   <button
                     type="button"
                     className="sidebar-hover-card__value sidebar-hover-card__source-link"
                     data-source-session-id={sourceSession.id}
-                    title={sourceSession.title?.trim() || "新任务"}
-                    aria-label={`打开来源会话：${sourceSession.title?.trim() || "新任务"}`}
+                    title={sourceSession.title?.trim() || t("新任务")}
+                    aria-label={t("打开来源会话：{{title}}", { title: sourceSession.title?.trim() || t("新任务") })}
                     disabled={disabled || !onOpenSourceSession}
                     onClick={() => onOpenSourceSession?.(sourceSession)}
                   >
-                    {sourceSession.title?.trim() || "新任务"}
+                    {sourceSession.title?.trim() || t("新任务")}
                   </button>
                 ) : (
-                  <span className="sidebar-hover-card__value">来源会话不可用</span>
+                  <span className="sidebar-hover-card__value">{t("来源会话不可用")}</span>
                 )}
               </div>
             )}
             {!state.projectless && state.session.projectless !== true && state.projectDisplayName && (
               <div className="sidebar-hover-card__row">
-                <span className="sidebar-hover-card__label">所属项目</span>
+                <span className="sidebar-hover-card__label">{t("所属项目")}</span>
                 <span className="sidebar-hover-card__value sidebar-hover-card__value--project">
                   {state.projectDisplayName}
                 </span>
@@ -593,7 +594,7 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
                   );
               return (
                 <div className="sidebar-hover-card__row">
-                  <span className="sidebar-hover-card__label">任务状态</span>
+                  <span className="sidebar-hover-card__label">{t("任务状态")}</span>
                   <span className={`sidebar-hover-card__status sidebar-hover-card__status--${resolvedStatus.tone}`}>
                     <span
                       className={`sidebar-hover-card__status-dot${resolvedStatus.live ? " sidebar-hover-card__status-dot--live" : ""}`}
@@ -605,7 +606,7 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
             })()}
 
             <div className="sidebar-hover-card__row">
-              <span className="sidebar-hover-card__label">最近会话</span>
+              <span className="sidebar-hover-card__label">{t("最近会话")}</span>
               <div className="sidebar-hover-card__time-wrapper">
                 {(() => {
                   const time = formatSessionTime(sessionActivityAt(state.session));

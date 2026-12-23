@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { QueuedRunChange, QueuedRunListResponse } from "../../../shared/queued-runs.js";
 import { runtimeBusinessCode, userFacingError } from "../session-state.js";
+import { t } from "../../../shared/i18n/index.js";
 
 export function useQueuedMessages(sessionId: string, ready: boolean) {
   const [page, setPage] = useState<QueuedRunListResponse>({ items: [] });
@@ -41,7 +42,7 @@ export function useQueuedMessages(sessionId: string, ready: boolean) {
       } while (refreshPending.current);
     } catch (cause) {
       if (mounted.current && token === generation.current) setError(runtimeBusinessCode(cause) === "RESOURCE_NOT_FOUND"
-        ? "系统暂时无法读取当前会话的待发送消息，请刷新后重试。" : userFacingError(cause));
+        ? t("系统暂时无法读取当前会话的待发送消息，请刷新后重试。") : userFacingError(cause));
     } finally {
       if (reading.current === token) reading.current = undefined;
       if (mounted.current && token === generation.current) setLoading(false);

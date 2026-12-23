@@ -1,3 +1,4 @@
+import { t } from "../../../shared/i18n/index.js";
 
 
 export type SpinnerSize = "sm" | "md" | "lg";
@@ -20,7 +21,7 @@ export function Spinner({
   size = "md",
   tone = "current",
   className = "",
-  ariaLabel = "正在加载",
+  ariaLabel = t("正在加载"),
 }: SpinnerProps) {
   const dimension = SIZE_MAP[size];
 
