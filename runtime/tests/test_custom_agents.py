@@ -333,8 +333,8 @@ def test_run_admission_commits_catalog_with_the_run_and_rejects_stale_selection(
         model_for=lambda _id: SimpleNamespace(
             profile_snapshot=default_profile_snapshot("deepseek-v4-flash")
         ),
-        extension_snapshot=lambda: EMPTY_EXTENSION_SNAPSHOT,
-        validate_input_selections=lambda _values: None,
+        extension_snapshot=lambda _workspace=None: EMPTY_EXTENSION_SNAPSHOT,
+        validate_input_selections=lambda _values, _session_id=None: None,
         schedule_title_generation=lambda *_args: None,
     )
     runtime = SimpleNamespace(prepare_next=lambda: None)

@@ -975,7 +975,8 @@ def test_a_helpers_approval_is_shown_with_its_work(server):
     server.model.profile_snapshot = default_profile_snapshot(DEFAULT_MODEL_ID)
     server.model.complete = complete
     send(server, "规划酒店", intent="new", approvalMode="manual")
-    snap = wait(server, lambda s: any(a.status == "pending" for a in s.approvals))
+    # The card is committed before the request the client answers is registered.
+    snap = wait(server, lambda s: server.supervisor.pending_approvals and any(a.status == "pending" for a in s.approvals))
     (approval,) = [a for a in snap.approvals if a.status == "pending"]
     # It belongs to the work the user sees, although another run raised it.
     assert approval.work_id == snap.works[0].id and approval.run_id != snap.works[0].run_id

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +38,13 @@ void test("a background command wakes its Run across stdio and stays listed afte
     const started = await client.startRun(session.id, "在后台构建", "deepseek-v4-flash", crypto.randomUUID(), undefined, "manual");
     const deadline = Date.now() + 20000;
     let snapshot = await client.readSession(session.id);
+    let released = false;
     while (snapshot.runs[0]?.status !== "succeeded" && Date.now() < deadline) {
+      // The command cannot exit before the Run is waiting for it.
+      if (!released && snapshot.runs[0]?.waitingFor === "background_tasks") {
+        await writeFile(path.join(workspace, "release-build"), "");
+        released = true;
+      }
       await new Promise((resolve) => setTimeout(resolve, 50));
       snapshot = await client.readSession(session.id);
     }
