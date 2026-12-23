@@ -3224,9 +3224,11 @@ def _model_from_environment() -> ModelClient | None:
         ])
     if fixture == "background":
         # Start a background command, end the turn, then answer once its result is delivered.
+        # It runs until the test creates release-build, so a slow host cannot deliver it early.
         return ScriptedModel([
             ModelResponse(tool_calls=(ModelToolCall("fake-background-shell", "run_shell", {
-                "command": "sleep 2; echo built", "runInBackground": True,
+                "command": "for i in $(seq 600); do [ -e release-build ] && break; sleep 0.1; done; echo built",
+                "runInBackground": True,
                 "display_intent": "构建测试产物",
             }),)),
             ModelResponse(text="构建在后台运行，结束后继续。"),

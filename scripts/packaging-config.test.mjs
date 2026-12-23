@@ -31,7 +31,8 @@ async function readPackagingFiles() {
   return {
     packageJson: JSON.parse(packageJson),
     builderConfig,
-    packageScript,
+    // A Windows checkout may rewrite the shell script with CRLF.
+    packageScript: packageScript.replaceAll("\r\n", "\n"),
     runtimeBuilder,
   };
 }

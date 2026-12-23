@@ -42,7 +42,7 @@ class FileWriteApprovalTests(unittest.TestCase):
             ),)),
         )
         self.runtime = SimpleNamespace(
-            implementation=SimpleNamespace(executor=self.executor),
+            implementation=self.executor.registry.get("apply_patch").adapter,
             spec=SimpleNamespace(name="apply_patch"),
         )
         self.prepared = PreparedToolExecution(
@@ -70,7 +70,7 @@ class FileWriteApprovalTests(unittest.TestCase):
         from eidos_runtime.model.client import ModelToolCall
 
         for custom in (False, True):
-            text = "*** Begin Patch\n*** Add File: page.html\n+<html>\n\n+</html>\n*** End Patch\n"
+            text = "*** Begin Patch\n*** Add File: page.html\n+<html>\n<body>\n+</html>\n*** End Patch\n"
             if custom:
                 from eidos_runtime.model.client import CustomToolPayload
                 call = ModelToolCall("patch", "apply_patch", CustomToolPayload(input=text))
