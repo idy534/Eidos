@@ -512,11 +512,173 @@ def test_a_work_of_another_model_can_still_be_checked_and_stopped(server):
 
 # ---- files
 
+@pytest.mark.parametrize(("parts", "expected"), [
+    (["这份合同怎么样？"], "new_work"),
+    (["这份合同怎么样？", "风险在哪里？"], "new_work"),
+    (["这份合同怎么样？", "风险在哪里？", "发给客户"], "clarify"),
+    (["评价合同", "分析风险"], "clarify"),
+])
+def test_unexpected_material_parts_never_drop_an_action(parts, expected):
+    text = "这份合同怎么样？风险在哪里？"
+    if len(parts) == 1:
+        text = parts[0]
+    elif len(parts) == 3:
+        text += "发给客户"
+    proposal = gates.RouteProposal(action="clarify", parts=parts)
+    result = gates._material_route(proposal, text, None)
+    assert result.action == expected and not result.parts
+
+
+def test_a_material_proposal_cannot_change_memory_or_ignore_a_project_choice():
+    proposal = gates.RouteProposal(action="new_work", memory={"op": "save", "title": "姓名", "text": "名字"})
+    result = gates._material_route(proposal, "帮我看这张表", None)
+    assert result.action == "clarify" and not result.memory
+    proposal = gates.RouteProposal(action="new_work", needs_project=True, parts=["整理这个项目"])
+    result = gates._material_route(proposal, "整理这个项目", None)
+    assert result.needs_project and not result.parts
+
+
+@pytest.mark.parametrize("action", ["clarify", "new_work", "explain"])
+def test_questions_on_one_image_reach_one_work_intact(server, tmp_path, action):
+    from PIL import Image
+
+    path = tmp_path / "trip.png"
+    Image.new("RGB", (32, 32), "white").save(path)
+    prepared = rpc(server, "input/prepare", kind="image", source=str(path), origin="clipboard")
+    ref = prepared.get("reference", prepared)["id"]
+    server.model.profile_snapshot = default_profile_snapshot(DEFAULT_MODEL_ID).model_copy(update={"supports_images": True})
+    parts = ["这是一份去新疆的路由攻略，你帮我看看怎么样？", "然后那个滑雪场怎么样？"]
+    server.model.responses = [
+        route(action=action, parts=parts if action != "explain" else []),
+        ModelResponse(text="行程和雪场建议"),
+    ]
+    send(server, "".join(parts), referenceIds=[ref])
+    snap = wait(server, lambda s: s.entries[-1].kind == "result")
+    (work,) = snap.works
+    assert server.store.approval_user_evidence(work.run_id) == ("".join(parts),)
+    assert len(server.model.contexts) == 2
+    assert not any(item.get("inputImage") for item in server.model.contexts[0])
+    assert sum(bool(item.get("inputImage")) for item in server.model.contexts[1]) == 1
+    (tool,) = server.model.tool_definitions_history[0]
+    fields = tool.parameters_json_schema["properties"]
+    assert set(fields["action"]["enum"]) == {"clarify", "new_work", "follow_up"}
+    assert not {"parts", "memory", "schedule", "reminder", "search"}.intersection(fields)
+
+
+def test_independent_actions_ask_about_material_without_authorizing_both(server):
+    server.model.responses = [
+        route(action="new_work", parts=["整理合同", "把邮件发给客户"]),
+        route(action="new_work", title="合同摘要", relatesTo="H1"),
+        ModelResponse(text="整理好了。"),
+    ]
+    send(server, "整理合同，另外把邮件发给客户", referenceIds=[pasted(server)])
+    ask = wait(server, lambda s: s.entries[-1].kind == "reply")
+    assert ask.entries[-1].question and not ask.works
+    send(server, "只整理合同")
+    done = wait(server, lambda s: s.entries[-1].kind == "result")
+    assert run_saw(server, "QWERTY-77")
+    assert server.store.approval_user_evidence(done.works[0].run_id) == ("只整理合同",)
+    assert done.entries[1].question.closed
+
+
+@pytest.mark.parametrize("action", ["new_work", "answer"])
+def test_short_joint_reply_resumes_a_material_question(server, action):
+    server.model.responses = [
+        route(action="clarify", text="你想先看费用还是行程？"),
+        route(action=action, text="这两个都不错。"),
+        ModelResponse(text="一起分析好了。"),
+    ]
+    send(server, "分析一下旅行计划", referenceIds=[pasted(server)])
+    wait(server, lambda s: s.entries[-1].kind == "reply")
+    send(server, "两个一起看")
+    done = wait(server, lambda s: s.entries[-1].kind == "result")
+    assert done.entries[1].question.closed and run_saw(server, "QWERTY-77")
+    assert run_saw(server, "分析一下旅行计划")
+
+
+@pytest.mark.parametrize("related", [None, "H99"])
+def test_unrelated_new_work_immediately_after_a_file_question_gets_no_material(server, related):
+    server.model.responses = [
+        route(action="clarify", text="要我怎么整理？"),
+        route(action="new_work", title="太阳系", relatesTo=related),
+        ModelResponse(text="科普短文。"),
+    ]
+    send(server, "整理一下这份合同", referenceIds=[pasted(server)])
+    wait(server, lambda s: s.entries[-1].kind == "reply")
+    send(server, "写一篇介绍太阳系的科普短文")
+    done = wait(server, lambda s: s.entries[-1].kind == "result")
+    assert not run_saw(server, "QWERTY-77") and not run_saw(server, "整理一下这份合同")
+    assert not done.entries[1].question.closed
+
+
+def test_files_are_not_inherited_across_projects(server, project):
+    server.model.responses = [
+        route(action="clarify", text="要看哪一项？"),
+        route(action="new_work", title="网站"),
+        ModelResponse(text="检查好了。"),
+    ]
+    send(server, "整理这份合同", referenceIds=[pasted(server)])
+    wait(server, lambda s: s.entries[-1].kind == "reply")
+    send(server, "检查登录页", projectId=project.id)
+    wait(server, lambda s: s.entries[-1].kind == "result")
+    assert not json.loads(server.model.contexts[1][0]["content"])["attachmentsWaiting"]
+    assert not run_saw(server, "QWERTY-77")
+
+
+def test_two_linked_clarifications_keep_material_and_the_initial_goal(server):
+    server.model.responses = [
+        route(action="clarify", text="重点看哪一部分？"),
+        route(action="clarify", relatesTo="H1", text="希望按什么顺序？"),
+        route(action="new_work", title="付款节点", relatesTo="H1"),
+        ModelResponse(text="整理好了。"),
+    ]
+    send(server, "整理这份采购合同", referenceIds=[pasted(server)])
+    wait(server, lambda s: len(s.entries) == 2)
+    send(server, "列出付款节点")
+    wait(server, lambda s: len(s.entries) == 4)
+    send(server, "按日期排序")
+    snap = wait(server, lambda s: s.entries[-1].kind == "result")
+    assert snap.entries[1].question.closed and snap.entries[3].question.closed
+    assert all(run_saw(server, word) for word in ("整理这份采购合同", "列出付款节点", "按日期排序", "QWERTY-77"))
+    assert server.store.approval_user_evidence(snap.works[0].run_id) == ("按日期排序",)
+
+
+def test_a_click_during_routing_claims_the_material_only_once(server):
+    started, resume = threading.Event(), threading.Event()
+    server.model.responses = [
+        route(action="clarify", text="需要什么？", options=["摘要"]),
+        route(action="new_work", title="付款日期", relatesTo="H1"),
+        route(action="new_work", title="摘要"),
+        ModelResponse(text="摘要写好了。"),
+    ]
+    complete = server.model.complete
+
+    def pause(*args, **kwargs):
+        if len(server.model.contexts) == 1:
+            started.set()
+            assert resume.wait(5)
+        return complete(*args, **kwargs)
+
+    server.model.complete = pause
+    send(server, "帮我看看合同", referenceIds=[pasted(server)])
+    ask = wait(server, lambda s: len(s.entries) == 2).entries[-1]
+    send(server, "付款日是哪天？")
+    try:
+        assert started.wait(5)
+        rpc(server, "personal/send", **click_params(ask))
+    finally:
+        resume.set()
+    snap = wait(server, lambda s: s.entries[-1].text == "摘要写好了。")
+    assert snap.entries[2].state == "failed" and not snap.entries[2].attachments
+    assert len(snap.works) == 1 and run_saw(server, "QWERTY-77")
+    assert server.store.approval_user_evidence(snap.works[0].run_id) == ("摘要",)
+
+
 @pytest.mark.parametrize("pick", [True, False])
 def test_files_survive_a_clarifying_question(server, pick):
     server.model.responses = [
         route(action="clarify", text="要我怎么整理？", options=["列出付款日期", "写成一页摘要"]),
-        route(action="new_work", title="付款日期"),
+        route(action="new_work", title="付款日期", relatesTo=None if pick else "H1"),
         ModelResponse(text="每月十五日。"),
     ]
     send(server, "整理一下这份合同", referenceIds=[pasted(server)])
@@ -526,6 +688,7 @@ def test_files_survive_a_clarifying_question(server, pick):
     else:
         send(server, "列一下付款日期就行")
     wait(server, lambda s: s.entries[-1].text == "每月十五日。")
+    assert json.loads(server.model.contexts[1][0]["content"])["attachmentQuestion"] == "H1"
     assert run_saw(server, "QWERTY-77") and run_saw(server, "整理一下这份合同")
 
 
@@ -542,6 +705,20 @@ def test_files_do_not_follow_an_unrelated_message(server):
     send(server, "帮我写一张请假条")
     wait(server, lambda s: s.entries[-1].text == "请假条写好了。")
     assert not run_saw(server, "QWERTY-77")
+
+
+def test_a_new_attachment_can_share_a_topic_with_older_works(server):
+    server.model.responses = [
+        ModelResponse(text="第一份"), ModelResponse(text="第二份"),
+        route(action="new_work", title="本次行程"),
+        ModelResponse(text="本次建议"),
+    ]
+    for count, title in ((2, "春节滑雪场攻略"), (4, "周末滑雪场攻略")):
+        send(server, title, intent="new")
+        wait(server, lambda s, count=count: len(s.entries) == count)
+    send(server, "这份行程怎么样？那个滑雪场呢？", referenceIds=[pasted(server)])
+    snap = wait(server, lambda s: s.entries[-1].text == "本次建议")
+    assert len(snap.works) == 3 and run_saw(server, "QWERTY-77")
 
 
 def test_files_follow_the_work_picked_from_a_question(server):

@@ -103,7 +103,9 @@ def router(lease):
                     f"S{i}": (_schedule(key, title), None) for i, (key, title) in enumerate(schedules, 1)
                 }
                 app.web = SimpleNamespace(available=lambda: case.get("search", True))
-                request = PersonalSend(operation_id=case["id"], model_id=model, text=case["message"])
+                # Only presence is visible to the router. No files are read or uploaded.
+                request = PersonalSend(operation_id=case["id"], model_id=model, text=case["message"],
+                                       reference_ids=["0" * 64] if case.get("attached") else [])
                 proposal, target, _ = app._route(
                     case["id"], "eval", request, works, case.get("reply"), Event(), Event()
                 )

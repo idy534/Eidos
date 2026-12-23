@@ -88,3 +88,13 @@
 {"id":"9-8","group":"提醒","split":"holdout","works":{},"history":[],"message":"下午3点提醒我开会","expected":["remind",null]}
 {"id":"9-9","group":"提醒","split":"holdout","works":{},"history":[],"message":"你能提醒我事情吗？","expected":["answer",null]}
 {"id":"9-10","group":"提醒","split":"holdout","works":{},"history":[],"message":"取消那个提醒","expected":["clarify",null],"schedules":{"T1":"交房租","T2":"写周报"}}
+{"id":"10-1","group":"附件","split":"development","works":{},"history":[],"attached":true,"message":"看看这张行程表安排得怎么样？里面的雪场适合新手吗？","expected":["new_work",null]}
+{"id":"10-2","group":"附件","split":"development","works":{},"history":[],"attached":true,"message":"先看看合同什么时候付款，违约责任合理吗？","expected":["new_work",null]}
+{"id":"10-3","group":"附件","split":"development","works":{},"history":[],"attached":true,"message":"比较这几份报价，推荐一家，解释一下选择依据。","expected":["new_work",null]}
+{"id":"10-4","group":"附件","split":"development","works":{"A":"市场调研报告"},"history":[],"attached":true,"message":"把这些图表补进市场调研报告，再更新结论。","expected":["follow_up","A"]}
+{"id":"10-5","group":"附件","split":"development","works":{},"history":[],"attached":true,"message":"","expected":["clarify",null]}
+{"id":"10-6","group":"附件","split":"development","works":{"A":"春季宣传稿","B":"夏季宣传稿"},"history":[],"attached":true,"message":"这张照片加到那个宣传稿里。","expected":["clarify",null]}
+{"id":"10-7","group":"附件","split":"development","works":{"A":"市场分析","B":"竞品调研"},"history":[],"reply":"B","attached":true,"message":"把这个也加进去，再更新一下对比表。","expected":["follow_up","B"]}
+{"id":"10-8","group":"附件","split":"holdout","works":{},"history":[],"attached":true,"message":"What does the chart show? Why did the last two bars fall?","expected":["new_work",null]}
+{"id":"10-9","group":"附件","split":"holdout","works":{"A":"季度复盘"},"history":["把季度复盘写完。"],"attached":true,"message":"帮我看看这张装修平面图，客厅采光和厨房动线都评价一下。","expected":["new_work",null]}
+{"id":"10-10","group":"附件","split":"holdout","works":{"A":"采购清单","B":"销售清单"},"history":[],"attached":true,"message":"把这两张表分别加到采购清单和销售清单里，没标哪张给哪份。","expected":["clarify",null]}

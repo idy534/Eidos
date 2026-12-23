@@ -353,10 +353,13 @@ class PersonalTurnRepository(Repository):
                 return None
             rows = db.execute(
                 "SELECT e.id,e.kind,e.text,d.id AS message_id,d.state,d.request_json,coalesce(u.text,'') AS message,"
-                "q.question AS asks FROM personal_entries e LEFT JOIN personal_dispatches d ON d.id=e.source_id "
+                "q.question AS asks, q.entry_id IS NOT NULL AND NOT q.superseded "
+                "AND (q.answered_by IS NULL OR q.answered_by=:mid) AND q.work_revision IS w.revision AS available "
+                "FROM personal_entries e LEFT JOIN personal_dispatches d ON d.id=e.source_id "
                 "LEFT JOIN personal_entries u ON u.id=d.id LEFT JOIN personal_questions q ON q.entry_id=e.id "
+                "LEFT JOIN personal_work w ON w.id=q.work_id "
                 "WHERE e.kind<>'result' AND (e.id=:source OR :source IS NULL AND e.seq<=:visible) "
-                "ORDER BY e.seq DESC LIMIT 6", dict(scope),
+                "ORDER BY e.seq DESC LIMIT 6", {**dict(scope), "mid": mid},
             ).fetchall()
         notice = None
         for row in rows:
@@ -435,13 +438,23 @@ class PersonalTurnRepository(Repository):
             if not run:
                 return None
             scope = _scope(db, run["message_id"], run["model_id"], run["project"])
+            # Keep earlier clarifications as background only along the chain of questions
+            # actually answered with these materials. Never infer a link from turn order.
             rows = db.execute(
+                "WITH RECURSIVE sources(id,depth) AS ("
+                " SELECT l.source_entry_id,1 FROM personal_turn_links l "
+                " JOIN personal_dispatches m ON m.id=l.message_id LEFT JOIN input_mailbox b ON b.id=m.input_id "
+                " WHERE m.run_id=:run AND m.state='sent' AND (m.input_id IS NULL OR b.status='injected') "
+                " UNION ALL "
+                " SELECT l.source_entry_id,x.depth+1 FROM sources x JOIN personal_entries p ON p.id=x.id "
+                " JOIN personal_dispatches d ON d.id=p.source_id JOIN personal_turn_links l ON l.message_id=d.id "
+                " JOIN personal_questions q ON q.entry_id=l.source_entry_id AND q.answered_by=d.id "
+                " WHERE x.depth<4 AND p.kind='reply' AND (json_array_length(d.request_json,'$.referenceIds')>0 "
+                " OR json_extract(d.request_json,'$.excerpt') IS NOT NULL)) "
                 "SELECT e.kind,e.text,e.result_run_id,r.status AS run_status,"
                 "coalesce(u.text,'') AS original,q.question,q.options_json,q.selected_id "
                 + _HISTORY
-                + " AND e.id IN (SELECT l.source_entry_id FROM personal_turn_links l "
-                "JOIN personal_dispatches m ON m.id=l.message_id LEFT JOIN input_mailbox b ON b.id=m.input_id "
-                "WHERE m.run_id=:run AND m.state='sent' AND (m.input_id IS NULL OR b.status='injected')) "
+                + " AND e.id IN (SELECT id FROM sources) "
                 "ORDER BY e.seq DESC LIMIT 4",
                 {**scope, "run": run_id},
             )

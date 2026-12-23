@@ -736,6 +736,8 @@ def test_snapshot_includes_work_summary_approvals_and_attachment_items(server):
     assert pending.entries[0].attachment_items[0].kind == "image"
     assert pending.entries[0].attachment_items[0].path == "/tmp/preview.png"
 
+    # The snapshot can show the committed approval before the RPC waiter has registered.
+    wait(server, lambda _: bool(server.supervisor.pending_approvals))
     (req,) = server.supervisor.pending_approvals
     server.dispatch({"jsonrpc": "2.0", "id": req, "result": {"decision": "reject"}})
     done = wait(server, lambda s: any(e.kind == "result" for e in s.entries))

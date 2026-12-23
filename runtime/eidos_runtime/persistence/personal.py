@@ -645,16 +645,27 @@ class PersonalRepository(Repository):
         publish_question(db, eid, work_id, question, suggestions, targets)
         _move(db, mid, "answered", work_id=work_id, run_id=run_id)
 
-    def carry(self, mid, attempt, fields):
+    def carry(self, mid, attempt, question, fields):
         """Keep files from the message this one answers a question about."""
         with self.database.transaction() as db:
             row = _guard(db, mid, attempt)
+            # A click may have claimed the question while the free-text reply was routing.
+            claimed = db.execute(
+                "UPDATE personal_questions SET revision=revision+(answered_by IS NULL),answered_by=? "
+                "WHERE entry_id=? AND superseded=0 AND (answered_by IS NULL OR answered_by=?) "
+                "AND work_revision IS (SELECT revision FROM personal_work WHERE id=personal_questions.work_id)",
+                (mid, question, mid),
+            )
+            if not claimed.rowcount:
+                raise ValueError("原问题已更新，请查看最新回复。")
+            db.execute("UPDATE personal_turn_links SET source_entry_id=? WHERE message_id=?", (question, mid))
             request = json.loads(row["request_json"])
             for key in ("questionId", "optionId", "expectedQuestionRevision"):
                 request.pop(key, None)  # An option carries nothing itself; the chosen link is stored apart.
             merged = PersonalSend.model_validate(request).model_copy(update=fields)
             db.execute("UPDATE personal_dispatches SET request_json=? WHERE id=?",
                        (merged.model_dump_json(by_alias=True), mid))
+            changed(db, mid)
 
     def bind(self, mid, attempt, session_id, title):
         with self.database.transaction() as db:
