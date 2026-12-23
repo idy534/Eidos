@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import type { EidosRuntimeAPI } from "../contracts.js";
 import { PERSONAL_NAME_KEY } from "../components/personal/personal-name.js";
+import { revealFileLabel } from "../platform.js";
 import { PersonalPage } from "./PersonalPage.js";
 import { usePersonal } from "./usePersonal.js";
+import { PERSONAL_MODEL_KEY } from "./usePersonalModel.js";
 
 const approve = vi.fn();
 const reject = vi.fn();
@@ -106,7 +108,7 @@ function setRuntimeName(assistantName: string) {
     preferences: { ...savedPersonalization.preferences, assistantName },
   };
 }
-const personal = vi.fn(async (method: string, params?: { activityId?: string; operationId?: string; visibleThroughSeq?: number }) => {
+const defaultPersonal = async (method: string, params?: { activityId?: string; operationId?: string; visibleThroughSeq?: number }) => {
   if (method === "personal/listActivities" || method === "personal/readActivity") {
     const items = (currentSnapshot.works as typeof work[]).map((w) => ({
       ...w, id: w.runId, workId: w.id, createdAt: w.updatedAt,
@@ -124,7 +126,8 @@ const personal = vi.fn(async (method: string, params?: { activityId?: string; op
     return { id: "reset" };
   }
   return method === "personal/read" ? currentSnapshot : { id: "w" };
-});
+};
+const personal = vi.fn<(method: string, params?: { visibleThroughSeq?: number; operationId?: string }) => Promise<unknown>>(defaultPersonal);
 const cancelRun = vi.fn();
 const defaultAutomations = [
     {
@@ -141,12 +144,26 @@ const defaultAutomations = [
     },
 ];
 let scheduled: unknown[] = defaultAutomations;
-const automation = vi.fn(async () => ({ items: scheduled }));
+// One page holds 20 items, oldest first, as in Runtime.
+const automation = vi.fn(async ({ command }: { command: { cursor?: string } }) => {
+  const start = Number(command.cursor ?? 0);
+  const end = start + 20;
+  return { items: scheduled.slice(start, end), nextCursor: end < scheduled.length ? String(end) : null };
+});
+const readSession = vi.fn();
 const openSettings = vi.fn();
 
-function Harness({ pendingApprovals = [request] }: { pendingApprovals?: unknown[] }) {
-  const controller = usePersonal(true, true);
-  const props = {
+const models = [
+  { id: "deepseek-flash", name: "Flash", vendor: "DeepSeek", provider: "deepseek" },
+  { id: "deepseek-pro", name: "Pro", vendor: "DeepSeek", provider: "deepseek" },
+];
+let attention: number;
+
+type Live = NonNullable<Parameters<typeof usePersonal>[2]>;
+const NO_LIVE: Live = { approvals: [], expiredApprovalIds: new Set() };
+
+function pageProps(controller: ReturnType<typeof usePersonal>, live = NO_LIVE, sharedModel = "deepseek-flash") {
+  return {
     controller,
     ready: true,
     projects: [],
@@ -156,27 +173,31 @@ function Harness({ pendingApprovals = [request] }: { pendingApprovals?: unknown[
     settings: openSettings,
     modelSettings: vi.fn(),
     createProject: vi.fn(),
-    approval: {
-      approvals: pendingApprovals,
-      respondingApprovalIds: new Set(),
-      respondingKindByApprovalId: {},
-      expiredApprovalIds: new Set(),
-      errorsByApprovalId: {},
-    },
+    approval: { ...live, respondingApprovalIds: new Set(), respondingKindByApprovalId: {}, errorsByApprovalId: {} },
     approvals: { approve, reject },
-    model: {
-      selectedModelId: "deepseek-flash",
-      list: { models: [{ id: "deepseek-flash", name: "Flash", vendor: "DeepSeek", provider: "deepseek" }] },
-    },
+    model: { selectedModelId: sharedModel, reasoningFor: () => undefined, list: { models } },
     models: { selectModel: vi.fn() },
   } as unknown as Parameters<typeof PersonalPage>[0];
-  return <PersonalPage {...props} />;
+}
+
+function Harness({ pendingApprovals = [request], sharedModel, onReset }: {
+  pendingApprovals?: unknown[]; sharedModel?: string; onReset?: (sessionIds: string[]) => void;
+}) {
+  const live = { approvals: pendingApprovals, expiredApprovalIds: new Set() } as unknown as Live;
+  const controller = usePersonal(true, true, live, onReset);
+  attention = controller.attention;
+  return <PersonalPage {...pageProps(controller, live, sharedModel)} />;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  personal.mockImplementation(defaultPersonal);
   scheduled = defaultAutomations;
   window.localStorage.removeItem(PERSONAL_NAME_KEY);
+  window.localStorage.removeItem(PERSONAL_MODEL_KEY);
+  readSession.mockImplementation(async () => ({
+    runs: [{ id: "r", status: "waiting_approval", allowedActions: ["approve", "reject"] }],
+  }));
   currentSnapshot = baseSnapshot;
   savedPersonalization = { revision: 0, preferences: {} };
   notificationListeners.clear();
@@ -195,9 +216,7 @@ beforeEach(() => {
     listPlugins: async () => ({ plugins: [] }),
     listMcpServers: async () => ({ servers: [] }),
     listSessions: async () => ({ items: [] }),
-    readSession: async () => ({
-      runs: [{ id: "r", status: "waiting_approval", allowedActions: ["approve", "reject"] }],
-    }),
+    readSession,
     readInputDraft: async () => ({ text: "", references: [] }),
     writeInputDraft: vi.fn(async () => ({})),
     readWorkspaceFilePreview: vi.fn(async () => ({
@@ -245,7 +264,7 @@ describe("Personal desktop", () => {
       works: [], approvals: [],
       entries: [{
         id: "q", kind: "user", seq: 1, text: "你觉得日本好玩吗？", state,
-        prompt: state === "preparing" ? "正在准备工作区" : "",
+        prompt: state === "preparing" ? "正在准备" : "",
       }],
     };
     render(<Harness pendingApprovals={[]} />);
@@ -256,7 +275,7 @@ describe("Personal desktop", () => {
     expect(reply).toHaveClass("personal-turn-group--agent");
     expect(reply?.querySelector(".personal-bubble--agent")).toContainElement(dots);
     expect(dots.querySelectorAll("i")).toHaveLength(3);
-    expect(screen.queryByText(/正在判断|正在准备工作区|正在回复|取消|改投/)).toBeNull();
+    expect(screen.queryByText(/正在判断|正在准备|正在回复|取消|改投/)).toBeNull();
   });
 
   it("keeps one thinking bubble at the end of a burst and brings it back after a streamed reply", async () => {
@@ -467,6 +486,155 @@ describe("Personal desktop", () => {
     );
   });
 
+  describe("opening a delivered file", () => {
+    const deliver = (path: string, title: string) => {
+      const file = { path, title, executionRoot: "/repo", version: "v1", sizeBytes: 240, itemId: "i", runId: "r2" };
+      currentSnapshot = {
+        works: [{ ...doneWork, files: [file] }], approvals: [],
+        entries: [{ id: "e", seq: 1, kind: "result", text: "写好了。", workId: doneWork.id, runId: "r2", files: [file] }],
+      };
+    };
+    const showInFolder = vi.fn(async () => undefined);
+    const read = (result: Record<string, unknown>) => {
+      const readFile = vi.fn(async (_session: string, path: string) => ({ path, sizeBytes: 240, truncated: false, ...result }));
+      Object.assign(window.eidosRuntime, { readWorkspaceFilePreview: readFile, showItemInFolder: showInFolder });
+      return readFile;
+    };
+
+    it("shows a file Eidos cannot preview in Finder instead of opening anything", async () => {
+      deliver("预算.xlsx", "预算");
+      read({ kind: "unavailable", reason: "unsupported" });
+      render(<Harness pendingApprovals={[]} />);
+      fireEvent.click(await screen.findByRole("button", { name: /预算/ }));
+      await waitFor(() => expect(showInFolder).toHaveBeenCalledWith("/repo/预算.xlsx"));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(openSession).not.toHaveBeenCalled();
+    });
+
+    it("says so in the chat when the file is gone", async () => {
+      deliver("攻略.md", "攻略");
+      read({ kind: "markdown", content: "# 攻略" });
+      render(<Harness pendingApprovals={[]} />);
+      const card = await screen.findByRole("button", { name: /攻略/ });
+      Object.assign(window.eidosRuntime, { readWorkspaceFilePreview: vi.fn(async () => { throw new Error("missing"); }) });
+      fireEvent.click(card);
+      expect(await screen.findByText("这个文件打不开，可能已被移动或删除。")).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(openSession).not.toHaveBeenCalled();
+    });
+
+    it("opens from the results list, follows a link to another file and comes back", async () => {
+      deliver("攻略.md", "攻略");
+      const readFile = read({ kind: "markdown", content: "# 总览\n\n见 [预算](预算.md)" });
+      render(<Harness pendingApprovals={[]} />);
+      fireEvent.click(await screen.findByRole("button", { name: /^活动/ }));
+      fireEvent.click(await screen.findByRole("tab", { name: /成果/ }));
+      const list = await screen.findByRole("tabpanel", { name: "成果" });
+      fireEvent.click(within(list).getByRole("button", { name: /攻略/ }));
+      const preview = await screen.findByRole("dialog", { name: "预览 攻略" });
+      readFile.mockImplementation(async (_session, path) => (
+        { path, sizeBytes: 10, truncated: false, kind: "markdown", content: "# 预算明细" }));
+      fireEvent.click(within(preview).getByRole("link", { name: "预算" }));
+      expect(await within(preview).findByRole("heading", { name: "预算明细" })).toBeVisible();
+      fireEvent.click(within(preview).getByRole("button", { name: revealFileLabel }));
+      expect(showInFolder).toHaveBeenLastCalledWith("/repo/预算.md");
+      fireEvent.click(within(preview).getByRole("button", { name: "返回" }));
+      expect(await within(preview).findByRole("heading", { name: "总览" })).toBeVisible();
+      // Escape closes only the preview, not the list behind it.
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getByRole("tabpanel", { name: "成果" })).toBeVisible();
+      expect(openSession).not.toHaveBeenCalled();
+    });
+
+    it("runs an HTML file in an isolated page and closes that page with the preview", async () => {
+      vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+      deliver("攻略.html", "手机版攻略");
+      read({ kind: "html", content: "<h1>攻略</h1>" });
+      const openBrowser = vi.fn(async (..._args: string[]) => ({ url: "eidos-preview://page", title: "", loading: false, canGoBack: false, canGoForward: false }));
+      const closeBrowser = vi.fn(async (..._args: string[]) => undefined);
+      const setBrowserBounds = vi.fn(async () => undefined);
+      Object.assign(window.eidosRuntime, { openBrowser, closeBrowser, setBrowserBounds, onBrowserState: () => () => {} });
+      render(<Harness pendingApprovals={[]} />);
+      fireEvent.click(await screen.findByRole("button", { name: /手机版攻略/ }));
+      await screen.findByRole("dialog", { name: "预览 手机版攻略" });
+      await waitFor(() => expect(setBrowserBounds).toHaveBeenCalled());
+      const [session, page, url, root] = openBrowser.mock.calls[0]!;
+      expect([session, url, root]).toEqual([doneWork.sessionId, "eidos-preview://cover.png", "/repo"]);
+      fireEvent.click(screen.getByRole("button", { name: "关闭预览" }));
+      expect(closeBrowser).toHaveBeenCalledWith(session, page);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      vi.unstubAllGlobals();
+    });
+  });
+
+  describe("opening a web link in a reply", () => {
+    type PageState = { url: string; title: string; error?: string };
+    const mockBrowser = () => {
+      const listeners = new Set<(event: { browserId: string; state: PageState }) => void>();
+      const opened = Promise.withResolvers<PageState>();
+      const api = {
+        openBrowser: vi.fn((..._args: unknown[]) => opened.promise),
+        closeBrowser: vi.fn(async (..._args: unknown[]) => undefined),
+        setBrowserBounds: vi.fn(async (..._args: unknown[]) => undefined),
+        onBrowserState: (listener: (event: { browserId: string; state: PageState }) => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      };
+      Object.assign(window.eidosRuntime, api);
+      const emit = (state: PageState) => act(() => {
+        const browserId = String(api.openBrowser.mock.calls[0]![1]);
+        listeners.forEach((listener) => listener({ browserId, state }));
+      });
+      return { ...api, emit, finish: (state: PageState) => act(async () => opened.resolve(state)), listeners };
+    };
+    beforeEach(() => {
+      vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+      // A chat answer belongs to no work, so there is no Session to open the page in.
+      currentSnapshot = { works: [], approvals: [], entries: [{
+        id: "e", seq: 1, kind: "reply", text: "见 [官方雪祭信息](https://example.com/snow) 和 [清单](/repo/清单.md)。", files: [],
+      }] };
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it("shows the page over the chat as soon as it has content, and follows where it goes", async () => {
+      const browser = mockBrowser();
+      render(<Harness pendingApprovals={[]} />);
+      fireEvent.click(await screen.findByRole("link", { name: "官方雪祭信息" }));
+      const preview = await screen.findByRole("dialog", { name: "预览 https://example.com/snow" });
+      const [owner, page, url, root] = browser.openBrowser.mock.calls[0]!;
+      expect([url, root]).toEqual(["https://example.com/snow", undefined]);
+      expect(String(owner)).toMatch(/^draft-/);
+      expect(within(preview).getByText("正在打开网页…")).toBeVisible();
+      browser.emit({ url: "https://example.com/snow", title: "" });
+      expect(browser.setBrowserBounds).not.toHaveBeenCalled();
+      browser.emit({ url: "https://example.com/zh/snow", title: "雪祭" });
+      expect(browser.setBrowserBounds).toHaveBeenLastCalledWith(owner, page, expect.objectContaining({ width: expect.any(Number) }));
+      expect(within(preview).queryByText("正在打开网页…")).toBeNull();
+      expect(within(preview).getByText("https://example.com/zh/snow")).toBeVisible();
+      fireEvent.click(within(preview).getByRole("button", { name: "关闭预览" }));
+      expect(browser.closeBrowser).toHaveBeenCalledWith(owner, page);
+      expect(browser.listeners.size).toBe(0);
+      expect(openSession).not.toHaveBeenCalled();
+    });
+
+    it("says when the page does not load instead of leaving a blank window", async () => {
+      const browser = mockBrowser();
+      render(<Harness pendingApprovals={[]} />);
+      fireEvent.click(await screen.findByRole("link", { name: "官方雪祭信息" }));
+      await browser.finish({ url: "https://example.com/snow", title: "", error: "页面未能加载，请确认地址和开发服务状态。" });
+      expect(await screen.findByText("网页打不开，请检查网络后重试。")).toBeVisible();
+      expect(browser.setBrowserBounds).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), null);
+    });
+
+    it("leaves file links as plain text, because a chat has no folder to resolve them in", async () => {
+      render(<Harness pendingApprovals={[]} />);
+      expect(await screen.findByText("清单")).toBeVisible();
+      expect(screen.queryByRole("link", { name: "清单" })).toBeNull();
+    });
+  });
+
   it("expands the activity drawer from the unified capsule, opens the actual Session and closes with Escape", async () => {
     render(<Harness />);
     fireEvent.click(await screen.findByRole("button", { name: "活动 · 1" }));
@@ -514,12 +682,12 @@ describe("Personal desktop", () => {
     render(<Harness />);
     fireEvent.click(await screen.findByRole("button", { name: "活动 · 1" }));
     fireEvent.click(screen.getByRole("button", { name: "筛选活动" }));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "已完成" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "已完成" }));
     expect(screen.queryByRole("button", { name: /构建检查 需要审批/ })).toBeNull();
     expect(await screen.findByRole("button", { name: /竞品调研 已完成/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "筛选活动" }));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "显示已安排的活动" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "显示已安排的活动" }));
     await waitFor(() => expect(automation).toHaveBeenCalled());
     const scheduledBtn = await screen.findByText("每日构建巡检");
     fireEvent.click(scheduledBtn);
@@ -547,6 +715,166 @@ describe("Personal desktop", () => {
     expect(openAutomation).toHaveBeenCalledWith("rem-1");
     fireEvent.click(screen.getByRole("button", { name: "记忆" }));
     expect(openSettings).toHaveBeenCalledWith("memory");
+  });
+
+  it("lists a new reminder behind a full page of older ones, also when the chat window stays the same size", async () => {
+    const at = new Date(Date.now() + 3_600_000).toISOString();
+    const task = (id: string, name: string, delivery?: string) => ({
+      ...defaultAutomations[0], id, name, ...(delivery ? { delivery, nextRunAt: at } : { nextRunAt: undefined }),
+    });
+    const older = Array.from({ length: 40 }, (_, index) => task(`old-${index}`, `旧任务 ${index}`));
+    scheduled = older;
+    render(<Harness />);
+    fireEvent.click(await screen.findByRole("button", { name: "活动 · 1" }));
+    await waitFor(() => expect(automation).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("region", { name: "即将进行" })).toBeNull();
+
+    scheduled = [...older, task("rem-1", "交房租", "message")];
+    const [first, second] = baseSnapshot.entries;
+    currentSnapshot = { ...baseSnapshot, entries: [second, { ...first, id: "next", seq: 3 }] };
+    fireEvent.focus(window);
+    expect(within(await screen.findByRole("region", { name: "即将进行" })).getByText("交房租")).toBeInTheDocument();
+
+    scheduled = [...older, task("rem-1", "交房租和水电费", "message")];
+    act(() => {
+      for (const listener of notificationListeners) listener({ method: "automation/changed", params: { id: "rem-1" } });
+    });
+    expect(await screen.findByText("交房租和水电费")).toBeInTheDocument();
+  });
+
+  it("shows everything a command approval grants, in the chat and in the drawer", async () => {
+    const command = {
+      ...request, kind: "command_execution", summary: "Run shell command with expanded sandbox permissions",
+      command: "curl example.com -o ~/notes/a.txt", cwd: ".", timeoutSeconds: 30, executionMode: "expanded_sandbox",
+      networkEnabled: true, additionalReadAccess: ["/Users/me/docs"], additionalWriteAccess: ["/Users/me/notes"],
+      reason: "下载并保存资料", escalationReason: "默认沙盒不能联网", grantScope: "run",
+      reviewFallback: "自动审核没有完成。",
+    };
+    render(<Harness pendingApprovals={[command]} />);
+    await screen.findByRole("button", { name: "批准" });
+    const facts = ["允许访问网络，不限域名", "读取 /Users/me/docs（子目录范围未记录）", "写入 /Users/me/notes（子目录范围未记录）",
+      "下载并保存资料", "默认沙盒不能联网", "当前任务内后续命令沿用这些权限", "自动审核没有完成。 可在此手动决定。"];
+    const chat = within(screen.getByRole("region", { name: "待审批 · 构建检查" }));
+    for (const fact of facts) expect(chat.getByText(fact)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "活动 · 1" }));
+    fireEvent.click(screen.getByRole("tab", { name: /审批/ }));
+    const drawer = within(screen.getByRole("region", { name: "待你批准" }));
+    for (const fact of facts) expect(drawer.getByText(fact)).toBeInTheDocument();
+  });
+
+  it("shows a helper's request with the work that started it", async () => {
+    const helperRequest = { ...request, id: "helper-request", sessionId: "helper-session", runId: "helper-run" };
+    const waitingWork = { ...work, status: "waiting_agents", approvalMode: "auto_review" };
+    currentSnapshot = { ...baseSnapshot, works: [waitingWork], approvals: [] };
+    readSession.mockImplementation(async (sessionId: string) => ({
+      runs: sessionId === "helper-session"
+        ? [{ id: "helper-run", status: "waiting_approval", allowedActions: ["approve", "reject"] }] : [],
+    }));
+    const { rerender } = render(<Harness pendingApprovals={[]} />);
+    await screen.findByText("检查构建");
+    expect(attention).toBe(0);
+    // Runtime links the request to the work. The page reads that link when the request arrives.
+    currentSnapshot = {
+      ...baseSnapshot, works: [waitingWork],
+      approvals: [{ ...baseSnapshot.approvals[0], id: "helper-request", workId: "w", runId: "helper-run", status: "pending" }],
+    };
+    rerender(<Harness pendingApprovals={[helperRequest]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "批准" }));
+    expect(approve).toHaveBeenCalledWith(helperRequest);
+    expect(attention).toBe(1);
+    expect(screen.queryByRole("status", { name: "思考中" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "活动 · 1" }));
+    expect(screen.getByRole("tab", { name: /审批/ })).toHaveTextContent("1");
+  });
+
+  it("does not count a work the automatic reviewer is deciding", async () => {
+    currentSnapshot = { ...baseSnapshot, works: [{ ...work, approvalMode: "auto_review" }] };
+    render(<Harness pendingApprovals={[]} />);
+    expect(await screen.findByRole("status", { name: "思考中" })).toBeInTheDocument();
+    expect(attention).toBe(0);
+    expect(screen.getByRole("button", { name: "活动" })).toBeInTheDocument();
+  });
+
+  it("does not refuse when Enter picks an input method candidate", async () => {
+    render(<Harness />);
+    fireEvent.click(await screen.findByText("附带原因"));
+    const reason = screen.getByRole("textbox", { name: "拒绝原因（可选）" });
+    fireEvent.change(reason, { target: { value: "先别写" } });
+    fireEvent.keyDown(reason, { key: "Enter", isComposing: true });
+    expect(reject).not.toHaveBeenCalled();
+    fireEvent.keyDown(reason, { key: "Enter" });
+    expect(reject).toHaveBeenCalledWith(request, "先别写");
+  });
+
+  it("keeps the assistant's own model while other sessions change the shared one", async () => {
+    currentSnapshot = { works: [], entries: [], approvals: [] };
+    const { rerender } = render(<Harness pendingApprovals={[]} />);
+    const say = async (text: string) => {
+      const editor = await screen.findByRole("textbox");
+      await waitFor(() => expect(editor).toBeEnabled());
+      fireEvent.change(editor, { target: { value: text } });
+      fireEvent.keyDown(editor, { key: "Enter" });
+      await waitFor(() => expect(personal).toHaveBeenCalledWith("personal/send", expect.objectContaining({ text })));
+      return (personal.mock.calls.findLast(([method]) => method === "personal/send")?.[1] as { modelId?: string }).modelId;
+    };
+    expect(await say("你好")).toBe("deepseek-flash");
+    rerender(<Harness pendingApprovals={[]} sharedModel="deepseek-pro" />);
+    expect(await say("接着说")).toBe("deepseek-flash");
+  });
+
+  it("keeps a streamed reply complete when the page reopens with earlier messages loaded", async () => {
+    let written = "";
+    const releases: (() => void)[] = [];
+    let hold = false;
+    personal.mockImplementation(async (method: string, params?: { before?: number }) => {
+      if (method !== "personal/read") return { id: "w" };
+      if (!params?.before) {
+        const reply = { id: "q", kind: "user", seq: 9, text: "讲讲京都", state: "replying", attemptId: "t", prompt: written };
+        return { works: [], approvals: [], entries: [reply], before: 9 };
+      }
+      if (hold) await new Promise<void>((resolve) => { releases.push(resolve); });
+      return { works: [], entries: [{ id: "p", kind: "reply", seq: 1, text: "更早的回复" }] };
+    });
+    const write = (text: string) => act(() => {
+      const params = { messageId: "q", attemptId: "t", offset: written.length, text };
+      written += text;
+      for (const listener of notificationListeners) listener({ method: "personal/replyDelta", params });
+    });
+    const { result, rerender } = renderHook(({ open }) => usePersonal(true, open), { initialProps: { open: true } });
+    await waitFor(() => expect(result.current.snapshot.entries).toHaveLength(1));
+    await act(async () => { await result.current.loadMore(); });
+    rerender({ open: false });
+    write("京都有");
+    hold = true;
+    rerender({ open: true });
+    // Each read has the newest page and still waits for the earlier one when more text comes.
+    await waitFor(() => expect(releases).toHaveLength(1));
+    write("很多");
+    await act(async () => { releases[0]!(); });
+    await waitFor(() => expect(releases).toHaveLength(2));
+    write("寺庙");
+    await act(async () => { releases[1]!(); });
+    await waitFor(() => expect(result.current.snapshot.entries.at(-1)?.prompt).toBe("京都有很多寺庙"));
+  });
+
+  it("does not call an old message new when the page is opened again", async () => {
+    const { result } = renderHook(() => usePersonal(true, true));
+    await waitFor(() => expect(result.current.snapshot.entries).toHaveLength(2));
+    result.current.scroll.current = 120; // The user had scrolled up before leaving.
+    function Reopened() {
+      return <PersonalPage {...pageProps(result.current)} />;
+    }
+    const { rerender } = render(<Reopened />);
+    await screen.findByText("检查构建");
+    expect(screen.queryByText("新消息")).toBeNull();
+    currentSnapshot = {
+      ...baseSnapshot,
+      entries: [...baseSnapshot.entries, { id: "n", seq: 3, kind: "reply", text: "查完了", createdAt: 3 }],
+    };
+    fireEvent.focus(window);
+    await waitFor(() => expect(result.current.snapshot.entries).toHaveLength(3));
+    rerender(<Reopened />);
+    expect(await screen.findByText("新消息")).toBeInTheDocument();
   });
 
   it("supports first-entry conversational naming and updates header without blocking chat", async () => {
@@ -620,7 +948,11 @@ describe("Personal desktop", () => {
     const docCard = await screen.findByRole("button", { name: /调研报告/ });
     expect(screen.queryByRole("button", { name: "竞品调研" })).toBeNull();
     fireEvent.click(docCard);
-    expect(openSession).toHaveBeenCalledWith("s2", expect.objectContaining({ path: "docs/report.md" }));
+    const preview = await screen.findByRole("dialog", { name: "预览 调研报告" });
+    expect(within(preview).getByRole("heading", { name: "调研结论" })).toBeVisible();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(openSession).not.toHaveBeenCalled();
 
     const imgBtn = await screen.findByRole("button", { name: "查看图片 封面预览" });
     await waitFor(() => expect(imgBtn.querySelector("img")).not.toBeNull());
@@ -637,10 +969,11 @@ describe("Personal desktop", () => {
         { id: "u1", seq: 1, kind: "user", text: "旧消息", state: "sent", workId: "w2", runId: "r2", createdAt: 1 },
       ],
     };
-    render(<Harness pendingApprovals={[]} />);
+    const onReset = vi.fn();
+    render(<Harness pendingApprovals={[]} onReset={onReset} />);
     fireEvent.click(await screen.findByRole("button", { name: "活动" }));
     fireEvent.click(screen.getByRole("button", { name: "清空记录并重置" }));
-    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("已设好的提醒和记忆会保留");
     fireEvent.click(screen.getByRole("button", { name: "清空并重置" }));
 
     await waitFor(() =>
@@ -648,6 +981,8 @@ describe("Personal desktop", () => {
     );
     expect(screen.queryByLabelText("活动列表")).toBeNull();
     expect(await screen.findByRole("button", { name: /叫你「小耀」/ })).toBeInTheDocument();
+    // The shell drops these sessions, or they would appear in the sidebar as ordinary ones.
+    expect(onReset).toHaveBeenCalledWith(["s2"]);
   });
 
   it("blocks reset inside confirm dialog while a work is active", async () => {

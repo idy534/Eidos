@@ -639,6 +639,9 @@ class SessionStore:
     def read_run_extension_snapshot(self, run_id: str) -> dict[str, object]:
         return self._repository(self._runs).read_run_extension_snapshot(run_id)
 
+    def approval_pending_messages(self, run_id: str) -> tuple[str, ...]:
+        return self._repository(self._runs).approval_pending_messages(run_id)
+
     def approval_user_evidence(self, run_id: str) -> tuple[str, ...]:
         return self._repository(self._runs).approval_user_evidence(run_id)
 

@@ -949,34 +949,16 @@
   margin-top: 8px;
 }
 
-.personal-bubble-cmd-wrap {
+.personal-approval-content {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
   margin-top: 9px;
 }
 
-.personal-bubble-cmd {
-  margin: 0;
-  padding: 9px 12px;
-  border-radius: 11px;
-  background: var(--surface-raised);
-  border: 0.5px solid var(--line);
-  font-family: var(--font-code);
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 11rem;
-  overflow-y: auto;
-}
-
-.personal-bubble-cmd-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 5px;
-  font-size: 11.5px;
-  color: var(--muted);
+/* The drawer is about 300px wide, so the values need the room more than the labels. */
+.personal-approval-card .personal-approval-content .approval-detail-row {
+  grid-template-columns: 4.25em minmax(0, 1fr);
 }
 
 .personal-reject-feedback,
@@ -1103,6 +1085,63 @@
 .personal-artifact-sub {
   font-size: 11.5px;
   color: var(--muted);
+}
+
+/* Delivered file opened over the chat */
+.personal-file-preview {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 58rem);
+  height: min(100%, 56rem);
+}
+
+.personal-file-preview-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 0.5px solid var(--line);
+}
+
+.personal-file-preview-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.personal-file-preview-error {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--status-danger);
+  font-size: 12.5px;
+}
+
+.personal-file-preview-body {
+  flex: 1 1 auto;
+  outline: none;
+}
+
+.personal-file-preview-body .workspace-markdown-preview {
+  margin-inline: auto;
+}
+
+/* The page is a native view with square corners, so it stays clear of the dialog's rounded ones. */
+.personal-file-preview-page {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 0 20px;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  background: var(--surface-raised);
 }
 
 /* Standalone Image Bubble (no outer chat bubble wrapper) */
@@ -1518,10 +1557,6 @@
   cursor: pointer;
 }
 
-.personal-filter-wrap {
-  position: relative;
-}
-
 .personal-filter-btn {
   position: relative;
   display: inline-flex;
@@ -1558,62 +1593,6 @@
 
 .personal-filter-btn.is-filtered .personal-filter-dot {
   display: block;
-}
-
-.personal-filter-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 40;
-  min-width: 184px;
-  padding: 5px;
-  border: 0.5px solid var(--glass-edge);
-  border-radius: var(--radius-menu);
-  background: var(--glass-bg-thick);
-  backdrop-filter: var(--glass-filter);
-  -webkit-backdrop-filter: var(--glass-filter);
-  box-shadow: var(--shadow-menu);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.personal-filter-menu-label {
-  padding: 5px 10px 3px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-tertiary);
-}
-
-.personal-filter-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--font-size-sidebar);
-  text-align: left;
-  cursor: pointer;
-}
-
-.personal-filter-menu-item:hover {
-  background: var(--hover-fill);
-}
-
-.personal-filter-menu-item.is-selected {
-  color: var(--accent-text);
-  font-weight: 580;
-}
-
-.personal-filter-sep {
-  height: 0.5px;
-  background: var(--line);
-  margin: 4px 6px;
 }
 
 .personal-activity-detail {

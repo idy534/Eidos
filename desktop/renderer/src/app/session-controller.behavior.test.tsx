@@ -819,4 +819,57 @@ describe("useSessionController real Hook behavior", () => {
     });
     expect(listSessions).toHaveBeenCalledTimes(2);
   });
+
+  const notify = (id: string, status: Run["status"], updatedAt: number) =>
+    ({ id: `run-${id}`, sessionId: id, status, updatedAt, reconciliationRequired: false });
+
+  it("keeps running sessions in place and moves one up only when its work starts or ends", async () => {
+    setupMockRuntime();
+    const { result } = renderHook(() => useSessionController());
+    await act(async () => { await result.current[1].loadSessions(); });
+    const activity = () => Object.fromEntries(result.current[0].sessions.map((s) => [s.id, s.updatedAt]));
+    act(() => {
+      result.current[1].handleRunNotification(notify("session-1", "running", 3000));
+      result.current[1].handleRunNotification(notify("session-2", "running", 3001));
+      result.current[1].handleRunNotification(notify("session-1", "waiting_agents", 3002));
+      result.current[1].handleRunNotification(notify("session-2", "running", 3003));
+      result.current[1].handleRunNotification(notify("session-1", "running", 3004));
+    });
+    expect(activity()).toEqual({ "session-1": 3000, "session-2": 3001 });
+    act(() => result.current[1].handleRunNotification(notify("session-1", "succeeded", 3005)));
+    expect(activity()).toEqual({ "session-1": 3005, "session-2": 3001 });
+  });
+
+  it("marks a finished session as read only while it is on screen", async () => {
+    setupMockRuntime();
+    const { result } = renderHook(() => useSessionController());
+    await act(async () => {
+      await result.current[1].loadSessions();
+      await result.current[1].selectSession(mockSession1);
+    });
+    act(() => result.current[1].setSessionVisible(false));
+    act(() => result.current[1].handleRunNotification(notify("session-1", "succeeded", 3000)));
+    expect(result.current[0].readCompletedSessions.has("session-1")).toBe(false);
+    act(() => result.current[1].setSessionVisible(true));
+    await act(async () => { await result.current[1].selectSession(result.current[0].sessions[0]!); });
+    expect(result.current[0].readCompletedSessions.has("session-1")).toBe(true);
+  });
+
+  it("forgets sessions that Runtime deleted together, also the open one", async () => {
+    const listSessions = vi.fn().mockResolvedValue({ items: [mockSession1, mockSession2] });
+    setupMockRuntime({ listSessions });
+    window.localStorage.setItem("eidos.lastActiveSessionId", "session-1");
+    const { result } = renderHook(() => useSessionController());
+    await act(async () => {
+      await result.current[1].loadSessions();
+      await result.current[1].selectSession(mockSession1);
+    });
+    act(() => result.current[1].forgetSessions(["session-1", "helper"]));
+    expect(result.current[0].sessions.map((s) => s.id)).toEqual(["session-2"]);
+    expect(result.current[0].snapshot).toBeUndefined();
+    expect(result.current[0].navigationSessionId).toBeUndefined();
+    expect(window.localStorage.getItem("eidos.lastActiveSessionId")).toBeNull();
+    act(() => result.current[1].forgetSessions(["helper"]));
+    expect(result.current[0].sessions.map((s) => s.id)).toEqual(["session-2"]);
+  });
 });

@@ -66,12 +66,22 @@ CREATE TABLE personal_turn_links (
 """
 
 
+# Search and the session list order by the last run of a session. Without this they read every run once per hit.
+RUN_ACTIVITY_SQL = """
+CREATE INDEX runs_session_activity ON runs(session_id, updated_at);
+"""
+
+
 def migrate_personal(connection: sqlite3.Connection) -> None:
     _migrate(connection, PERSONAL_SCHEMA_SQL, 61)
 
 
 def migrate_personal_turns(connection: sqlite3.Connection) -> None:
     _migrate(connection, PERSONAL_TURNS_SQL, 62)
+
+
+def migrate_run_activity(connection: sqlite3.Connection) -> None:
+    _migrate(connection, RUN_ACTIVITY_SQL, 63)
 
 
 def _migrate(connection: sqlite3.Connection, schema: str, version: int) -> None:

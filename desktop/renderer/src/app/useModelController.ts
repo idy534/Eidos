@@ -44,6 +44,8 @@ export interface ModelControllerState {
   list: ModelListResult | undefined;
   selectedModelId: ModelId | undefined;
   reasoningSelection: ModelReasoningSelection | undefined;
+  /** The saved or default thinking level of any listed model. */
+  reasoningFor(modelId: ModelId | undefined): ModelReasoningSelection | undefined;
   loading: boolean;
   error: string | undefined;
 }
@@ -143,18 +145,18 @@ export function useModelController(): [ModelControllerState, ModelControllerActi
     });
   }, []);
 
-  const selectedModel = list?.models.find((model) => model.id === selectedModelId);
-  const savedSelection = selectedModelId ? reasoningOverrides[selectedModelId] : undefined;
-  const reasoningSelection = selectedModel?.reasoning
-    ? (savedSelection && selectedModel.reasoning.selections.includes(savedSelection)
-      ? savedSelection
-      : (selectedModel.reasoning.defaultSelection && selectedModel.reasoning.selections.includes(selectedModel.reasoning.defaultSelection)
-        ? selectedModel.reasoning.defaultSelection
-        : pickDefaultReasoningSelection(selectedModel.reasoning.selections)))
-    : undefined;
+  const reasoningFor = (modelId: ModelId | undefined): ModelReasoningSelection | undefined => {
+    const reasoning = list?.models.find((model) => model.id === modelId)?.reasoning;
+    if (!modelId || !reasoning) return undefined;
+    const saved = reasoningOverrides[modelId];
+    if (saved && reasoning.selections.includes(saved)) return saved;
+    return reasoning.defaultSelection && reasoning.selections.includes(reasoning.defaultSelection)
+      ? reasoning.defaultSelection
+      : pickDefaultReasoningSelection(reasoning.selections);
+  };
 
   return [
-    { list, selectedModelId, reasoningSelection, loading, error },
+    { list, selectedModelId, reasoningSelection: reasoningFor(selectedModelId), reasoningFor, loading, error },
     {
       initialize,
       load,

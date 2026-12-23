@@ -1252,6 +1252,15 @@ handleIpc(IPC.PERSONAL_REQUEST, (event, method: unknown, request: unknown) => {
   inputOwner(event);
   if (!isPersonalMethod(method) || !isPersonalRequest(method, request)) throw new Error("个人助理请求无效。");
   return clientOrThrow().personal(method, request).then(result => {
+    if (method === "personal/reset") {
+      // Runtime deleted these sessions, so close what session/delete would have closed.
+      for (const sessionId of personalSessions) {
+        artifactPreview.closeSession(sessionId);
+        terminalManager.closeSession(sessionId);
+      }
+      personalSessions.clear();
+      void refreshTrayRecentSessions();
+    }
     if ("works" in result && !("workId" in request && request.workId) && !("before" in request && request.before)) {
       if (!("workBefore" in request && request.workBefore)) personalSessions = new Set();
       for (const work of result.works) personalSessions.add(work.sessionId);

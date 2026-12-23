@@ -83,8 +83,15 @@ class AutomationRepository(Repository):
         )
         return append_event(connection, EventType.AUTOMATION_CHANGED, task.updated_at, {"id": task.id})
 
-    def save(self, task: Automation, *, expected: int | None, operation_id: str, request: dict[str, object], cancel: Callable[[], bool] = lambda: False) -> CommittedMutation[Automation]:
+    def save(self, task: Automation, *, expected: int | None, operation_id: str, request: dict[str, object], cancel: Callable[[], bool] = lambda: False,
+             record: Callable[[sqlite3.Connection, Automation], None] | None = None) -> CommittedMutation[Automation]:
         def write(connection: sqlite3.Connection) -> CommittedMutation[Automation]:
+            mutation = change(connection)
+            if record is not None:
+                record(connection, mutation.value)
+            return mutation
+
+        def change(connection: sqlite3.Connection) -> CommittedMutation[Automation]:
             if cancel():
                 raise AutomationError("automation_canceled", "对话已停止，任务没有修改。")
             previous_status: str | None = None
@@ -194,6 +201,8 @@ class AutomationRepository(Repository):
             AutomationRepository.save_in(connection, task.model_copy(update={"status": "PAUSED", "pause_reason": reason, "revision": task.revision + 1, "updated_at": now_ms()}))
 
     def pause_expired(self, task: Automation) -> None:
+        from eidos_runtime.persistence.personal import report_schedule_problem
+
         with self.lock, self._connection() as connection:
             current = self.read_in(connection, task.id)
             preparing = connection.execute(
@@ -201,14 +210,29 @@ class AutomationRepository(Repository):
                 "AND json_extract(config_json,'$.revision')=? LIMIT 1", (task.id, task.revision),
             ).fetchone()
             if current.revision == task.revision and current.status == "ACTIVE" and preparing is None:
+                planned = datetime.fromisoformat(current.schedule.run_at) if current.schedule.run_at else None
+                if planned and not connection.execute(
+                    "SELECT 1 FROM scheduled_occurrences WHERE task_id=? AND scheduled_for=?", (task.id, planned.isoformat()),
+                ).fetchone():
+                    local = planned.astimezone()
+                    report_schedule_problem(
+                        connection, current, f"{task.id}:{task.revision}",
+                        f"原定 {local.month}月{local.day}日 {local.hour}:{local.minute:02d}，那时 Eidos 没在运行，所以没有"
+                        + ("提醒。" if current.delivery == "message" else "执行。"))
                 self.pause_in(connection, current, "执行时间已过去")
 
     def finish(self, occurrence_id: str, reason: str, *, pause: bool = False, skipped: bool = False) -> None:
+        from eidos_runtime.persistence.personal import report_schedule_problem
+
         with self.lock, self._connection() as connection:
             occurrence = self.occurrence(occurrence_id)
-            connection.execute("UPDATE scheduled_occurrences SET status=?,reason=? WHERE id=? AND status='preparing'", ("skipped" if skipped else "failed", reason[:512], occurrence_id))
+            updated = connection.execute("UPDATE scheduled_occurrences SET status=?,reason=? WHERE id=? AND status='preparing'", ("skipped" if skipped else "failed", reason[:512], occurrence_id))
             task = self.read_in(connection, occurrence.automation_id)
-            if pause and task.revision == occurrence.revision:
+            paused = pause and task.revision == occurrence.revision
+            if updated.rowcount and not skipped:
+                report_schedule_problem(connection, task, occurrence_id, "这次没能提醒。" if task.delivery == "message" else
+                                        f"这次没能执行：{reason[:512]}" + ("已先暂停。" if paused else ""))
+            if paused:
                 self.pause_in(connection, task, reason[:512])
             else:
                 append_event(connection, EventType.AUTOMATION_CHANGED, now_ms(), {"id": task.id})
@@ -243,21 +267,40 @@ class AutomationRepository(Repository):
             )
             if current:
                 write(connection, occurrence)
+                if task.kind == "at" and not occurrence.scheduled_for.startswith("manual:"):
+                    self.pause_in(connection, task, "one_shot_fired")
             append_event(connection, EventType.AUTOMATION_CHANGED, now_ms(), {"id": task.id})
             return current
 
-    def recover(self) -> None:
+    def recover(self) -> list[str]:
+        """Close executions interrupted in preparation. Returns the reminders that were never shown.
+
+        A claimed reminder has no side effect until it is written, so delivering it now cannot repeat it.
+        """
+        from eidos_runtime.persistence.personal import report_schedule_problem
+
         with self.lock, self._connection() as connection:
-            ids = [row[0] for row in connection.execute("SELECT DISTINCT task_id FROM scheduled_occurrences WHERE status='preparing'")]
-            connection.execute("UPDATE scheduled_occurrences SET status='interrupted',reason='准备过程被中断' WHERE status='preparing'")
-            for task_id in ids:
+            reminders = [row[0] for row in connection.execute(
+                "SELECT id FROM scheduled_occurrences WHERE status='preparing' "
+                "AND json_extract(config_json,'$.delivery')='message' ORDER BY created_at")]
+            other = "status='preparing' AND json_extract(config_json,'$.delivery') IS NOT 'message'"
+            ids = {row[1]: row[0] for row in connection.execute(f"SELECT id,task_id FROM scheduled_occurrences WHERE {other}")}
+            connection.execute(f"UPDATE scheduled_occurrences SET status='interrupted',reason='准备过程被中断' WHERE {other}")
+            for task_id, occurrence_id in ids.items():
+                report_schedule_problem(connection, self.read_in(connection, task_id), occurrence_id,
+                                        "这次没能执行：准备时 Eidos 退出了。")
                 append_event(connection, EventType.AUTOMATION_CHANGED, now_ms(), {"id": task_id})
+            return reminders
 
     @staticmethod
     def pause_targets(connection: sqlite3.Connection, *, session_id: str | None = None, project_id: str | None = None) -> None:
+        from eidos_runtime.persistence.personal import report_schedule_problem
+
         for row in connection.execute("SELECT config_json FROM scheduled_tasks").fetchall():
             task = Automation.model_validate_json(row[0])
             if (session_id and task.target.session_id == session_id) or (project_id and task.target.project_id == project_id):
+                if task.status == "ACTIVE" and task.deleted_at is None:
+                    report_schedule_problem(connection, task, f"{task.id}:{task.revision}", "已暂停：目标会话或项目已删除。")
                 AutomationRepository.pause_in(connection, task, "目标会话或项目已删除")
 
     def accept(self, occurrence_id: str, write_run: Callable[[sqlite3.Connection, AutomationOrigin], tuple[dict[str, object], dict[str, object]]], session_id: str) -> tuple[dict[str, object], dict[str, object]]:
@@ -397,4 +440,11 @@ def settle_automation_run(connection: sqlite3.Connection, run_id: str, status: s
     elif status not in {"canceled", "interrupted"} and policy.max_idle_rounds is not None and idle >= policy.max_idle_rounds:
         pause_reason = "guardrail_idle_runs"
     if pause_reason is not None:
+        from eidos_runtime.persistence.personal import report_schedule_problem
+
+        report_schedule_problem(connection, task, origin.occurrence_id, {
+            "guardrail_tokens_exceeded": "已暂停：用量到了你设的上限。",
+            "guardrail_cost_exceeded": "已暂停：费用到了你设的上限。",
+            "guardrail_idle_runs": "已暂停：连续几次都没有成功。",
+        }.get(pause_reason, "已暂停。"))
         AutomationRepository.pause_in(connection, task, pause_reason)

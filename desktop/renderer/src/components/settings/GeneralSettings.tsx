@@ -66,7 +66,7 @@ export function GeneralSettings() {
         {access ? (
           <SettingRow
             title="自动允许联网"
-            description="个人助理和普通会话可以直接搜索和读取公开网页。关闭后，每轮首次访问网站或搜索服务时会询问你。命令、脚本和完全访问模式沿用原有权限。"
+            description="个人助理和普通会话可以直接搜索，并打开你给出的或搜到的公开网页，其他网址仍按审批方式处理。关闭后，每轮首次访问网站或搜索服务时会询问你。命令、脚本、定时任务和完全访问模式沿用原有权限。"
             action={<Toggle checked={access.automatic} disabled={saving || Boolean(error)}
               label="自动允许联网" onChange={(value) => void save(value)} />}
           />

@@ -4,10 +4,10 @@ import type { PersonalWork } from "../../../../shared/personal.js";
 import type { ApprovalControllerActions, ApprovalControllerState } from "../../app/useApprovalController.js";
 import { usePlanningState } from "../../app/usePlanningState.js";
 import { AlertBanner } from "../AlertBanner.js";
+import { ApprovalContent } from "../ApprovalComposer.js";
 import { ClarificationComposer } from "../ClarificationComposer.js";
 import { StatusBadge } from "../StatusBadge.js";
 import { ToastContainer } from "../ToastContainer.js";
-import { ToolTextView } from "../ToolTextView.js";
 import { CheckTinyIcon } from "./PersonalIcons.js";
 import {
   personalApprovalKindLabel,
@@ -80,108 +80,14 @@ export function PersonalBubbleSlips({
   );
 }
 
-export function approvalScopeText(request: ApprovalRequest) {
+function approvalScopeText(request: ApprovalRequest) {
   if (request.grantScope === "session") return "允许当前会话后续沿用该权限";
   return request.grantScope === "run" ? "允许本次并在当前活动内沿用该权限" : "仅允许这一次操作继续执行";
 }
 
-export function ApprovalDetailSnippet({ approval }: { approval: ApprovalRequest }) {
-  if (approval.kind === "file_change") {
-    return (
-      <div className="personal-bubble-cmd-wrap">
-        {approval.diffHash ? (
-          <ToolTextView
-            key={approval.diffHash}
-            sessionId={approval.sessionId}
-            toolCallId={approval.toolCallId}
-            field="diff"
-            sha256={approval.diffHash}
-            totalBytes={approval.diffBytes!}
-          />
-        ) : (
-          <pre className="personal-bubble-cmd" aria-label="文件变更内容">
-            {approval.diff}
-          </pre>
-        )}
-      </div>
-    );
-  }
-  if (approval.kind === "command_execution") {
-    const scopeText = approval.remoteTarget
-      ? `SSH · ${approval.remoteTarget.name}`
-      : approval.executionMode === "unsandboxed"
-        ? "沙盒外执行"
-        : approval.executionMode === "expanded_sandbox"
-          ? "扩展沙盒权限"
-          : "默认沙盒";
-    return (
-      <div className="personal-bubble-cmd-wrap">
-        <pre className="personal-bubble-cmd" aria-label="完整命令">
-          {approval.command}
-        </pre>
-        <div className="personal-bubble-cmd-meta">
-          <span>{approval.cwd === "." ? "当前工作区" : approval.cwd}</span>
-          <span>{scopeText}</span>
-        </div>
-      </div>
-    );
-  }
-  if (approval.kind === "permission_request") {
-    const items: string[] = [];
-    if (approval.permissions.network?.enabled) items.push("允许网络访问");
-    for (const fs of approval.permissions.fileSystem ?? []) {
-      items.push(`${fs.access} ${fs.path}`);
-    }
-    return (
-      <div className="personal-bubble-cmd-wrap">
-        {approval.command && (
-          <pre className="personal-bubble-cmd" aria-label="相关命令">
-            {approval.command}
-          </pre>
-        )}
-        {(items.length > 0 || approval.reason) && (
-          <div className="personal-bubble-cmd-meta">
-            <span>{items.join(" · ") || approval.reason}</span>
-          </div>
-        )}
-      </div>
-    );
-  }
-  if (approval.kind === "network_access") {
-    return (
-      <div className="personal-bubble-cmd-wrap">
-        <pre className="personal-bubble-cmd">{approval.target}</pre>
-        <div className="personal-bubble-cmd-meta">
-          <span>允许访问：{approval.hosts.join("、")}</span>
-          <span>{approval.toolName}</span>
-        </div>
-      </div>
-    );
-  }
-  if (approval.kind === "browser_access") {
-    return (
-      <div className="personal-bubble-cmd-wrap">
-        <div className="personal-bubble-cmd-meta">
-          <span>{approval.profile === "user" ? "日常 Google Chrome" : "Eidos 专用 Chrome"}</span>
-          <span>{approval.toolName}</span>
-        </div>
-        <pre className="personal-bubble-cmd">{JSON.stringify(approval.arguments, null, 2)}</pre>
-      </div>
-    );
-  }
-  return (
-    <div className="personal-bubble-cmd-wrap">
-      <div className="personal-bubble-cmd-meta">
-        <span>{approval.toolName}</span>
-        <span>{approval.provenance.serverId ?? approval.provenance.sourceId}</span>
-      </div>
-      <pre className="personal-bubble-cmd">{JSON.stringify(approval.arguments, null, 2)}</pre>
-    </div>
-  );
-}
-
 export function PersonalPendingDecision({
   work,
+  request,
   ready,
   approval,
   approvals,
@@ -190,6 +96,8 @@ export function PersonalPendingDecision({
   onRefresh,
 }: {
   work: PersonalWork;
+  /** The work's own pending request, or one from a helper it started. */
+  request: ApprovalRequest | undefined;
   ready: boolean;
   approval: ApprovalControllerState;
   approvals: ApprovalControllerActions;
@@ -197,7 +105,6 @@ export function PersonalPendingDecision({
   onOpenApprovalsTab: () => void;
   onRefresh: () => void;
 }) {
-  const request = approval.approvals.find((item) => item.runId === work.runId);
   const [run, setRun] = useState<Run>();
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -214,7 +121,7 @@ export function PersonalPendingDecision({
       return;
     }
     let live = true;
-    void window.eidosRuntime.readSession(work.sessionId, { itemLimit: 1 }).then(
+    void window.eidosRuntime.readSession(request.sessionId, { itemLimit: 1 }).then(
       (snapshot) => {
         if (live) setRun(snapshot.runs.find((item) => item.id === request.runId));
       },
@@ -225,13 +132,9 @@ export function PersonalPendingDecision({
     return () => {
       live = false;
     };
-  }, [request, ready, work.sessionId]);
+  }, [request, ready]);
 
-  const showLiveApproval = Boolean(
-    ready && run && run.id === work.runId && request && work.status === "waiting_approval",
-  );
-
-  if (showLiveApproval && request && run) {
+  if (ready && request && run?.id === request.runId) {
     const isExpired = Boolean(approval.expiredApprovalIds?.has(request.id));
     const localError = approval.errorsByApprovalId?.[request.id];
     const isResponding = Boolean(approval.respondingApprovalIds?.has(request.id));
@@ -278,7 +181,9 @@ export function PersonalPendingDecision({
                 {warning}
               </AlertBanner>
             )}
-            <ApprovalDetailSnippet approval={request} />
+            <div className="personal-approval-content">
+              <ApprovalContent approval={request} />
+            </div>
             {localError && (
               <ToastContainer
                 toasts={[
@@ -304,6 +209,8 @@ export function PersonalPendingDecision({
                   value={feedback}
                   onChange={(event) => setFeedback(event.target.value)}
                   onKeyDown={(event) => {
+                    // Enter that picks an input method candidate must not send the refusal.
+                    if (event.nativeEvent.isComposing) return;
                     if (event.key === "Enter" && canReject) {
                       event.preventDefault();
                       void approvals.reject(request, feedback.trim() || undefined);

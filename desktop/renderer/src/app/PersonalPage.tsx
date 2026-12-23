@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { PersonalEntry, PersonalFile, PersonalWork } from "../../../shared/personal.js";
+import type { PersonalEntry, PersonalWork } from "../../../shared/personal.js";
 import type { Project, Session } from "../contracts.js";
 import { removeInlineReferenceTokenById } from "../../../shared/inline-references.js";
 import { AlertBanner } from "../components/AlertBanner.js";
-import { ArtifactProvider } from "../components/ArtifactContext.js";
+import { ArtifactProvider, WebLinkProvider } from "../components/ArtifactContext.js";
 import { Button } from "../components/Button.js";
 import { Composer } from "../components/Composer.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
@@ -17,6 +17,7 @@ import { Tooltip } from "../components/Tooltip.js";
 import { PersonalAttachmentBubble, PersonalFileBubble } from "../components/personal/PersonalArtifactCard.js";
 import { PersonalBubbleSlips, PersonalPendingDecision } from "../components/personal/PersonalDecisionBubble.js";
 import { PersonalDrawer } from "../components/personal/PersonalDrawer.js";
+import { PersonalFilePreview, usePersonalFilePreview } from "../components/personal/PersonalFilePreview.js";
 import {
   ArrowDownIcon,
   ChevronRightTinyIcon,
@@ -31,12 +32,14 @@ import {
   isImageAttachment,
   personalWorkTitle,
   shouldShowTimeDivider,
+  workForApproval,
 } from "../components/personal/personal-helpers.js";
 import { usePersonalAssistantName } from "../components/personal/personal-name.js";
 import type { ApprovalControllerActions, ApprovalControllerState } from "./useApprovalController.js";
 import type { ModelControllerActions, ModelControllerState } from "./useModelController.js";
 import { useDraftGit } from "./useDraftGit.js";
-import { active, needsDecision, PERSONAL, type usePersonal } from "./usePersonal.js";
+import { active, PERSONAL, type usePersonal } from "./usePersonal.js";
+import { usePersonalModel } from "./usePersonalModel.js";
 import { userFacingError } from "../session-state.js";
 
 type Controller = ReturnType<typeof usePersonal>;
@@ -50,7 +53,7 @@ interface Props {
   models: ModelControllerActions;
   approval: ApprovalControllerState;
   approvals: ApprovalControllerActions;
-  openSession: (id: string, file?: PersonalFile) => void;
+  openSession: (id: string) => void;
   onOpenAutomation?: ((id: string) => void) | undefined;
   settings: (section?: string) => void;
   modelSettings: () => void;
@@ -109,7 +112,8 @@ function groupEntries(entries: readonly PersonalEntry[]): TurnGroup[] {
 }
 
 export function PersonalPage(page: Props) {
-  const { controller: c, projects, openSession, onOpenAutomation, model, models, ready } = page;
+  const { controller: c, projects, openSession, onOpenAutomation, models, ready } = page;
+  const model = usePersonalModel(page.model);
   const {
     snapshot: { works, entries, approvals: approvalHistory = [], before },
     drafts,
@@ -119,6 +123,7 @@ export function PersonalPage(page: Props) {
   } = c;
 
   const { customName, displayName, loaded: nameLoaded, setName, reload: reloadName } = usePersonalAssistantName();
+  const filePreview = usePersonalFilePreview(c.setError);
   const [picker, setPicker] = useState<PersonalEntry | "draft">();
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -163,11 +168,8 @@ export function PersonalPage(page: Props) {
     project && page.sessions.some((s) => s.project?.id === project.id && !s.worktree && s.activeRunStatus),
   );
   const byId = useMemo(() => new Map(works.map((w) => [w.id, w])), [works]);
-  const decisions = useMemo(() => works.filter((work) => needsDecision(work) &&
-    (work.status !== "waiting_approval" || work.approvalMode !== "auto_review" ||
-      page.approval.approvals.some((request) => request.runId === work.runId))),
-    [works, page.approval.approvals]);
-  const hasRunningWork = works.some((work) => active(work) && !decisions.includes(work));
+  const { decisions } = c;
+  const hasRunningWork = works.some((work) => active(work) && !decisions.some((item) => item.work === work));
   const replies = liveReplies(entries, hasRunningWork);
   const hasAnyActiveWork = useMemo(() => works.some(active), [works]);
   const canResetPersonal = Boolean(
@@ -177,14 +179,9 @@ export function PersonalPage(page: Props) {
       draft.text.trim() ||
       draft.references.length > 0,
   );
-  const personalSessionIds = useMemo(() => new Set(works.map((w) => w.sessionId)), [works]);
-  const personalRunIds = useMemo(() => new Set(works.map((w) => w.runId).filter(Boolean)), [works]);
   const pendingApprovalCount = useMemo(
-    () =>
-      page.approval.approvals.filter(
-        (req) => personalSessionIds.has(req.sessionId) || personalRunIds.has(req.runId),
-      ).length,
-    [page.approval.approvals, personalSessionIds, personalRunIds],
+    () => page.approval.approvals.filter((request) => workForApproval(request, works, approvalHistory)).length,
+    [page.approval.approvals, works, approvalHistory],
   );
   const lastForRun = useMemo(
     () => new Map(entries.filter((e) => e.workId && e.state === "sent").map((e) => [e.workId!, e.id])),
@@ -222,7 +219,11 @@ export function PersonalPage(page: Props) {
     }
   }, [entries, works, c.loadingMore]);
 
+  const seenLast = useRef(last?.id);
   useEffect(() => {
+    // Coming back to the page is not a new message.
+    if (seenLast.current === last?.id) return;
+    seenLast.current = last?.id;
     if (c.scroll.current !== null && last) setUnread(true);
   }, [last?.id]);
 
@@ -533,6 +534,7 @@ export function PersonalPage(page: Props) {
                     onClick: () => {
                       if (!model.selectedModelId) return;
                       c.scroll.current = null;
+                      model.keep();
                       void c.send(model.selectedModelId, model.reasoningSelection, git.prepareSubmission, {
                         text: label, replyToEntryId: entry.id,
                         ...(projectId ? { projectId } : {}),
@@ -583,7 +585,7 @@ export function PersonalPage(page: Props) {
         {work &&
           entry.files?.map((file) => (
             <div className="personal-bubble-row" key={file.itemId + file.path}>
-              <PersonalFileBubble file={file} work={work} onOpenFile={openSession} />
+              <PersonalFileBubble file={file} work={work} onOpenFile={filePreview.open} />
             </div>
           ))}
       </Fragment>
@@ -594,7 +596,7 @@ export function PersonalPage(page: Props) {
   const showEmptyOnboarding = nameLoaded && !entries.length && !decisions.length && !hasRunningWork;
 
   return (
-    <ArtifactProvider value={undefined}>
+    <ArtifactProvider value={undefined}><WebLinkProvider value={filePreview.openLink}>
       <div className={c.listOpen ? "personal-page is-drawer-open" : "personal-page"}>
         <div className="workspace-main personal-chat">
           <div className="personal-top-veil" aria-hidden="true" />
@@ -699,10 +701,11 @@ export function PersonalPage(page: Props) {
                   </Fragment>
                 ))}
 
-                {decisions.map((w) => (
+                {decisions.map(({ work, request }) => (
                   <PersonalPendingDecision
-                    key={w.id}
-                    work={w}
+                    key={work.id}
+                    work={work}
+                    request={request}
                     ready={ready}
                     approval={page.approval}
                     approvals={page.approvals}
@@ -880,7 +883,7 @@ export function PersonalPage(page: Props) {
                   modelConfigured={Boolean(model.list?.models.length)}
                   modelLoading={model.loading}
                   selectedModelId={model.selectedModelId}
-                  onModelChange={models.selectModel}
+                  onModelChange={model.select}
                   reasoningSelection={model.reasoningSelection}
                   onReasoningSelectionChange={(level) => {
                     if (model.selectedModelId) models.setReasoningSelection(model.selectedModelId, level);
@@ -905,6 +908,7 @@ export function PersonalPage(page: Props) {
                     }
                     if (model.selectedModelId) {
                       c.scroll.current = null;
+                      model.keep();
                       void c.send(model.selectedModelId, model.reasoningSelection, git.prepareSubmission).then(focusEditor);
                     }
                   }}
@@ -941,6 +945,7 @@ export function PersonalPage(page: Props) {
             hasExcerpt={Boolean(selection.excerpt)}
             stoppingRunIds={stopping}
             onOpenSession={openSession}
+            onOpenFile={filePreview.open}
             onSupplement={supplementWork}
             onStopRun={(w) => void stopRun(w)}
             onToggleCompleted={toggleCompleted}
@@ -961,7 +966,7 @@ export function PersonalPage(page: Props) {
           description={
             <>
               <p>
-                将清空所有个人助理对话记录、活动与审批记录，并重置助理名称，回到首次使用状态。不会影响其他普通会话、项目或磁盘上的文件。
+                将清空所有个人助理对话记录、活动与审批记录，并重置助理名称。已设好的提醒和记忆会保留，不会影响其他普通会话、项目或磁盘上的文件。
               </p>
               {hasAnyActiveWork && (
                 <AlertBanner tone="warning" className="personal-reset-warning">
@@ -984,6 +989,8 @@ export function PersonalPage(page: Props) {
           }}
         />
 
+        {filePreview.opened && <PersonalFilePreview opened={filePreview.opened} onClose={filePreview.close} />}
+
         <ProjectPicker
           open={Boolean(picker)}
           projects={projects}
@@ -1000,6 +1007,6 @@ export function PersonalPage(page: Props) {
           onClose={() => setPicker(undefined)}
         />
       </div>
-    </ArtifactProvider>
+    </WebLinkProvider></ArtifactProvider>
   );
 }

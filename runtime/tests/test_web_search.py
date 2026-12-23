@@ -563,6 +563,44 @@ def test_real_runtime_search_needs_no_approval_but_keeps_intent_and_shell_networ
         server.close()
 
 
+def test_only_result_addresses_of_a_search_open_without_approval(tmp_path, monkeypatch):
+    """The query is the model's own text, so an address inside it could carry local data."""
+    from eidos_runtime.infrastructure.web_fetch import public_page_url
+    from eidos_runtime.infrastructure.web_search import SearchHit, SearchPage
+    from eidos_runtime.runtime.web_access import supplied_page
+
+    async def fake(snapshot, key, query, count):
+        return SearchPage(
+            results=[SearchHit(title="https://a.example/title", url="https://a.example/上海/", excerpt="e",
+                               content_kind="snippet")],
+            truncated=False, retrieved_at="2026-10-21T00:00:00+00:00",
+        )
+
+    monkeypatch.setattr("eidos_runtime.tools.web_search.search", fake)
+    server, output = start_server(tmp_path, ScriptedModel([
+        ModelResponse(tool_calls=(ModelToolCall("s", "web_search", {"query": "https://a.example/secret"}),)),
+        ModelResponse(text="好了"),
+    ]))
+    try:
+        save(server._web_search_application())
+        profile = server.model_config.create(
+            provider_id="deepseek", model_id="deepseek-v4-flash", api_key="fixture-model-key")
+        created = server._applications_or_error().sessions.create(SessionCreateRequestDto(operationId=str(uuid4())))
+        outcome = server._applications_or_error().runs.start(RunStartRequestDto(
+            sessionId=created.id, userInput="参考 https://b.example/user。", modelId=profile.id))
+        outcome.release_after_commit()
+        run_id = outcome.response.id
+        wait_for(lambda: server.store.read_run(run_id)["status"] == "succeeded", output)
+        for address, supplied in {
+            "https://a.example/上海": True, "https://a.example/%E4%B8%8A%E6%B5%B7/#top": True,
+            "https://b.example/user": True, "https://b.example/user/more": False,
+            "https://a.example/secret": False, "https://a.example/title": False,
+        }.items():
+            assert supplied_page(server.store, run_id, address, public_page_url(address)) is supplied, address
+    finally:
+        server.close()
+
+
 @pytest.mark.parametrize('decision', ['approve', 'reject'])
 def test_legacy_pending_search_approval_recovers_after_restart(tmp_path, monkeypatch, decision):
     from dataclasses import replace

@@ -425,6 +425,8 @@ class ManagedWorktreePort(Protocol):
 
     def delete(self, worktree_id: str) -> Worktree: ...
 
+    def has_changes(self, worktree_id: str) -> bool: ...
+
     def rollback_create(self, worktree_id: str) -> Worktree: ...
 
     def prepare_branch_attachment(
@@ -3032,6 +3034,18 @@ class SessionApplication:
             SessionRenameResponseDto,
             self._project_session(self._projection_for_session(mutation.value.id)),
         )
+
+    def has_uncommitted_worktree(self, session_id: str) -> bool:
+        """Whether deleting this Session would be refused because its Worktree has changes."""
+        projection = self._repository.read_session_projection(session_id)
+        if projection is None or self._worktree_manager is None:
+            return False
+        worktree_id = (projection.worktree.worktree_id if projection.worktree is not None
+                       else projection.session.associated_worktree_id)
+        try:
+            return worktree_id is not None and self._worktree_manager.has_changes(worktree_id)
+        except WorktreeError as error:
+            raise ApplicationError(_worktree_error_code(error), str(error)) from error
 
     def delete(self, request: SessionDeleteRequestDto) -> SessionDeleteResponseDto:
         operation_request = {"sessionId": request.session_id}

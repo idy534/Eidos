@@ -9,14 +9,20 @@ import {
   isImageAttachment,
   isImageFileName,
 } from "./personal-helpers.js";
+import type { OpenPersonalFile } from "./PersonalFilePreview.js";
 
-function previewExcerpt(content: string | undefined): string[] {
+interface ExcerptLine { text: string; heading: boolean }
+
+function previewExcerpt(content: string | undefined, markdown: boolean): ExcerptLine[] {
   if (!content) return [];
+  const heading = /^#{1,6}\s+/;
   return content
     .replace(/\r\n/g, "\n")
     .split("\n")
-    .map((line) => line.replace(/^#{1,6}\s+/, "").trimEnd())
-    .filter((line, index, arr) => line.trim() !== "" || (index > 0 && arr[index - 1]?.trim() !== ""))
+    .map((line) => markdown
+      ? { text: line.replace(heading, "").replace(/^(?:>\s?)+/, "").trimEnd(), heading: heading.test(line) }
+      : { text: line.trimEnd(), heading: false })
+    .filter((line, index, arr) => line.text.trim() !== "" || (index > 0 && arr[index - 1]?.text.trim() !== ""))
     .slice(0, 7);
 }
 
@@ -32,7 +38,7 @@ export function PersonalFileBubble({
 }: {
   file: PersonalFile;
   work: PersonalWork;
-  onOpenFile: (sessionId: string, file?: PersonalFile) => void;
+  onOpenFile: OpenPersonalFile;
 }) {
   const isImage = isImageFileName(file.path);
   const label = file.title?.trim() || pathBasename(file.path);
@@ -42,7 +48,7 @@ export function PersonalFileBubble({
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [snippetLines, setSnippetLines] = useState<string[]>([]);
+  const [snippetLines, setSnippetLines] = useState<ExcerptLine[]>([]);
 
   useEffect(() => {
     if (!isImage) return;
@@ -90,8 +96,9 @@ export function PersonalFileBubble({
       )
       .then((preview) => {
         if (!live) return;
-        if (preview.content) {
-          setSnippetLines(previewExcerpt(preview.content));
+        // The source of a web page says nothing about how it looks.
+        if (preview.content && preview.kind !== "html") {
+          setSnippetLines(previewExcerpt(preview.content, preview.kind === "markdown"));
         }
       })
       .catch(() => {});
@@ -110,7 +117,7 @@ export function PersonalFileBubble({
           aria-label={`查看图片 ${label}`}
           onClick={() => {
             if (imageUrl) setLightboxOpen(true);
-            else onOpenFile(work.sessionId, file);
+            else onOpenFile(file, work);
           }}
         >
           {imageUrl ? (
@@ -120,7 +127,7 @@ export function PersonalFileBubble({
               <WorkspaceFileIcon name={file.path} size={22} />
               <span className="personal-media-fallback-name">{label}</span>
               <span className="personal-media-fallback-meta">
-                {imageFailed ? "点击在会话中查看" : "正在加载图片…"}
+                {imageFailed ? "图片预览不可用" : "正在加载图片…"}
               </span>
             </span>
           )}
@@ -150,14 +157,13 @@ export function PersonalFileBubble({
       type="button"
       className="personal-artifact-card"
       title={file.path}
-      onClick={() => onOpenFile(work.sessionId, file)}
+      onClick={() => onOpenFile(file, work)}
     >
       {snippetLines.length > 0 && (
         <div className="personal-artifact-preview" aria-hidden="true">
-          <div className="personal-artifact-preview-title">{label}</div>
           {snippetLines.map((line, idx) => (
-            <div key={idx} className="personal-artifact-preview-line">
-              {line || "\u00A0"}
+            <div key={idx} className={line.heading ? "personal-artifact-preview-title" : "personal-artifact-preview-line"}>
+              {line.text || "\u00A0"}
             </div>
           ))}
         </div>

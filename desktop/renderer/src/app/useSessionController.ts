@@ -106,6 +106,10 @@ export interface SessionControllerActions {
   renameSession: (sessionId: string, title: string) => Promise<void>;
   deleteSession: (session: Session) => Promise<{ confirmed: true } | { confirmed: false; error: string }>;
   deleteProject: (project: Project) => Promise<{ confirmed: true } | { confirmed: false; error: string }>;
+  /** Drop sessions that Runtime already deleted, such as the assistant's own after a reset. */
+  forgetSessions: (sessionIds: readonly string[]) => void;
+  /** Whether the selected session is on screen. Another page can cover it while it stays selected. */
+  setSessionVisible: (visible: boolean) => void;
   setError: (error: string | undefined) => void;
   projectRun: (sessionId: string, run: Run) => void;
   /** Called when a session title notification arrives — updates sessions title and open snapshot */
@@ -170,6 +174,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
   const sessionsRef = useRef<Session[]>(sessions);
   sessionsRef.current = sessions;
   const unknownRunSessionsRef = useRef<Set<string>>(new Set());
+  const sessionVisibleRef = useRef(true);
 
   function updateReadCompleted(updater: (prev: Set<string>) => Set<string>): void {
     setReadCompletedSessions((prev) => {
@@ -725,6 +730,32 @@ export function useSessionController(): [SessionControllerState, SessionControll
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshot]);
 
+  const forgetSessions = useCallback((sessionIds: readonly string[]): void => {
+    const removed = new Set(sessionIds);
+    sessionsRef.current = sessionsRef.current.filter((session) => !removed.has(session.id));
+    for (const id of removed) unknownRunSessionsRef.current.delete(id);
+    setSessions((prev) => prev.filter((session) => !removed.has(session.id)));
+    updateReadCompleted((prev) => new Set([...prev].filter((id) => !removed.has(id))));
+    if (selectedSessionIdRef.current && removed.has(selectedSessionIdRef.current)) {
+      setSnapshot(undefined);
+      setNavigationSessionId(undefined);
+      selectedSessionIdRef.current = undefined;
+      snapshotReads.select("");
+    }
+    try {
+      if (removed.has(window.localStorage.getItem("eidos.lastActiveSessionId") ?? "")) {
+        window.localStorage.removeItem("eidos.lastActiveSessionId");
+      }
+    } catch {
+      // Ignore storage access failures.
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const setSessionVisible = useCallback((visible: boolean): void => {
+    sessionVisibleRef.current = visible;
+  }, []);
+
   const deleteSession = useCallback(async (session: Session): Promise<{ confirmed: true } | { confirmed: false; error: string }> => {
     setPending((prev) => ({ ...prev, deletingSessionId: session.id }));
     setError(undefined);
@@ -786,7 +817,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
           ...s,
           taskStatus,
           activeRunStatus: activeStatus(run.status),
-          updatedAt: Math.max(s.updatedAt, run.updatedAt),
+          updatedAt: activityAt(s, run),
         }
       : s));
     setSnapshot((prev) => {
@@ -823,7 +854,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
           ...s,
           taskStatus,
           activeRunStatus: activeStatus(run.status),
-          updatedAt: Math.max(s.updatedAt, run.updatedAt),
+          updatedAt: activityAt(s, run),
         }
       : s));
     setSnapshot((prev) => {
@@ -842,6 +873,7 @@ export function useSessionController(): [SessionControllerState, SessionControll
       if (
         run.status === "succeeded"
         && selectedSessionIdRef.current === run.sessionId
+        && sessionVisibleRef.current
       ) {
         next.add(run.sessionId);
       } else if ([
@@ -905,6 +937,8 @@ export function useSessionController(): [SessionControllerState, SessionControll
     renameSession,
     deleteSession,
     deleteProject,
+    forgetSessions,
+    setSessionVisible,
     setError,
     projectRun,
     handleTitleNotification,
@@ -915,6 +949,13 @@ export function useSessionController(): [SessionControllerState, SessionControll
   };
 
   return [state, actions];
+}
+
+/** A session moves up when work starts or ends. Progress in between keeps its place, so running sessions do not swap. */
+function activityAt(session: Session, run: Pick<Run, "status" | "updatedAt">): number {
+  return session.activeRunStatus && activeStatus(run.status)
+    ? session.updatedAt
+    : Math.max(session.updatedAt, run.updatedAt);
 }
 
 function activeStatus(status: Run["status"]): Session["activeRunStatus"] {

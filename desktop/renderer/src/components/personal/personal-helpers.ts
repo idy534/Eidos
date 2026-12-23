@@ -1,5 +1,5 @@
 import type { ApprovalRequest } from "../../../../shared/domain-contracts.js";
-import type { PersonalAttachment, PersonalEntry, PersonalWork } from "../../../../shared/personal.js";
+import type { PersonalApproval, PersonalAttachment, PersonalEntry, PersonalWork } from "../../../../shared/personal.js";
 
 const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "avif", "bmp"]);
 
@@ -117,6 +117,21 @@ export function shouldShowTimeDivider(prev: PersonalEntry | undefined, current: 
   const prevMs = normalizeEpochMs(prev.createdAt);
   const curMs = normalizeEpochMs(current.createdAt);
   return curMs - prevMs >= 10 * 60 * 1000;
+}
+
+/**
+ * The work a live request belongs to. A helper asks from its own session and run, so the saved row,
+ * which Runtime links to the work that started the helper, decides first.
+ */
+export function workForApproval(
+  request: ApprovalRequest,
+  works: readonly PersonalWork[],
+  saved: readonly PersonalApproval[],
+): PersonalWork | undefined {
+  const workId = saved.find((row) => row.id === request.id)?.workId;
+  return works.find((work) => work.id === workId)
+    ?? works.find((work) => work.sessionId === request.sessionId)
+    ?? works.find((work) => work.runId === request.runId);
 }
 
 const APPROVAL_TITLES: Record<string, string> = {

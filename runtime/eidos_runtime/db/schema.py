@@ -41,7 +41,7 @@ from eidos_runtime.db.team_migration import TEAM_SCHEMA_SQL
 from eidos_runtime.db.guardrails_migration import GUARDRAILS_SCHEMA_SQL
 from eidos_runtime.db.personalization_migration import PERSONALIZATION_SCHEMA_SQL
 from eidos_runtime.db.remote_connections_migration import REMOTE_CONNECTIONS_SCHEMA_SQL
-from eidos_runtime.db.personal_migration import PERSONAL_SCHEMA_SQL, PERSONAL_TURNS_SQL
+from eidos_runtime.db.personal_migration import PERSONAL_SCHEMA_SQL, PERSONAL_TURNS_SQL, RUN_ACTIVITY_SQL
 from eidos_runtime.db.background_tasks_migration import BACKGROUND_TASKS_SCHEMA_SQL
 from eidos_runtime.db.tool_attempt_sandbox_migration import (
     ONE_RUNNING_TOOL_ATTEMPT_INDEX_SQL,
@@ -50,7 +50,8 @@ from eidos_runtime.db.tool_attempt_sandbox_migration import (
 )
 
 
-SCHEMA_VERSION = 62
+SCHEMA_VERSION = 63
+V62_SCHEMA_VERSION = 62
 V61_SCHEMA_VERSION = 61
 V60_SCHEMA_VERSION = 60
 V59_SCHEMA_VERSION = 59
@@ -108,7 +109,7 @@ V8_SCHEMA_VERSION = 8
 V7_SCHEMA_VERSION = 7
 V6_SCHEMA_VERSION = 6
 V5_SCHEMA_VERSION = 5
-PREVIOUS_SCHEMA_VERSION = V61_SCHEMA_VERSION
+PREVIOUS_SCHEMA_VERSION = V62_SCHEMA_VERSION
 LEGACY_SCHEMA_VERSION = 1
 
 TOOL_CALL_PAYLOAD_KIND_COLUMN = (
@@ -1557,7 +1558,8 @@ V58_SCHEMA_SQL = V57_SCHEMA_SQL.replace(V57_TOOL_ATTEMPTS_TABLE_SQL, TOOL_ATTEMP
 V59_SCHEMA_SQL = V58_SCHEMA_SQL + REMOTE_CONNECTIONS_SCHEMA_SQL
 V60_SCHEMA_SQL = V59_SCHEMA_SQL + BACKGROUND_TASKS_SCHEMA_SQL
 V61_SCHEMA_SQL = V60_SCHEMA_SQL + PERSONAL_SCHEMA_SQL
-SCHEMA_SQL = V61_SCHEMA_SQL + PERSONAL_TURNS_SQL
+V62_SCHEMA_SQL = V61_SCHEMA_SQL + PERSONAL_TURNS_SQL
+SCHEMA_SQL = V62_SCHEMA_SQL + RUN_ACTIVITY_SQL
 
 # Test/upgrade fixture for schema v5. Schema v5 still kept the rebuildable
 # repository index in the state database.

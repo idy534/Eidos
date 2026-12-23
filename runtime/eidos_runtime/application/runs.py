@@ -563,7 +563,7 @@ class RunApplication:
                             ), operation_request=operation_request)
                     else:
                         created, _user_item = store.enqueue_run(
-                            request.session_id, user_input, interactive_web=agent_source_run_id is None,
+                            request.session_id, user_input, interactive_web=True,
                             references=[value.reference for value in input_snapshots],
                             operation_id=request.operation_id, session_title=None,
                             model_id=model_id, model_profile=model_profile, approval_mode=request.approval_mode,

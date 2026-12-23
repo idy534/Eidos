@@ -475,7 +475,8 @@ class ApprovalCoordinator:
         tool_call = item.get("toolCall", {})
         assert isinstance(tool_call, dict)
         return build_review_evidence(
-            user_messages=user_evidence, tool=tool_call.get("toolName"),
+            user_messages=user_evidence, pending_messages=self.store.approval_pending_messages(run_id),
+            tool=tool_call.get("toolName"),
             arguments=tool_call.get("argumentsJson"), request=request,
             diff=diff, base_sha256=base_sha256,
             observed=observed_facts(

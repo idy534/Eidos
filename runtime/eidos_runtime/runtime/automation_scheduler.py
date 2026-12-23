@@ -62,13 +62,16 @@ class AutomationScheduler:
         loop = asyncio.get_running_loop()
         expected_wait = 0.0
         try:
-            await anyio.to_thread.run_sync(self.repository.recover)
+            unshown = await anyio.to_thread.run_sync(self.repository.recover)
             while True:
                 event = anyio.Event()
                 # Register before reading SQLite so changes during a scan cannot be lost.
                 with self._wake_lock:
                     self._wake = (event, loop)
                 try:
+                    if unshown and self.enabled():
+                        reminders, unshown = unshown, []
+                        await anyio.to_thread.run_sync(self.redeliver, reminders)
                     await anyio.to_thread.run_sync(lambda: self.tick(self.clock(), expected_wait=expected_wait))
                     delay = self.next_delay(self.clock())
                 except Exception:
@@ -80,6 +83,18 @@ class AutomationScheduler:
         finally:
             with self._wake_lock:
                 self._wake = None
+
+    def redeliver(self, occurrence_ids: list[str]) -> None:
+        """Show reminders that were claimed just before Eidos stopped. After 12 hours they are no longer useful."""
+        for occurrence_id in occurrence_ids:
+            try:
+                planned = self.repository.occurrence(occurrence_id).scheduled_for
+                if not planned.startswith("manual:") and self.clock() - datetime.fromisoformat(planned) > LATE_REMINDER:
+                    self.repository.finish(occurrence_id, "提醒时间已过去太久。")
+                else:
+                    self.launch(occurrence_id)
+            except Exception:
+                logger.exception("Interrupted reminder could not be delivered: %s", occurrence_id)
 
     def _late_reminder(self, task: Automation, now: datetime) -> None:
         """A one-time reminder missed while Eidos was closed still arrives if it is under 12 hours old.

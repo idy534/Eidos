@@ -150,6 +150,47 @@ def test_user_input_moves_the_run_to_waiting_input_then_requeues_once_answered(t
         store.close()
 
 
+def _ask(store, session_id, **run_options):
+    run, _ = store.create_run(session_id, "写一篇文章", **run_options)
+    item = store.create_tool_item(str(run["id"]), 1, 0, "call-1", "request_user_input", json.dumps({
+        "questions": [{"id": "genre", "question": "什么风格？", "type": "text"}]}))
+    request = RequestUserInput.model_validate_json(
+        str(store.read_item(str(item["id"]))["toolCall"]["argumentsJson"]))
+    return str(run["id"]), PlanningRepository(store.database).ask(str(run["id"]), str(item["id"]), request)
+
+
+def test_a_question_of_an_ordinary_run_survives_a_restart(tmp_path: Path) -> None:
+    store, session = _store(tmp_path)
+    run_id, saved = _ask(store, str(session["id"]))
+    store.close()  # Quit, crash or upgrade while the question is still open.
+
+    reopened = SessionStore(tmp_path / "data")
+    reopened.initialize()
+    try:
+        assert reopened.health_state == "ready"
+        assert reopened.read_run(run_id)["status"] == "waiting_input"
+        PlanningRepository(reopened.database).answer(saved.id, UserInputResponse(
+            status="answered", answers=[InputAnswer(question_id="genre", text="散文")]))
+        assert reopened.read_run(run_id)["status"] == "queued"
+    finally:
+        reopened.close()
+
+
+def test_a_waiting_run_without_its_question_is_still_a_contradiction(tmp_path: Path) -> None:
+    from eidos_runtime.db.invariants import RuntimeInvariantError, verify_runtime_invariants
+
+    store, session = _store(tmp_path)
+    try:
+        _ask(store, str(session["id"]))
+        verify_runtime_invariants(store.connection)
+        with store.connection:
+            store.connection.execute("UPDATE user_input_requests SET status='skipped'")
+        with pytest.raises(RuntimeInvariantError, match="waiting_input_requires_one_pending_question"):
+            verify_runtime_invariants(store.connection)
+    finally:
+        store.close()
+
+
 def test_planning_input_and_tool_contracts_keep_questions_bounded() -> None:
     question = InputQuestion(
         id="scope",

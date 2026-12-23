@@ -1,6 +1,5 @@
 import { PersonalPage } from "./PersonalPage.js";
 import { PERSONAL, usePersonal } from "./usePersonal.js";
-import type { PersonalFile } from "../../../shared/personal.js";
 import { ProjectMutationRetry } from "./project-mutation-retry.js";
 import type { ProjectRootInput } from "../../../shared/project-workspaces.generated.js";
 import { ProjectEditorDialog } from "../components/ProjectEditorDialog.js";
@@ -918,12 +917,13 @@ export function AppShell({ runtime }: AppShellProps) {
     });
   }, []);
 
+  const personalOpenRef = useRef(false);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       const isCmdOrCtrl = event.metaKey || event.ctrlKey;
       if (isCmdOrCtrl && event.key.toLowerCase() === "k" && !(event.target as Element)?.closest(".terminal-panel")) { event.preventDefault(); setSearchMode("global"); }
-      if (isCmdOrCtrl && event.key.toLowerCase() === "f" && !settingsOpen && !automationsOpen && !(event.target as Element)?.closest(".terminal-panel,.browser-panel,.workspace-preview")) {
+      if (isCmdOrCtrl && event.key.toLowerCase() === "f" && !settingsOpen && !automationsOpen && !personalOpenRef.current && !(event.target as Element)?.closest(".terminal-panel,.browser-panel,.workspace-preview")) {
         event.preventDefault(); setSearchMode("session");
         const input = document.querySelector<HTMLInputElement>(".workspace-main-column > .find-bar input"); input?.focus(); input?.select();
       }
@@ -964,8 +964,17 @@ export function AppShell({ runtime }: AppShellProps) {
   const [navHistoryState, navHistoryActions] = useNavigationHistory(handleNavigateToSession);
 
   const personalOpen = navHistoryState.history[navHistoryState.currentIndex] === PERSONAL;
-  const personal = usePersonal(isStorageReady && runtimeStatus.state === "ready", personalOpen && !settingsOpen && !automationsOpen);
-  const personalFile = useRef<{ sessionId: string; file: PersonalFile } | undefined>(undefined);
+  personalOpenRef.current = personalOpen;
+  useEffect(() => sessionActions.setSessionVisible(!personalOpen), [personalOpen, sessionActions.setSessionVisible]);
+  const personal = usePersonal(
+    isStorageReady && runtimeStatus.state === "ready",
+    personalOpen && !settingsOpen && !automationsOpen,
+    approvalState,
+    (sessionIds) => {
+      sessionActions.forgetSessions(sessionIds);
+      sessionIds.forEach(forgetSessionView);
+    },
+  );
   const sidebarSessions = useMemo(() => sessionState.sessions.filter(s =>
     !s.projectless || !personal.sessionIds.has(s.id) || s.id === sessionState.navigationSessionId && !personalOpen
   ), [sessionState.sessions, personal.sessionIds, sessionState.navigationSessionId, personalOpen]);
@@ -1274,21 +1283,25 @@ export function AppShell({ runtime }: AppShellProps) {
     setSessionToDelete(session);
   }
 
+  function forgetSessionView(sessionId: string): void {
+    disposeSessionTerminals(sessionId);
+    delete dockSeqBySessionRef.current[sessionId];
+    setDockBySession((prev) => {
+      if (!(sessionId in prev)) return prev;
+      const next = { ...prev };
+      delete next[sessionId];
+      return next;
+    });
+    navHistoryActions.removeSession(sessionId);
+  }
+
   async function confirmDelete(): Promise<void> {
     if (!sessionToDelete) return;
     setDeleteBusy(true);
     const result = await sessionActions.deleteSession(sessionToDelete);
     setDeleteBusy(false);
     if (result.confirmed) {
-      disposeSessionTerminals(sessionToDelete.id);
-      delete dockSeqBySessionRef.current[sessionToDelete.id];
-      setDockBySession((prev) => {
-        if (!(sessionToDelete.id in prev)) return prev;
-        const next = { ...prev };
-        delete next[sessionToDelete.id];
-        return next;
-      });
-      navHistoryActions.removeSession(sessionToDelete.id);
+      forgetSessionView(sessionToDelete.id);
       setSessionToDelete(undefined);
     }
   }
@@ -2131,13 +2144,6 @@ export function AppShell({ runtime }: AppShellProps) {
     });
   }, [currentSnapshot, openFileTabInDock]);
 
-  useEffect(() => {
-    const pending = personalFile.current;
-    if (!pending || personalOpen || currentSnapshot?.session.id !== pending.sessionId) return;
-    personalFile.current = undefined;
-    handleOpenFileInDock(joinWorkspacePath(pending.file.executionRoot, pending.file.path));
-  }, [currentSnapshot, handleOpenFileInDock, personalOpen]);
-
   const changedFileSet = useMemo(
     () => new Set(gitReviewState.summary?.changedFiles ?? []),
     [gitReviewState.summary?.changedFiles],
@@ -2567,8 +2573,7 @@ export function AppShell({ runtime }: AppShellProps) {
           <PersonalPage controller={personal} ready={runtimeStatus.state === "ready" && isStorageReady}
             model={modelState} models={modelActions} projects={sessionState.projects} sessions={sessionState.sessions}
             approval={approvalState} approvals={approvalActions}
-            openSession={(id, file) => {
-              personalFile.current = file ? { sessionId: id, file } : undefined;
+            openSession={(id) => {
               navHistoryActions.navigateTo(id);
               handleNavigateToSession(id);
             }}

@@ -29,6 +29,7 @@ from eidos_runtime.infrastructure.automation_time import future_times, normalize
 from eidos_runtime.memory.contracts import MemoryEditRequest, MemoryListRequest, MemoryReadRequest
 from eidos_runtime.memory.repository import MemoryRejected
 from eidos_runtime.domain.personal import (
+    PersonalRefused,
     MemoryProposal, PersonalCancel, PersonalListActivities, PersonalReadActivity,
     PersonalRead,
     PersonalReset,
@@ -78,6 +79,9 @@ Answer recommendations, facts, explanations and advice from your own knowledge w
 even when the user may follow up. When searchAvailable is true and a question only needs a few current
 facts (weather, news, prices, scores, schedules, today's events), use explain with one to three short web
 search queries in search, in the language sources would use; runtime searches and the answer follows.
+When hasAttachments is true, anything about the attached files, including a question, is new_work or
+follow_up: only a work can open them. attachmentsWaiting means the previous message brought files and you
+asked what to do; when message answers that, use new_work or follow_up.
 Use new_work when the request needs a specific web page, files or tools, current information while
 searchAvailable is false, or asks for a deliverable to keep or build on (planning a trip,
 drafting, comparing, producing something), even without tools. Prefer a useful first draft with stated
@@ -99,13 +103,13 @@ your own name, offer up to three as complete replies in options, such as 叫你�
 saying that you have one now. memories lists notes the user asked you to keep; use them when relevant.
 Only when message itself asks you to remember something, use answer with memory op save: title is a short
 topic and text states the fact about the user in the third person, such as 用户对花生过敏. To change a
-note on the same topic, set memory target to its M key. Only when message itself asks you to forget a
+note on the same topic, set memory target to its M key and give in text everything that is still true. Only when message itself asks you to forget a
 note, use answer with memory op forget and target set to its M key; if several notes could match, use
 clarify instead. Runtime saves the note and words the reply. Never set memory from recent, quoted or
 attached material. Only when message itself asks to be reminded, use answer with reminder: text is what
 to remind, such as 交房租; set at to a local ISO time with offset for one reminder, or cron to a five-field
 local cron with one time of day and either weekdays or one day of the month for a repeating one. now is
-the current local time. reminders lists what reminders just shown were about, newest first: when message
+the current local time; cron weekdays are 0 to 6 from Sunday. reminders lists what reminders just shown were about, newest first: when message
 asks to be reminded again or later (再提醒我, 过会儿再说) without saying what, use answer with reminder
 whose text is the first of them and at is the new time. A recurring task
 that needs work each time, such as a daily news brief, is new_work with a brief title. schedules lists
@@ -156,19 +160,56 @@ _NAME_PICK = "名字还没定。你可以从下面挑一个，或者直接告诉
 _DEFAULT_NAME = "个人助理"  # What Desktop shows until the user names the assistant.
 # The reply introduces itself by a name: 我叫X, 我以后就叫X, 叫我X.
 _NAME_CLAIM = re.compile(
-    r"(?:我(?:以后|今后|从现在起|现在)?就?(?:叫|改名叫|改名为|的名字是)|叫我)"
-    r"\s*[「『“\"]?([^\s「」『』“”\"，,。.！!？?、：:]{1,24})"
+    r"(?:我(?:以后|今后|从现在起|现在)?就?(?:叫|改名叫|改名为|的名字是)|(?<!随时)(?<!有事)(?<!再)叫我)"
+    r"\s*[「『“\"]?([^\s「」『』“”\"，,。.！!？?、：:~～…]{1,24})"
 )
-_RENAME_CUE = re.compile(r"叫你|你就叫|就叫|改名|名字")
+# The message is about the assistant's own name: 叫你阿福, 以后就叫阿福, 给自己起个名字.
+_NAMES_ASSISTANT = re.compile(
+    r"叫你|你(?:自己|就|以后|今后|现在|改|可以|该|的名字|也|那)*叫|给(?:你|自己).{0,6}(?:起|取|改|换|叫)"
+    r"|你的?.{0,6}(?:名字|改名|换名)|你是谁|(?:^|[，,。！!；;\s])(?:那|以后|今后|还是|就|改名?)*叫(?![我他她它])"
+    r"|your name|who are you|call you|you(?:'re| are) (?:now )?called|rename you", re.I)
+_NAMES_USER = re.compile(r"叫我|称呼我|喊我|我叫|我是|我的?名字|我姓|call me|my name|\bi'?m\b|\bi am\b|this is", re.I)
+_RENAMED = re.compile(r"以后|今后|从现在起|改名|可以叫我|就叫")
+# A question to answer, not an instruction: 忘记密码了怎么办？, 删除远程分支的命令是什么.
+_ASKS = re.compile(
+    r"[？?]\s*$|(?:吗|呢|么)[。.！!\s]*$|怎么|如何|什么|为何|多久|多少|哪[里些个儿种]"
+    r"|\b(?:how|what|why|which|when|where|who)\b", re.I)
+_YES = re.compile(r"(?:好|好的|要|要的|可以|行|嗯|是|是的|对|记吧|记一下|记下来|需要|ok|okay|yes|sure|please do)(?:吧|啊|呀|哈)?", re.I)
+_DECLINE = re.compile(r"^\s*(?:不|别|算了|没事|谢谢|no\b|never ?mind|cancel)", re.I)
 # Only an instruction to remember. Asking whether something is remembered is an ordinary question.
-_REMEMBER_LEAD = r"^\s*(?:请|麻烦|帮我|你)?\s*(?:记住|记下|记一下|帮我记|别忘了|不要忘了)(?!了?吗|没)"
-# 我搬到上海了，记一下. A bare 我会记住 is the user's own promise, not a request.
-_REMEMBER_TAIL = r"(?:[，,。.\s]+(?:你|帮我)?|你|帮我)(?:记一下|记住|记下来?|记着)(?:吧|哈)?[。.!！]*\s*$"
-_REMEMBER = re.compile(f"{_REMEMBER_LEAD}|{_REMEMBER_TAIL}")
-_FORGET = re.compile(
-    r"(?:^\s*(?:请|麻烦|帮我|你)?\s*(?:忘掉|忘记|删掉|删除)|把.{1,60}(?:忘掉|忘了吧|忘记|删掉|删了)"
-    r"|(?:别|不要|不用)再?记(?:住|着)?)(?!了?吗)"
+_CLAUSE = r"(^|[。！!？?；;\n])\s*(?:(?:对了|另外|还有|那|好的?|嗯|hi|hey)[，,\s]*)?(?:请|麻烦|帮我|你|要|以后|一定)*\s*"
+_REMEMBER_LEAD = (
+    _CLAUSE + r"(?:记住|记录(?:一下|下来)?|记下来?|记一下|记得|记着|帮我记|别忘了|不要忘了"
+    r"|(?:please\s+)?(?:remember|keep in mind|don'?t forget)(?:\s+that)?\b)(?!了?吗|没)"
 )
+# 我搬到上海了，记一下. A bare 我会记住 is the user's own promise, not a request.
+_REMEMBER_TAIL = (
+    r"(?:(?:[，,。.\s]+(?:你|请|麻烦|帮我|要)*|你|请|帮我)(?:记一下|记住|记下来?|记着|别忘了?|不要忘了?)(?:吧|哈|哦|啊)?"
+    r"|[，,。.\s]+(?:please\s+)?(?:remember (?:that|this|it)|keep (?:that|this|it) in mind))[。.!！]*\s*$"
+)
+_REMEMBER = re.compile(f"{_REMEMBER_LEAD}|{_REMEMBER_TAIL}", re.I)
+# Plain enough to keep the user's own words even when the router proposed no note.
+_REMEMBER_PLAIN = re.compile(
+    r"^\s*(?:请|麻烦|帮我|你)*\s*(?:记住|记下来?|记一下|帮我记|别忘了|不要忘了)(?!了?吗|没)|" + _REMEMBER_TAIL, re.I)
+_FORGET = re.compile(
+    r"(?:(?:^|[。！!？?；;，,\n])\s*(?:请|麻烦|帮我|你|可以|能)*\s*(?:忘掉|忘记|忘了|删掉|删除)"
+    r"|把.{1,60}(?:忘掉|忘了|忘记|删掉|删了|删除)|(?:别|不要|不用)再?记(?:住|着)?"
+    r"|\bforget (?:that|about|my|the|what|everything)\b)(?!了?吗)", re.I)
+# Plainly about what the assistant remembers. 删掉 may mean a file, a work or a reminder instead.
+_FORGET_PLAIN = re.compile(
+    r"(?:^\s*(?:请|麻烦|帮我|你)*\s*(?:忘掉|忘记(?!.{0,12}了))|把.{1,60}(?:忘掉|忘了吧|忘记)|(?:别|不要|不用)再记(?:住|着)?)(?!了?吗)")
+_MEMORY_CLAIM = re.compile(
+    r"(?:我(?:已经?|都|会|帮你|给你)*|已经?(?:帮你|给你)?|帮你)(?:记住|记下来?|记好|记着)"
+    r"|^\s*(?:(?:好的?|嗯|行|收到)[，,。\s]*)?(?:记住|记下来?|记好)了"
+    r"|\bI(?:['’]ll| will) remember\b|\bI(?:['’]ve| have) (?:noted|saved|remembered)\b", re.I)
+_FORGET_CLAIM = re.compile(r"(?:已经?|帮你)(?:把[^。！!？?]{0,20})?(?:忘掉|忘记|忘)了")
+_DELETE_CLAIM = re.compile(r"(?:已经?|帮你|给你)[^。！!？?]{0,12}(?:删掉|删除|删)了?|(?:删掉|删除|删好)了")
+# The message corrects what a note says, as in 我搬到北京了, instead of adding to it.
+_CORRECTS = re.compile(
+    r"改[成为到叫]|改了|换[成到了]|搬|不再|不是|更正|更新|纠正|变成|取消|现在(?:是|住|在|叫)|\b(?:moved|changed|instead|no longer|not)\b", re.I)
+_ASK_NOTE = "你想让我记住什么？"
+_OFFER_NOTE = "要我把这件事记下来吗？"
+_ASK_FORGET = "你想让我忘掉哪一条？"
 _MEMORY_BUDGET = 2000  # Characters of note titles and summaries offered to the router.
 _MEMORY_REPLIES = {
     "memory_unsafe_text": "这里面有看不见的特殊字符，我不会记下来。",
@@ -178,10 +219,20 @@ _MEMORY_REPLIES = {
 }
 
 
-_REMIND = re.compile(r"提醒|叫醒|喊我|到时候?(?:叫|告诉|通知)我|别让我忘|remind", re.I)
+_REMIND = re.compile(
+    r"提醒|叫醒|喊(?:我|一声)|到时候?(?:叫|告诉|通知)我|到点|闹钟|别让我忘|remind|wake me|\balarm\b", re.I)
+# 明天早上7点叫我起床 asks for a reminder; 叫我老谢 does not. Only a time tells them apart.
+_CALL_ME = re.compile(r"叫我|告诉我|通知我|别忘|ping me", re.I)
+_TIME = re.compile(
+    r"\d|[一二三四五六七八九十两半]\s*(?:点|分|刻|个?小时|天|周|号|日)|[早中下晚]上|[上中下]午|凌晨|今晚|明[天早晚]|后天"
+    r"|每[天周月日晚早]|周[一二三四五六日天末]|星期|会儿|稍后|过[会阵]|later|tomorrow|tonight|minute|hour"
+    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day", re.I)
+_REMIND_PROMISE = re.compile(r"我会[^。！!？?]{0,16}(?:提醒|叫)你|(?:设|定|安排)好了?(?:提醒|闹钟)|I(?:['’]ll| will) remind you", re.I)
 _REMIND_CLAIM = re.compile(
-    r"(?:我会|会在|到时候?|届时|准时|按时)[^。！!？?]{0,16}(?:提醒|叫)你|(?:设|定|安排)好了?(?:提醒|闹钟)|已(?:经)?(?:设|安排|定)"
-)
+    _REMIND_PROMISE.pattern + r"|(?:会在|到时候?|届时|准时|按时)[^。！!？?]{0,16}(?:提醒|叫)你|已(?:经)?(?:设|安排|定)", re.I)
+_ASK_REMINDER = "你想让我几点提醒你什么？"
+# A question about the reminders that exist. The answer may repeat what they promise.
+_LISTS = re.compile(r"哪些|什么|几[个项条]|多少|有没有|(?:看看|查看).{0,8}(?:提醒|安排|闹钟)|列[出一]|\b(?:what|which|list|any)\b", re.I)
 _WEEKDAYS = "日一二三四五六日"  # Cron weekday numbers: 0 and 7 are both Sunday.
 
 
@@ -207,6 +258,24 @@ def _when(kind, schedule, next_run=None):
     return f"按计划 {clock}"
 
 
+_CRON_DAYS = {name: day for day, name in enumerate(("sun", "mon", "tue", "wed", "thu", "fri", "sat"))}
+
+
+def _cron(expression):
+    """A cron line with weekday names and 7 for Sunday written as the digits 0 to 6 that Eidos keeps."""
+    parts = expression.split()
+    if len(parts) != 5 or not re.search(r"[A-Za-z7]", parts[4]):
+        return expression
+    days = set()
+    for item in parts[4].lower().split(","):
+        low, _, high = item.partition("-")
+        low, high = (_CRON_DAYS.get(value[:3], value) for value in (low, high or low))
+        low, high = int(low), int(high)
+        days.update(day % 7 for day in range(low, (high or 7 if low else high) + 1))
+    parts[4] = "*" if len(days) == 7 else "1-5" if days == set(range(1, 6)) else ",".join(map(str, sorted(days)))
+    return " ".join(parts)
+
+
 def _schedule_of(at, cron):
     """A Schedule from a proposal, or None when it is not a future time Eidos can keep."""
     try:
@@ -217,37 +286,54 @@ def _schedule_of(at, cron):
                 return None
             return "at", Schedule(run_at=value.isoformat())
         if cron:
-            schedule = normalize("cron", Schedule(expression=cron))
+            schedule = normalize("cron", Schedule(expression=_cron(cron)))
             return ("cron", schedule) if future_times("cron", schedule, datetime.now(timezone.utc), 1) else None
     except (AutomationError, ValueError, OverflowError):
         return None
     return None
 
 
-def _gate_schedule(proposal, text, schedules):
+def _wants_reminder(text, asked):
+    """The message asks for a reminder, or completes one the assistant just asked about or showed."""
+    if _REMIND.search(text) or _TIME.search(text) and _CALL_ME.search(text):
+        return True
+    if not asked or _DECLINE.search(text) or not _REMIND.search(asked["text"]):
+        return False
+    return bool(_TIME.search(text) or asked["question"] and _TIME.search(asked["message"]))
+
+
+def _gate_schedule(proposal, text, schedules, asked=None):
     """Keep a reminder only when the message asks for one, and a schedule change only on a supplied task.
 
     Returns the proposal with the reminder's time checked and the schedule target replaced by id@revision.
     """
     direct = proposal.action in {"answer", "explain"} and not proposal.memory
-    reminder = proposal.reminder if direct and _REMIND.search(text) else None
+    wants = direct and _wants_reminder(text, asked)
+    reminder = proposal.reminder if wants else None
     change = proposal.schedule if direct else None
+    dropped = proposal.reminder is not None and reminder is None
     proposal = proposal.model_copy(update={"reminder": None, "schedule": None})
     if reminder is None and change is None:
-        if direct and _REMIND.search(text) and _REMIND_CLAIM.search(proposal.text or ""):
+        reply = proposal.text or ""
+        if _LISTS.search(text) and any(task.name in reply for task in (schedules or {}).values()):
+            return proposal
+        if direct and ((_REMIND_CLAIM if wants else _REMIND_PROMISE).search(reply)
+                       or dropped and re.search(r"提醒你|叫你|闹钟", reply)):
             # Nothing was saved, so the reply could only claim it. Ask for what is missing instead.
-            return RouteProposal(action="clarify", text="你想让我几点提醒你什么？")
+            return RouteProposal(action="clarify", text=_ASK_REMINDER)
         return proposal
     if schedules is None:
         return RouteProposal(action="answer", text="现在还设不了提醒。")
     if reminder:
+        if not reminder.text.strip(" 。.!！"):
+            return RouteProposal(action="clarify", text=_ASK_REMINDER)
         if (reminder.at is None) == (reminder.cron is None) or not _schedule_of(reminder.at, reminder.cron):
             return RouteProposal(action="clarify", text="你想让我几点提醒？")
         return RouteProposal(action="answer", reminder=reminder)
     task = schedules.get(change.target)
     if task is None:
         return RouteProposal(action="clarify", text="你指的是哪一项安排？")
-    if change.op == "update" and not (change.text or change.at or change.cron):
+    if change.op == "update" and not ((change.text or "").strip(" 。.!！") or change.at or change.cron):
         return RouteProposal(action="clarify", text="你想怎么改这项安排？")
     if (change.at or change.cron) and ((change.at is None) == (change.cron is None)
                                         or not _schedule_of(change.at, change.cron)):
@@ -265,9 +351,16 @@ _SOURCES_RULE = (
 )
 
 
+# The end of a streamed answer that a later character could still turn into a secret.
+_UNSETTLED = re.compile(
+    r"(?is)(?:\b(?:password|passwd|token|secret)\s*(?:[:=]\s*[^\s,;]*)?|-----[^\n]*|[a-z0-9_-]*)\Z")
+
+
 def _cited(answer, sources):
     """A line of links to the sources the answer cites, or to the first two when it cites none."""
     cited = [item for item in sources if f"[{item['n']}]" in answer] or sources[:2]
+    if not cited:
+        return ""
     links = []
     for item in cited[:5]:
         title = re.sub(r"[\[\]\n]", " ", str(item["title"]) or urlsplit(str(item["url"])).hostname or "来源")
@@ -288,8 +381,9 @@ def _gate_search(proposal, text, available):
 
 def _memory_fact(text):
     """The fact in a remember request when the router gave none: 我对花生过敏 becomes 用户对花生过敏."""
-    fact = re.sub(f"{_REMEMBER_LEAD}[：:，,\\s]*|{_REMEMBER_TAIL}", "", text).strip(" ：:，,。.")
-    return re.sub(r"^我", "用户", fact)[:300]
+    fact = re.sub(f"{_REMEMBER_LEAD}[：:，,\\s]*", r"\1", text, flags=re.I)
+    fact = re.sub(_REMEMBER_TAIL, "", fact, flags=re.I).strip(" ：:，,。.")
+    return re.sub(r"^我(?!们)", "用户", fact)[:300]
 
 
 def _to_you(fact):
@@ -299,6 +393,22 @@ def _to_you(fact):
 def _note_path(title, fallback):
     name = re.sub(r"[\x00-\x1f/\\]+", "-", " ".join(title.split())).strip(" .-")[:40]
     return f"about-me/{name or fallback}.md"
+
+
+def _own_names(proposal, message, asked):
+    """Drop a name the message gives to something else: 我家猫叫阿福 names neither the assistant nor the user."""
+    bare = message.strip(" 。.！!")
+    fix = {}
+    if proposal.assistant_name and not (
+        _NAMES_ASSISTANT.search(message) or asked and asked["question"] and re.search(r"叫我|名字|call me", asked["text"], re.I)
+    ):
+        fix["assistant_name"] = None
+    if proposal.preferred_name and bare != proposal.preferred_name.strip() and not (
+        _NAMES_USER.search(message)
+        or asked and asked["question"] and re.search(r"称呼|叫你|怎么叫|call you", asked["text"], re.I)
+    ):
+        fix["preferred_name"] = None
+    return proposal.model_copy(update=fix) if fix else proposal
 
 
 def _names(proposal, message):
@@ -328,8 +438,22 @@ def _claimed_name(text, known):
     return None
 
 
-def _preview(text):
-    return text if len(text) <= 600 else text[:350] + "…" + text[-240:]
+def _preview(text, limit=600):
+    return text if len(text) <= limit else text[:limit * 7 // 12] + "…" + text[-limit * 5 // 12:]
+
+
+def _history(history, keys, origin_id, limit):
+    """Recent turns, oldest first. The reply being discussed keeps more of its text than the others."""
+    focus = next((key for key, r in history.items() if r["id"] == origin_id), None) or next(
+        (key for key, r in history.items() if r["kind"] != "user"), None)
+    return [
+        {"key": key, "role": r["kind"], "text": _preview(r["text"], limit if key == focus else 600),
+         "work": keys.get(r["work"]),
+         **({"question": r["question"], "options": [o["label"] for o in json.loads(r["options_json"])],
+             "open": bool(r["valid"] and not r["answered_by"] and not r["superseded"])}
+            if r.get("options_json") else {})}
+        for key, r in reversed(history.items())
+    ]
 
 
 def _ambiguous_works(text, works):
@@ -341,7 +465,8 @@ def _ambiguous_works(text, works):
     for work in works:
         match = SequenceMatcher(None, text[:512], work.title, autojunk=False).find_longest_match()
         fragment = text[match.a:match.a + match.size].strip()
-        if len(fragment) >= 2:
+        # Two Latin letters, as in AI or UI, are too common to point at a work.
+        if len(fragment) > 2 or len(fragment) == 2 and not fragment.isascii():
             descriptions.append((work, fragment))
     if len(descriptions) < 2:
         return []
@@ -367,6 +492,10 @@ def _named(text, targets):
 
 # A stop request with no object. With several works it may only mean "wait".
 _BARE_STOP = re.compile(r"(?:先|请|你)?(?:停|停下|暂停|等|等等|打住|别动|stop|wait)(?:一下|一会儿?|下)?(?:吧|啊|哈)?", re.I)
+# A refusal and nothing else. 别动格式，把标题改短 and 不对，应该是三月 are requests.
+_REFUSAL = re.compile(
+    r"(?:先|请|你|算了|都|还是)*(?:别|不要|不用)再?(?:改|动|做|弄)(?:了|它|那个|这个|那份|这份)*(?:吧|啊)?"
+    r"|不对|不是(?:这个|那个|这份|那份)|do not (?:edit|change)(?: it| this| that| anything)?", re.I)
 _ACK_CLAIM = re.compile(
     r"已经|已(?:完成|做|查|写|整理|保存|记|安排|设|改|停)|(?:完成|[做写查改弄办记设]好|记住|记下|保存|安排好)了"
 )
@@ -425,37 +554,50 @@ def _repair(proposal, targets, history, following):
     return proposal
 
 
-_FORGET_NOTE = re.compile(r"忘|(?:别|不要|不用)再?记")  # 删掉 may mean a file or a work instead.
-
-
 def _forget_which(notes):
     """Ask which note to forget. Each option is a complete reply that names one note."""
     if not notes:
         return RouteProposal(action="answer", text="我还没有记过关于你的事。")
     titles = list(dict.fromkeys(note.title for note in notes.values()))[:5]
-    return RouteProposal(action="clarify", text="你想让我忘掉哪一条？", options=[f"忘掉「{t}」" for t in titles])
+    return RouteProposal(action="clarify", text=_ASK_FORGET, options=[f"忘掉「{t}」" for t in titles])
 
 
-def _gate_memory(proposal, text, notes, enabled):
+def _gate_memory(proposal, text, notes, enabled, asked=None):
     """Keep a memory change only when the message itself asks for it, aimed at a supplied note.
 
+    asked is the assistant's reply this message follows; it lets a short answer complete a request.
     Returns the proposal with memory.target replaced by the note's path, or a reply instead.
     """
-    memory = proposal.memory
-    remember, forget = bool(_REMEMBER.search(text)), bool(_FORGET.search(text))
+    memory, reply = proposal.memory, proposal.text or ""
+    question = bool(_ASKS.search(text))
+    pending = asked["text"] if asked and asked["question"] and not _DECLINE.search(text) else ""
+    offered = bool(re.search(r"记.{0,8}[？?]", pending))
+    remember = bool(_REMEMBER.search(text)) or offered
+    forget = bool(_FORGET.search(text) or re.search(r"忘.{0,8}[？?]", pending))
     if memory and not (forget if memory.op == "forget" else remember):
         memory = None  # Not asked in this message; quoted or recent material never counts.
     direct = proposal.action in {"answer", "explain"} and not (proposal.assistant_name or proposal.preferred_name)
-    if proposal.action == "clarify" and enabled and _FORGET_NOTE.search(text) and not proposal.ambiguous_targets:
+    busy = bool(proposal.reminder or proposal.schedule)
+    plain_forget = bool(_FORGET_PLAIN.search(text)) and enabled and not question and not busy
+    if (proposal.action == "clarify" and plain_forget and not proposal.ambiguous_targets
+            and re.search(r"记|忘|哪一?[条件]", reply)):
         # The model's own question may list notes from chat history. Offer the notes kept now.
         return _forget_which(notes)
     if not direct:
         return proposal.model_copy(update={"memory": None})
-    if memory is None and remember:
-        # A reply could only claim to remember. Keep the user's own words instead.
-        memory = MemoryProposal(op="save", text=_memory_fact(text))
-    elif memory is None and forget and enabled:
-        return _forget_which(notes)
+    if memory is None and not busy:
+        # Nothing would be written, so a reply that claims to remember or forget is never shown.
+        claimed = proposal.action == "answer" and not question and bool(_MEMORY_CLAIM.search(reply))
+        if _REMEMBER_PLAIN.search(text) and not question or claimed and _REMEMBER.search(text):
+            memory = MemoryProposal(op="save", text=_memory_fact(text))
+        elif offered and _YES.fullmatch(text.strip(" 。.！!，,")):
+            memory = MemoryProposal(op="save", text=_memory_fact(asked["message"]))
+        elif plain_forget or enabled and not question and _FORGET_CLAIM.search(reply):
+            return _forget_which(notes)
+        elif claimed and enabled:
+            return RouteProposal(action="clarify", text=_OFFER_NOTE)
+        elif not question and re.search(r"删|delete|remove", text, re.I) and _DELETE_CLAIM.search(reply):
+            return RouteProposal(action="clarify", text="我还没有删任何东西。你想删的是哪一项？")
     if memory is None:
         return proposal.model_copy(update={"memory": None})
     if not enabled:
@@ -466,7 +608,7 @@ def _gate_memory(proposal, text, notes, enabled):
     if memory.op == "save" and not memory.text.strip():
         fact = _memory_fact(text)
         if not fact:
-            return RouteProposal(action="clarify", text="你想让我记住什么？")
+            return RouteProposal(action="clarify", text=_ASK_NOTE)
         memory = memory.model_copy(update={"text": fact})
     return RouteProposal(action="answer", memory=memory.model_copy(update={"target": note.path if note else None}))
 
@@ -529,6 +671,10 @@ class PersonalApplication:
                 )
                 if replay is not None:
                     return replay
+                for work in self.repo.works():
+                    # Uncommitted changes stop a deletion halfway. Look before anything is removed.
+                    if self.sessions.has_uncommitted_worktree(work.session_id):
+                        raise PersonalRefused("PERSONAL_WORKTREE_HAS_CHANGES", f"「{work.title}」的工作树里有未提交的改动。")
                 session_ids = self.repo.prepare_reset()
                 with self._lock:
                     for stop in self._stops.values():
@@ -564,6 +710,8 @@ class PersonalApplication:
             raise ApplicationError("SENSITIVE_SCAN_FAILED") from error
         except OperationConflictError as error:
             raise ApplicationError("OPERATION_ID_REUSED") from error
+        except PersonalRefused as error:
+            raise ApplicationError(error.code, str(error)) from error
         except ValueError as error:
             raise ApplicationError("INVALID_STATE", str(error)) from error
         self.supervisor.events.deliver_pending()
@@ -591,7 +739,9 @@ class PersonalApplication:
                 try:
                     self._process(row, shutdown, stop)
                 except Exception as error:
-                    self._failed(mid, attempt, error)
+                    # Closing Eidos while a message is being read leaves it pending: it is read again next time.
+                    if not shutdown.is_set() or stop.is_set():
+                        self._failed(mid, attempt, error)
                 finally:
                     with self._lock:
                         if attempt not in self._partial:
@@ -658,10 +808,11 @@ class PersonalApplication:
                 required_tool=required,
                 max_output_tokens=limit,
             )
+            cut = bool(stream) and response.finish_reason == "length"  # A long answer is kept and marked.
             if (
                 deadline.is_set()
-                or response.finish_reason in {"length", "error", "content_filter"}
-                or response.response_state not in {None, "complete"}
+                or response.finish_reason in {"length", "error", "content_filter"} and not cut
+                or response.response_state not in {None, "complete"} and not cut
             ):
                 raise _Canceled()
             usage.update(
@@ -679,17 +830,22 @@ class PersonalApplication:
         self.repo.update(mid, attempt, "replying")
         with self._lock:
             self._partial[attempt] = ""
+        received = []
 
         def emit(text):
             with self._lock:
                 if stop.is_set():
                     return
+                received.append(text)
                 prefix = self._partial[attempt]
-                if len(prefix) + len(text) > 32000:
-                    raise ValueError("回复太长")
-                projected = self.scan(prefix + text)
-                if not projected.startswith(prefix):
-                    raise ValueError("回复包含受限内容")
+                raw = "".join(received)
+                try:
+                    # A value being written may still turn out to be a secret. Show it once it is complete.
+                    projected = self.scan(raw[:_UNSETTLED.search(raw).start()])
+                except SensitiveScanError:
+                    return  # Nothing after the last safe text is shown; the saved reply says why.
+                if not projected.startswith(prefix) or projected == prefix:
+                    return
                 self._partial[attempt] = projected
             self.supervisor.events.publish_transient(
                 "personal/replyDelta",
@@ -724,11 +880,17 @@ class PersonalApplication:
                     stop,
                     emit,
                 )
-                answer = self.scan(response.text or self._partial[attempt])
+                try:
+                    answer = self.scan(response.text or "".join(received))
+                except SensitiveContentDenied:
+                    answer = (self._partial[attempt] + "\n\n（后面的内容里有密钥，没有显示。）").strip()
                 if not answer.strip() or response.tool_calls:
                     raise ValueError("没有收到有效回复。")
+                if response.finish_reason == "length":
+                    answer += "\n\n（内容太长，先写到这里。告诉我「继续」就接着写。）"
                 if sources:
-                    answer += self.scan(_cited(answer, sources))
+                    # A link the scanner refuses is left out; the answer itself stays.
+                    answer += _cited(answer, [item for item in sources if self._searchable(_cited("", [item]))])
                 self.repo.answer(
                     mid, attempt, answer, question=self.scan(proposal.question or ""),
                     suggestions=self._options(proposal), names=_names(proposal, request.text),
@@ -774,7 +936,8 @@ class PersonalApplication:
             usage["durationMs"] = int((time.monotonic() - start) * 1000)
             self.repo.save_usage(mid, attempt, usage)
 
-    def _route(self, mid, attempt, req, works, source, shutdown, stop, following=(), origin_id=None):
+    def _route(self, mid, attempt, req, works, source, shutdown, stop, following=(), origin_id=None,
+               asked=None, waiting=False):
         if source:
             works = [w for w in works if w.id == source]  # A reply to a work is about that work.
         recent = self.repo.recent(mid, req.model_id, req.project_id)
@@ -806,10 +969,11 @@ class PersonalApplication:
         now = datetime.now().astimezone()
         context = {
             "today": now.date().isoformat(),
-            "now": now.isoformat(timespec="minutes"),
+            "now": now.isoformat(timespec="seconds"),  # 一分钟后 counts from here.
             "message": req.text,
             "following": [row["text"] for row in following],
             "hasAttachments": bool(req.reference_ids),
+            "attachmentsWaiting": waiting,
             "expression": prefs.expression_context(),
             "preferences": prefs.custom_instructions[:450],
             "assistantName": prefs.assistant_name or None,
@@ -828,13 +992,7 @@ class PersonalApplication:
             "named": named,
             "reply": keys.get(source),
             "replyEntry": next((key for key, entry in history.items() if entry["id"] == origin_id), None),
-            "recent": [
-                {"key": key, "role": r["kind"], "text": _preview(r["text"]), "work": keys.get(r["work"]),
-                 **({"question": r["question"], "options": [o["label"] for o in json.loads(r["options_json"])],
-                     "open": bool(r["valid"] and not r["answered_by"] and not r["superseded"])}
-                    if r.get("options_json") else {})}
-                for key, r in reversed(history.items())
-            ],
+            "recent": _history(history, keys, origin_id, 2000),
             "candidates": [
                 {
                     "key": key,
@@ -880,13 +1038,17 @@ class PersonalApplication:
             "ambiguous_targets": list(dict.fromkeys(targets[key].id for key in proposal.ambiguous_targets)),
         })
         if proposal.action in {"answer", "explain"} and req.reference_ids:
-            return RouteProposal(action="clarify", text="你希望我怎么处理这些附件？"), None, context
+            if not req.text.strip():
+                return RouteProposal(action="clarify", text="你希望我怎么处理这些附件？"), None, context
+            # Only a work can open the files, even to answer a question about them.
+            proposal = RouteProposal(action="follow_up", target=keys[source]) if source in keys else RouteProposal(
+                action="new_work", title=(proposal.title or req.text.strip())[:40])
         proposal = _gate_search(proposal, req.text, context["searchAvailable"])
-        proposal = _gate_memory(proposal, req.text, notes, remembering)
+        proposal = _gate_memory(_own_names(proposal, req.text, asked), req.text, notes, remembering, asked)
         if proposal.memory:
             return proposal, None, context
         tasks = None if schedules is None else {key: task for key, (task, _) in schedules.items()}
-        proposal = _gate_schedule(proposal, req.text, tasks)
+        proposal = _gate_schedule(proposal, req.text, tasks, asked)
         if proposal.reminder or proposal.schedule:
             return proposal, None, context
         if proposal.action not in {"answer", "explain"}:
@@ -896,16 +1058,23 @@ class PersonalApplication:
             return RouteProposal(action="answer", text=_RENAME_UNCLEAR), None, context
         elif proposal.action == "answer" and not proposal.assistant_name:
             known = {prefs.assistant_name, prefs.preferred_name, proposal.preferred_name, _DEFAULT_NAME} - {"", None}
-            claimed = _claimed_name(proposal.text or "", known)
-            if claimed and claimed in req.text and (req.question_id or _RENAME_CUE.search(req.text)):
+            text = proposal.text or ""
+            claimed = _claimed_name(text, known)
+            about = _NAMES_ASSISTANT.search(req.text) or (
+                asked and asked["question"] and re.search(r"叫我|名字", asked["text"]))
+            if claimed and claimed in req.text and about:
                 # The user chose this name in their own words or by picking an offered option.
                 proposal = proposal.model_copy(update={"assistant_name": claimed})
-            elif claimed:
-                # The text claims a name that nothing saves. Say so instead.
+            elif claimed and (about or len(text) <= 80 and _RENAMED.search(text)):
+                # The text claims a name that nothing saves. Say so instead. A 我叫… inside other
+                # content, such as a self-introduction the user asked for, is not such a claim.
                 return RouteProposal(
                     action="answer", text=_NAME_PICK if proposal.options else _RENAME_UNCLEAR,
                     question=proposal.question, options=proposal.options,
                 ), None, context
+        if proposal.action == "explain":
+            # The answer may continue a long result, so it reads more of the latest one than the router does.
+            context = {**context, "recent": _history(history, keys, origin_id, 8000)}
         return proposal, targets.get(proposal.target), context
 
     def _options(self, proposal):
@@ -946,11 +1115,21 @@ class PersonalApplication:
         found.sort(key=lambda value: value[1])
         return {f"S{index}": value for index, value in enumerate(found[:8], 1)}
 
-    def _automation(self, request, operation, **kwargs):
+    def _automation(self, mid, attempt, request, operation, reply, **kwargs):
+        """Change a schedule and say so in one transaction. A canceled message changes nothing."""
+        said = []
+
+        def record(db, response):
+            self.repo.answer_in(db, mid, attempt, self.scan(reply(response)))
+            said.append(True)
+
         try:
-            return self.automations().execute(request, context_session_id=None, operation_id=operation, **kwargs), None
+            response = self.automations().execute(
+                request, context_session_id=None, operation_id=operation, record=record, **kwargs)
         except AutomationError as error:
-            return None, str(error)
+            return self.repo.answer(mid, attempt, str(error))
+        if not said:  # An earlier attempt already saved this exact change.
+            self.repo.answer(mid, attempt, self.scan(reply(response)))
 
     def _remind(self, mid, attempt, req, reminder, shutdown, stop):
         kind, schedule = _schedule_of(reminder.at, reminder.cron)
@@ -959,18 +1138,18 @@ class PersonalApplication:
         first = not any(task.delivery == "message" for _, task in AutomationRepository(self.store.database).list(0, 500))
         if stop.is_set() or shutdown.is_set():
             raise _Canceled()
-        response, error = self._automation(
+
+        def reply(response):
+            task = response.automation
+            return (f"好，{_when(task.kind, task.schedule, response.next_run_at)} 提醒你{text}。"
+                    + ("Eidos 开着才能准时提醒。" if first else ""))
+
+        self._automation(
+            mid, attempt,
             AutomationRequest(mode="create", kind=kind, name=text[:80], prompt=text, schedule=schedule,
                               model=AutomationModel(model_id=req.model_id), project_id=None),
-            str(uuid5(NAMESPACE_URL, f"personal-remind:{mid}:{attempt}")), delivery="message",
+            str(uuid5(NAMESPACE_URL, f"personal-remind:{mid}:{attempt}")), reply, delivery="message",
         )
-        if error:
-            return self.repo.answer(mid, attempt, error)
-        task = response.automation
-        reply = f"好，{_when(task.kind, task.schedule, response.next_run_at)} 提醒你{text}。"
-        if first:
-            reply += "Eidos 开着才能准时提醒。"
-        return self.repo.answer(mid, attempt, self.scan(reply))
 
     def _reschedule(self, mid, attempt, change, shutdown, stop):
         task_id, revision = change.target.split("@")
@@ -981,26 +1160,37 @@ class PersonalApplication:
                 "id": f"unschedule:{task_id}", "label": f"{verb} · {task.name}",
                 "automationId": task_id, "expectedRevision": int(revision), "op": change.op,
             }])
+        if task.approval_mode == "full_access":
+            # Its instruction runs without approvals, so only its own page may change it.
+            return self.repo.answer(mid, attempt, self.scan(
+                f"「{task.name}」有完全访问权限，不能在聊天里改。请到定时任务页面修改。"))
         changes = {}
-        if change.text:
-            text = change.text.strip().rstrip("。.!！")
+        text = (change.text or "").strip().rstrip("。.!！")
+        if text and task.delivery == "message":
             changes.update(name=text[:80], prompt=text)
+        elif text:
+            # The router never saw the full instruction, so a request is added to it, never put in its place.
+            changes["prompt"] = f"{task.prompt.rstrip()}\n\n后来的补充要求（与前文不一致时以此为准）：{text}"
         if change.at or change.cron:
             changes["kind"], changes["schedule"] = _schedule_of(change.at, change.cron)
         if stop.is_set() or shutdown.is_set():
             raise _Canceled()
-        response, error = self._automation(
-            AutomationRequest(mode="update", id=task_id, expected_revision=int(revision),
-                              changes=AutomationChanges(**changes)),
-            str(uuid5(NAMESPACE_URL, f"personal-reschedule:{mid}:{attempt}")),
-        )
-        if error:
-            return self.repo.answer(mid, attempt, error)
-        task = response.automation
-        return self.repo.answer(mid, attempt, self.scan(
-            f"好，改成{_when(task.kind, task.schedule, response.next_run_at)} 提醒你{task.prompt}。"
-            if task.delivery == "message" else f"好，「{task.name}」改成{_when(task.kind, task.schedule, response.next_run_at)}。"
-        ))
+
+        def reply(response):
+            task = response.automation
+            when = _when(task.kind, task.schedule, response.next_run_at)
+            if task.delivery == "message":
+                return f"好，改成{when} 提醒你{task.prompt}。"
+            done = [f"时间改成{when}"] if "schedule" in changes else []
+            return f"好，「{task.name}」" + "，".join(done + ([f"要求里加上了：{text}"] if text else [])) + "。"
+
+        try:
+            request = AutomationRequest(mode="update", id=task_id, expected_revision=int(revision),
+                                        changes=AutomationChanges(**changes))
+        except ValidationError:
+            return self.repo.answer(mid, attempt, "这项任务的要求已经很长了，请到定时任务页面修改。")
+        self._automation(mid, attempt, request,
+                         str(uuid5(NAMESPACE_URL, f"personal-reschedule:{mid}:{attempt}")), reply)
 
     def _unschedule(self, mid, attempt, decision, shutdown, stop):
         """The user confirmed pausing or deleting this exact revision of a schedule."""
@@ -1011,14 +1201,16 @@ class PersonalApplication:
         request = (AutomationRequest(mode="delete", id=task_id, expected_revision=revision) if delete else
                    AutomationRequest(mode="update", id=task_id, expected_revision=revision,
                                      changes=AutomationChanges(status="PAUSED")))
-        response, error = self._automation(request, str(uuid5(NAMESPACE_URL, f"personal-unschedule:{mid}:{attempt}")))
-        if error:
-            return self.repo.answer(mid, attempt, error)
         verb = "删除" if delete else "暂停"
-        return self.repo.answer(mid, attempt, self.scan(f"已{verb}「{response.automation.name}」。"))
+        self._automation(mid, attempt, request, str(uuid5(NAMESPACE_URL, f"personal-unschedule:{mid}:{attempt}")),
+                         lambda response: f"已{verb}「{response.automation.name}」。")
 
-    def _remember(self, mid, attempt, memory, shutdown, stop):
-        """Write or forget one global note. The reply states only what the write returned."""
+    def _remember(self, mid, attempt, memory, shutdown, stop, message=""):
+        """Write or forget one global note. The reply states only what the write returned.
+
+        A new fact joins the note unless it clearly corrects the note's only fact. A note with
+        several facts is forgotten as a whole only when the message says so.
+        """
         service = self.store.database.memory
         cancel = _RequestDeadline(stop, shutdown, time.monotonic() + 30)
         operation = str(uuid5(NAMESPACE_URL, f"personal-memory:{mid}:{attempt}"))
@@ -1034,15 +1226,22 @@ class PersonalApplication:
                 same = next((d for d in service.list(MemoryListRequest(scope="global", limit=100)).documents
                              if d.title == title), None)
                 path = same.path if same else _note_path(title, mid[:8])
+            current, body = None, ""
             try:
                 current = service.read(MemoryReadRequest(scope="global", path=path)).document
+                body = (service.current_body(current.scope_id, path) or "").strip() if current else ""
             except MemoryRejected as error:
                 if str(error) != "memory_document_not_found":
                     raise
-                current = None
+            several = bool(re.search(r"[，,、；;。\n]", body.rstrip("。.!！ ")))
             if memory.op == "forget":
                 if current is None:
                     raise MemoryRejected("memory_document_not_found")
+                if several and not re.search(r"整条|整个|全部|都忘|所有|whole|entire|everything", message, re.I):
+                    options = [f"整条忘掉「{current.title}」"]
+                    question = f"「{current.title}」里不止一件事：{_to_you(' '.join(body.split())[:160])}。要整条忘掉吗？只想改一部分，可以在设置的记忆里编辑。"
+                    return self.repo.answer(mid, attempt, self.scan(question), question=self.scan(question),
+                                            suggestions=[self.scan(option) for option in options])
                 request = MemoryEditRequest(
                     scope="global", path=path, action="delete", expected_revision=current.revision,
                     operation_id=operation,
@@ -1050,12 +1249,19 @@ class PersonalApplication:
                 reply = f"好，已经忘掉「{current.title}」了。"
             else:
                 fact = " ".join(memory.text.split())
+                known = [line.strip() for line in body.splitlines() if line.strip()]
+                replaces = not known or all(line.rstrip("。.!！") in fact for line in known) or (
+                    memory.target is not None and not several and _CORRECTS.search(message))
+                lines = [fact] if replaces else known if fact in known else [*known, fact]
                 request = MemoryEditRequest(
                     scope="global", path=path, expected_revision=current.revision if current else 0,
-                    title=memory.title.strip() or (current.title if current else fact[:30]),
-                    summary=fact[:240], kind="user", content=fact + "\n", operation_id=operation,
+                    title=(current.title if current and not replaces else memory.title.strip()) or (
+                        current.title if current else fact[:30]),
+                    # The router reads only this summary, so the newest facts come first.
+                    summary="；".join(line.rstrip("。.!！") for line in reversed(lines))[:240] if len(lines) > 1 else fact[:240],
+                    kind=current.kind if current else "user", content="\n".join(lines) + "\n", operation_id=operation,
                 )
-                reply = f"{'更新了' if current else '记下了'}：{_to_you(fact)}。"
+                reply = f"{'更新了' if current and replaces else '记下了'}：{_to_you(fact)}。"
             if cancel.is_set():
                 raise _Canceled()
             result = service.edit(request, cancel=cancel)
@@ -1119,6 +1325,10 @@ class PersonalApplication:
             return self._stop_work(mid, attempt, work, shutdown, stop)
         if work and work.model_id and work.model_id != req.model_id:
             raise ValueError("模型已变化，请切回原模型，或另发一条新请求。")
+        asked = self.turns.asked(mid) if req.intent == "auto" and not req.target_work_id else None
+        waiting = self._waiting(asked) if not (req.reference_ids or req.excerpt) else None
+        if waiting and choice == "pick":
+            req = self._attach(mid, attempt, req, waiting, req.text)
         confirmed = choice == "confirm"
         explicit = req.intent == "follow" or choice in {"continue", "confirm", "pick"}
         if choice in {"new", "project", "create"} or (req.intent == "new" and not work):
@@ -1128,26 +1338,37 @@ class PersonalApplication:
         elif explicit or bound or work and work.id == mid:
             action = "follow_up"
         else:
+            # Without a chosen project every work is a candidate; changing one in a project is confirmed below.
             auto = [
                 w
                 for w in works
                 if (not selected or w.id == selected)
-                and (w.project_id == project_id or source == w.id)
+                and (not project_id or w.project_id == project_id or source == w.id)
                 and w.model_id == req.model_id
                 and (not source or source == w.id)
             ]
+            if not (origin_id or selected) and (other := self._other_model(req, works, auto)):
+                return self._elsewhere(mid, attempt, req, other)
             following = self.turns.adjacent(mid, req) if not origin_id and row["revision"] == 1 else []
             proposal, work, context = self._route(
                 mid, attempt, req, auto, source, shutdown, stop, following, origin_id=origin_id,
+                asked=asked, waiting=bool(waiting),
             )
             if proposal.memory:
-                return self._remember(mid, attempt, proposal.memory, shutdown, stop)
+                return self._remember(mid, attempt, proposal.memory, shutdown, stop, req.text)
             if proposal.reminder:
                 return self._remind(mid, attempt, req, proposal.reminder, shutdown, stop)
             if proposal.schedule:
                 return self._reschedule(mid, attempt, proposal.schedule, shutdown, stop)
             action = proposal.action
             ack = _ack(action, proposal.text)
+            # Routing takes seconds. A work may have finished or moved on in the meantime.
+            by_id = {w.id: w for w in self.repo.works()}
+            auto = [by_id[w.id] for w in auto if w.id in by_id]
+            if work:
+                work = by_id.get(work.id)
+                if not work:
+                    raise ValueError("目标工作已删除。")
             if proposal.additional_messages:
                 extra = following[:proposal.additional_messages]
                 req = req.model_copy(update={"text": "\n".join([req.text, *(m["text"] for m in extra)])})
@@ -1175,13 +1396,15 @@ class PersonalApplication:
                 )
             possible = [by_id[key] for key in proposal.ambiguous_targets]
             if action in {"follow_up", "new_work", "stop", "clarify"}:
-                if re.search(r"别改|不要改|别动|不是.{0,20}(?:那个|这个|那份)|不对[，,]|do not (?:edit|change)", req.text, re.I):
+                if action in {"follow_up", "new_work"} and _REFUSAL.fullmatch(req.text.strip(" ，,。.！!～~")):
                     return self.repo.answer(mid, attempt, "我先不做改动。你想改的是哪一份，具体怎么改？")
-                if not source and not possible and (action != "new_work" or re.search(r"那[个份条]|这个|这份", req.text)):
+                named = work and proposal.target and context["named"] == proposal.target
+                if not source and not possible and not named and (
+                        action != "new_work" or re.search(r"那[个份条]|这个(?!月|周|星期|季|年)|这份", req.text)):
                     possible = _ambiguous_works(req.text, auto)
             if len(possible) > 1:
                 prompt = "你指的是哪一份？"
-                if (action == "stop" or req.excerpt or req.reference_ids or req.approval_mode == "full_access"
+                if (action == "stop" or req.approval_mode == "full_access"
                         or len({w.title for w in possible}) != len(possible)):
                     return self.repo.answer(mid, attempt, "请补充具体的名称和要求，我先不做改动。")
                 return self.repo.answer(
@@ -1192,6 +1415,10 @@ class PersonalApplication:
                 prior, _, _ = self.repo.source(related)
                 if prior and (not work or prior != work.id):
                     related = None
+            if waiting and action in {"follow_up", "new_work"} and related in {None, asked["id"]}:
+                # This message answers a question about files sent just before it. They go with the work.
+                related = asked["id"]
+                req = self._attach(mid, attempt, req, waiting, "\n".join(filter(None, [waiting.text.strip(), req.text])))
             self.turns.link(mid, attempt, related, self.scan(proposal.title or "")[:80])
             if action == "answer" and proposal.text and proposal.text.strip():
                 return self.repo.answer(
@@ -1292,7 +1519,7 @@ class PersonalApplication:
                 mid,
                 attempt,
                 "preparing",
-                "正在准备工作区",
+                "正在准备",
                 [{"id": "create", "label": "核对并继续", "projectId": project_id, "title": title}],
             )
             session = self.sessions.create(
@@ -1319,11 +1546,13 @@ class PersonalApplication:
             cross_project = (
                 not explicit
                 and not project_id
-                and previous is not None
-                and previous.id != work.id
-                and previous.project_id != work.project_id
+                and source != work.id
                 and work.project_id is not None
+                and (previous is None or previous.id != work.id and previous.project_id != work.project_id)
             )
+            if work.run_id and work.approval_mode == "manual" and req.approval_mode == "auto_review":
+                # The user asked to approve this work's actions themself. A follow-up never relaxes that.
+                req = req.model_copy(update={"approval_mode": "manual"})
             mode_for_turn = work.approval_mode if work.status in ACTIVE else req.approval_mode
             mode = {"full_access": "完全访问", "auto_review": "替我审批", "manual": "请求审批"}[mode_for_turn]
             risk = (
@@ -1381,6 +1610,47 @@ class PersonalApplication:
             personal=(mid, attempt, work, extra, self.scan(ack)),
         )
         outcome.release_after_commit()
+
+    def _waiting(self, asked):
+        """The earlier message whose files or excerpt still wait for the answer to the assistant's question."""
+        for _ in range(4):  # The assistant may have asked more than once.
+            if not asked or not asked["question"] or not asked["request_json"]:
+                return None
+            try:
+                original = PersonalSend.model_validate_json(asked["request_json"])
+            except ValidationError:
+                return None
+            if original.reference_ids or original.excerpt:
+                return original
+            asked = self.turns.asked(asked["message_id"])
+        return None
+
+    def _attach(self, mid, attempt, req, original, text):
+        """Keep the files with this message, so a confirmation or retry still carries them."""
+        if _DECLINE.search(req.text):
+            return req
+        carried = {"reference_ids": original.reference_ids, "excerpt": original.excerpt,
+                   "source_entry_id": original.source_entry_id}
+        self.repo.carry(mid, attempt, carried)
+        return req.model_copy(update={**carried, "text": text})
+
+    @staticmethod
+    def _other_model(req, works, candidates):
+        """The one work of another model that a status or stop message names, when no candidate is meant."""
+        if not re.search(r"进度|怎么样|好了[吗没]|完成了?[吗没]|做完|写完|到哪|停|取消|status|progress|stop|cancel", req.text, re.I):
+            return None
+        keyed = {w.id: w for w in works if not req.project_id or w.project_id == req.project_id}
+        key = _named(req.text, keyed)
+        return keyed[key] if key and key not in {w.id for w in candidates} else None
+
+    def _elsewhere(self, mid, attempt, req, work):
+        """Status and stop need no model, so they work for a work the current model may not read."""
+        if re.search(r"停|取消|stop|cancel", req.text, re.I) and work.run_id and work.status in ACTIVE:
+            return self.repo.update(
+                mid, attempt, "choice", "要停止这项工作吗？", [_target(work, "stop", "停止 · " + work.title)])
+        status = "需要核对" if work.needs_check else _LABELS.get(work.status, "未开始")
+        return self.repo.answer(
+            mid, attempt, f"{work.title} · {status}。它用的是另一个模型，要接着改请先切回那个模型。", work.id, work.run_id)
 
     def _stop_work(self, mid, attempt, work, shutdown, stop):
         if not work:

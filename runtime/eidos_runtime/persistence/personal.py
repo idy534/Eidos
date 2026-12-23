@@ -128,7 +128,7 @@ def _approval_fields(request_raw: str) -> tuple[str, str, str | None, str | None
         else:
             detail = payload.get("cwd") or remote
     elif kind == "file_change":
-        title = summary_text or (f"修改文件 {path}" if path else "修改工作区文件")
+        title = summary_text or (f"修改文件 {path}" if path else "修改文件")
         detail = path if isinstance(path, str) else None
     elif kind == "browser_access":
         title = summary_text or "访问浏览器页面"
@@ -157,7 +157,9 @@ def _approvals(db, work_id=None) -> list[PersonalApproval]:
                   a.request_json,a.created_at,a.decided_at
            FROM approvals a
            JOIN runs r ON a.run_id=r.id
-           JOIN personal_work w ON w.session_id=r.session_id
+           LEFT JOIN agent_delegations d ON d.child_session_id=r.session_id
+           LEFT JOIN runs p ON p.id=d.parent_run_id
+           JOIN personal_work w ON w.session_id=coalesce(p.session_id,r.session_id)
            WHERE (? IS NULL OR w.id=?)
            ORDER BY CASE WHEN a.status='pending' THEN 0 ELSE 1 END, a.creation_seq DESC
            LIMIT 40""",
@@ -302,6 +304,12 @@ def _record_result(db, run_id, stamp):
 def work_transition(db, session_id, run_id, status, stamp):
     row = db.execute("SELECT id FROM personal_work WHERE session_id=?", (session_id,)).fetchone()
     if row is None:
+        owner = db.execute(
+            "SELECT w.id FROM agent_delegations d JOIN runs p ON p.id=d.parent_run_id "
+            "JOIN personal_work w ON w.session_id=p.session_id WHERE d.child_session_id=?", (session_id,),
+        ).fetchone()
+        if owner:
+            changed(db, owner["id"])  # A helper's approval is shown with the work that started it.
         return
     work_id = row["id"]
     if status in FINISHED:
@@ -385,11 +393,21 @@ def record_notice(db, occurrence_id, text):
         changed(db, entry)
 
 
+def report_schedule_problem(db, task, key, text):
+    """A task arranged in the personal chat that fails or stops says so there. The user has no other place to notice."""
+    if task.deleted_at is not None:
+        return
+    if task.delivery == "message" or task.created_from_session_id and db.execute(
+        "SELECT 1 FROM personal_work WHERE session_id=?", (task.created_from_session_id,)
+    ).fetchone():
+        record_notice(db, key, f"「{task.name}」{text}")
+
+
 def recent_notices(db, since):
     """Reminders shown since a time, newest first, so a reply such as 10 分钟后再提醒我 has a referent."""
     return [re.sub(r"（原定 [^）]*）$", "", row[0].removeprefix("提醒你：")) for row in db.execute(
         "SELECT e.text FROM personal_entries e JOIN scheduled_occurrences o ON o.id=e.source_id "
-        "WHERE e.kind='reply' AND e.created_at>=? ORDER BY e.seq DESC LIMIT 3", (since,),
+        "WHERE e.kind='reply' AND e.text LIKE '提醒你：%' AND e.created_at>=? ORDER BY e.seq DESC LIMIT 3", (since,),
     )]
 
 
@@ -523,7 +541,7 @@ class PersonalRepository(Repository):
                     """SELECT e.*,d.state,d.attempt,d.revision,d.request_json,d.prompt,d.options_json,
                         COALESCE(d.work_id,w.id,source.work_id) work_id,COALESCE(d.run_id,e.result_run_id,source.run_id) run_id,
                         m.status delivery,r.status AS result_status,
-                        json_extract(source.request_json,'$.projectId') source_project,
+                        json_extract(source.request_json,'$.projectId') source_project,source.state source_state,
                         CASE WHEN source.state='answered' THEN source.options_json END suggestions
                         FROM personal_entries e LEFT JOIN personal_dispatches d ON d.id=e.id
                         LEFT JOIN personal_dispatches source ON e.kind='reply' AND source.id=e.source_id
@@ -575,7 +593,9 @@ class PersonalRepository(Repository):
                         ]
                         or None,
                         excerpt=original.get("excerpt"),
-                        files=_files(db, r["run_id"]) if r["run_id"] and r["kind"] != "user" else None,
+                        # A reply that starts a work names its run too, but only the result delivers files.
+                        files=_files(db, r["run_id"]) if r["run_id"] and (
+                            r["kind"] == "result" or r["source_state"] == "answered") else None,
                         attachments=[item.label for item in att_items] or None,
                         attachment_items=att_items or None,
                     )
@@ -597,7 +617,9 @@ class PersonalRepository(Repository):
 
     def update(self, mid, attempt, state, prompt="", options=(), *, partial=None, **fields):
         with self.database.transaction() as db:
-            _guard(db, mid, attempt)
+            row = _guard(db, mid, attempt)
+            if state == "failed" and row["state"] == "preparing":
+                options = json.loads(row["options_json"])  # A retry replays the same workspace creation.
             if partial:
                 _save_reply(db, mid, partial + "\n\n（回复中断）")
             _move(db, mid, state, prompt, options, **fields)
@@ -605,16 +627,34 @@ class PersonalRepository(Repository):
     def answer(self, mid, attempt, text, work_id=None, run_id=None, *, question=None, suggestions=(), targets=(),
                names=None):
         with self.database.transaction() as db:
-            _guard(db, mid, attempt)
-            eid = _save_reply(db, mid, text)
-            if names:
-                # A rename is kept only with the reply that confirms it; a canceled attempt saves neither.
-                write_names(db, **names)
-            if work_id and not db.execute("SELECT 1 FROM personal_work WHERE id=?", (work_id,)).fetchone():
-                raise ValueError("工作已被删除")
-            # Suggestions belong to the reply. They never authorize a dispatch via resolve().
-            publish_question(db, eid, work_id, question, suggestions, targets)
-            _move(db, mid, "answered", work_id=work_id, run_id=run_id)
+            self.answer_in(db, mid, attempt, text, work_id, run_id, question=question, suggestions=suggestions,
+                           targets=targets, names=names)
+
+    @staticmethod
+    def answer_in(db, mid, attempt, text, work_id=None, run_id=None, *, question=None, suggestions=(), targets=(),
+                  names=None):
+        """Reply inside the caller's transaction, so a change and the reply reporting it commit together."""
+        _guard(db, mid, attempt)
+        eid = _save_reply(db, mid, text)
+        if names:
+            # A rename is kept only with the reply that confirms it; a canceled attempt saves neither.
+            write_names(db, **names)
+        if work_id and not db.execute("SELECT 1 FROM personal_work WHERE id=?", (work_id,)).fetchone():
+            raise ValueError("工作已被删除")
+        # Suggestions belong to the reply. They never authorize a dispatch via resolve().
+        publish_question(db, eid, work_id, question, suggestions, targets)
+        _move(db, mid, "answered", work_id=work_id, run_id=run_id)
+
+    def carry(self, mid, attempt, fields):
+        """Keep files from the message this one answers a question about."""
+        with self.database.transaction() as db:
+            row = _guard(db, mid, attempt)
+            request = json.loads(row["request_json"])
+            for key in ("questionId", "optionId", "expectedQuestionRevision"):
+                request.pop(key, None)  # An option carries nothing itself; the chosen link is stored apart.
+            merged = PersonalSend.model_validate(request).model_copy(update=fields)
+            db.execute("UPDATE personal_dispatches SET request_json=? WHERE id=?",
+                       (merged.model_dump_json(by_alias=True), mid))
 
     def bind(self, mid, attempt, session_id, title):
         with self.database.transaction() as db:
@@ -714,7 +754,7 @@ class PersonalRepository(Repository):
                     raise ValueError("这条消息已经变化")
                 if row["state"] == "preparing":
                     # The Session may already exist. Canceling now would leave it unbound.
-                    raise ValueError("正在准备工作区，请稍候")
+                    raise ValueError("正在准备，请稍候")
                 if partial and row["state"] == "replying":
                     _save_reply(db, mid, partial + "\n\n（已停止）")
                 _move(db, mid, "canceled", "已停止")
@@ -725,7 +765,7 @@ class PersonalRepository(Repository):
                 (item for item in json.loads(row["options_json"]) if item.get("id") == request.choice_id), None
             )
             if request.choice_id == "retry" and row["state"] == "failed":
-                decision = {}
+                decision = next(iter(json.loads(row["options_json"])), {})
             if decision is None:
                 raise ValueError("目标不在选项内")
             if request.project_id:
@@ -744,6 +784,9 @@ class PersonalRepository(Repository):
                         "intent": "auto",
                         "reply_to_entry_id": None,
                         "expected_revision": None,
+                        "question_id": None,
+                        "option_id": None,
+                        "expected_question_revision": None,
                     }
                 )
                 db.execute(
@@ -784,7 +827,7 @@ class PersonalRepository(Repository):
             if any(w.status in ACTIVE for w in works):
                 raise ValueError("还有活动正在进行中，请先停止后再清理。")
             if db.execute("SELECT 1 FROM personal_dispatches WHERE state='preparing' LIMIT 1").fetchone():
-                raise ValueError("正在准备工作区，请稍候后再清理。")
+                raise ValueError("有活动正在准备，请稍后再清理。")
             for row in db.execute(
                 "SELECT id FROM personal_dispatches WHERE state IN ('pending','replying')"
             ).fetchall():
@@ -797,7 +840,7 @@ class PersonalRepository(Repository):
             if any(w.status in ACTIVE for w in works):
                 raise ValueError("还有活动正在进行中，请先停止后再清理。")
             if db.execute("SELECT 1 FROM personal_dispatches WHERE state='preparing' LIMIT 1").fetchone():
-                raise ValueError("正在准备工作区，请稍候后再清理。")
+                raise ValueError("有活动正在准备，请稍后再清理。")
             db.execute("DELETE FROM personal_dispatches")
             db.execute("DELETE FROM personal_entries")
             db.execute("DELETE FROM personal_work")
@@ -832,7 +875,7 @@ class PersonalRepository(Repository):
             ).fetchall():
                 options = json.loads(row["options_json"])
                 if options and options[0].get("id") == "create":
-                    _move(db, row["id"], "choice", "工作区准备中断，请核对后继续。", options)
+                    _move(db, row["id"], "choice", "准备时中断了，请核对后继续。", options)
                 else:
                     _move(db, row["id"], "failed", "上次处理已中断，请核对后重试。")
             for row in db.execute(

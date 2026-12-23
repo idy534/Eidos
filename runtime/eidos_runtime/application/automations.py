@@ -4,7 +4,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 import json
 import threading
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from eidos_runtime.db.database import now_ms
@@ -41,7 +41,9 @@ class AutomationApplication:
         prepare_only: bool = False,
         full_access_confirmation: str | None = None,
         delivery: Literal["run", "message"] = "run",
+        record: Callable[[Any, AutomationResponse], None] | None = None,
     ) -> AutomationResponse:
+        """record runs in the transaction that saves the task, with the saved task's detail."""
         origin = self.repository.origin(run_id) if run_id else None
         if run_id:
             from eidos_runtime.persistence.collaboration import CollaborationRepository
@@ -146,7 +148,8 @@ class AutomationApplication:
             return AutomationResponse(kind="detail", automation=task)
         try:
             mutation = self.repository.save(task, expected=expected, operation_id=operation_id,
-                request=wire, cancel=cancel.is_set if cancel else lambda: False)
+                request=wire, cancel=cancel.is_set if cancel else lambda: False,
+                record=(lambda connection, saved: record(connection, self.detail(saved))) if record else None)
         except (OperationConflictError, OperationInProgressError):
             raise AutomationError("automation_operation_conflict", "请求标识已使用或请求仍在处理中。") from None
         self.publish()

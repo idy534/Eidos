@@ -72,7 +72,7 @@ from eidos_runtime.application.web_search import WebSearchApplication
 from eidos_runtime.infrastructure.secret_files import SecretFiles
 from eidos_runtime.persistence.web_search import WebSearchRepository
 from eidos_runtime.domain.web_search import WebAccessSettings
-from eidos_runtime.protocol.web_search import WebAccessSaveRequest, WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse
+from eidos_runtime.protocol.web_search import WebAccessReadRequest, WebAccessSaveRequest, WebSearchReadRequest, WebSearchSaveRequest, WebSearchResponse
 from eidos_runtime.protocol.channels import ChannelReadRequest, ChannelSaveRequest, ChannelResponse
 from eidos_runtime.infrastructure.channel_secrets import ChannelSecrets
 from eidos_runtime.persistence.channels import ChannelRepository
@@ -1198,7 +1198,7 @@ class RuntimeServer:
              lambda _id, request: self._remote_connections_application().remove(request)),
             ("guardrails/read", GuardrailsReadRequest, GuardrailsResponse, lambda _id, _request: self._guardrails_application().read()),
             ("guardrails/save", GuardrailsSaveRequest, GuardrailsResponse, lambda _id, request: self._guardrails_save(request)),
-            ("webAccess/read", WebSearchReadRequest, WebAccessSettings, lambda _id, _request: self._web_search_application().read_access()),
+            ("webAccess/read", WebAccessReadRequest, WebAccessSettings, lambda _id, _request: self._web_search_application().read_access()),
             ("webAccess/save", WebAccessSaveRequest, WebAccessSettings, lambda _id, request: self._web_access_save(request)),
             ("webSearch/read", WebSearchReadRequest, WebSearchResponse, lambda _id, _request: self._web_search_application().read()),
             ("webSearch/save", WebSearchSaveRequest, WebSearchResponse, lambda _id, request: self._web_search_save(request)),
@@ -2387,13 +2387,19 @@ class RuntimeServer:
         from eidos_runtime.persistence.personal import record_notice
 
         occurrence = application.repository.occurrence(occurrence_id)
-        planned = datetime.fromisoformat(occurrence.scheduled_for)
         text = "提醒你：" + occurrence.snapshot.prompt
-        if (application.clock() - planned).total_seconds() > 120:
-            local = planned.astimezone()
-            text += f"（原定 {local.hour}:{local.minute:02d}）"
-        if application.repository.deliver(occurrence_id, lambda db, item: record_notice(db, item.id, text)):
-            self.supervisor.events.publish_transient("personal/reminder", {"text": text})
+        try:
+            if not occurrence.scheduled_for.startswith("manual:"):  # 立即执行 has no planned time to be late for.
+                planned = datetime.fromisoformat(occurrence.scheduled_for)
+                if (application.clock() - planned).total_seconds() > 120:
+                    local = planned.astimezone()
+                    text += f"（原定 {local.hour}:{local.minute:02d}）"
+            if application.repository.deliver(occurrence_id, lambda db, item: record_notice(db, item.id, text)):
+                self.supervisor.events.publish_transient("personal/reminder", {"text": text})
+        except Exception:
+            # An occurrence left in preparation would block every later time of this reminder.
+            logger.exception("Reminder could not be delivered: %s", occurrence.automation_id)
+            application.repository.finish(occurrence_id, "提醒没能送达。")
         self.supervisor.events.deliver_pending()
 
     def _refresh_automation_schedule(self) -> AutomationResponse:

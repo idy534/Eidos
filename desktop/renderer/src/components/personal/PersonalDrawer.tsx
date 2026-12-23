@@ -4,13 +4,16 @@ import type { ApprovalRequest } from "../../../../shared/domain-contracts.js";
 import type { PersonalApproval, PersonalEntry, PersonalFile, PersonalWork } from "../../../../shared/personal.js";
 import type { ApprovalControllerActions, ApprovalControllerState } from "../../app/useApprovalController.js";
 import { active, needsDecision } from "../../app/usePersonal.js";
+import { userFacingError } from "../../session-state.js";
 import { usePersonalActivities } from "./usePersonalActivities.js";
-import { ApprovalDetailSnippet, approvalScopeText } from "./PersonalDecisionBubble.js";
 import { pathBasename } from "../../platform.js";
+import { AlertBanner } from "../AlertBanner.js";
+import { ApprovalContent } from "../ApprovalComposer.js";
 import { Button } from "../Button.js";
+import { DropdownMenu } from "../DropdownMenu.js";
 import { EmptyState } from "../EmptyState.js";
 import { ImageLightbox } from "../ImageLightbox.js";
-import { CheckmarkIcon, CloseIcon, EditIcon, TrashIcon } from "../MenuIcons.js";
+import { CloseIcon, EditIcon, TrashIcon } from "../MenuIcons.js";
 import { MemorySettingsIcon } from "../settings/SettingsIcons.js";
 import { StatusBadge } from "../StatusBadge.js";
 import { WorkspaceFileIcon } from "../WorkspaceFileIcon.js";
@@ -42,8 +45,10 @@ import {
   personalApprovalWarning,
   personalWorkStatusLabel,
   personalWorkTitle,
+  workForApproval,
   type ActivityDateBucket,
 } from "./personal-helpers.js";
+import type { OpenPersonalFile } from "./PersonalFilePreview.js";
 
 export type PersonalDrawerTab = "activities" | "approvals" | "artifacts";
 export type ActivityFilterKind = "all" | "running" | "attention" | "completed";
@@ -120,6 +125,20 @@ export function formatUpcoming(iso: string, now = new Date()): string {
   return `${date} ${dt.getHours()}:${String(dt.getMinutes()).padStart(2, "0")}`;
 }
 
+/** Every scheduled item. One page holds the oldest 20, so a new reminder is on the last one. */
+async function readAutomations(isCurrent: () => boolean): Promise<AutomationSummary[]> {
+  const items: AutomationSummary[] = [];
+  let cursor: string | null | undefined;
+  do {
+    const page = await window.eidosRuntime.automation({
+      command: { mode: "view", scope: "all", limit: 20, ...(cursor ? { cursor } : {}) },
+    });
+    items.push(...(page.items ?? []));
+    cursor = page.nextCursor;
+  } while (cursor && isCurrent());
+  return items;
+}
+
 /** The assistant's own reminders and recurring tasks, soonest first. */
 export function upcomingAutomations(items: AutomationSummary[], works: PersonalWork[], limit = 5): AutomationSummary[] {
   const sessions = new Set(works.map((work) => work.sessionId));
@@ -133,12 +152,12 @@ export function upcomingAutomations(items: AutomationSummary[], works: PersonalW
 function DrawerArtifactRow({
   file,
   work,
-  onOpenSession,
+  onOpenFile,
   onReply,
 }: {
   file: PersonalFile;
   work: PersonalWork;
-  onOpenSession: (sessionId: string, file?: PersonalFile) => void;
+  onOpenFile: OpenPersonalFile;
   onReply: (work: PersonalWork) => void;
 }) {
   const label = file.title?.trim() || pathBasename(file.path);
@@ -172,10 +191,10 @@ function DrawerArtifactRow({
           return;
         }
       } catch {
-        // Fall back to opening the session file
+        // Open it like any other file
       }
     }
-    onOpenSession(work.sessionId, file);
+    onOpenFile(file, work);
   };
 
   return (
@@ -231,6 +250,7 @@ export function PersonalDrawer({
   hasExcerpt,
   stoppingRunIds,
   onOpenSession,
+  onOpenFile,
   onSupplement,
   onStopRun,
   onToggleCompleted,
@@ -256,7 +276,8 @@ export function PersonalDrawer({
   ready: boolean;
   hasExcerpt: boolean;
   stoppingRunIds: ReadonlySet<string>;
-  onOpenSession: (sessionId: string, file?: PersonalFile) => void;
+  onOpenSession: (sessionId: string) => void;
+  onOpenFile: OpenPersonalFile;
   onSupplement: (work: PersonalWork) => void;
   onStopRun: (work: PersonalWork) => void;
   onToggleCompleted: (work: PersonalWork) => void;
@@ -272,11 +293,10 @@ export function PersonalDrawer({
   const [nameDraft, setNameDraft] = useState(displayName);
   const [filterKind, setFilterKind] = useState<ActivityFilterKind>("all");
   const [showScheduled, setShowScheduled] = useState(false);
-  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [automations, setAutomations] = useState<AutomationSummary[]>([]);
   const [loadingAutomations, setLoadingAutomations] = useState(false);
-  const filterMenuRef = useRef<HTMLDivElement>(null);
-  const filterBtnRef = useRef<HTMLButtonElement>(null);
+  const [automationsError, setAutomationsError] = useState("");
+  const [automationsRevision, setAutomationsRevision] = useState(0);
   const tabListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -284,46 +304,26 @@ export function PersonalDrawer({
   }, [displayName]);
 
   useEffect(() => {
-    if (!filterMenuOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (
-        filterMenuRef.current &&
-        !filterMenuRef.current.contains(target) &&
-        filterBtnRef.current &&
-        !filterBtnRef.current.contains(target)
-      ) {
-        setFilterMenuOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        setFilterMenuOpen(false);
-        filterBtnRef.current?.focus();
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown, true);
-    };
-  }, [filterMenuOpen]);
+    if (!open || !ready) return;
+    return window.eidosRuntime.onNotification((event) => {
+      if (event.method === "automation/changed") setAutomationsRevision((value) => value + 1);
+    });
+  }, [open, ready]);
 
+  const lastEntrySeq = entries.at(-1)?.seq;
   useEffect(() => {
     if (!open || !ready) return;
     if (typeof window.eidosRuntime?.automation !== "function") return;
     let live = true;
     setLoadingAutomations(true);
-    void window.eidosRuntime
-      .automation({ command: { mode: "view", scope: "all", limit: 20 } })
-      .then((res) => {
-        if (live) setAutomations(res.items ?? []);
+    void readAutomations(() => live)
+      .then((items) => {
+        if (!live) return;
+        setAutomations(items);
+        setAutomationsError("");
       })
-      .catch(() => {
-        if (live) setAutomations([]);
+      .catch((cause: unknown) => {
+        if (live) setAutomationsError(userFacingError(cause));
       })
       .finally(() => {
         if (live) setLoadingAutomations(false);
@@ -331,8 +331,8 @@ export function PersonalDrawer({
     return () => {
       live = false;
     };
-    // A reminder set or changed in chat adds an entry, which refreshes the list.
-  }, [open, showScheduled, ready, entries.length]);
+    // The chat window keeps a fixed number of entries, so its length does not show a new one.
+  }, [open, ready, automationsRevision, lastEntrySeq]);
 
   const workById = useMemo(() => new Map(works.map((w) => [w.id, w])), [works]);
   const upcoming = useMemo(() => upcomingAutomations(automations, works), [automations, works]);
@@ -343,15 +343,13 @@ export function PersonalDrawer({
   const runningCount = useMemo(() => works.filter((w) => active(w)).length, [works]);
 
   // Live pending approvals belonging to Personal works
-  const pendingPersonalApprovals = useMemo(() => {
-    const personalSessionIds = new Set(works.map((w) => w.sessionId));
-    return approval.approvals
-      .filter((req) => personalSessionIds.has(req.sessionId) || workByRunId.has(req.runId))
-      .map((req) => ({
-        request: req,
-        work: workByRunId.get(req.runId) ?? works.find((w) => w.sessionId === req.sessionId),
-      }));
-  }, [approval.approvals, works, workByRunId]);
+  const pendingPersonalApprovals = useMemo(
+    () => approval.approvals.flatMap((request) => {
+      const work = workForApproval(request, works, approvalHistory);
+      return work ? [{ request, work }] : [];
+    }),
+    [approval.approvals, works, approvalHistory],
+  );
 
   const pendingRequestIds = useMemo(
     () => new Set(pendingPersonalApprovals.map((item) => item.request.id)),
@@ -487,7 +485,7 @@ export function PersonalDrawer({
     );
   };
 
-  const renderPendingApprovalCard = (request: ApprovalRequest, work: PersonalWork | undefined) => {
+  const renderPendingApprovalCard = (request: ApprovalRequest, work: PersonalWork) => {
     const isExpired = Boolean(approval.expiredApprovalIds?.has(request.id));
     const isResponding = Boolean(approval.respondingApprovalIds?.has(request.id));
     const isApproving = isResponding && approval.respondingKindByApprovalId?.[request.id] === "approve";
@@ -505,18 +503,26 @@ export function PersonalDrawer({
                 {personalApprovalKindLabel(request.kind, request)}
               </StatusBadge>
             </div>
-            {work && (
-              <button
-                type="button"
-                className="personal-approval-work-link"
-                onClick={() => onOpenSession(work.sessionId)}
-              >
-                {personalWorkTitle(work)}
-              </button>
+            <button
+              type="button"
+              className="personal-approval-work-link"
+              onClick={() => onOpenSession(work.sessionId)}
+            >
+              {personalWorkTitle(work)}
+            </button>
+            {request.reviewFallback && (
+              <AlertBanner tone="warning" className="personal-decision-alert">
+                {request.reviewFallback} 可在此手动决定。
+              </AlertBanner>
             )}
-            <ApprovalDetailSnippet approval={request} />
-            {warning && <p>{warning}</p>}
-            <div className="personal-approval-desc">{approvalScopeText(request)}</div>
+            {warning && (
+              <AlertBanner tone={isDangerous ? "error" : "warning"} className="personal-decision-alert">
+                {warning}
+              </AlertBanner>
+            )}
+            <div className="personal-approval-content">
+              <ApprovalContent approval={request} />
+            </div>
             <div className="personal-approval-actions">
               <Button
                 size="small"
@@ -692,7 +698,7 @@ export function PersonalDrawer({
                     onClick={history.more}>查看更多步骤</Button>}
                   {detail.files.map((file) => (
                     <Button size="small" variant="ghost" key={file.itemId + file.path}
-                      onClick={() => onOpenSession(detail.activity.sessionId, file)}>
+                      onClick={() => onOpenFile(file, works.find((work) => work.id === detail.activity.workId) ?? detail.activity)}>
                       {file.title || pathBasename(file.path)}
                     </Button>
                   ))}
@@ -732,65 +738,32 @@ export function PersonalDrawer({
                   )}
                 </div>
 
-                <div className="personal-filter-wrap">
-                  <button
-                    ref={filterBtnRef}
-                    type="button"
-                    className={`personal-filter-btn${isFiltered ? " is-filtered" : ""}`}
-                    aria-label="筛选活动"
-                    aria-haspopup="menu"
-                    aria-expanded={filterMenuOpen}
-                    title="筛选条件"
-                    onClick={() => setFilterMenuOpen((v) => !v)}
-                  >
+                <DropdownMenu
+                  trigger={<>
                     <ListFilterIcon width={15} height={15} />
                     <span className="personal-filter-dot" aria-hidden="true" />
-                  </button>
-
-                  {filterMenuOpen && (
-                    <div
-                      ref={filterMenuRef}
-                      className="personal-filter-popover"
-                      role="menu"
-                      aria-label="筛选条件"
-                    >
-                      <div className="personal-filter-menu-label">筛选条件</div>
-                      {(["running", "attention", "completed"] as const).map((kind) => {
-                        const selected = filterKind === kind;
-                        return (
-                          <button
-                            key={kind}
-                            type="button"
-                            role="menuitemcheckbox"
-                            aria-checked={selected}
-                            className={`personal-filter-menu-item${selected ? " is-selected" : ""}`}
-                            onClick={() => {
-                              setFilterKind(selected ? "all" : kind);
-                              setFilterMenuOpen(false);
-                            }}
-                          >
-                            <span>{FILTER_LABELS[kind]}</span>
-                            {selected && <CheckmarkIcon width={14} height={14} />}
-                          </button>
-                        );
-                      })}
-                      <div className="personal-filter-sep" role="separator" />
-                      <button
-                        type="button"
-                        role="menuitemcheckbox"
-                        aria-checked={showScheduled}
-                        className={`personal-filter-menu-item${showScheduled ? " is-selected" : ""}`}
-                        onClick={() => {
-                          setShowScheduled((v) => !v);
-                          setFilterMenuOpen(false);
-                        }}
-                      >
-                        <span>显示已安排的活动</span>
-                        <ClockIcon width={14} height={14} />
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  </>}
+                  triggerAriaLabel="筛选活动"
+                  triggerClassName={`personal-filter-btn${isFiltered ? " is-filtered" : ""}`}
+                  label="筛选条件"
+                  title="筛选条件"
+                  align="right"
+                  items={[
+                    ...(["running", "attention", "completed"] as const).map((kind) => ({
+                      key: kind,
+                      label: FILTER_LABELS[kind],
+                      checked: filterKind === kind,
+                      onClick: () => setFilterKind(filterKind === kind ? "all" : kind),
+                    })),
+                    {
+                      key: "scheduled",
+                      label: "显示已安排的活动",
+                      checked: showScheduled,
+                      separator: true,
+                      onClick: () => setShowScheduled((value) => !value),
+                    },
+                  ]}
+                />
               </div>
 
               {!showScheduled && upcoming.length > 0 && (
@@ -822,9 +795,11 @@ export function PersonalDrawer({
                 <section className="personal-drawer-group" aria-label="已安排的活动">
                   <div className="personal-drawer-group-title">
                     <span>已安排的活动</span>
-                    <span>{loadingAutomations ? "加载中…" : automations.length}</span>
+                    <span>{loadingAutomations && !automations.length ? "加载中…" : automations.length}</span>
                   </div>
-                  {!loadingAutomations && automations.length === 0 ? (
+                  {automationsError ? (
+                    <p className="personal-drawer-hint" role="alert">{automationsError}</p>
+                  ) : !loadingAutomations && automations.length === 0 ? (
                     <p className="personal-drawer-hint">还没有定时安排的活动。</p>
                   ) : (
                     automations.map((item) => (
@@ -975,7 +950,7 @@ export function PersonalDrawer({
                       key={`${work.sessionId}:${file.itemId}:${file.path}`}
                       file={file}
                       work={work}
-                      onOpenSession={onOpenSession}
+                      onOpenFile={onOpenFile}
                       onReply={onSupplement}
                     />
                   ))}

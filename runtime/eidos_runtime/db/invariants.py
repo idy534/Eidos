@@ -23,7 +23,7 @@ def verify_runtime_invariants(connection: sqlite3.Connection) -> None:
             """SELECT 1 FROM runs r LEFT JOIN user_input_requests q
                ON q.run_id=r.id AND q.status='pending'
                WHERE r.status='waiting_input'
-               GROUP BY r.id HAVING COUNT(q.id) != 1 OR r.work_mode != 'plan' LIMIT 1""",
+               GROUP BY r.id HAVING COUNT(q.id) != 1 LIMIT 1""",
         ),
         (
             "pending_question_requires_waiting_run",

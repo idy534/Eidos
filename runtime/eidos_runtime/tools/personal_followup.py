@@ -35,7 +35,7 @@ class FollowUpAdapter:
             {
                 "outcome": "success",
                 "code": "ok",
-                "summary": "Now deliver the useful answer. The question will be appended automatically. Do not repeat it.",
+                "summary": "The question will be shown after your reply. Do not repeat it. Now write the complete reply once.",
                 "data": {"proposal": proposal.to_wire_dict(exclude_none=True)},
             },
             data_model=FollowUpData,
@@ -51,7 +51,8 @@ def follow_up_entry() -> ToolRegistryEntry:
         description=(
             "Before your final answer, optionally attach one next-step question, with zero to five short "
             "possible user replies. Useful for choosing among recommendations or revising a draft. "
-            "Give a useful result first. This does not wait for input, grant permissions or perform actions. "
+            "Call it without any text in the same message. "
+            "This does not wait for input, grant permissions or perform actions. "
             "Do not offer routing choices or include internal IDs. Use the user's language. "
             "Optionally supply a concise title and summary of this turn for the activity log."
         ),

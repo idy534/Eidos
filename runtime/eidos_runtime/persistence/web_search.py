@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+import json
 import sqlite3
 
 from eidos_runtime.db.database import Repository, now_ms
@@ -28,6 +30,34 @@ class WebSearchRepository(Repository):
             if row
             else StoredWebSearchSettings()
         )
+
+    def page_sources(self, run_id: str, hosts: set[str]) -> Iterator[str]:
+        """What the user wrote and what the web returned in this Session, where it names a host.
+
+        A search query is the model's own text, so only the addresses of its results count.
+        """
+        names = json.dumps(sorted(hosts))
+        with self.database.read_transaction() as connection:
+            rows = connection.execute(
+                "SELECT items.content, tool_calls.tool_name, tool_calls.result_json "
+                "FROM items LEFT JOIN tool_calls ON tool_calls.item_id=items.id "
+                "WHERE items.session_id=(SELECT session_id FROM runs WHERE id=?) AND items.status='completed' "
+                "AND (items.kind='user_message' OR tool_calls.status='completed' "
+                "AND tool_calls.tool_name IN ('web_search','web_fetch')) "
+                "AND EXISTS(SELECT 1 FROM json_each(?) host WHERE instr("
+                "lower(coalesce(tool_calls.result_json,items.content)),host.value)) "
+                "ORDER BY items.creation_seq DESC",
+                (run_id, names),
+            ).fetchall()
+        for content, tool, result in rows:
+            if tool is None:
+                yield content or ""
+                continue
+            data = json.loads(result or "{}").get("data") or {}
+            if tool == "web_fetch":
+                yield "\n".join(str(data.get(key) or "") for key in ("url", "redirectUrl", "text"))
+            else:
+                yield "\n".join(str(hit.get("url") or "") for hit in data.get("results") or ())
 
     def save(self, value: StoredWebSearchSettings, expected: int) -> None:
         with self.database.transaction() as connection:

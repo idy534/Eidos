@@ -196,6 +196,8 @@ class RunResolutionSnapshot(_FrozenModel):
             mode="json",
             exclude={"id", "snapshot_hash"},
             exclude_none=True,
+            # A field added later is absent from an older snapshot, so it was not part of its hash.
+            exclude_unset=True,
         )
         if self.snapshot_hash != canonical_sha256(payload) or self.id != f"run_{self.snapshot_hash}":
             raise ValueError("run resolution snapshot hash mismatch")

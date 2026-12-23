@@ -13,6 +13,14 @@ Id = Annotated[str, Field(min_length=1, max_length=128)]
 DispatchState = Literal["pending", "replying", "choice", "preparing", "held", "sent", "answered", "failed", "canceled"]
 
 
+class PersonalRefused(ValueError):
+    """A refusal the user can act on. Only the code reaches the window, which has its own text for it."""
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
 class PersonalSend(Model):
     operation_id: Id
     text: str = Field(max_length=32768)

@@ -82,10 +82,11 @@ class WebFetchAdapter:
         raise RuntimeError("web_fetch requires the authorized Run runtime")
 
     async def fetch(self, url: httpx.URL, check_redirects: bool) -> dict[str, object]:
-        from eidos_runtime.runtime.web_access import ordinary_page
+        from eidos_runtime.runtime.web_access import acts_for_user
 
         try:
-            page = await fetch_page(url, allow_redirect=ordinary_page if check_redirects else None)
+            # A redirect stays on the approved site, which chose the new address itself.
+            page = await fetch_page(url, allow_redirect=(lambda target: not acts_for_user(target)) if check_redirects else None)
         except WebFetchFailure as error:
             return _failed_result(error)
         data = WebFetchResultData(
@@ -145,7 +146,7 @@ class WebFetchRuntime(AdapterToolRuntime):
         host = url.raw_host.decode("ascii")
         preconditions: dict[str, object] = {"url": target, "method": "GET"}
         store = runtime.store
-        from eidos_runtime.runtime.web_access import action_page, ordinary_page, web_access
+        from eidos_runtime.runtime.web_access import action_page, ordinary_page, supplied_page, web_access
 
         access = web_access(store, run_id)
         pending = store.typed_runtime_repository().read_pending_approval(run_id)
@@ -162,7 +163,7 @@ class WebFetchRuntime(AdapterToolRuntime):
             ask_user = ask_user or grant_host or pending_request.get("webAccessConfirmation") is True
         authorization = None
         if pending is None and ordinary:
-            if access is not None and access.automatic:
+            if access is not None and access.automatic and supplied_page(store, run_id, str(arguments["url"]), url):
                 authorization = "public_web_access"
                 preconditions["webAccessRevision"] = access.revision
             elif grant_host and store.run_network_host_granted(run_id, "web_fetch", host):

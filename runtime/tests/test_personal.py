@@ -7,11 +7,14 @@ from uuid import uuid4
 
 import pytest
 
-from eidos_runtime.db.personal_migration import migrate_personal, migrate_personal_turns
-from eidos_runtime.db.schema import V60_SCHEMA_SQL
+from eidos_runtime.db.personal_migration import migrate_personal, migrate_personal_turns, migrate_run_activity
+from eidos_runtime.db.schema import V60_SCHEMA_SQL, V62_SCHEMA_SQL
 from eidos_runtime.domain.personal import PersonalRead
 from eidos_runtime.model.client import ScriptedModel, ModelResponse, ModelToolCall
 from eidos_runtime.model.config import DEFAULT_MODEL_ID
+from eidos_runtime.model.prompts import (
+    BASE_AGENT_INSTRUCTIONS, PERSONAL_AGENT_INSTRUCTIONS, PROJECT_FILE_REFERENCE_INSTRUCTIONS,
+)
 from eidos_runtime.protocol.response_server import ResponseActionRuntimeServer
 from eidos_runtime.sandbox.seatbelt import SeatbeltSelfTestResult
 
@@ -90,6 +93,22 @@ def test_turn_upgrade_rollback_and_retry():
         migrate_personal_turns(db)
         assert db.execute("PRAGMA user_version").fetchone()[0] == 62
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_run_activity_index_is_added_to_an_existing_database():
+    with sqlite3.connect(":memory:") as db:
+        db.executescript(V62_SCHEMA_SQL + "\nPRAGMA user_version=62;")
+        db.execute("CREATE INDEX runs_session_activity ON runs(id)")
+        with pytest.raises(sqlite3.IntegrityError):
+            migrate_run_activity(db)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 62
+        db.execute("DROP INDEX runs_session_activity")
+        migrate_run_activity(db)
+        migrate_run_activity(db)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 63
+        # The last activity of a session is read from the index alone, not from its runs.
+        (plan,) = db.execute("EXPLAIN QUERY PLAN SELECT MAX(updated_at) FROM runs WHERE session_id=?", ("s",))
+        assert "COVERING INDEX runs_session_activity" in plan[3]
 
 
 def test_two_turns_and_receipt(server):
@@ -1158,6 +1177,32 @@ def test_router_preserves_exact_reply_across_ordinary_answers(server):
         assert next(row["text"] for row in context["recent"] if row["key"] == context["replyEntry"]) == snap.entries[index].text
 
 
+@pytest.mark.parametrize("in_project", [False, True])
+def test_only_replies_read_in_the_chat_follow_the_assistants_rules(server, tmp_path, in_project):
+    server.model.responses = [ModelResponse(text="初稿"), ModelResponse(text="普通会话回复")]
+    target = {}
+    if in_project:
+        from eidos_runtime.persistence.worktrees import ProjectWorktreeRepository
+
+        (tmp_path / "repo").mkdir()
+        project = ProjectWorktreeRepository(server.store.database).get_or_create_project(tmp_path / "repo")
+        target = {"projectId": project.id}
+    send(server, "写一份初稿", intent="new", **target)
+    work = wait(server, lambda s: any(e.kind == "result" for e in s.entries)).works[0]
+    rpc(server, "run/start", sessionId=work.session_id, userInput="在会话里追加", modelId=DEFAULT_MODEL_ID)
+    wait(server, lambda s: s.entries[-1].text == "普通会话回复")
+    chat, session = server.model.instructions_history
+    assert PERSONAL_AGENT_INSTRUCTIONS in chat and BASE_AGENT_INSTRUCTIONS not in chat
+    # File links and embedded images do not work in the chat, so nothing there may ask for them.
+    assert PROJECT_FILE_REFERENCE_INSTRUCTIONS not in chat and "![description]" not in chat
+    # Whoever opens the Session and types there reads the reply in the Session.
+    assert BASE_AGENT_INSTRUCTIONS in session and PERSONAL_AGENT_INSTRUCTIONS not in session
+    assert (PROJECT_FILE_REFERENCE_INSTRUCTIONS in session) == in_project
+    # The next-step hint only works beside the request; in the system prompt alone, models skipped it.
+    chat_context, session_context = (json.dumps(value) for value in server.model.contexts)
+    assert "call suggest_follow_up" in chat_context and "call suggest_follow_up" not in session_context
+
+
 def test_result_from_opened_session_has_its_own_activity(server):
     server.model.responses = [
         ModelResponse(text="初稿"), ModelResponse(text="普通会话回复"),
@@ -1640,11 +1685,14 @@ def test_task_scheduled_from_a_work_reports_back_to_the_chat(server, tmp_path):
     scheduled = next(w for w in snap.works if w.session_id == record.session_id)
     today = datetime.now().astimezone()
     assert scheduled.id != origin.id and scheduled.title == f"早间简报 · {today.month}月{today.day}日"
+    # Its reply is read in the chat, so it follows the assistant's rules from its first request.
+    assert PERSONAL_AGENT_INSTRUCTIONS in server.model.instructions_history[-1]
     assert snap.entries[-1].kind == "result" and snap.entries[-1].work_id == scheduled.id
     # A task scheduled outside the assistant stays in its own conversation.
     other = run_now(server.store.create_session(str(plain))["id"], "普通检查")
     snap = server.personal.dispatch(PersonalRead())
     assert len(snap.works) == 2 and all(w.session_id != other.session_id for w in snap.works)
+    assert BASE_AGENT_INSTRUCTIONS in server.model.instructions_history[-1]
     assert snap.entries[-1].text == "今日简报：晴，12 度。"
 
 
@@ -1792,7 +1840,9 @@ def test_a_reminder_missed_while_closed_arrives_late_within_twelve_hours(server)
     assert entries[-1].text == "提醒你：交房租（原定 9:00）"
     AutomationScheduler(app.repository, server._launch_automation, lambda: True, lambda: None).tick(
         datetime.fromisoformat(parcel.schedule.run_at) + timedelta(hours=13))
-    assert server.personal.dispatch(PersonalRead()).entries[-1].text == "提醒你：交房租（原定 9:00）"
+    # Too late to be useful as a reminder, but the user still learns that it was missed.
+    texts = [e.text for e in server.personal.dispatch(PersonalRead()).entries]
+    assert "提醒你：取快递" not in "".join(texts) and texts[-1].startswith("「取快递」原定 ")
     assert {t.prompt: t.status for t in personal_tasks(server)} == {"交房租": "PAUSED", "取快递": "PAUSED"}
 
 
@@ -1899,3 +1949,23 @@ def test_stop_during_search_gives_no_reply(server):
     time.sleep(0.2)
     snap = server.personal.dispatch(PersonalRead())
     assert len(snap.entries) == 1 and len(server.model.contexts) == 1  # The answer was never requested.
+
+
+def test_edited_and_regenerated_runs_keep_the_web_access_of_a_direct_run(server, tmp_path):
+    def finished(run_id):
+        for _ in range(500):
+            if server.store.read_run(run_id)["status"] == "succeeded":
+                return "webAccess" in json.loads(server.store.read_run_resolution_snapshot(run_id).sandbox_policy_json)
+            time.sleep(0.01)
+        pytest.fail(str(server.store.read_run(run_id)))
+
+    server.model.responses = [ModelResponse(text="一"), ModelResponse(text="二"), ModelResponse(text="三")]
+    (tmp_path / "ws").mkdir()
+    session = rpc(server, "session/create", workspaceRoot=str(tmp_path / "ws"), operationId=str(uuid4()))
+    run = rpc(server, "run/start", sessionId=session["id"], userInput="读网页", modelId=DEFAULT_MODEL_ID,
+              operationId=str(uuid4()))["id"]
+    assert finished(run)
+    for change in ({"userInput": "再读网页"}, {}):
+        run = rpc(server, "run/revise", sourceRunId=run, operationId=str(uuid4()), approvalMode="manual",
+                  **change)["run"]["id"]
+        assert finished(run), change

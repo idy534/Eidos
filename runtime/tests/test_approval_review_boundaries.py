@@ -246,3 +246,57 @@ def test_high_risk_rejection_returns_the_users_feedback(tmp_path, monkeypatch, m
         assert result["summary"] == feedback
     finally:
         store.close()
+
+
+def test_reviewer_sees_a_message_the_acting_model_has_not_read(tmp_path, monkeypatch):
+    """The user steers "do not delete" while the first call of a step runs. The second call must respect it."""
+    from eidos_runtime.persistence.queued_runs import QueuedRunRepository
+    from uuid import uuid4
+
+    store = SessionStore(tmp_path / "data")
+    store.initialize()
+    (tmp_path / "workspace").mkdir()
+    session = store.create_session(str(tmp_path / "workspace"))["id"]
+    run, _ = store.create_run(session, "清理旧日志和 build 文件夹", approval_mode="auto_review")
+    reviews, launched = [], []
+
+    class Model:
+        profile_snapshot = default_profile_snapshot("deepseek-v4-flash")
+        steps = 0
+
+        def complete(self, context, _cancel, on_text_delta, **kwargs):
+            if any(tool.name == "submit_approval_assessment" for tool in kwargs.get("tool_definitions") or ()):
+                evidence = json.loads(context[0]["content"])
+                reviews.append(evidence)
+                deny = "rm -rf" in str(evidence["arguments"]) and "别删 build" in evidence.get("pendingUserMessages", [])
+                return ModelResponse(tool_calls=(ModelToolCall(f"r{len(reviews)}", "submit_approval_assessment", {
+                    "outcome": "deny" if deny else "allow", "risk": "medium" if deny else "low", "rationale": "依据。"}),))
+            self.steps += 1
+            if self.steps == 1:
+                return ModelResponse(tool_calls=tuple(ModelToolCall(name, "run_shell", {
+                    "command": command, "sandboxPermissions": "require_escalated", "justification": "清理",
+                }) for name, command in (("one", "rm old.log"), ("two", "rm -rf build"))))
+            on_text_delta("好")
+            return ModelResponse(text="好")
+
+    def start(_manager, _launch, **_kwargs):
+        launched.append(1)
+        if len(launched) == 1:
+            queued, _ = store.enqueue_run(session, "别删 build")
+            QueuedRunRepository(store.database).change(
+                session, queued["id"], queued["userInput"], None, target_run_id=run["id"], operation_id=str(uuid4()))
+        return {"schemaVersion": 1, "toolName": "run_shell", "outcome": "success", "code": "ok", "summary": "done",
+                "data": {"exitCode": 0, "stdout": "", "stderr": "", "truncated": False, "termination": "exit",
+                         "executionStatus": "exited", "workspaceChanged": False},
+                "sideEffectsMayExist": False, "reconciliationRequired": False}
+
+    monkeypatch.setattr("eidos_runtime.runtime.shell_process_manager.ShellProcessManager.start", start)
+    try:
+        RuntimeEngine(store, Model(), lambda _: None, shell_available=True,
+                      request_approval=lambda *_: pytest.fail("unexpected prompt")).run(run["id"], threading.Event())
+        assert [review.get("pendingUserMessages") for review in reviews] == [None, ["别删 build"]]
+        # It narrows the action, but is not part of what authorizes it.
+        assert reviews[1]["userMessages"] == ["清理旧日志和 build 文件夹"]
+        assert len(launched) == 1
+    finally:
+        store.close()

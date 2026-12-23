@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from eidos_runtime.db.database import Repository
 from eidos_runtime.domain.personal import (
+    PersonalRefused,
     PersonalActivities,
     PersonalActivity,
     PersonalActivityDetail,
@@ -88,15 +89,25 @@ _HISTORY = """
     LEFT JOIN worktrees t ON t.id=s.worktree_id
     LEFT JOIN personal_questions q ON q.entry_id=e.id
     WHERE (d.state IN ('sent','answered') OR
-        (e.kind='result' AND e.id=:source AND a.run_id IS NULL AND w.id IS NOT NULL AND r.status='succeeded'))
-      AND coalesce(r.model_id,json_extract(d.request_json,'$.modelId'))=:model
-      AND coalesce(s.project_id,t.project_id,json_extract(d.request_json,'$.projectId')) IS :project
+        (e.id=:source AND (e.kind='reply' OR e.kind='result' AND w.id IS NOT NULL)))
+      AND coalesce(r.model_id,json_extract(d.request_json,'$.modelId'),:model)=:model
+      AND (coalesce(s.project_id,t.project_id,json_extract(d.request_json,'$.projectId')) IS :project
+        OR (e.id=:source AND d.id IS NULL AND r.id IS NULL))
       AND e.seq<=:visible
 """
-_TEXT = """CASE WHEN e.kind='result' THEN
-    (SELECT substr(content,1,8000) FROM items WHERE run_id=r.id AND kind='assistant_message'
-     AND status='completed' AND content<>'' ORDER BY creation_seq DESC LIMIT 1)
-    ELSE e.text END"""
+
+
+def _texts(db, rows):
+    """Rows with the text the user saw. A result is the whole answer, not only its closing note."""
+    from eidos_runtime.persistence.personal import _result
+
+    read = []
+    for row in rows:
+        row = dict(row)
+        if row["kind"] == "result":
+            row["text"] = _result(db, row["result_run_id"]) if row["run_status"] == "succeeded" else ""
+        read.append(row)
+    return read
 
 
 def _scope(db, mid, model, project):
@@ -168,13 +179,19 @@ def receive_link(db, mid, req) -> bool:
         if not db.execute(
             "SELECT 1 " + _HISTORY + " AND e.id=:source", {**scope, "source": source}
         ).fetchone():
-            raise ValueError("引用已失效，或当前模型和项目与原消息不一致。")
+            if db.execute("SELECT 1 " + _HISTORY.replace(":project", "coalesce(s.project_id,t.project_id,"
+                          "json_extract(d.request_json,'$.projectId'))") + " AND e.id=:source",
+                          {**scope, "source": source}).fetchone():
+                raise PersonalRefused("PERSONAL_REPLY_OTHER_PROJECT", "这条回复属于另一个项目，请先切换到那个项目再回复。")
+            if db.execute("SELECT 1 FROM personal_entries WHERE id=? AND seq<=?", (source, visible)).fetchone():
+                raise PersonalRefused("PERSONAL_REPLY_OTHER_MODEL", "这条回复来自另一个模型，请先切回原来的模型再回复。")
+            raise PersonalRefused("PERSONAL_REPLY_EXPIRED", "引用已失效，请查看最新的回复。")
     selected = req.option_id
     withdrawn = False
     if req.question_id:
         q = read_question(db, source)
         if not q or q.closed or q.revision != req.expected_question_revision:
-            raise ValueError("这个问题已经更新，请查看最新回复。")
+            raise PersonalRefused("PERSONAL_REPLY_EXPIRED", "这个问题已经更新，请查看最新回复。")
         if not any(o.id == selected and o.label == req.text for o in q.options):
             raise ValueError("选项和原回复不一致。")
     elif (
@@ -219,7 +236,7 @@ def receive_link(db, mid, req) -> bool:
             (mid, selected, source),
         )
         if changed.rowcount != 1:
-            raise ValueError("这个选项已失效。")
+            raise PersonalRefused("PERSONAL_REPLY_EXPIRED", "这个选项已失效。")
     db.execute(
         "INSERT INTO personal_turn_links(message_id,visible_through,source_entry_id) VALUES(?,?,?)",
         (mid, visible, source),
@@ -309,9 +326,8 @@ class PersonalTurnRepository(Repository):
     def recent(self, mid, model, project=None):
         with self.database.read_transaction() as db:
             rows = db.execute(
-                "SELECT e.id,e.seq,e.kind,e.result_run_id,"
-                + _TEXT
-                + " AS text, w.id AS work,q.question,q.options_json,"
+                "SELECT e.id,e.seq,e.kind,e.result_run_id,e.text,r.status AS run_status,"
+                "w.id AS work,q.question,q.options_json,"
                 "q.answered_by,q.superseded,q.work_revision IS w.revision AS valid "
                 + _HISTORY
                 + " AND (r.status IS NULL OR r.status='succeeded') "
@@ -319,8 +335,42 @@ class PersonalTurnRepository(Repository):
                 _scope(db, mid, model, project),
             )
             return sorted(
-                (dict(row) for row in rows if row["text"]), key=lambda row: -row["seq"]
+                (row for row in _texts(db, rows) if row["text"]), key=lambda row: -row["seq"]
             )
+
+    def asked(self, mid):
+        """The assistant's reply this message directly follows or quotes, or None.
+
+        Results and reminders that arrived in between do not end an exchange. Without a question,
+        a reminder just shown is the reply, so 过会儿再说 has something to refer to.
+        """
+        with self.database.read_transaction() as db:
+            scope = db.execute(
+                "SELECT coalesce(l.visible_through,e.seq-1) AS visible,l.source_entry_id AS source "
+                "FROM personal_entries e LEFT JOIN personal_turn_links l ON l.message_id=e.id WHERE e.id=?", (mid,),
+            ).fetchone()
+            if not scope:
+                return None
+            rows = db.execute(
+                "SELECT e.id,e.kind,e.text,d.id AS message_id,d.state,d.request_json,coalesce(u.text,'') AS message,"
+                "q.question AS asks FROM personal_entries e LEFT JOIN personal_dispatches d ON d.id=e.source_id "
+                "LEFT JOIN personal_entries u ON u.id=d.id LEFT JOIN personal_questions q ON q.entry_id=e.id "
+                "WHERE e.kind<>'result' AND (e.id=:source OR :source IS NULL AND e.seq<=:visible) "
+                "ORDER BY e.seq DESC LIMIT 6", dict(scope),
+            ).fetchall()
+        notice = None
+        for row in rows:
+            if row["kind"] == "user":
+                break
+            reply = {**dict(row), "question": bool(row["asks"]) or row["text"].rstrip().endswith(("？", "?"))
+                     or "告诉我" in row["text"]}
+            if row["message_id"] is None:
+                notice = notice or reply
+            elif row["state"] == "answered":
+                return reply if reply["question"] or not notice else notice
+            else:
+                break
+        return notice
 
     def binding(self, mid):
         with self.database.read_transaction() as db:
@@ -359,6 +409,21 @@ class PersonalTurnRepository(Repository):
                 ).fetchone()
             )
 
+    def answers_in_chat(self, run_id):
+        """The user reads this Run's reply in the personal chat: one sent from it, or a task it scheduled.
+
+        A Run typed into the opened Session is not one, although its result also reaches the chat.
+        """
+        with self.database.read_transaction() as db:
+            return bool(
+                db.execute(
+                    "SELECT 1 FROM personal_run_details WHERE run_id=:run UNION ALL "
+                    "SELECT 1 FROM automation_run_origins o JOIN runs r ON r.id=o.run_id "
+                    "JOIN personal_work w ON w.session_id=r.session_id WHERE o.run_id=:run",
+                    {"run": run_id},
+                ).fetchone()
+            )
+
     def context(self, run_id):
         with self.database.read_transaction() as db:
             run = db.execute(
@@ -371,9 +436,8 @@ class PersonalTurnRepository(Repository):
                 return None
             scope = _scope(db, run["message_id"], run["model_id"], run["project"])
             rows = db.execute(
-                "SELECT e.kind,"
-                + _TEXT
-                + " AS text, coalesce(u.text,'') AS original,q.question,q.options_json,q.selected_id "
+                "SELECT e.kind,e.text,e.result_run_id,r.status AS run_status,"
+                "coalesce(u.text,'') AS original,q.question,q.options_json,q.selected_id "
                 + _HISTORY
                 + " AND e.id IN (SELECT l.source_entry_id FROM personal_turn_links l "
                 "JOIN personal_dispatches m ON m.id=l.message_id LEFT JOIN input_mailbox b ON b.id=m.input_id "
@@ -382,15 +446,17 @@ class PersonalTurnRepository(Repository):
                 {**scope, "run": run_id},
             )
             materials = []
-            for row in rows:
+            for index, row in enumerate(_texts(db, rows)):
                 options = json.loads(row["options_json"] or "[]")
                 text = row["text"] or ""
+                # The newest source is what the user is working from. Older ones are only background.
+                limit = 12000 if index == 0 else 2400
                 materials.append(
                     {
                         "user": row["original"][:1200],
                         "assistant": text
-                        if len(text) <= 2400
-                        else text[:1400] + "…" + text[-1000:],
+                        if len(text) <= limit
+                        else text[: limit * 7 // 12] + "…" + text[-limit * 5 // 12 :],
                         "question": row["question"],
                         "options": [v["label"] for v in options],
                         "selected": next(

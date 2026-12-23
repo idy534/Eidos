@@ -1590,7 +1590,7 @@ function selectPreviewPosition(container: HTMLElement, position: WorkspaceFilePo
   requestAnimationFrame(resetLayoutScroll);
 }
 
-function WorkspacePreview({
+export function WorkspacePreview({
   preview,
   navigation,
   inlineDiff,

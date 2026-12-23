@@ -285,7 +285,15 @@ class RunRepository(Repository):
             # Only direct user runs get the public-page preference. Do not widen
             # scheduled, channel, remote or agent-initiated work by inheritance.
             web_access = None
-            if interactive_web and not (channel_context or channel_bound or internal_input or session["remote_connection_id"]):
+            public_pages = interactive_web
+            if regenerate_source_run_id is not None:
+                # The same request keeps its own access. A scheduled or channel Run had none.
+                public_pages = connection.execute(
+                    "SELECT 1 FROM run_resolution_snapshots WHERE run_id=? AND json_type("
+                    "json_extract(snapshot_json,'$.sandbox_policy_json'),'$.webAccess') IS NOT NULL",
+                    (regenerate_source_run_id,),
+                ).fetchone() is not None
+            if public_pages and not (channel_context or channel_bound or internal_input or session["remote_connection_id"]):
                 web_access = WebSearchRepository.read_in(connection).web_access.to_wire_dict()
             run_resolution = create_run_resolution_snapshot(
                 web_access=web_access,
@@ -566,6 +574,15 @@ class RunRepository(Repository):
                    ORDER BY i.creation_seq DESC LIMIT 32""", (run_id,),
             ).fetchall()
         return tuple(str(row["content"] or "") for row in reversed(rows))
+
+    def approval_pending_messages(self, run_id: str) -> tuple[str, ...]:
+        """User messages accepted into this Run but not read by the model yet."""
+        with self.lock:
+            rows = self._connection().execute(
+                "SELECT substr(content, 1, 65537) AS content FROM input_mailbox "
+                "WHERE run_id = ? AND status = 'pending' ORDER BY creation_seq", (run_id,),
+            ).fetchall()
+        return tuple(str(row["content"] or "") for row in rows)
 
     def approval_observed_results(self, run_id: str, exclude_item_id: str) -> tuple[tuple[str, str, str], ...]:
         """This Run's completed tool results as the model saw them, newest first."""

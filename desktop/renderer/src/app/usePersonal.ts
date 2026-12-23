@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { PersonalEntry, PersonalSend, PersonalSnapshot, PersonalWork } from "../../../shared/personal.js";
+import type { ApprovalRequest } from "../../../shared/domain-contracts.js";
+import type { PersonalApproval, PersonalEntry, PersonalSend, PersonalSnapshot, PersonalWork } from "../../../shared/personal.js";
 import type { PersonalDrawerTab } from "../components/personal/PersonalDrawer.js";
+import { workForApproval } from "../components/personal/personal-helpers.js";
+import { reloadPersonalAssistantName } from "../components/personal/personal-name.js";
+import type { ApprovalControllerState } from "./useApprovalController.js";
 import { useInputDrafts } from "./useInputDrafts.js";
 import { userFacingError } from "../session-state.js";
 
@@ -9,6 +13,32 @@ export const active = (w: PersonalWork) =>
   ["running", "waiting_approval", "waiting_input", "queued", "waiting_agents", "finalizing"].includes(w.status);
 export const needsDecision = (w: PersonalWork) =>
   w.needsCheck || w.pendingInput || w.status === "waiting_approval" || w.status === "waiting_input";
+
+type LiveApprovals = Pick<ApprovalControllerState, "approvals" | "expiredApprovalIds">;
+const NO_APPROVALS: LiveApprovals = { approvals: [], expiredApprovalIds: new Set() };
+
+/** Works that wait for the user, each with the live request to decide on, if there is one. */
+export function pendingDecisions(
+  works: readonly PersonalWork[],
+  live: LiveApprovals,
+  saved: readonly PersonalApproval[],
+): { work: PersonalWork; request: ApprovalRequest | undefined }[] {
+  const requests = new Map<string, ApprovalRequest>();
+  for (const request of live.approvals) {
+    const work = workForApproval(request, works, saved);
+    if (!work) continue;
+    const current = requests.get(work.id);
+    if (!current || live.expiredApprovalIds.has(current.id)) requests.set(work.id, request);
+  }
+  return works.flatMap((work) => {
+    const request = requests.get(work.id);
+    const waiting = request && !live.expiredApprovalIds.has(request.id);
+    // Without a live request, the automatic reviewer is still deciding.
+    const reviewing = work.status === "waiting_approval" && work.approvalMode === "auto_review" && !request;
+    return waiting || (needsDecision(work) && !reviewing) ? [{ work, request }] : [];
+  });
+}
+
 export function workGroup(w: PersonalWork) {
   return needsDecision(w) ? "需要你处理" : active(w) ? "进行中" : w.completed ? "已完成" : "最近结果";
 }
@@ -23,7 +53,27 @@ export interface PersonalDraft {
 
 const empty: PersonalSnapshot = { entries: [], works: [], approvals: [] };
 
-export function usePersonal(ready: boolean, open: boolean) {
+interface ReplyDelta {
+  messageId: string;
+  attemptId: string;
+  offset: number;
+  text: string;
+}
+
+/** Add the part of a delta that this reply does not have yet. A delta after a gap is left out. */
+function withDelta(entry: PersonalEntry, delta: ReplyDelta): PersonalEntry {
+  if (entry.id !== delta.messageId || entry.attemptId !== delta.attemptId || entry.state !== "replying") return entry;
+  const prior = entry.prompt ?? "";
+  const known = prior.length - delta.offset;
+  return known >= 0 && known < delta.text.length ? { ...entry, prompt: prior + delta.text.slice(known) } : entry;
+}
+
+export function usePersonal(
+  ready: boolean,
+  open: boolean,
+  live: LiveApprovals = NO_APPROVALS,
+  onReset?: (sessionIds: string[]) => void,
+) {
   const [snapshot, setSnapshot] = useState(empty);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -41,6 +91,14 @@ export function usePersonal(ready: boolean, open: boolean) {
   const known = useRef(sessionIds);
   const pages = useRef(1);
   known.current = sessionIds;
+  const decisions = useMemo(
+    () => pendingDecisions(snapshot.works, live, snapshot.approvals ?? []),
+    [snapshot.works, snapshot.approvals, live.approvals, live.expiredApprovalIds],
+  );
+
+  useEffect(() => {
+    if (ready) void reloadPersonalAssistantName();
+  }, [ready]);
 
   const toggleDrawerTab = useCallback((tab: PersonalDrawerTab) => {
     setListOpen((wasOpen) => {
@@ -61,11 +119,14 @@ export function usePersonal(ready: boolean, open: boolean) {
     let dirty = false;
     let running = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Reply text that arrives during a read may be missing from its result.
+    let late: ReplyDelta[] = [];
     const load = async () => {
       if (running || disposed) return;
       running = true;
       do {
         dirty = false;
+        late = [];
         try {
           const next = await window.eidosRuntime.personal("personal/read", { view: open ? "chat" : "work", includeFiles });
           while (!disposed && next.workBefore) {
@@ -82,12 +143,14 @@ export function usePersonal(ready: boolean, open: boolean) {
             next.before = earlier.before ?? null;
           }
           if (!disposed) {
+            const missed = late;
             setSnapshot((prev) => {
               const approvals = next.approvals ?? prev.approvals ?? [];
               if (!open) return { ...prev, works: next.works, approvals };
               // Keep any deltas received while this snapshot was in flight.
-              const entries = next.entries.map((e) => {
-                if (e.state !== "replying") return e;
+              const entries = next.entries.map((read) => {
+                if (read.state !== "replying") return read;
+                const e = missed.reduce(withDelta, read);
                 const prior = prev.entries.find((p) => p.attemptId === e.attemptId && p.state === "replying");
                 return prior && (prior.prompt?.length ?? 0) > (e.prompt?.length ?? 0) ? prior : e;
               });
@@ -119,14 +182,9 @@ export function usePersonal(ready: boolean, open: boolean) {
         const { messageId, attemptId, offset, text } = event.params;
         if ((offsets.get(messageId) ?? 0) !== offset) update();
         offsets.set(messageId, offset + text.length);
-        setSnapshot((prev) => ({
-          ...prev,
-          entries: prev.entries.map((e) => {
-            if (e.id !== messageId || e.attemptId !== attemptId || e.state !== "replying") return e;
-            const prior = e.prompt ?? "";
-            return prior.length === offset ? { ...e, prompt: prior + text } : e;
-          }),
-        }));
+        const delta = { messageId, attemptId, offset, text };
+        if (running) late.push(delta);
+        setSnapshot((prev) => ({ ...prev, entries: prev.entries.map((e) => withDelta(e, delta)) }));
       }
       if (
         (event.method === "item/completed" || event.method === "run/updated" || event.method === "run/completed") &&
@@ -144,6 +202,12 @@ export function usePersonal(ready: boolean, open: boolean) {
       window.removeEventListener("focus", update);
     };
   }, [ready, open, includeFiles]);
+
+  // Runtime links a helper's request to its work. Read that link when a request arrives.
+  const requestIds = live.approvals.map((request) => request.id).join();
+  useEffect(() => {
+    if (requestIds && known.current.size) refresh.current();
+  }, [requestIds]);
 
   const act = useCallback(async (task: () => Promise<unknown>) => {
     setError("");
@@ -239,7 +303,9 @@ export function usePersonal(ready: boolean, open: boolean) {
 
   const reset = useCallback(async (operationId: string) => {
     setError("");
+    const removed = [...known.current];
     await window.eidosRuntime.personal("personal/reset", { operationId });
+    onReset?.(removed);
     pages.current = 1;
     retry.current = undefined;
     scroll.current = null;
@@ -248,7 +314,7 @@ export function usePersonal(ready: boolean, open: boolean) {
     drafts.update(PERSONAL, () => ({ text: "", references: [] }));
     setListOpen(false);
     refresh.current();
-  }, [drafts]);
+  }, [drafts, onReset]);
 
   return {
     snapshot,
@@ -272,6 +338,7 @@ export function usePersonal(ready: boolean, open: boolean) {
     loadMore,
     loadingMore,
     refresh: () => refresh.current(),
-    attention: snapshot.works.filter(needsDecision).length,
+    decisions,
+    attention: decisions.length,
   };
 }

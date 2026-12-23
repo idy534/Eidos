@@ -68,7 +68,7 @@ async function readOnce() {
   publish({ name, loaded: true });
 }
 
-/** Re-read the saved name. A failure keeps the last known name; the next Runtime signal retries. */
+/** Re-read the saved name. A failure keeps the last known name; usePersonal retries once Runtime is ready. */
 export function reloadPersonalAssistantName(): Promise<void> {
   if (loading) {
     reloadRequested = true;
@@ -80,7 +80,7 @@ export function reloadPersonalAssistantName(): Promise<void> {
       try {
         await readOnce();
       } catch {
-        // Runtime not ready or the read failed. A status or change notification retries.
+        // Runtime not ready or the read failed. The next ready state or change notification retries.
       }
     } while (reloadRequested);
   })().finally(() => {
@@ -119,16 +119,9 @@ function subscribe(listener: () => void) {
   if (listeners.size === 1) {
     state = { name: legacyName(), loaded: false };
     const api = typeof window === "undefined" ? undefined : window.eidosRuntime;
-    const offNotification = api?.onNotification?.((notification) => {
+    unsubscribeRuntime = api?.onNotification?.((notification) => {
       if (notification.method === "personalization/changed") void reloadPersonalAssistantName();
     });
-    const offStatus = api?.onStatus?.((status) => {
-      if (status.state === "ready") void reloadPersonalAssistantName();
-    });
-    unsubscribeRuntime = () => {
-      offNotification?.();
-      offStatus?.();
-    };
     void reloadPersonalAssistantName();
   }
   return () => {
