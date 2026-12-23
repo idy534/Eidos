@@ -53,8 +53,8 @@ def _shell(call_id: str, command: str, **arguments: object) -> ModelResponse:
 
 
 def _gated(gate: Path, command: str) -> str:
-    """A command that cannot exit before the test releases it."""
-    return f"while [ ! -e {shlex.quote(str(gate))} ]; do sleep 0.05; done; {command}"
+    """A command that waits for the test to release it, bounded so a failure cannot hang."""
+    return f"for i in $(seq 600); do [ -e {shlex.quote(str(gate))} ] && break; sleep 0.05; done; {command}"
 
 
 class _ReleasingModel(ScriptedModel):
