@@ -558,6 +558,7 @@ class SessionStore:
         model_id: str = DEFAULT_MODEL_ID,
         model_profile: ModelProfileSnapshot | None = None,
         approval_mode: ApprovalMode = "manual",
+        interactive_web: bool = False,
         work_mode: str = "execute",
         plan_id: str | None = None,
         plan_revision: int | None = None,
@@ -576,6 +577,7 @@ class SessionStore:
             model_id=model_id,
             model_profile=model_profile,
             approval_mode=approval_mode,
+            interactive_web=interactive_web,
             work_mode=work_mode,
             plan_id=plan_id,
             plan_revision=plan_revision,
@@ -596,6 +598,7 @@ class SessionStore:
         model_id: str = DEFAULT_MODEL_ID,
         model_profile: ModelProfileSnapshot | None = None,
         approval_mode: ApprovalMode = "manual",
+        interactive_web: bool = False,
         work_mode: str = "execute",
         plan_id: str | None = None,
         plan_revision: int | None = None,
@@ -614,6 +617,7 @@ class SessionStore:
             model_id=model_id,
             model_profile=model_profile,
             approval_mode=approval_mode,
+            interactive_web=interactive_web,
             work_mode=work_mode,
             plan_id=plan_id,
             plan_revision=plan_revision,
@@ -634,6 +638,9 @@ class SessionStore:
 
     def read_run_extension_snapshot(self, run_id: str) -> dict[str, object]:
         return self._repository(self._runs).read_run_extension_snapshot(run_id)
+
+    def approval_pending_messages(self, run_id: str) -> tuple[str, ...]:
+        return self._repository(self._runs).approval_pending_messages(run_id)
 
     def approval_user_evidence(self, run_id: str) -> tuple[str, ...]:
         return self._repository(self._runs).approval_user_evidence(run_id)

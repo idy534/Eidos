@@ -628,4 +628,62 @@ describe("App & Runtime Lifecycle behavior", () => {
     render(<App />);
     await waitFor(() => expect(readSession).toHaveBeenCalledWith(startupSession.id));
   });
+
+  it("reads the assistant's name again once Runtime is ready", async () => {
+    const readPersonalization = vi.fn()
+      .mockRejectedValueOnce(new Error("not ready"))
+      .mockResolvedValue({ revision: 1, preferences: { assistantName: "阿福" } });
+    const { emitStatus } = setupMockRuntime({
+      getStatus: vi.fn().mockResolvedValue({ ...mockReadyStatus, storageHealth: { state: "recovering" } }),
+      readPersonalization, savePersonalization: vi.fn(),
+    });
+    render(<App />);
+    await waitFor(() => expect(readPersonalization).toHaveBeenCalledOnce());
+    expect(screen.queryByText("阿福")).toBeNull();
+    act(() => emitStatus(mockReadyStatus));
+    expect(await screen.findByText("阿福")).toBeInTheDocument();
+  });
+
+  it("removes the assistant's sessions from the sidebar after a reset and keeps Cmd+F off its page", async () => {
+    const own: Session = { ...startupSession, id: "own-session", title: "写周报", projectless: true, taskStatus: "completed" };
+    const plain: Session = { ...startupSession, projectless: true };
+    let works = [{
+      id: "w", sessionId: own.id, title: "写周报", location: "/w", status: "succeeded", runId: "r", approvalMode: "auto_review",
+      updatedAt: 1, revision: 1, completed: false, needsCheck: false, worktree: false, files: [],
+    }];
+    setupMockRuntime({
+      listSessions: vi.fn().mockResolvedValue({ items: [plain, own] }),
+      readSession: vi.fn().mockImplementation(async (id: string) => ({
+        session: id === own.id ? own : plain, runs: [], items: [], stepResolutions: [], throughEventId: 0,
+      })),
+      listEvents: vi.fn().mockResolvedValue({ items: [], throughEventId: 0, hasMore: false }),
+      personal: vi.fn(async (method: string) => {
+        if (method === "personal/reset") works = [];
+        return method === "personal/listActivities" ? { items: [] } : { id: "reset", works, entries: [], approvals: [] };
+      }) as unknown as EidosRuntimeAPI["personal"],
+      automation: vi.fn().mockResolvedValue({ items: [] }),
+      readPersonalization: vi.fn().mockResolvedValue({ revision: 0, preferences: {} }),
+      savePersonalization: vi.fn(),
+      readInputDraft: vi.fn().mockResolvedValue({ text: "", references: [] }),
+      writeInputDraft: vi.fn().mockResolvedValue({}),
+    });
+    render(<App />);
+    const sidebar = await screen.findByRole("complementary", { name: /会话|侧边栏|Sessions/ }).catch(() => document.body);
+    fireEvent.click(await within(sidebar as HTMLElement).findByText("Startup session"));
+    fireEvent.click(await screen.findByRole("button", { name: /^个人助理/ }));
+    await screen.findByRole("button", { name: "活动" });
+    expect(screen.queryByText("写周报")).toBeNull(); // It belongs to the assistant, not to the sidebar.
+
+    fireEvent.keyDown(window, { key: "f", metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "活动" }));
+    fireEvent.click(await screen.findByRole("button", { name: "清空记录并重置" }));
+    fireEvent.click(await screen.findByRole("button", { name: "清空并重置" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 60)); // The page reads the emptied chat again.
+    expect(screen.queryByText("写周报")).toBeNull();
+
+    fireEvent.click(screen.getByText("Startup session"));
+    await waitFor(() => expect(document.querySelector(".workspace-main-column")).not.toBeNull());
+    expect(document.querySelector(".find-bar")).toBeNull();
+  });
 });

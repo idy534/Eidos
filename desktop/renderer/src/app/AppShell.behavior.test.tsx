@@ -24,7 +24,7 @@ vi.mock("./useSessionController.js", () => ({
   useSessionController: () => [{
     snapshot: fixture.snapshot, draft: fixture.draft, projects: [], sessions: [], pending: {},
   }, { loadProjects: vi.fn(), loadSessions: vi.fn(), forkSession: fixture.forkSession, startDraft: fixture.startDraft,
-    handleRunNotification: vi.fn(), setSnapshot: fixture.setSnapshot, refreshCompletedSession: vi.fn(), handleTitleNotification: vi.fn() }],
+    handleRunNotification: vi.fn(), setSessionVisible: vi.fn(), setSnapshot: fixture.setSnapshot, refreshCompletedSession: vi.fn(), handleTitleNotification: vi.fn() }],
 }));
 vi.mock("./useRunController.js", () => ({
   useRunController: () => [{ composerMode: "idle", input: fixture.input, references: [], draftReady: false, activeRun: fixture.activeRun },

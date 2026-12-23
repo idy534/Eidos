@@ -154,6 +154,8 @@ export function ApprovalComposer({
             value={feedback}
             onChange={(event) => setFeedback(event.target.value)}
             onKeyDown={(event) => {
+              // Enter that picks an input method candidate must not send the refusal.
+              if (event.nativeEvent.isComposing) return;
               if (event.key === "Enter" && canReject) {
                 event.preventDefault();
                 onReject(approval, feedback.trim() || undefined);
@@ -284,7 +286,8 @@ function commandFilePermissions(approval: CommandApprovalRequest) {
   return entries;
 }
 
-function ApprovalContent({ approval }: { approval: ApprovalRequest }) {
+/** Everything a decision grants. Every place that offers approve must show it. */
+export function ApprovalContent({ approval }: { approval: ApprovalRequest }) {
   if (approval.kind === "file_change") return <>
     <dl className="approval-details">
       <DetailRow label="批准范围">{approval.grantScope === "run" ? "当前任务内写入这些文件不再询问" : "仅本次文件操作"}</DetailRow>

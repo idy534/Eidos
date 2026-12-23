@@ -36,7 +36,9 @@ from eidos_runtime.protocol.guardrails import GuardrailsResponse
 from eidos_runtime.protocol.schemas import ProjectDto
 from eidos_runtime.domain.goal import GoalView
 from eidos_runtime.models.browser import BrowserExtensionTokenResponse
+from eidos_runtime.domain.personal import PersonalChanged
 from eidos_runtime.domain.teams import TeamView
+from eidos_runtime.domain.web_search import WebAccessSettings
 
 
 class Params(RootModel[dict[str, object]]):
@@ -234,6 +236,8 @@ def test_production_method_registrations_do_not_use_generic_object_models(
         ShellEnvironmentResponse,
         WebSearchResponse,
         PersonalizationResponse,
+        PersonalChanged,
+        WebAccessSettings,
         GuardrailsResponse,
         ProjectDto,
         method_dtos.SessionReadResponseDto,

@@ -8,6 +8,7 @@ from eidos_runtime.persistence.hooks import HookRepository
 from eidos_runtime.domain.run import UNATTENDED_KEY
 from eidos_runtime.persistence.agent_catalog import AgentSnapshotRepository
 
+from eidos_runtime.persistence.personal_turns import PersonalTurnRepository
 from eidos_runtime.persistence.planning import PlanningRepository
 from eidos_runtime.persistence.todos import TodoRepository
 from eidos_runtime.domain.todos import TODO_TOOL_NAME
@@ -58,6 +59,7 @@ from eidos_runtime.context.summary_evidence import continuity_context
 from eidos_runtime.context.agent_evidence import build_agent_evidence, message_page_delivery
 from eidos_runtime.context.background_tasks import build_background_section
 from eidos_runtime.context.deferred_completion import deferred_completion_section, has_deferred_reply
+from eidos_runtime.context.personal_context import personal_section
 from eidos_runtime.context.progress_reminder import progress_reminder_anchors, progress_reminder_section
 from eidos_runtime.persistence.background_tasks import BackgroundTaskRepository
 from eidos_runtime.domain.collaboration import ACTIVE_STATUSES, AgentTextPage
@@ -199,6 +201,8 @@ class ContextBuilder:
                 from eidos_runtime.infrastructure.team_templates import TeamTemplateCatalog
                 templates = tuple(TeamTemplateCatalog(self.store.database.data_directory).summaries())
             team_text = team_instruction(team_context, role_task, templates)
+        personal_turns = PersonalTurnRepository(self.store.database)
+        personal = personal_turns.answers_in_chat(run_id)
         instructions = InstructionResolver().resolve(
             rule_snapshot=rule_resolution_snapshot,
             skill_catalog_context=catalog_context,
@@ -218,6 +222,7 @@ class ContextBuilder:
             goal_mode=goal_mode,
             todo_tool=todo_tool,
             unattended=unattended,
+            personal=personal,
         )
         source_ids = set(
             facts.compact_summary.source_item_ids if facts.compact_summary else ()
@@ -246,6 +251,10 @@ class ContextBuilder:
             # joins the request tail instead of rewriting the cached prefix.
             agent_evidence = build_agent_evidence(collaboration, run_id, agent_state,
                 input_budget=profile.context_window_tokens - profile.max_output_tokens)
+        if personal:
+            source_context_messages.extend(personal_section(
+                personal_turns, run_id, personalization, can_suggest="suggest_follow_up" in tool_names,
+            ))
         plan_context = PlanningRepository(self.store.database).context(run_id)
         from eidos_runtime.persistence.automations import AutomationRepository
         from eidos_runtime.persistence.channels import ChannelRepository
@@ -722,6 +731,7 @@ class ContextBuilder:
                     goal_mode=goal_mode,
                     todo_tool=todo_tool,
                     unattended=unattended,
+                    personal=personal,
                 )
             context.insert(0, MemoryContext.long_term_index(projection))
             budget = estimate_model_request_budget(

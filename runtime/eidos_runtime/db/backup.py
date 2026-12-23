@@ -40,7 +40,7 @@ from eidos_runtime.db.schema import (
     V56_SCHEMA_VERSION,
     V57_SCHEMA_VERSION,
     V58_SCHEMA_VERSION,
-    V59_SCHEMA_VERSION,
+    V59_SCHEMA_VERSION, V60_SCHEMA_VERSION, V61_SCHEMA_VERSION, V62_SCHEMA_VERSION,
 )
 from eidos_runtime.memory.publication import MemoryFiles
 from eidos_runtime.memory.repository import MemoryRejected
@@ -214,7 +214,7 @@ def restore(archive_path: Path, destination: Path) -> None:
                 V56_SCHEMA_VERSION,
                 V57_SCHEMA_VERSION,
                 V58_SCHEMA_VERSION,
-                V59_SCHEMA_VERSION,
+                V59_SCHEMA_VERSION, V60_SCHEMA_VERSION, V61_SCHEMA_VERSION, V62_SCHEMA_VERSION,
                 SCHEMA_VERSION,
             }:
                 raise MemoryRejected("data_restore_format_unsupported")
@@ -332,6 +332,17 @@ def restore(archive_path: Path, destination: Path) -> None:
             if connection.execute("PRAGMA user_version").fetchone()[0] == V59_SCHEMA_VERSION:
                 from eidos_runtime.db.background_tasks_migration import migrate_background_tasks
                 migrate_background_tasks(connection)
+            if connection.execute("PRAGMA user_version").fetchone()[0] == V60_SCHEMA_VERSION:
+                from eidos_runtime.db.personal_migration import migrate_personal
+                migrate_personal(connection)
+            if connection.execute("PRAGMA user_version").fetchone()[0] == V61_SCHEMA_VERSION:
+                from eidos_runtime.db.personal_migration import migrate_personal_turns
+                migrate_personal_turns(connection)
+            if connection.execute("PRAGMA user_version").fetchone()[0] == V62_SCHEMA_VERSION:
+                from eidos_runtime.db.personal_migration import migrate_run_activity
+                migrate_run_activity(connection)
+            from eidos_runtime.persistence.personal import cancel_restored_dispatches
+            cancel_restored_dispatches(connection)
             connection.execute("UPDATE memory_scopes SET mode='read',privacy_epoch=privacy_epoch+1")
             connection.execute(
                 "UPDATE memory_metadata SET value='0' WHERE key='legacy_cleanup_pending'"

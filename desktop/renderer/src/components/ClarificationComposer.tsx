@@ -27,6 +27,8 @@ export function ClarificationComposer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
+  const optionsRef = useRef<HTMLDivElement | null>(null);
+  const customInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Initialize recommended options if available
   useEffect(() => {
@@ -53,6 +55,13 @@ export function ClarificationComposer({
       setCurrentIndex(Math.max(0, questions.length - 1));
     }
   }, [currentIndex, questions.length]);
+
+  // Reset option list scroll position when switching questions
+  useEffect(() => {
+    if (optionsRef.current) {
+      optionsRef.current.scrollTop = 0;
+    }
+  }, [currentIndex]);
 
   const updateAnswer = useCallback(
     (questionId: string, patch: Partial<InputAnswer>) => {
@@ -97,6 +106,14 @@ export function ClarificationComposer({
   const answeredCount = questions.filter(isQuestionAnswered).length;
   const currentQuestion = questions[currentIndex] ?? questions[0];
   const isCurrentSkipped = Boolean(currentQuestion && skippedQuestions[currentQuestion.id]);
+  const isCustom = Boolean(currentQuestion && customSelected[currentQuestion.id]);
+
+  // Ensure the custom textarea scrolls into view when opened at the bottom of a long option list
+  useEffect(() => {
+    if (isCustom) {
+      customInputRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [isCustom, currentQuestion?.id]);
 
   const submit = async (skipEntirely = false) => {
     if (lock.current) return;
@@ -197,7 +214,6 @@ export function ClarificationComposer({
   const currentAnswer = answers[currentQuestion.id];
   const selectedOptionIds = currentAnswer?.optionIds ?? [];
   const customText = currentAnswer?.text ?? "";
-  const isCustom = customSelected[currentQuestion.id] ?? false;
 
   const handleOptionToggle = (optionId: string) => {
     setSkippedQuestions((prev) => ({ ...prev, [currentQuestion.id]: false }));
@@ -266,6 +282,7 @@ export function ClarificationComposer({
         {/* Options list for choice questions */}
         {currentQuestion.type !== "text" && currentQuestion.options && (
           <div
+            ref={optionsRef}
             className="clarification-options"
             role={currentQuestion.type === "multi_select" ? "group" : "radiogroup"}
             aria-label={currentQuestion.question}
@@ -367,6 +384,7 @@ export function ClarificationComposer({
             {isCustom && (
               <div className="clarification-custom-input-wrap">
                 <textarea
+                  ref={customInputRef}
                   className="clarification-textarea clarification-textarea--custom"
                   rows={2}
                   maxLength={8000}

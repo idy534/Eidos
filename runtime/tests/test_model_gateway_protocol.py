@@ -272,6 +272,46 @@ class ModelGatewayProtocolTests(unittest.TestCase):
                 messages(output)["delete"]["result"], {"deletedModelId": "kimi-k3"}
             )
 
+    def test_model_reorder_rpc_updates_list_order_and_rejects_incomplete_ids(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="eidos-model-reorder-") as data, ExitStack() as resources:
+            output = io.StringIO()
+            server = RuntimeServer(output, Path(data))
+            resources.callback(server.close)
+            server.store.initialize()
+            server.model_config.initialize()
+            server.initialized = True
+
+            server.handle(request(
+                "model/create",
+                {"provider": "deepseek", "modelId": "deepseek-flash", "apiKey": "key-1"},
+                "create-1",
+            ))
+            server.handle(request(
+                "model/create",
+                {"provider": "kimi", "modelId": "kimi-k3", "apiKey": "key-2"},
+                "create-2",
+            ))
+            server.handle(request(
+                "model/reorder",
+                {"modelIds": ["kimi-k3", "deepseek-flash"]},
+                "reorder-ok",
+            ))
+            reordered = messages(output)["reorder-ok"]["result"]
+            self.assertEqual([m["id"] for m in reordered["models"]], ["kimi-k3", "deepseek-flash"])
+            self.assertEqual(reordered["defaultModelId"], "kimi-k3")
+
+            server.handle(request("model/list", {}, "list-after"))
+            listed = messages(output)["list-after"]["result"]
+            self.assertEqual([m["id"] for m in listed["models"]], ["kimi-k3", "deepseek-flash"])
+            self.assertEqual(listed["defaultModelId"], "kimi-k3")
+
+            server.handle(request(
+                "model/reorder",
+                {"modelIds": ["kimi-k3"]},
+                "reorder-bad",
+            ))
+            self.assertIn("error", messages(output)["reorder-bad"])
+
     def test_removed_profile_and_configure_methods_are_not_registered(self) -> None:
         with tempfile.TemporaryDirectory(prefix="eidos-model-rpc-") as data, ExitStack() as resources:
             output = io.StringIO()

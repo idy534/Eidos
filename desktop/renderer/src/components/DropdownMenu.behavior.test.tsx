@@ -167,7 +167,28 @@ describe("DropdownMenu & ContextMenu DOM interaction behavior", () => {
     await user.click(triggerBtn);
     expect(screen.getByRole("menu")).toBeInTheDocument();
 
-    fireEvent(window, new Event("scroll"));
+    // Browsers dispatch a page scroll on the document, not on the window.
+    fireEvent.scroll(document);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(triggerBtn).not.toHaveFocus();
+  });
+
+  it("DropdownMenu closes when its trigger scrolls away, not when the menu or another area scrolls", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <div data-testid="container"><DropdownMenu trigger="Menu Trigger" items={mockItems} /></div>
+        <div data-testid="elsewhere" />
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: "Menu Trigger" }));
+
+    fireEvent.scroll(screen.getByRole("menu"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.scroll(screen.getByTestId("elsewhere"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+
+    fireEvent.scroll(screen.getByTestId("container"));
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
@@ -292,10 +313,29 @@ describe("DropdownMenu & ContextMenu DOM interaction behavior", () => {
       />,
     );
     if (key) fireEvent.keyDown(screen.getByRole("menu"), key);
-    else fireEvent(window, new Event(kind));
+    else fireEvent(kind === "scroll" ? document : window, new Event(kind));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(trigger).not.toHaveFocus();
     trigger.remove();
+  });
+
+  it("ContextMenu closes when its trigger scrolls away, not when the menu or another area scrolls", () => {
+    const container = document.createElement("div");
+    const elsewhere = document.createElement("div");
+    const trigger = document.createElement("button");
+    container.append(trigger);
+    document.body.append(container, elsewhere);
+    const onClose = vi.fn();
+    render(<ContextMenu x={10} y={10} items={mockItems} restoreFocusElement={trigger} onClose={onClose} />);
+
+    fireEvent.scroll(screen.getByRole("menu"));
+    fireEvent.scroll(elsewhere);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.scroll(container);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    container.remove();
+    elsewhere.remove();
   });
 
   it("ContextMenu disabled item cannot activate and enabled item activates exactly once", async () => {

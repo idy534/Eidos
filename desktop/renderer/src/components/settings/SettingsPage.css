@@ -399,6 +399,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .model-vendor-icon {
@@ -417,6 +418,164 @@
 .saved-model-copy span { flex: none; color: var(--muted); font-size: var(--font-size-caption); }
 
 .saved-model-actions { display: flex; gap: 6px; }
+
+/* Reorderable saved models list (direct whole-row drag + keyboard grab-move-drop) */
+html.is-model-reordering,
+html.is-model-reordering * {
+  cursor: grabbing !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html.is-model-reordering .settings-content-col {
+  scroll-behavior: auto;
+}
+
+.saved-models-section .setting-section-content {
+  overflow: visible;
+}
+
+.saved-model-list {
+  --drop-marker-color: var(--accent);
+  --drop-line-size: 2px;
+  --drop-ring-size: 7px;
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.saved-model-list[data-drop]::before,
+.saved-model-list[data-drop]::after {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  z-index: 30;
+}
+
+.saved-model-list[data-drop]::before {
+  left: calc(var(--drop-x) - var(--drop-ring-size) * 0.5);
+  top: calc(var(--drop-y) - var(--drop-ring-size) * 0.5);
+  width: var(--drop-ring-size);
+  height: var(--drop-ring-size);
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  border: 2px solid var(--drop-marker-color);
+}
+
+.saved-model-list[data-drop]::after {
+  left: calc(var(--drop-x) + var(--drop-ring-size) * 0.5 - 1px);
+  top: calc(var(--drop-y) - var(--drop-line-size) * 0.5);
+  width: calc(var(--drop-w) - var(--drop-ring-size) * 0.5 + 1px);
+  height: var(--drop-line-size);
+  border-radius: var(--radius-pill);
+  background: var(--drop-marker-color);
+}
+
+@media (forced-colors: active) {
+  .saved-model-list[data-drop]::before {
+    border-color: Highlight;
+  }
+  .saved-model-list[data-drop]::after {
+    background: Highlight;
+  }
+}
+
+.saved-model-row {
+  position: relative;
+  background-color: var(--surface-raised);
+  scroll-margin: 16px;
+  transition: background-color 120ms ease, box-shadow 160ms ease, scale 160ms var(--apple-spring), border-radius 140ms ease;
+}
+
+.saved-model-row:first-child {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.saved-model-row:last-child {
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+.saved-model-row[data-reorderable="true"] {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.saved-model-row[data-reorderable="true"]:hover:not([data-dragging="true"]):not([data-grabbed="true"]) {
+  background-color: color-mix(in srgb, var(--surface-hover) 55%, var(--surface-raised));
+}
+
+.saved-model-row[data-reorderable="true"]:focus-visible {
+  z-index: 5;
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.saved-model-row[data-dragging="true"],
+.saved-model-row[data-settling="true"] {
+  z-index: 20;
+  border-radius: var(--radius);
+  background-color: var(--surface-raised);
+  background-image: none;
+  box-shadow: var(--apple-shadow-lg), 0 0 0 0.5px var(--line);
+}
+
+.saved-model-row[data-dragging="true"] {
+  scale: 1.012;
+  pointer-events: none;
+  transition: box-shadow 150ms ease, scale 150ms var(--apple-spring), border-radius 120ms ease;
+}
+
+.saved-model-row[data-grabbed="true"] {
+  z-index: 15;
+  scale: 1.01;
+  border-radius: var(--radius);
+  background-color: var(--surface-raised);
+  background-image: none;
+  box-shadow: var(--apple-shadow-lg), 0 0 0 1.5px var(--accent);
+}
+
+.saved-model-kbd-hint {
+  display: none;
+  flex: none;
+  margin-left: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  white-space: nowrap;
+}
+
+.saved-model-row:focus-visible .saved-model-kbd-hint,
+.saved-model-row[data-grabbed="true"] .saved-model-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+}
+
+.saved-model-sr-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saved-model-row {
+    transition: none;
+  }
+}
 
 .model-dialog { width: min(440px, calc(100vw - 40px)); }
 

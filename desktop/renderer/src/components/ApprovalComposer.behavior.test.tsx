@@ -210,6 +210,10 @@ describe("Approval rejection feedback and keyboard shortcuts", () => {
     expect(onApprove).not.toHaveBeenCalled();
     expect(onReject).not.toHaveBeenCalled();
 
+    // Enter that picks an input method candidate is not a decision.
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(onReject).not.toHaveBeenCalled();
+
     // Enter in the reason box submits the rejection; it never approves.
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     expect(onApprove).not.toHaveBeenCalled();

@@ -131,6 +131,7 @@ class ApprovalCoordinator:
         if mode == "full_access":
             self.check_cancel(run_id, cancel)
             return ApprovalOutcome(decision="approve", item=item)
+        web_confirmation = transition_reason == "web_access_confirmation" and description.get("kind") == "network_access"
         pending = self.store.typed_runtime_repository().read_pending_approval(run_id)
         pending_request = json.loads(pending.request_json) if pending is not None else None
         if pending is not None and pending.item_id == str(item["id"]) and pending_request.get("requiresHumanConfirmation") is True:
@@ -164,6 +165,7 @@ class ApprovalCoordinator:
             **(request or description),
             **project_approval_diff(request or description),
             "permissionBlockFingerprint": fingerprint,
+            **({"webAccessConfirmation": True} if web_confirmation else {}),
         }
         rejected = self.store.rejected_approval(run_id, fingerprint)
         previous_unknown = False
@@ -184,7 +186,7 @@ class ApprovalCoordinator:
             hook = self.hook_policy(item, cancel, fingerprint)
             if hook.permission_decision == "deny" or hook.deny:
                 return ApprovalOutcome(decision="reject", feedback="\n".join(hook.feedback) or "A configured Hook denied this approval.", item=item)
-            if hook.permission_decision == "allow" and not human_confirmation:
+            if hook.permission_decision == "allow" and not human_confirmation and not web_confirmation:
                 self.check_cancel(run_id, cancel)
                 self.last_review = ApprovalReview(source="hook", decision="approve",
                     reason_code="hook_permission_allowed", rationale="用户信任的 Hook 允许本次普通请求。")
@@ -277,6 +279,11 @@ class ApprovalCoordinator:
                 escalation = pending_request.get("reviewEscalation") if pending_request else None
                 if isinstance(escalation, dict):
                     self.last_review = ApprovalReview.model_validate(escalation)
+                elif web_confirmation:
+                    self.last_review = ApprovalReview(
+                        source="mode", decision="reject", reason_code="auto_review_requires_human",
+                        rationale="联网权限需要你确认本次访问。",
+                    )
                 elif self.reviewer is None:
                     self.last_review = ApprovalReview(source="model", decision="reject",
                         reason_code="auto_review_unavailable", rationale="自动审批模型不可用，操作没有执行。")
@@ -468,7 +475,8 @@ class ApprovalCoordinator:
         tool_call = item.get("toolCall", {})
         assert isinstance(tool_call, dict)
         return build_review_evidence(
-            user_messages=user_evidence, tool=tool_call.get("toolName"),
+            user_messages=user_evidence, pending_messages=self.store.approval_pending_messages(run_id),
+            tool=tool_call.get("toolName"),
             arguments=tool_call.get("argumentsJson"), request=request,
             diff=diff, base_sha256=base_sha256,
             observed=observed_facts(

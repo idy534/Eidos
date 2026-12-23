@@ -123,7 +123,13 @@ class SearchCredentialRefs(EidosFrozenStrictModel):
         }[provider]
 
 
+class WebAccessSettings(EidosFrozenStrictModel):
+    revision: int = Field(ge=0, le=9_007_199_254_740_991)
+    automatic: bool
+
+
 class StoredWebSearchSettings(EidosFrozenStrictModel):
+    web_access: WebAccessSettings = Field(default_factory=lambda: WebAccessSettings(revision=0, automatic=True))
     revision: int = Field(default=0, ge=0, le=9_007_199_254_740_991)
     config: WebSearchConfig = Field(default_factory=WebSearchConfig)
     credentials: SearchCredentialRefs = Field(default_factory=SearchCredentialRefs)

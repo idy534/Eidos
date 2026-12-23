@@ -83,18 +83,14 @@
 }
 
 .clarification-body {
-  /* The scroller keeps 4px of room on every side so the focused field's ring and the list's hairline
-  are not cut off; the negative margin keeps the content where it was. */
-  padding: 4px;
-  margin: -4px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: min(32vh, 16rem);
-  overflow-y: auto;
 }
 
-/* Choices read as one grouped list, as in a macOS sheet. */
+/* Choices read as one grouped list, as in a macOS sheet.
+   The list itself is the scrollport so the 14px rounded hairline stays intact and
+   validation errors below remain visible. */
 .clarification-options {
   display: flex;
   flex-direction: column;
@@ -104,11 +100,75 @@
   border-radius: 14px;
   background: var(--surface-raised);
   box-shadow: 0 0 0 0.5px var(--line);
-  overflow: hidden;
+  max-height: min(42vh, 22rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  container-type: scroll-state;
+}
+
+.clarification-options::before,
+.clarification-options::after {
+  content: "";
+  display: block;
+  flex: 0 0 auto;
+  position: sticky;
+  block-size: 0.75rem;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.clarification-options::before {
+  inset-block-start: 0;
+  margin-block-end: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 0, rgb(var(--ink-rgb) / 0.12), transparent);
+}
+
+.clarification-options::after {
+  inset-block-end: 0;
+  margin-block-start: -0.75rem;
+  background: radial-gradient(farthest-side at 50% 100%, rgb(var(--ink-rgb) / 0.12), transparent);
+}
+
+@container scroll-state(scrollable: block-start) {
+  .clarification-options::before {
+    opacity: 1;
+  }
+}
+
+@container scroll-state(scrollable: block-end) {
+  .clarification-options::after {
+    opacity: 1;
+  }
+}
+
+@supports not (container-type: scroll-state) {
+  .clarification-options::before,
+  .clarification-options::after {
+    animation: clarification-scroll-shadow linear both;
+    animation-timeline: scroll();
+  }
+
+  .clarification-options::before {
+    animation-range: 0 1.5rem;
+  }
+
+  .clarification-options::after {
+    animation-direction: reverse;
+    animation-range: calc(100% - 1.5rem) 100%;
+  }
+}
+
+@keyframes clarification-scroll-shadow {
+  to {
+    opacity: 1;
+  }
 }
 
 .clarification-option {
   display: flex;
+  flex: 0 0 auto;
   align-items: flex-start;
   gap: 10px;
   min-height: 42px;
@@ -237,7 +297,8 @@
 }
 
 .clarification-custom-input-wrap {
-  padding: 0 14px 10px 40px;
+  flex: 0 0 auto;
+  padding: 2px 14px 10px 40px;
 }
 
 .clarification-textarea--custom {

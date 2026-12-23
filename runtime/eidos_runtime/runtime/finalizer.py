@@ -16,6 +16,7 @@ from eidos_runtime.model.client import (
 )
 from eidos_runtime.model.instructions import InstructionResolver
 from eidos_runtime.model.prompts import ResolvedInstructions
+from eidos_runtime.persistence.personal_turns import PersonalTurnRepository
 from eidos_runtime.runtime.assistant_stream import AssistantStreamWriter
 from eidos_runtime.runtime.contracts import RuntimeCancelled
 from eidos_runtime.runtime.events import RuntimeEvents
@@ -153,6 +154,7 @@ class RunFinalizer:
             if instructions is None:
                 personalization = self.store.read_run_resolution_snapshot(run_id).personalization
                 instructions = InstructionResolver().resolve(
+                    personal=PersonalTurnRepository(self.store.database).answers_in_chat(run_id),
                     has_project=not self.store.run_is_projectless(run_id),
                     personalization=personalization.preferences if personalization is not None else None,
                 )

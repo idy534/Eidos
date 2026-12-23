@@ -200,6 +200,11 @@ export function SettingsCategoryIcon({
 }) {
   const iconProps = className ? { className } : {};
   switch (category) {
+    case "general":
+      return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" aria-hidden="true" {...iconProps}>
+        <path d="M3 6h3m6 0h9M3 12h10m6 0h2M3 18h4m6 0h8" />
+        <circle cx="9" cy="6" r="2.5" /><circle cx="16" cy="12" r="2.5" /><circle cx="10" cy="18" r="2.5" />
+      </svg>;
     case "personalization":
       return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...iconProps}>
         <circle cx="12" cy="8" r="4" />

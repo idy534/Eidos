@@ -22,6 +22,8 @@ class InputContextRepository:
                 connection.execute(
                     "DELETE FROM input_references WHERE created_at < ? "
                     "AND id NOT IN (SELECT json_extract(value, '$.id') FROM items, json_each(items.input_references_json)) "
+                    "AND id NOT IN (SELECT value FROM personal_dispatches d, json_each(d.request_json, '$.referenceIds') "
+                    "WHERE d.state IN ('pending','preparing','choice','held','failed')) "
                     "AND id NOT IN (SELECT value FROM input_drafts, json_each(input_drafts.reference_ids_json)) "
                     "AND id NOT IN (SELECT input_reference_id FROM session_history_resources WHERE input_reference_id IS NOT NULL)",
                     (now_ms() - 7 * 24 * 60 * 60 * 1000,),

@@ -32,6 +32,10 @@ const Context = createContext<ArtifactActions | undefined>(undefined);
 export const ArtifactProvider = Context.Provider;
 export const useArtifacts = () => useContext(Context);
 
+const WebLinkContext = createContext<((url: string) => void) | undefined>(undefined);
+/** Opens web links in text that belongs to no Session, where there are no files to open. */
+export const WebLinkProvider = WebLinkContext.Provider;
+
 function normalizeWindowsFileUrlPath(pathname: string): string {
   return /^\/[a-zA-Z]:[/\\]/.test(pathname) ? pathname.slice(1) : pathname;
 }
@@ -264,7 +268,8 @@ export function ArtifactImage({ path, alt, version, root, rootId }: { path: stri
 
 export function ArtifactLink({ href, documentPath, children }: { href?: string; documentPath?: string; children: ReactNode }) {
   const actions = useArtifacts();
-  if (!href || !actions) return <span>{children}</span>;
+  const openWebLink = useContext(WebLinkContext);
+  if (!href || (!actions && !openWebLink)) return <span>{children}</span>;
   const web = /^https?:\/\//i.test(href);
   if (web) {
     return (
@@ -273,7 +278,8 @@ export function ArtifactLink({ href, documentPath, children }: { href?: string; 
           href={href}
           onClick={(event) => {
             event.preventDefault();
-            actions.openBrowser(href);
+            if (actions) actions.openBrowser(href);
+            else openWebLink?.(href);
           }}
         >
           {children}
@@ -281,6 +287,7 @@ export function ArtifactLink({ href, documentPath, children }: { href?: string; 
       </Tooltip>
     );
   }
+  if (!actions) return <span>{children}</span>;
   let target = workspaceFileLink(href, actions.executionRoot, documentPath);
   let targetRoot = actions.executionRoot;
   if (!target && !documentPath) {

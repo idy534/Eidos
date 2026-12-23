@@ -593,13 +593,15 @@ export function AutomationPage({
                                 : null) ??
                                 ({
                                   preparing: "准备中",
-                                  submitted: "已提交执行",
+                                  submitted: record.snapshot.delivery === "message" ? "已提醒" : "已提交执行",
                                   skipped: "已跳过",
                                   failed: "准备失败",
                                   interrupted: "准备已中断",
                                 })[record.status]}
                             </span>
-                            {record.reason && <p className="automation-history-reason">{record.reason}</p>}
+                            {record.reason && record.reason !== "已提醒" && (
+                              <p className="automation-history-reason">{record.reason}</p>
+                            )}
                           </div>
                           {record.sessionId && (
                             <Button size="small" variant="secondary" onClick={() => onOpenSession(record.sessionId!)}>

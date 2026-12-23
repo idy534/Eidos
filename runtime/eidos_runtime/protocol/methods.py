@@ -623,6 +623,19 @@ class ModelDeleteRequestDto(MethodRequestDto):
     id: StrictStr = Field(min_length=1, max_length=256)
 
 
+class ModelReorderRequestDto(MethodRequestDto):
+    model_config = {"alias_generator": to_camel}
+    model_ids: list[StrictStr] = Field(max_length=512)
+
+    @field_validator("model_ids")
+    @classmethod
+    def _validate_model_ids(cls, value: list[str]) -> list[str]:
+        for item in value:
+            if not item or len(item) > 256:
+                raise ValueError("each model ID must be between 1 and 256 characters")
+        return value
+
+
 class PluginListRequestDto(MethodRequestDto):
     pass
 
@@ -1280,6 +1293,10 @@ class ModelUpdateResponseDto(_ModelResponseDto):
 
 class ModelDeleteResponseDto(MethodResultDto):
     deleted_model_id: StrictStr = Field(alias="deletedModelId")
+
+
+class ModelReorderResponseDto(ModelListResponseDto):
+    pass
 
 
 class PresetModelDto(ClosedModel):

@@ -284,7 +284,7 @@ class InputContextApplication:
         return DraftResponse(text=draft.text, references=list(draft.references))
 
     def _validate_draft_key(self, key: str) -> None:
-        if key != 'new-conversation' and self.store.read_session(key) is None:
+        if key not in {'personal', 'new-conversation'} and self.store.read_session(key) is None:
             raise ApplicationError('RESOURCE_NOT_FOUND')
 
     def validate_selections(self, snapshots: list[InputSnapshot], session_id: str | None = None) -> None:

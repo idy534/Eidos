@@ -1,6 +1,6 @@
 import type { ToastItem } from "../ToastContainer.js";
 
-export type SettingsCategory = "personalization" | "web_search" | "channels" | "memory" | "model" | "plugins" | "skills" | "agents" | "mcp" | "worktrees" | "remote_connections" | "runtime";
+export type SettingsCategory = "general" | "personalization" | "web_search" | "channels" | "memory" | "model" | "plugins" | "skills" | "agents" | "mcp" | "worktrees" | "remote_connections" | "runtime";
 
 export type SettingsPendingAction =
   | { type: "configure_model" }

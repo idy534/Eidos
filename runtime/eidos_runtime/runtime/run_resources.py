@@ -385,8 +385,12 @@ class RunResources:
                     remote_tools = (remote_shell_entry(RemoteShellAdapter(
                         target, remote_repository, self.async_kernel,
                     )),)
+        from eidos_runtime.persistence.personal_turns import PersonalTurnRepository
+        from eidos_runtime.tools.personal_followup import follow_up_entry
+        personal = PersonalTurnRepository(self.store.database).is_personal(self.run_id)
         base = ToolRegistry.build(
             builtin_entries=(
+                *((follow_up_entry(),) if personal else ()),
                 *automation_tools,
                 *goal_tools,
                 *team_tools,

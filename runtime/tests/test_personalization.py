@@ -12,6 +12,7 @@ from eidos_runtime.application.errors import ApplicationError
 from eidos_runtime.application.personalization import PersonalizationApplication
 from eidos_runtime.context.builder import ContextBuilder
 from eidos_runtime.db.backup import backup, restore
+from eidos_runtime.db.errors import StorageError
 from eidos_runtime.db.personalization_migration import migrate_personalization
 from eidos_runtime.db.schema import SCHEMA_VERSION, V43_SCHEMA_SQL
 from eidos_runtime.db.storage import SessionStore
@@ -22,7 +23,7 @@ from eidos_runtime.persistence.collaboration import CollaborationRepository
 from eidos_runtime.persistence.personalization import PersonalizationRepository
 from eidos_runtime.protocol.personalization import PersonalizationReadRequest, PersonalizationResponse, PersonalizationSaveRequest
 from eidos_runtime.runtime.engine import RuntimeEngine
-from eidos_runtime.runtime.resolution import RunResolutionSnapshot
+from eidos_runtime.runtime.resolution import RunResolutionSnapshot, canonical_json, canonical_sha256
 from eidos_runtime.sandbox.sensitive import SensitiveScanner
 
 
@@ -175,6 +176,30 @@ def test_legacy_run_without_personalization_keeps_its_original_defaults(store, t
     PersonalizationRepository(store.database).save(PersonalizationPreferences(custom_instructions="new global text"), 0)
     build = ContextBuilder(store).build(run["id"])
     assert all(not layer.id.startswith("personalization-") for layer in build.instructions.layers)
+
+
+def test_a_run_saved_before_the_assistant_had_a_name_can_still_be_read(store, tmp_path):
+    run = create_run(store, tmp_path)
+    snapshot = store.read_run_resolution_snapshot(run["id"]).model_dump(mode="json", exclude_none=True)
+
+    def save(change):
+        # As the released version stored it: the field is neither in the text nor in the hash.
+        old = json.loads(json.dumps(snapshot))
+        old["personalization"]["preferences"].pop("assistant_name")
+        digest = canonical_sha256({k: v for k, v in old.items() if k not in {"id", "snapshot_hash"}})
+        old.update(id=f"run_{digest}", snapshot_hash=digest)
+        change(old["personalization"]["preferences"])
+        with store.database.transaction() as connection:
+            connection.execute("UPDATE run_resolution_snapshots SET id=?, snapshot_hash=?, snapshot_json=? WHERE run_id=?",
+                               (old["id"], old["snapshot_hash"], canonical_json(old), run["id"]))
+
+    save(lambda preferences: None)
+    assert store.read_run_resolution_snapshot(run["id"]).personalization.preferences.assistant_name == ""
+    # Anything changed or removed after it was hashed is still refused.
+    for change in (lambda p: p.update(role="changed"), lambda p: p.pop("role"), lambda p: p.update(assistant_name="阿福")):
+        save(change)
+        with pytest.raises(StorageError, match="run_resolution_snapshot_invalid"):
+            store.read_run_resolution_snapshot(run["id"])
 
 
 def test_child_agent_inherits_parent_frozen_preferences(store, tmp_path):
@@ -395,3 +420,22 @@ def test_protocol_fixture_matches_python_models():
         for value in fixture[f"invalid{name}"]:
             with pytest.raises(ValidationError):
                 model.model_validate_json(json.dumps(value))
+
+
+def test_name_write_keeps_other_preferences_and_outdates_open_settings(store):
+    from eidos_runtime.persistence.personalization import write_names
+
+    repository = PersonalizationRepository(store.database)
+    preferences = PersonalizationPreferences(tone="direct", custom_instructions="先给结论。")
+    assert repository.save(preferences, 0).revision == 1
+    with store.database.transaction() as connection:
+        renamed = write_names(connection, assistant_name=" 阿福 ")
+    assert renamed.revision == 2
+    assert renamed.preferences == preferences.model_copy(update={"assistant_name": "阿福"})
+    # A settings page still holding revision 1 must re-read instead of dropping the new name.
+    with pytest.raises(Exception, match="个性化设置已经改变"):
+        repository.save(preferences, 1)
+    with store.database.transaction() as connection:
+        assert write_names(connection, assistant_name="阿福").revision == 2
+    with pytest.raises(ValidationError):
+        PersonalizationPreferences(assistant_name="a\nb")

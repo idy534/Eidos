@@ -1421,6 +1421,13 @@ class WorktreeManager:
             marked_deleted=tuple(marked_deleted),
         )
 
+    def has_changes(self, worktree_id: str) -> bool:
+        """The check that makes ``delete`` refuse a Worktree, without deleting anything."""
+
+        worktree = self._read_worktree(worktree_id)
+        root = Path(worktree.worktree_root)
+        return worktree.state is not WorktreeState.DELETED and root.exists() and self._status_counts(root)[4]
+
     def delete(self, worktree_id: str) -> Worktree:
         started = time.monotonic()
         worktree = self._read_worktree(worktree_id)

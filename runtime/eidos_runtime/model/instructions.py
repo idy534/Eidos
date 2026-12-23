@@ -19,6 +19,7 @@ from eidos_runtime.model.prompts import (
     MEMORY_INDEX_INSTRUCTIONS,
     MEMORY_MANUAL_WRITE_INSTRUCTIONS,
     MEMORY_UNREAD_WRITE_INSTRUCTIONS,
+    PERSONAL_AGENT_INSTRUCTIONS,
     PLAN_MODE_INSTRUCTIONS,
     PROJECT_FILE_REFERENCE_INSTRUCTIONS,
     RUNTIME_POLICY_INSTRUCTIONS,
@@ -176,6 +177,7 @@ class InstructionResolver:
         team_guidance: str | None = None,
         todo_tool: bool = False,
         unattended: bool = False,
+        personal: bool = False,
     ) -> ResolvedInstructions:
         layers: list[InstructionLayer] = [
             InstructionLayer.create(
@@ -189,8 +191,8 @@ class InstructionResolver:
                 id="base-agent",
                 authority=RUNTIME_AUTHORITY,
                 role="developer",
-                source="eidos:base-agent",
-                content=BASE_AGENT_INSTRUCTIONS,
+                source="eidos:personal-agent" if personal else "eidos:base-agent",
+                content=PERSONAL_AGENT_INSTRUCTIONS if personal else BASE_AGENT_INSTRUCTIONS,
             ),
             InstructionLayer.create(
                 id="runtime-policy",
@@ -200,7 +202,7 @@ class InstructionResolver:
                 content=RUNTIME_POLICY_INSTRUCTIONS,
             ),
         ]
-        if has_project:
+        if has_project and not personal:
             layers.append(InstructionLayer.create(
                 id="project-file-references",
                 authority=RUNTIME_AUTHORITY,

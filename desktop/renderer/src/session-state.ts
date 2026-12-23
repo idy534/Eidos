@@ -147,6 +147,23 @@ export function taskStatusFromRun(
   return "canceled";
 }
 
+export function sessionActivityAt(
+  session: Pick<Session, "createdAt" | "updatedAt">,
+): number {
+  return Math.max(session.createdAt, session.updatedAt || 0);
+}
+
+export function compareSessionsByActivity(
+  left: Pick<Session, "id" | "createdAt" | "updatedAt">,
+  right: Pick<Session, "id" | "createdAt" | "updatedAt">,
+): number {
+  return (
+    sessionActivityAt(right) - sessionActivityAt(left)
+    || right.createdAt - left.createdAt
+    || left.id.localeCompare(right.id)
+  );
+}
+
 export function groupSessionsByProject(
   sessions: Session[],
   projects: Project[] = [],
@@ -210,7 +227,7 @@ export function groupSessionsByProject(
     ...group,
     createdAt: group.project?.createdAt
       ?? Math.min(...group.sessions.map((session) => session.createdAt)),
-    sessions: [...group.sessions].sort((left, right) => right.createdAt - left.createdAt),
+    sessions: [...group.sessions].sort(compareSessionsByActivity),
   })).sort((left, right) => {
     // "最近"组始终固定在最底部
     if (left.projectless) return 1;
@@ -535,6 +552,10 @@ export const RUNTIME_ERROR_MESSAGES: Record<string, string> = {
   RUN_ALREADY_ACTIVE: "当前已有一个 Run 正在执行，请先等待完成或取消。",
   RESOURCE_NOT_FOUND: "请求的 Session、Project 或 Run 已不存在，请刷新后重试。",
   INVALID_STATE: "当前状态不允许执行这个操作，请刷新后重试。",
+  PERSONAL_WORKTREE_HAS_CHANGES: "有活动的工作树里还有未提交的改动。请先打开对应会话提交或放弃，再清空。现在什么都没有删除。",
+  PERSONAL_REPLY_OTHER_PROJECT: "这条回复属于另一个项目，请先切换到那个项目再回复。",
+  PERSONAL_REPLY_OTHER_MODEL: "这条回复来自另一个模型，请先切回原来的模型再回复。",
+  PERSONAL_REPLY_EXPIRED: "这条回复或选项已经更新，请查看最新的回复。",
   QUEUED_RUN_ALREADY_STARTED: "这条消息已开始执行，无法修改队列",
   STEER_TARGET_UNAVAILABLE: "当前任务已结束或正在停止，消息仍保留在队列中",
   QUEUED_RUN_STEER_UNSUPPORTED: "当前任务无法接收这条消息的引用或计划，消息仍保留在队列中",

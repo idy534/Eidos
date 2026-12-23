@@ -139,6 +139,7 @@ class RunRepository(Repository):
         model_id: str = DEFAULT_MODEL_ID,
         model_profile: ModelProfileSnapshot | None = None,
         approval_mode: ApprovalMode = "manual",
+        interactive_web: bool = False,
         work_mode: str = "execute",
         plan_id: str | None = None,
         plan_revision: int | None = None,
@@ -181,7 +182,7 @@ class RunRepository(Repository):
         ) -> dict[str, object]:
             session = connection.execute(
                 """
-                SELECT id, workspace_root, title,
+                SELECT id, workspace_root, title, remote_connection_id,
                        NOT EXISTS (
                            SELECT 1 FROM projects p
                            WHERE p.id = sessions.project_id OR (sessions.project_id IS NULL AND p.workspace_root = sessions.workspace_root)
@@ -214,8 +215,8 @@ class RunRepository(Repository):
                     raise WorkspaceIdentityChangedError(error.code) from error
             if session["title"] is None and session_title is not None:
                 connection.execute(
-                    "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
-                    (session_title, now, session_id),
+                    "UPDATE sessions SET title = ? WHERE id = ?",
+                    (session_title, session_id),
                 )
                 append_event(
                     connection,
@@ -281,7 +282,21 @@ class RunRepository(Repository):
             ).fetchone() is not None
             if channel_context or channel_bound:
                 personal_settings = personal_settings.for_channel()
+            # Only direct user runs get the public-page preference. Do not widen
+            # scheduled, channel, remote or agent-initiated work by inheritance.
+            web_access = None
+            public_pages = interactive_web
+            if regenerate_source_run_id is not None:
+                # The same request keeps its own access. A scheduled or channel Run had none.
+                public_pages = connection.execute(
+                    "SELECT 1 FROM run_resolution_snapshots WHERE run_id=? AND json_type("
+                    "json_extract(snapshot_json,'$.sandbox_policy_json'),'$.webAccess') IS NOT NULL",
+                    (regenerate_source_run_id,),
+                ).fetchone() is not None
+            if public_pages and not (channel_context or channel_bound or internal_input or session["remote_connection_id"]):
+                web_access = WebSearchRepository.read_in(connection).web_access.to_wire_dict()
             run_resolution = create_run_resolution_snapshot(
+                web_access=web_access,
                 run_id=run_id,
                 model_profile=profile,
                 approval_mode=approval_mode,
@@ -341,7 +356,7 @@ class RunRepository(Repository):
                 (item_id, session_id, run_id, user_input, now, now, references_json),
             )
             connection.execute(
-                "UPDATE sessions SET updated_at = ? WHERE id = ?",
+                "UPDATE sessions SET updated_at = MAX(updated_at, ?) WHERE id = ?",
                 (now, session_id),
             )
             run = _run_from_row(connection.execute(
@@ -358,6 +373,8 @@ class RunRepository(Repository):
                 session_id=session_id,
                 run_id=run_id,
             )
+            from eidos_runtime.persistence.personal import work_transition
+            work_transition(connection, session_id, run_id, "created", now)
             if queued and connection.execute(
                 "SELECT 1 FROM runs WHERE session_id = ? AND id != ? "
                 "AND status IN ('queued', 'running', 'waiting_approval', 'waiting_input', 'waiting_agents', 'finalizing')",
@@ -407,6 +424,7 @@ class RunRepository(Repository):
         model_id: str = DEFAULT_MODEL_ID,
         model_profile: ModelProfileSnapshot | None = None,
         approval_mode: ApprovalMode = "manual",
+        interactive_web: bool = False,
         work_mode: str = "execute",
         plan_id: str | None = None,
         plan_revision: int | None = None,
@@ -426,6 +444,7 @@ class RunRepository(Repository):
             model_id=model_id,
             model_profile=model_profile,
             approval_mode=approval_mode,
+            interactive_web=interactive_web,
             work_mode=work_mode,
             plan_id=plan_id,
             plan_revision=plan_revision,
@@ -548,13 +567,22 @@ class RunRepository(Repository):
                 """SELECT substr(i.content, 1, 65537) AS content FROM items i
                    JOIN runs current ON current.id = ?
                    JOIN runs source ON source.id = i.run_id
-                   WHERE i.session_id = current.session_id AND i.kind = 'user_message'
+                   WHERE i.session_id = current.session_id AND i.kind = 'user_message' AND i.status = 'completed'
                      AND NOT EXISTS (SELECT 1 FROM automation_run_origins a WHERE a.run_id=source.id)
                      AND NOT EXISTS (SELECT 1 FROM channel_run_origins c WHERE c.run_id=source.id)
                      AND source.creation_seq <= current.creation_seq
                    ORDER BY i.creation_seq DESC LIMIT 32""", (run_id,),
             ).fetchall()
         return tuple(str(row["content"] or "") for row in reversed(rows))
+
+    def approval_pending_messages(self, run_id: str) -> tuple[str, ...]:
+        """User messages accepted into this Run but not read by the model yet."""
+        with self.lock:
+            rows = self._connection().execute(
+                "SELECT substr(content, 1, 65537) AS content FROM input_mailbox "
+                "WHERE run_id = ? AND status = 'pending' ORDER BY creation_seq", (run_id,),
+            ).fetchall()
+        return tuple(str(row["content"] or "") for row in rows)
 
     def approval_observed_results(self, run_id: str, exclude_item_id: str) -> tuple[tuple[str, str, str], ...]:
         """This Run's completed tool results as the model saw them, newest first."""

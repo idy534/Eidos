@@ -27,7 +27,8 @@ from eidos_runtime.runtime.async_kernel import RuntimeAsyncKernel
 from eidos_runtime.runtime.engine import RuntimeEngine
 
 
-def test_openai_responses_receives_session_prompt_cache_key() -> None:
+@pytest.mark.parametrize("model_id", ["gpt-6.3-astra", "gpt-6.2-astra"])
+def test_openai_responses_receives_session_prompt_cache_key(model_id: str) -> None:
     captured_kwargs: dict[str, object] = {}
 
     class _FakeResponses:
@@ -54,13 +55,17 @@ def test_openai_responses_receives_session_prompt_cache_key() -> None:
     kernel = RuntimeAsyncKernel()
     kernel.start()
     try:
-        spec = MODEL_CATALOG.profile("gpt-6.2-astra")
-        snapshot = spec.snapshot(MODEL_CATALOG.materialize("openai", "gpt-6.2-astra", "sk-test"))
+        spec = MODEL_CATALOG.profile(model_id)
+        effort = MODEL_CATALOG.reasoning_selection(model_id, None)
+        snapshot = spec.snapshot(
+            MODEL_CATALOG.materialize("openai", model_id, "sk-test"), reasoning_selection=effort
+        )
         client = OpenAIResponsesModelClient(
             spec,
             openai_client=SimpleNamespace(responses=_FakeResponses()),
             retry_transport=None,
             profile_snapshot=snapshot,
+            reasoning_effort=effort,
             async_kernel=kernel,
         )
         with foreground_request(None, prompt_cache_key="eidos:session-cache-1"):
@@ -71,6 +76,13 @@ def test_openai_responses_receives_session_prompt_cache_key() -> None:
                 instructions="You are helpful",
                 allow_tools=False,
             )
+        assert captured_kwargs["model"] == model_id
+        assert captured_kwargs["reasoning"] == {"effort": "high", "summary": "auto"}
+        assert "service_tier" not in captured_kwargs
+        assert captured_kwargs["max_output_tokens"] == 128_000
+        assert captured_kwargs["instructions"] == "You are helpful"
+        assert captured_kwargs["store"] is False
+        assert captured_kwargs["include"] == ["reasoning.encrypted_content"]
         assert captured_kwargs.get("prompt_cache_key") == "eidos:session-cache-1"
         assert response.usage.cache_read_tokens == 80
     finally:
@@ -327,6 +339,7 @@ def test_builtin_overseas_providers_materialize_and_build_clients(tmp_path: Path
 
 def test_builtin_overseas_models_build_expected_clients_and_reject_legacy() -> None:
     expected_models = (
+        ("openai", "gpt-6.3-astra", "openai_responses"),
         ("openai", "gpt-6.2-astra", "openai_responses"),
         ("openai", "gpt-6.2-sol", "openai_responses"),
         ("openai", "gpt-6-luna", "openai_responses"),

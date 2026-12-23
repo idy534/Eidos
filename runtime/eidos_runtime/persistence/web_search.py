@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+import json
 import sqlite3
 
 from eidos_runtime.db.database import Repository, now_ms
@@ -8,6 +10,7 @@ from eidos_runtime.domain.web_search import (
     RunWebSearchSnapshot,
     StoredWebSearchSettings,
     WebSearchError,
+    WebAccessSettings,
 )
 from eidos_runtime.runtime.state_machine import EventType
 
@@ -28,9 +31,38 @@ class WebSearchRepository(Repository):
             else StoredWebSearchSettings()
         )
 
+    def page_sources(self, run_id: str, hosts: set[str]) -> Iterator[str]:
+        """What the user wrote and what the web returned in this Session, where it names a host.
+
+        A search query is the model's own text, so only the addresses of its results count.
+        """
+        names = json.dumps(sorted(hosts))
+        with self.database.read_transaction() as connection:
+            rows = connection.execute(
+                "SELECT items.content, tool_calls.tool_name, tool_calls.result_json "
+                "FROM items LEFT JOIN tool_calls ON tool_calls.item_id=items.id "
+                "WHERE items.session_id=(SELECT session_id FROM runs WHERE id=?) AND items.status='completed' "
+                "AND (items.kind='user_message' OR tool_calls.status='completed' "
+                "AND tool_calls.tool_name IN ('web_search','web_fetch')) "
+                "AND EXISTS(SELECT 1 FROM json_each(?) host WHERE instr("
+                "lower(coalesce(tool_calls.result_json,items.content)),host.value)) "
+                "ORDER BY items.creation_seq DESC",
+                (run_id, names),
+            ).fetchall()
+        for content, tool, result in rows:
+            if tool is None:
+                yield content or ""
+                continue
+            data = json.loads(result or "{}").get("data") or {}
+            if tool == "web_fetch":
+                yield "\n".join(str(data.get(key) or "") for key in ("url", "redirectUrl", "text"))
+            else:
+                yield "\n".join(str(hit.get("url") or "") for hit in data.get("results") or ())
+
     def save(self, value: StoredWebSearchSettings, expected: int) -> None:
         with self.database.transaction() as connection:
-            if self.read_in(connection).revision != expected:
+            current = self.read_in(connection)
+            if current.revision != expected or value.web_access != current.web_access:
                 raise WebSearchError(
                     "WEB_SEARCH_CONFIG_CONFLICT",
                     "网页搜索配置已经改变。请刷新后重新保存。",
@@ -44,6 +76,20 @@ class WebSearchRepository(Repository):
             append_event(
                 connection, EventType.WEB_SEARCH_CHANGED, now_ms(), {"id": "web-search"}
             )
+
+    def save_access(self, automatic: bool, expected: int) -> WebAccessSettings:
+        with self.database.transaction() as connection:
+            current = self.read_in(connection)
+            if current.web_access.revision != expected:
+                raise WebSearchError("WEB_SEARCH_CONFIG_CONFLICT", "联网权限已在其他窗口更改，请刷新后重试。")
+            access = WebAccessSettings(revision=expected + 1, automatic=automatic)
+            updated = current.model_copy(update={"web_access": access})
+            connection.execute(
+                "INSERT INTO web_search_settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET settings_json=excluded.settings_json",
+                (updated.model_dump_json(),),
+            )
+            append_event(connection, EventType.WEB_SEARCH_CHANGED, now_ms(), {"id": "web-access"})
+            return access
 
     @classmethod
     def freeze(cls, connection: sqlite3.Connection, run_id: str) -> None:

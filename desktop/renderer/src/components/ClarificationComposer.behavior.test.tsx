@@ -420,4 +420,60 @@ describe("ClarificationComposer", () => {
     expect(desktopIndicator?.querySelector(".clarification-radio")).toBeInTheDocument();
     expect(desktopIndicator?.querySelector(".clarification-radio-inner")).toBeNull();
   });
+
+  it("resets options scroll position when switching questions and scrolls custom textarea into view", () => {
+    setupApi();
+    const twoChoiceQuestions: UserInputRequest = {
+      id: "req-two-choice",
+      runId: "run-1",
+      sessionId: "sess-1",
+      stepId: "step-1",
+      toolCallId: "tc-1",
+      status: "pending",
+      questions: [
+        {
+          id: "q1",
+          question: "Question 1?",
+          type: "single_select",
+          options: [
+            { id: "a", label: "Option A", description: "Desc A" },
+            { id: "b", label: "Option B", description: "Desc B" },
+          ],
+        },
+        {
+          id: "q2",
+          question: "Question 2?",
+          type: "single_select",
+          options: [
+            { id: "c", label: "Option C", description: "Desc C" },
+            { id: "d", label: "Option D", description: "Desc D" },
+          ],
+        },
+      ],
+    };
+
+    const scrollIntoView = vi.fn();
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    try {
+      const { container } = render(
+        <ClarificationComposer request={twoChoiceQuestions} ready onSaved={vi.fn()} />,
+      );
+
+      const optionsEl = container.querySelector(".clarification-options") as HTMLDivElement;
+      expect(optionsEl).not.toBeNull();
+      optionsEl.scrollTop = 120;
+
+      // Switch to Q2 -> scrollTop resets to 0
+      fireEvent.click(screen.getByRole("button", { name: "下一个" }));
+      expect(optionsEl.scrollTop).toBe(0);
+
+      // Select "自定义" -> custom textarea scrolls into view
+      fireEvent.click(screen.getByText("自定义"));
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    }
+  });
 });

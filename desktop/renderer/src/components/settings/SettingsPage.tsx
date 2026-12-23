@@ -11,6 +11,7 @@ import type {
 } from "../../contracts.js";
 import type { SettingsCategory, SettingsPendingAction, SettingsToast } from "./settings-types.js";
 import { SettingsCategoryItem, SettingsNavGroup, SettingsNavigation } from "./SettingsNavigation.js";
+import { GeneralSettings } from "./GeneralSettings.js";
 import { ModelSettings } from "./ModelSettings.js";
 import { PluginSettings } from "./PluginSettings.js";
 import { SkillSettings } from "./SkillSettings.js";
@@ -171,6 +172,7 @@ export function SettingsPage({
     {
       title: "使用偏好",
       items: [
+        { id: "general", label: "通用" },
         { id: "personalization", label: "个性化" },
         { id: "memory", label: "记忆" },
       ],
@@ -238,6 +240,7 @@ export function SettingsPage({
           <span className="version-pill">Eidos {runtime.state === "ready" ? runtime.runtimeVersion : "0.x"}</span>
         </header>
         <section className={`settings-content-col${activeCategory === "memory" ? " settings-content-col--wide" : ""}`}>
+          {activeCategory === "general" && (storageReady ? <GeneralSettings /> : <p role="alert">Runtime 尚未就绪。</p>)}
           {activeCategory === "personalization" && <PersonalizationSettings ready={storageReady} paused={pendingNavigation !== undefined} onShowToast={showToast} onDirtyChange={setPersonalizationDirty} onBusyChange={setPersonalizationBusy} />}
           {activeCategory === "web_search" && (storageReady ? <WebSearchSettings onShowToast={showToast}/> : <p role="alert">Runtime 尚未就绪。</p>)}
           {activeCategory === "channels" && (storageReady ? <ChannelSettings modelList={modelList} onShowToast={showToast} /> : <p role="alert">Runtime 尚未就绪。</p>)}

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import type { Project, Session, SessionGitStatus } from "../contracts.js";
 import {
+  sessionActivityAt,
   sessionTooltipStatusPresentation,
   type SessionTooltipStatusTone,
 } from "../session-state.js";
@@ -607,7 +608,7 @@ export function SidebarTooltip({ state, sourceSession, onOpenSourceSession, onOp
               <span className="sidebar-hover-card__label">最近会话</span>
               <div className="sidebar-hover-card__time-wrapper">
                 {(() => {
-                  const time = formatSessionTime(state.session.updatedAt || state.session.createdAt);
+                  const time = formatSessionTime(sessionActivityAt(state.session));
                   return (
                     <>
                       {time.exact ? (

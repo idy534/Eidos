@@ -51,12 +51,18 @@ export type Langsearch1 = string;
 export type Doubao1 = string;
 export type Provider2 = "deepseek" | "langsearch" | "doubao";
 export type Target = "keys" | "docs" | "pricing";
+export type Revision1 = number;
+export type Automatic = boolean;
+export type Expectedrevision1 = number;
+export type Automatic1 = boolean;
 
 export interface WebSearchContract {
   read: WebSearchReadRequest;
   save: WebSearchSaveRequest;
   response: WebSearchResponse;
   officialPage: WebSearchOfficialPageRequest;
+  webAccess: WebAccessSettings;
+  saveWebAccess: WebAccessSaveRequest;
 }
 export interface WebSearchReadRequest {}
 export interface WebSearchSaveRequest {
@@ -123,4 +129,12 @@ export interface SearchCredentialValues {
 export interface WebSearchOfficialPageRequest {
   provider: Provider2;
   target: Target;
+}
+export interface WebAccessSettings {
+  revision: Revision1;
+  automatic: Automatic;
+}
+export interface WebAccessSaveRequest {
+  expectedRevision: Expectedrevision1;
+  automatic: Automatic1;
 }

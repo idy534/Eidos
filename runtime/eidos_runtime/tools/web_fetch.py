@@ -81,9 +81,12 @@ class WebFetchAdapter:
     def execute(self, _arguments: object, _cancel: Event) -> dict[str, object]:
         raise RuntimeError("web_fetch requires the authorized Run runtime")
 
-    async def fetch(self, url: httpx.URL) -> dict[str, object]:
+    async def fetch(self, url: httpx.URL, check_redirects: bool) -> dict[str, object]:
+        from eidos_runtime.runtime.web_access import acts_for_user
+
         try:
-            page = await fetch_page(url)
+            # A redirect stays on the approved site, which chose the new address itself.
+            page = await fetch_page(url, allow_redirect=(lambda target: not acts_for_user(target)) if check_redirects else None)
         except WebFetchFailure as error:
             return _failed_result(error)
         data = WebFetchResultData(
@@ -143,18 +146,35 @@ class WebFetchRuntime(AdapterToolRuntime):
         host = url.raw_host.decode("ascii")
         preconditions: dict[str, object] = {"url": target, "method": "GET"}
         store = runtime.store
-        # In request-approval mode an approved host is not asked again in this
-        # task. Auto review keeps judging each URL.
-        # Run snapshots omit approvalMode when it is the default manual mode.
-        manual = store.read_run(run_id).get("approvalMode", "manual") == "manual"
+        from eidos_runtime.runtime.web_access import action_page, ordinary_page, supplied_page, web_access
+
+        access = web_access(store, run_id)
         pending = store.typed_runtime_repository().read_pending_approval(run_id)
-        if manual and pending is None and store.run_network_host_granted(run_id, "web_fetch", host):
+        pending_request = json.loads(pending.request_json) if pending is not None else None
+        manual = store.read_run(run_id).get("approvalMode", "manual") == "manual"
+        ordinary = ordinary_page(url) if access is not None else True
+        # With general web access on, a page that only adds query parameters, such as
+        # ?format=j1, is still a read. Automatic review judges it; action links go to the user.
+        ask_user = access is not None and (not access.automatic or action_page(url))
+        grant_host = ordinary and (manual or ask_user)
+        if pending_request is not None:
+            grant_host = pending_request.get("grantScope") == "run"
+            # Respect the original approval, including an in-flight automatic review.
+            ask_user = ask_user or grant_host or pending_request.get("webAccessConfirmation") is True
+        authorization = None
+        if pending is None and ordinary:
+            if access is not None and access.automatic and supplied_page(store, run_id, str(arguments["url"]), url):
+                authorization = "public_web_access"
+                preconditions["webAccessRevision"] = access.revision
+            elif grant_host and store.run_network_host_granted(run_id, "web_fetch", host):
+                authorization = "run_host_grant"
+        if authorization:
             runtime.controller.authorize_workspace_side_effect(
                 item=item,
                 prepared=PreparedToolExecution(
                     approval_description={},
-                    intent_preconditions={**preconditions, "authorization": "run_host_grant"},
-                    transition_reason="web_fetch_host_grant",
+                    intent_preconditions={**preconditions, "authorization": authorization},
+                    transition_reason="web_fetch_host_grant" if authorization == "run_host_grant" else "public_web_access",
                 ),
             )
         else:
@@ -168,7 +188,7 @@ class WebFetchRuntime(AdapterToolRuntime):
                     "系统只跟随同一来源的跳转，以及同一主机从 HTTP 到 HTTPS 的跳转。"
                 ),
             }
-            if manual:
+            if grant_host:
                 description["grantScope"] = "run"
             approval = runtime.controller.authorize_side_effect(
                 run_id=run_id,
@@ -177,7 +197,7 @@ class WebFetchRuntime(AdapterToolRuntime):
                 prepared=PreparedToolExecution(
                     approval_description=description,
                     intent_preconditions=preconditions,
-                    transition_reason="web_fetch_network_approval",
+                    transition_reason="web_access_confirmation" if ask_user else "web_fetch_network_approval",
                 ),
             )
             if approval.decision != "approve":
@@ -193,7 +213,7 @@ class WebFetchRuntime(AdapterToolRuntime):
                 )
         result = runtime.controller.run_async_side_effect(
             cancel,
-            lambda: kernel.start_task(self.implementation.fetch, url, owner_id=run_id),
+            lambda: kernel.start_task(self.implementation.fetch, url, access is not None, owner_id=run_id),
         )
         return HandlerOutcome(
             self.verify(context, prepared, result, cancel).result, "completed"
