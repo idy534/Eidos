@@ -52,6 +52,28 @@ def _shell(call_id: str, command: str, **arguments: object) -> ModelResponse:
     return ModelResponse(tool_calls=(ModelToolCall(call_id, "run_shell", {"command": command, **arguments}),))
 
 
+def _gated(gate: Path, command: str) -> str:
+    """A command that waits for the test to release it, bounded so a failure cannot hang."""
+    return f"for i in $(seq 600); do [ -e {shlex.quote(str(gate))} ] && break; sleep 0.05; done; {command}"
+
+
+class _ReleasingModel(ScriptedModel):
+    """Releases the gated command once the second request is already assembled.
+
+    A slow host may spend longer between two Steps than a command sleeps, so a
+    fixed duration cannot keep it running until that request.
+    """
+
+    def __init__(self, gate: Path, responses: list[ModelResponse]) -> None:
+        super().__init__(responses)
+        self.gate = gate
+
+    def complete(self, context, *args, **kwargs):
+        if len(self.contexts) == 1:
+            self.gate.touch()
+        return super().complete(context, *args, **kwargs)
+
+
 def _section(context) -> dict[str, object] | None:
     for item in context:
         if item.get("sectionId") == "background-tasks":
@@ -131,10 +153,11 @@ def test_only_running_commands_enter_the_background(data, explicit, expected):
 
 
 def test_run_waits_for_a_background_command_and_resumes_with_its_result(harness):
-    store, session, _workspace = harness
+    store, session, workspace = harness
     run = _run(store, session)
-    model = ScriptedModel([
-        _shell("build", "sleep 1; echo built", yieldTimeMs=250),
+    gate = workspace / "release"
+    model = _ReleasingModel(gate, [
+        _shell("build", _gated(gate, "sleep 1; echo built"), yieldTimeMs=250),
         ModelResponse(text="Building in the background."),
         ModelResponse(text="Build finished."),
     ])
@@ -275,10 +298,11 @@ def test_cancel_during_the_wait_wins_over_a_late_exit(harness):
 
 
 def test_polling_the_exit_counts_as_delivery(harness):
-    store, session, _workspace = harness
+    store, session, workspace = harness
     run = _run(store, session)
+    gate = workspace / "release"
     model = ScriptedModel([
-        _shell("build", "sleep 0.5; echo built", yieldTimeMs=250),
+        _shell("build", _gated(gate, "echo built"), yieldTimeMs=250),
         ModelResponse(tool_calls=(ModelToolCall("poll", "write_stdin", {"sessionId": "__SESSION__", "yieldTimeMs": 5000}),)),
         ModelResponse(text="Done."),
     ])
@@ -286,6 +310,7 @@ def test_polling_the_exit_counts_as_delivery(harness):
     class Polling(ScriptedModel):
         def complete(inner, context, *args, **kwargs):
             if inner._index == 1:
+                gate.touch()
                 session_id = _result(store, "build")["data"]["sessionId"]
                 inner.responses = (inner.responses[0], ModelResponse(tool_calls=(ModelToolCall(
                     "poll", "write_stdin", {"sessionId": session_id, "yieldTimeMs": 5000}),)), *inner.responses[2:])

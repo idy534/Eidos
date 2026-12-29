@@ -250,7 +250,8 @@ def test_unreadable_drives_receive_no_grant_and_keep_the_policy_usable(
     def open_directory(root: str) -> int:
         if root == "D:\\":
             raise OSError(5, "volume unavailable")
-        return os.open(drives[root], os.O_RDONLY)
+        # Only os.close sees the descriptor, and Windows cannot os.open a directory.
+        return os.open(os.devnull, os.O_RDONLY)
 
     def drive_children(root: str):
         if root == "E:\\":
