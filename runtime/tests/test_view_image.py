@@ -165,7 +165,9 @@ def test_legacy_model_config_defaults_to_no_image_support() -> None:
     })
 
     assert config.supports_images is False
-    assert MODEL_CATALOG.profile("deepseek-v4-flash").supports_images is False
+    assert MODEL_CATALOG.profile("deepseek-flash").supports_images is True
+    assert MODEL_CATALOG.profile("deepseek-v4-flash").supports_images is True
+    assert MODEL_CATALOG.profile("glm-5.3").supports_images is False
     assert MODEL_CATALOG.profile("minimax-m3").supports_images is True
 
 
@@ -613,3 +615,200 @@ def test_chat_completion_wire_payload_keeps_image_after_all_batch_tool_replies(
     )
     image_index = wire_messages.index(image_messages[0])
     assert last_tool_index < image_index
+
+
+@pytest.mark.parametrize("supports_images", [True, False])
+def test_deepseek_flash_multiturn_images_and_tools_wire_payload(
+    tmp_path: Path,
+    supports_images: bool,
+) -> None:
+    from eidos_runtime.model.client import FunctionToolDefinition
+    from eidos_runtime.model.replay import ModelReasoningPart, ModelResponseReplay
+
+    upload_png = _png_bytes((1, 2, 3, 255))
+    view_png = _png_bytes((10, 20, 30, 255))
+    screenshot_png = _png_bytes((40, 50, 60, 255))
+    canonical = _canonical_view_image_result(tmp_path / "view.png", view_png)
+    upload_b64 = base64.b64encode(upload_png).decode("ascii")
+    view_b64 = base64.b64encode(view_png).decode("ascii")
+    screenshot_b64 = base64.b64encode(screenshot_png).decode("ascii")
+    first_replay = ModelResponseReplay(
+        provider_name="deepseek",
+        tool_call_ids=("call-view", "call-shot", "call-read"),
+        reasoning_parts=(ModelReasoningPart(content="inspect all inputs"),),
+    ).model_dump(mode="json")
+    second_replay = ModelResponseReplay(
+        provider_name="deepseek",
+        response_text_present=True,
+        reasoning_parts=(ModelReasoningPart(content="summarize findings"),),
+    ).model_dump(mode="json")
+
+    context = (
+        {
+            "type": "context",
+            "sectionId": "input-reference:upload-1",
+            "content": "Reference attached by the user: upload.png",
+            "inputImage": upload_b64,
+            "mime": "image/png",
+        },
+        {"type": "user", "content": "Compare the uploaded image with view.png and the browser page."},
+        {
+            "type": "tool_call",
+            "callId": "call-view",
+            "name": "view_image",
+            "arguments": '{"path":"view.png"}',
+            "responseId": "resp-1",
+            "responseReplay": first_replay,
+        },
+        {
+            "type": "tool_call",
+            "callId": "call-shot",
+            "name": "mcp__browser__browser_take_screenshot",
+            "arguments": "{}",
+            "responseId": "resp-1",
+            "responseReplay": first_replay,
+        },
+        {
+            "type": "tool_call",
+            "callId": "call-read",
+            "name": "read_file",
+            "arguments": '{"path":"README.md"}',
+            "responseId": "resp-1",
+            "responseReplay": first_replay,
+        },
+        {
+            "type": "tool_result",
+            "callId": "call-view",
+            "name": "view_image",
+            "result": json.dumps(canonical),
+            "toolContent": _saved_image(view_png),
+        },
+        {
+            "type": "tool_result",
+            "callId": "call-shot",
+            "name": "mcp__browser__browser_take_screenshot",
+            "result": '{"outcome":"success","code":"ok","data":{"text":"Example Domain"}}',
+            "toolContent": _saved_image(screenshot_png),
+        },
+        {
+            "type": "tool_result",
+            "callId": "call-read",
+            "name": "read_file",
+            "result": "README body",
+        },
+        {
+            "type": "assistant",
+            "content": "Both images match the README.",
+            "responseId": "resp-2",
+            "responseReplay": second_replay,
+        },
+        {"type": "user", "content": "Any difference left?"},
+    )
+    payloads: list[dict[str, object]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            content=(
+                b'data: {"id":"resp-3","object":"chat.completion.chunk",'
+                b'"created":0,"model":"deepseek-flash",'
+                b'"choices":[{"index":0,"delta":{"content":"None."},'
+                b'"finish_reason":null}]}\n\n'
+                b'data: {"id":"resp-3","object":"chat.completion.chunk",'
+                b'"created":0,"model":"deepseek-flash",'
+                b'"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}'
+                b'\n\ndata: [DONE]\n\n'
+            ),
+        )
+
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    openai_client = AsyncOpenAI(
+        api_key="offline-fixture",
+        base_url="https://api.deepseek.com",
+        max_retries=0,
+        http_client=http_client,
+    )
+    kernel = RuntimeAsyncKernel()
+    kernel.start()
+    config = MODEL_CATALOG.materialize("deepseek", "deepseek-flash", "offline-fixture")
+    if not supports_images:
+        config = config.model_copy(update={"supports_images": False})
+    profile = MODEL_CATALOG.profile("deepseek-flash", config=config)
+    client = PydanticAIModelClient(
+        OpenAIChatModel("deepseek-flash", provider=DeepSeekProvider(openai_client=openai_client)),
+        profile,
+        openai_client=openai_client,
+        reasoning_selection="high",
+        async_kernel=kernel,
+    )
+    try:
+        response = client.complete(
+            context,
+            threading.Event(),
+            lambda _delta: None,
+            instructions="fixture instructions",
+            tool_definitions=(FunctionToolDefinition(
+                name="read_file",
+                description="Read a text file",
+                parameters_json_schema={"type": "object"},
+            ),),
+        )
+        assert response.text == "None."
+    finally:
+        client.close()
+        kernel.close()
+        asyncio.run(http_client.aclose())
+
+    assert len(payloads) == 1
+    payload = payloads[0]
+    assert payload["model"] == "deepseek-flash"
+    assert payload["thinking"] == {"type": "enabled"}
+    assert payload["reasoning_effort"] == "high"
+    wire_messages = payload["messages"]
+    assert isinstance(wire_messages, list)
+    tool_messages = [message for message in wire_messages if message["role"] == "tool"]
+    assert [message["tool_call_id"] for message in tool_messages] == [
+        "call-view", "call-shot", "call-read",
+    ]
+    assert tool_messages[2]["content"] == "README body"
+    assistants = [message for message in wire_messages if message["role"] == "assistant"]
+    assert [message["reasoning_content"] for message in assistants] == [
+        "inspect all inputs", "summarize findings",
+    ]
+    image_urls = [
+        part["image_url"]["url"]
+        for message in wire_messages
+        if isinstance(message.get("content"), list)
+        for part in message["content"]
+        if isinstance(part, dict) and part.get("type") == "image_url"
+    ]
+    if supports_images:
+        assert image_urls == [
+            f"data:image/png;base64,{upload_b64}",
+            f"data:image/png;base64,{view_b64}",
+            f"data:image/png;base64,{screenshot_b64}",
+        ]
+        assert all(
+            message["role"] == "user"
+            for message in wire_messages
+            if isinstance(message.get("content"), list)
+            and any(isinstance(part, dict) and part.get("type") == "image_url" for part in message["content"])
+        )
+        last_tool_index = max(
+            index for index, message in enumerate(wire_messages) if message["role"] == "tool"
+        )
+        first_assistant_after_tools = next(
+            index for index, message in enumerate(wire_messages)
+            if index > last_tool_index and message["role"] == "assistant"
+        )
+        tool_image_message_index = next(
+            index for index, message in enumerate(wire_messages)
+            if index > last_tool_index
+            and isinstance(message.get("content"), list)
+            and any(isinstance(part, dict) and part.get("type") == "image_url" for part in message["content"])
+        )
+        assert last_tool_index < tool_image_message_index < first_assistant_after_tools
+    else:
+        assert image_urls == []

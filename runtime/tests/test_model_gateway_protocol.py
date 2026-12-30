@@ -312,6 +312,149 @@ class ModelGatewayProtocolTests(unittest.TestCase):
             ))
             self.assertIn("error", messages(output)["reorder-bad"])
 
+    def test_deepseek_flash_preset_enables_image_runs_while_keeping_saved_override(self) -> None:
+        import io as stdlib_io
+        from PIL import Image
+        from eidos_runtime.tools.view_image import ViewImageRootAuthority, view_image_entry
+
+        def write_png(directory: Path, name: str) -> Path:
+            buffer = stdlib_io.BytesIO()
+            Image.new("RGBA", (2, 2), (10, 20, 30, 255)).save(buffer, format="PNG")
+            path = directory / name
+            path.write_bytes(buffer.getvalue())
+            return path
+
+        with (
+            tempfile.TemporaryDirectory(prefix="eidos-deepseek-vision-") as data,
+            tempfile.TemporaryDirectory(prefix="eidos-deepseek-workspace-") as workspace,
+            ExitStack() as resources,
+        ):
+            output = io.StringIO()
+            server = RuntimeServer(output, Path(data))
+            resources.callback(server.close)
+            server.store.initialize()
+            server.model_config.initialize()
+            server.initialized = True
+            server.sensitive = SensitiveScanner()
+            server.supervisor.prepare_next = lambda: None  # type: ignore[method-assign]
+            server._schedule_title_generation = lambda *_args: None  # type: ignore[method-assign]
+
+            server.handle(request("model/presets", {}, "presets"))
+            server.handle(request(
+                "model/create",
+                {"provider": "deepseek", "modelId": "deepseek-flash", "apiKey": "sk-deepseek-vision"},
+                "create",
+            ))
+            server.handle(request("model/list", {}, "list"))
+            session = server.store.create_session(workspace)
+            image_path = write_png(Path(workspace), "upload.png")
+            server.handle(request(
+                "input/prepare",
+                {"sessionId": session["id"], "kind": "image", "source": str(image_path)},
+                "prepare-image",
+            ))
+            results = messages(output)
+            deepseek = next(p for p in results["presets"]["result"]["providers"] if p["id"] == "deepseek")
+            preset = next(m for m in deepseek["models"] if m["id"] == "deepseek-flash")
+            self.assertTrue(preset["supportsImages"])
+            listed = results["list"]["result"]["models"][0]
+            self.assertTrue(listed["supportsImages"])
+            self.assertEqual(listed["inputModalities"], ["text", "image"])
+
+            ref_id = results["prepare-image"]["result"]["reference"]["id"]
+            server.handle(request(
+                "run/start",
+                {
+                    "sessionId": session["id"],
+                    "userInput": "Describe this screenshot.",
+                    "modelId": "deepseek-flash",
+                    "references": [ref_id],
+                },
+                "start-image",
+            ))
+            start_result = messages(output)["start-image"]["result"]
+            profile = server.store.read_model_profile(start_result["id"])
+            self.assertTrue(profile.supports_images)
+            self.assertEqual(profile.reasoning_selection, "high")
+            self.assertIsNotNone(view_image_entry(
+                supports_images=profile.supports_images,
+                authority=ViewImageRootAuthority(Path(workspace).resolve()),
+            ))
+            server.store.cancel_run(start_result["id"])
+
+        with (
+            tempfile.TemporaryDirectory(prefix="eidos-deepseek-override-") as data,
+            tempfile.TemporaryDirectory(prefix="eidos-deepseek-override-ws-") as workspace,
+            ExitStack() as resources,
+        ):
+            models_path = Path(data) / "models.json"
+            models_path.write_text(json.dumps([{
+                "id": "deepseek-flash",
+                "name": "DeepSeek Flash Text Only",
+                "vendor": "DeepSeek",
+                "url": "https://api.deepseek.com/chat/completions",
+                "apiKey": "sk-deepseek-override",
+                "supportsToolCall": True,
+                "supportsImages": False,
+                "supportsReasoning": True,
+                "reasoning": {"defaultSelection": "high", "selections": ["none", "low", "high", "max"]},
+            }]), encoding="utf-8")
+            models_path.chmod(0o600)
+
+            output = io.StringIO()
+            server = RuntimeServer(output, Path(data))
+            resources.callback(server.close)
+            server.store.initialize()
+            server.model_config.initialize()
+            server.initialized = True
+            server.sensitive = SensitiveScanner()
+            server.supervisor.prepare_next = lambda: None  # type: ignore[method-assign]
+            server._schedule_title_generation = lambda *_args: None  # type: ignore[method-assign]
+
+            server.handle(request("model/list", {}, "list"))
+            session = server.store.create_session(workspace)
+            image_path = write_png(Path(workspace), "upload.png")
+            server.handle(request(
+                "input/prepare",
+                {"sessionId": session["id"], "kind": "image", "source": str(image_path)},
+                "prepare-image",
+            ))
+            results = messages(output)
+            listed = results["list"]["result"]["models"][0]
+            self.assertFalse(listed["supportsImages"])
+            self.assertEqual(listed["inputModalities"], ["text"])
+
+            ref_id = results["prepare-image"]["result"]["reference"]["id"]
+            server.handle(request(
+                "run/start",
+                {
+                    "sessionId": session["id"],
+                    "userInput": "Describe this screenshot.",
+                    "modelId": "deepseek-flash",
+                    "references": [ref_id],
+                },
+                "reject-image",
+            ))
+            self.assertEqual(messages(output)["reject-image"]["error"]["data"]["code"], "INVALID_PARAMS")
+
+            server.handle(request(
+                "run/start",
+                {
+                    "sessionId": session["id"],
+                    "userInput": "Read README.md",
+                    "modelId": "deepseek-flash",
+                },
+                "start-text",
+            ))
+            text_run_id = messages(output)["start-text"]["result"]["id"]
+            text_profile = server.store.read_model_profile(text_run_id)
+            self.assertFalse(text_profile.supports_images)
+            self.assertIsNone(view_image_entry(
+                supports_images=text_profile.supports_images,
+                authority=ViewImageRootAuthority(Path(workspace).resolve()),
+            ))
+            server.store.cancel_run(text_run_id)
+
     def test_removed_profile_and_configure_methods_are_not_registered(self) -> None:
         with tempfile.TemporaryDirectory(prefix="eidos-model-rpc-") as data, ExitStack() as resources:
             output = io.StringIO()

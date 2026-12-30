@@ -164,10 +164,15 @@ def test_legacy_deepseek_model_id_is_migrated_to_the_current_id(
     assert migrated is not None
     assert migrated.id == "deepseek-flash"
     assert migrated.api_key == "sk-deepseek-secret-value"
+    assert migrated.supports_images is False
+    assert MODEL_CATALOG.profile(migrated.id, config=migrated).supports_images is False
+    assert MODEL_CATALOG.input_modalities_for(migrated.id, config=migrated) == ("text",)
     assert migrated.reasoning is not None
     assert migrated.reasoning.default_selection == "high"
     assert migrated.reasoning.selections == ("high", "max")
-    assert json.loads(store.path.read_text(encoding="utf-8"))[0]["id"] == "deepseek-flash"
+    persisted = json.loads(store.path.read_text(encoding="utf-8"))[0]
+    assert persisted["id"] == "deepseek-flash"
+    assert persisted["supportsImages"] is False
 
 
 @pytest.mark.parametrize(
@@ -409,11 +414,15 @@ def test_create_update_delete_round_trip_uses_the_documented_json_array(
     assert created.vendor == "DeepSeek"
     assert created.url == "https://api.deepseek.com/chat/completions"
     assert created.supports_tool_call is True
-    assert created.supports_images is False
+    assert created.supports_images is True
     assert created.supports_reasoning is True
     assert created.reasoning is not None
     assert created.reasoning.default_selection == "high"
     assert created.reasoning.selections == ("none", "low", "high", "max")
+
+    public_created = store.public_list()[0]
+    assert public_created.supports_images is True
+    assert public_created.input_modalities == ("text", "image")
 
     payload = json.loads(store.path.read_text(encoding="utf-8"))
     assert payload == [
@@ -424,7 +433,7 @@ def test_create_update_delete_round_trip_uses_the_documented_json_array(
             "url": "https://api.deepseek.com/chat/completions",
             "apiKey": "sk-deepseek-secret-value",
             "supportsToolCall": True,
-            "supportsImages": False,
+            "supportsImages": True,
             "supportsReasoning": True,
             "reasoning": {
                 "defaultSelection": "high",
@@ -581,3 +590,84 @@ def test_reorder_accepts_memory_only_models_and_writes_only_persisted_order(tmp_
     # The memory-only model still has to be listed exactly once.
     with pytest.raises(ModelConfigError, match="exactly once"):
         store.reorder(["kimi-k3", "deepseek-flash"])
+
+
+def test_existing_deepseek_flash_and_custom_image_settings_are_not_overwritten(
+    tmp_path: Path,
+) -> None:
+    from eidos_runtime.model.config import CustomModelSettings
+
+    store = _store(tmp_path)
+    assert store.path is not None
+    store.path.write_text(
+        json.dumps([
+            {
+                "id": "deepseek-flash",
+                "name": "My DeepSeek Flash",
+                "vendor": "DeepSeek",
+                "url": "https://api.deepseek.com/chat/completions",
+                "apiKey": "sk-deepseek-existing",
+                "supportsToolCall": True,
+                "supportsImages": False,
+                "supportsReasoning": True,
+                "reasoning": {
+                    "defaultSelection": "high",
+                    "selections": ["none", "low", "high", "max"],
+                },
+            }
+        ]),
+        encoding="utf-8",
+    )
+    store.path.chmod(0o600)
+    store.initialize()
+
+    saved = store.get("deepseek-flash")
+    assert saved is not None
+    assert saved.name == "My DeepSeek Flash"
+    assert saved.supports_images is False
+    assert MODEL_CATALOG.profile("deepseek-flash").supports_images is True
+    assert MODEL_CATALOG.profile("deepseek-flash", config=saved).supports_images is False
+    assert MODEL_CATALOG.input_modalities_for("deepseek-flash", config=saved) == ("text",)
+    public_saved = next(model for model in store.public_list() if model.id == "deepseek-flash")
+    assert public_saved.supports_images is False
+    assert public_saved.input_modalities == ("text",)
+    assert json.loads(store.path.read_text(encoding="utf-8"))[0]["supportsImages"] is False
+
+    custom_text_only = store.create(
+        provider_id="custom",
+        model_id="deepseek-flash",
+        api_key="sk-custom-text",
+        custom=CustomModelSettings(
+            providerName="Custom DeepSeek",
+            baseUrl="https://example.invalid/v1",
+            name="Custom Flash Text",
+            supportsToolCall=True,
+            supportsImages=False,
+            reasoningFormat="deepseek",
+        ),
+    )
+    custom_vision = store.create(
+        provider_id="custom",
+        model_id="deepseek-flash",
+        api_key="sk-custom-vision",
+        custom=CustomModelSettings(
+            providerName="Custom DeepSeek",
+            baseUrl="https://example.invalid/v1",
+            name="Custom Flash Vision",
+            supportsToolCall=True,
+            supportsImages=True,
+            reasoningFormat="deepseek",
+        ),
+    )
+    assert MODEL_CATALOG.profile(custom_text_only.id, config=custom_text_only).supports_images is False
+    assert MODEL_CATALOG.input_modalities_for(custom_text_only.id, config=custom_text_only) == ("text",)
+    assert MODEL_CATALOG.profile(custom_vision.id, config=custom_vision).supports_images is True
+    assert MODEL_CATALOG.input_modalities_for(custom_vision.id, config=custom_vision) == ("text", "image")
+
+    for text_only_id in ("glm-5.3", "deepseek-v4-flash-ga-260731"):
+        provider_id = MODEL_CATALOG.provider_id_for(text_only_id)
+        text_config = MODEL_CATALOG.materialize(provider_id, text_only_id, "sk-text")
+        assert text_config.supports_images is False
+        assert MODEL_CATALOG.profile(text_only_id).supports_images is False
+        assert MODEL_CATALOG.profile(text_only_id, config=text_config).supports_images is False
+        assert MODEL_CATALOG.input_modalities_for(text_only_id, config=text_config) == ("text",)
